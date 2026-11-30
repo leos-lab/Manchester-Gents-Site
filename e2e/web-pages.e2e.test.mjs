@@ -91,3 +91,17 @@ test('test copies of the site ask search engines not to index them', async () =>
   const res = await fetch(`${s.baseUrl}/`, { redirect: 'manual' });
   assert.match(res.headers.get('x-robots-tag') || '', /noindex/);
 });
+
+test('rate limit: a burst of password resets is cut off (Workers only)', async (t) => {
+  if (!/workers\.dev$|^(dev|uat)\./.test(new URL(s.baseUrl).hostname)) return t.skip('only on Cloudflare');
+  const codes = [];
+  for (let i = 0; i < 8; i++) {
+    const res = await fetch(`${s.baseUrl}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: `nobody-e2e-${Date.now()}-${i}` })
+    });
+    codes.push(res.status);
+  }
+  assert.ok(codes.includes(429), `no 429 in ${codes.join(',')}`);
+});

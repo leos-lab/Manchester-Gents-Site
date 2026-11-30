@@ -3,6 +3,7 @@ import { passwordResetRequestSchema } from '@/lib/validators';
 import { createPasswordResetToken } from '@/lib/passwordReset';
 import { sendPasswordResetEmail } from '@/lib/email';
 import { getBaseUrl } from '@/lib/appUrl';
+import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -14,6 +15,7 @@ function normaliseIdentifier(identifier) {
 }
 
 export async function POST(request) {
+  if (await isRateLimited(request, 'RL_RESET')) return tooManyRequests();
   try {
     const body = await request.json();
     const { identifier } = passwordResetRequestSchema.parse(body);

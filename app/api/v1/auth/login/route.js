@@ -4,6 +4,7 @@ import { getDisplayName } from '@/lib/displayName';
 import { getSessionVersion } from '@/lib/sessionVersion';
 import { signChatToken } from '@/lib/chatToken';
 import { requestHost, stageFromHost } from '@/lib/stage';
+import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -19,6 +20,8 @@ export async function POST(request) {
   if (!identifier || !password) {
     return Response.json({ error: 'Enter your email or Instagram handle and password.' }, { status: 400 });
   }
+  // Per IP and account: stops password guessing without blocking a shared network.
+  if (await isRateLimited(request, 'RL_LOGIN', identifier)) return tooManyRequests();
   if (!process.env.CHAT_TOKEN_SECRET) {
     return Response.json({ error: 'App sign-in is not configured.' }, { status: 500 });
   }

@@ -24,6 +24,13 @@
       "localConnectionString": "postgresql://localhost:5432/manchester_gents_dev"
     }
   ],
+  // Per-IP limits on the open routes (lib/rateLimit.js); per minute, per location.
+  "ratelimits": [
+    { "name": "RL_UPLOAD", "namespace_id": "1101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "RL_SIGNUP", "namespace_id": "1102", "simple": { "limit": 3, "period": 60 } },
+    { "name": "RL_RESET", "namespace_id": "1103", "simple": { "limit": 3, "period": 60 } },
+    { "name": "RL_LOGIN", "namespace_id": "1104", "simple": { "limit": 10, "period": 60 } }
+  ],
   "vars": {
     "NEXTAUTH_URL": "https://dev.manchestergents.com",
     "CHAT_SERVER_URL": "wss://chat-dev.manchestergents.com/ws",
@@ -42,6 +49,12 @@
       "workers_dev": true,
       "preview_urls": false,
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "8d77fe4456c14694b1436eadb1f89c8d", "localConnectionString": "postgresql://localhost:5432/manchester_gents_uat" }],
+      "ratelimits": [
+        { "name": "RL_UPLOAD", "namespace_id": "1201", "simple": { "limit": 5, "period": 60 } },
+        { "name": "RL_SIGNUP", "namespace_id": "1202", "simple": { "limit": 3, "period": 60 } },
+        { "name": "RL_RESET", "namespace_id": "1203", "simple": { "limit": 3, "period": 60 } },
+        { "name": "RL_LOGIN", "namespace_id": "1204", "simple": { "limit": 10, "period": 60 } }
+      ],
       "vars": {
         "NEXTAUTH_URL": "https://uat.manchestergents.com",
         "CHAT_SERVER_URL": "wss://chat-uat.manchestergents.com/ws",
@@ -63,6 +76,12 @@
       "workers_dev": false,
       "preview_urls": false,
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "HYPERDRIVE_ID_PROD", "localConnectionString": "postgresql://localhost:5432/manchester_gents_prod" }],
+      "ratelimits": [
+        { "name": "RL_UPLOAD", "namespace_id": "1301", "simple": { "limit": 5, "period": 60 } },
+        { "name": "RL_SIGNUP", "namespace_id": "1302", "simple": { "limit": 3, "period": 60 } },
+        { "name": "RL_RESET", "namespace_id": "1303", "simple": { "limit": 3, "period": 60 } },
+        { "name": "RL_LOGIN", "namespace_id": "1304", "simple": { "limit": 10, "period": 60 } }
+      ],
       "vars": {
         "NEXTAUTH_URL": "https://www.manchestergents.com",
         "CHAT_SERVER_URL": "wss://chat.manchestergents.com/ws",

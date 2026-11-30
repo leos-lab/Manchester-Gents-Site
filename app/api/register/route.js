@@ -16,6 +16,7 @@ import { pinstripeRefId } from "@/lib/memberPhotoRef";
 import { avatarFromPhoto } from "@/lib/memberAvatar";
 import { deleteMemberPhoto } from "@/lib/pinstripeMedia";
 import { requestHost, stageFromHost } from "@/lib/stage";
+import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -48,6 +49,7 @@ async function generateFallbackHandle(firstName, lastName) {
 }
 
 export async function POST(request) {
+  if (await isRateLimited(request, 'RL_SIGNUP')) return tooManyRequests();
   try {
     const body = await request.json();
     const data = registerSchema.parse(body);
