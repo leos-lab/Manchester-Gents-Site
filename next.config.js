@@ -61,9 +61,6 @@ const nextConfig = {
       }
     ];
   },
-  async rewrites() {
-    return [{ source: '/favicon.ico', destination: '/icons/favicon.ico' }];
-  },
   images: {
     // Pinstripe already serves sized images, and Workers has no image optimiser.
     unoptimized: true,

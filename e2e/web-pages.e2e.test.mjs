@@ -95,7 +95,8 @@ test('test copies of the site ask search engines not to index them', async () =>
 test('rate limit: a burst of password resets is cut off (Workers only)', async (t) => {
   if (!/workers\.dev$|^(dev|uat)\./.test(new URL(s.baseUrl).hostname)) return t.skip('only on Cloudflare');
   const codes = [];
-  for (let i = 0; i < 8; i++) {
+  // Cloudflare counts approximately (per location, eventually consistent), so send plenty.
+  for (let i = 0; i < 20; i++) {
     const res = await fetch(`${s.baseUrl}/api/auth/forgot-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
