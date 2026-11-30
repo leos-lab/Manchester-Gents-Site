@@ -55,3 +55,16 @@ test('maintenance switch: app API answers 503 maintenance, signed in or not', { 
     assert.equal(res.headers.get('retry-after'), '30', `${method} ${path} Retry-After`);
   }
 });
+
+test('maintenance switch: pages show the branded "Back shortly" page (503)', { skip: skipMaintenance }, async () => {
+  for (const path of ['/', '/events', '/login']) {
+    const res = await fetch(`${maintenanceUrl}${path}`, { redirect: 'manual' });
+    assert.equal(res.status, 503, path);
+    assert.match(res.headers.get('content-type') || '', /text\/html/, path);
+    const html = await res.text();
+    assert.match(html, /Back shortly/, path);
+    assert.match(html, /\/api\/health/, `${path} page checks /api/health to come back`);
+  }
+  const icon = await fetch(`${maintenanceUrl}/icons/favicon.ico`);
+  assert.equal(icon.status, 200, 'static files still load during maintenance');
+});

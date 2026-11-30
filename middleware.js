@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { requestHost, stageFromHost } from './lib/stage';
+import { maintenanceHtml, MAINTENANCE_TEXT } from './lib/maintenancePage';
 
 function parseDateToMs(value) {
   if (!value) return null;
@@ -30,13 +31,17 @@ function internalFetch(req, pathname) {
 // instead of asking its own API on every request. Failed reads (database
 // down) are never kept. "Log everyone out" can take up to SETTINGS_TTL_MS.
 const SETTINGS_TTL_MS = 10_000;
+const FAILURE_TTL_MS = 5_000;
 const settingsCache = new Map();
 async function cachedSetting(req, name, load) {
   const key = `${req.nextUrl.host}:${name}`;
   const hit = settingsCache.get(key);
   if (hit && hit.expires > Date.now()) return hit.value;
   const value = await load();
-  if (value && !value.unavailable) settingsCache.set(key, { value, expires: Date.now() + SETTINGS_TTL_MS });
+  // While the database is down, remember that for a few seconds too, so a
+  // burst of visitors doesn't pile retries onto the N100.
+  const ttl = value && !value.unavailable ? SETTINGS_TTL_MS : FAILURE_TTL_MS;
+  settingsCache.set(key, { value, expires: Date.now() + ttl });
   return value;
 }
 
@@ -105,9 +110,23 @@ const maintenanceSwitchOn = () => ['1', 'true', 'on'].includes(String(process.en
 
 function maintenanceJson() {
   return NextResponse.json(
-    { error: 'Manchester Gents is down for maintenance. We’ll be back shortly.', maintenance: true },
+    { error: MAINTENANCE_TEXT, maintenance: true },
     { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } }
   );
+}
+
+// Pages get the branded "Back shortly" page; API callers (the app) get JSON.
+function maintenanceResponse(isApi) {
+  if (isApi) return maintenanceJson();
+  return new NextResponse(maintenanceHtml(), {
+    status: 503,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Retry-After': '30',
+      'X-Robots-Tag': 'noindex'
+    }
+  });
 }
 
 const STATIC_PUBLIC_PATH =
@@ -153,16 +172,18 @@ export async function middleware(req) {
   }
 
   const isApi = pathname.startsWith('/api/');
-  if (maintenanceSwitchOn() && pathname.startsWith('/api/v1/')) {
-    return maintenanceJson();
+  // MAINTENANCE_MODE=1 (e.g. during a prod migration): the whole site.
+  if (maintenanceSwitchOn()) {
+    return maintenanceResponse(isApi);
   }
 
   const comingSoon = await getComingSoonState(req);
 
-  // Without the gate settings (database down), API callers such as the app
-  // get a 503 they understand instead of a redirect to an HTML page.
-  if (comingSoon.unavailable && isApi && !IS_PREVIEW) {
-    return maintenanceJson();
+  // Without the gate settings the database is down: pages get the maintenance
+  // page instead of a redirect to /coming-soon (which needs the database too),
+  // and API callers such as the app get a 503 they understand.
+  if (comingSoon.unavailable && !IS_PREVIEW) {
+    return maintenanceResponse(isApi);
   }
   const hasExpired =
     comingSoon.disableAtMs !== null && Date.now() >= comingSoon.disableAtMs;
