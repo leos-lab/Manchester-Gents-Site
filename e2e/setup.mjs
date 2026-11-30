@@ -24,6 +24,7 @@ async function member(m, firstName) {
     passwordHash,
     firstName,
     lastName: 'E2E',
+    shareFirstName: true,
     instagramHandle: m.handle,
     betaApprovedAt: now,
     termsAgreed: true,

@@ -52,12 +52,12 @@ test('sign-in returns a token, the member and the chat address', { skip }, async
 test('me: read and update own profile', { skip }, async () => {
   const me = await ctx.A('GET', '/api/v1/me');
   assert.equal(me.status, 200);
-  assert.equal(me.json.email, s.a.email);
+  assert.equal(me.json.me.email, s.a.email);
   const bio = `Automated test account. Run ${new Date().toISOString()}`;
   const patched = await ctx.A('PATCH', '/api/v1/me', { bio });
   assert.equal(patched.status, 200);
   const again = await ctx.A('GET', '/api/v1/me');
-  assert.equal(again.json.bio, bio);
+  assert.equal(again.json.me.bio, bio);
 });
 
 test('content and notifications load', { skip }, async () => {

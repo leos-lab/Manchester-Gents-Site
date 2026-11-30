@@ -22,6 +22,19 @@ Work through these in order. A ✅ means it's already done. **Tell Claude** mean
 
 ---
 
+## ⚠️ Found 2026-11-30: dev and UAT sites aren't on the new databases
+
+`manchester_gents_dev` and `manchester_gents_uat` on PinstripeHQ DB have had **no writes from the websites since the move on 7 Nov 2026**. The only writes on dev are the e2e test members. `dev.manchestergents.com` also rejects members who exist only in `manchester_gents_dev`.
+
+So the Vercel `mg-dev` and `mg-uat` projects are most likely still on the old Neon databases. The chat servers on the N100 do use the new ones, so:
+- Anyone who joined or RSVPed on dev or UAT since 7 Nov is missing from chat.
+- Both sites break when Neon is deleted.
+
+**Fix (needs Leo):**
+1. In Vercel, set `DATABASE_URL` and `DIRECT_URL` for `mg-dev` and `mg-uat` to the `bin/pgdb url manchester_gents_<env>` values, and the function region to `lhr1`. Redeploy both.
+2. Check whether anything written on Neon since 7 Nov needs copying across first.
+3. Check which database prod (`mg-new`) uses.
+
 ## 2. Check the UAT website (15 min)
 
 1. Open https://uat.manchestergents.com and sign in with your normal email and password.

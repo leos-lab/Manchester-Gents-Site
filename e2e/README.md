@@ -19,7 +19,7 @@ The tests read their settings from `/Volumes/claude/tests/mg-dev-e2e.env`. That 
 
 | Name | What |
 |---|---|
-| `E2E_BASE_URL` | Site to test. Default `https://dev.manchestergents.com`. `http://localhost:3000` also works, but then `next dev` needs the dev `CHAT_TOKEN_SECRET` and `CHAT_SERVER_URL`. |
+| `E2E_BASE_URL` | Site for `npm run test:e2e`. Default `https://dev.manchestergents.com`. The local runner sets its own. |
 | `E2E_EVENT_SLUG` | Test event. Default `e2e-test-event`. |
 | `E2E_A_EMAIL`, `E2E_A_HANDLE`, `E2E_A_PASSWORD` | Test member A. |
 | `E2E_B_EMAIL`, `E2E_B_HANDLE`, `E2E_B_PASSWORD` | Test member B. |
@@ -35,10 +35,19 @@ This creates (or resets) the two members, approved for the beta, and a published
 ## Run
 
 ```bash
-npm run test:e2e
+npm run test:e2e:local   # recommended: this checkout's site and chat server, on the database in .env
+npm run test:e2e         # against E2E_BASE_URL (default dev.manchestergents.com)
 ```
 
+`test:e2e:local` runs `e2e/run-local.sh`:
+- It starts `next dev` on :3000 and `chat-server` on :8090. Both use the `.env` database, which must be a dev or UAT one.
+- Each run makes its own throwaway chat secret and switches email off.
+- It stops both servers at the end, and refuses to start if either port is already in use.
+- `bash e2e/run-local.sh --serve` only starts the servers. Use it to try the app in the simulator, built with `EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_CHAT_URL=ws://localhost:8090/ws`.
+
 If the settings file is missing, every test is skipped.
+
+> **2026-11-30:** `dev.manchestergents.com` did not accept the test members, even though they exist in `manchester_gents_dev`. The deployed dev site isn't using that database yet (see `documentation/UAT-TODO.md`), so use `test:e2e:local` until it is.
 
 ## What it touches
 
