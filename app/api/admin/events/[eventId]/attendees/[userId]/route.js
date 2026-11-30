@@ -4,7 +4,8 @@ import { requireAuth } from '@/lib/auth';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (!session.user) {
     return session;

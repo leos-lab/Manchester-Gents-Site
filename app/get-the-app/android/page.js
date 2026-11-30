@@ -17,7 +17,7 @@ export const metadata = {
 // the app, which emails the testers group and Google Play testing links.
 export default async function AndroidPage() {
   const { androidAppUrl, androidGroupUrl } = await getHomeContent();
-  const testing = isTestSite();
+  const testing = await isTestSite();
   return (
     <div className={styles.page}>
       <NavBar />

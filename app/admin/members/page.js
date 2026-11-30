@@ -55,7 +55,8 @@ const directionLabels = {
   }
 };
 
-export default async function AdminMembersPage({ searchParams }) {
+export default async function AdminMembersPage(props) {
+  const searchParams = await props.searchParams;
   const sortParam = typeof searchParams?.sort === 'string' ? searchParams.sort : '';
   const directionParam = typeof searchParams?.direction === 'string' ? searchParams.direction : '';
   const sortField = sortParam === 'events' ? 'events' : 'joined';

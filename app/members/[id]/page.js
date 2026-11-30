@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
 
 // Member profile (members only): photo, name, member since, events attended,
 // Instagram. No posts.
-export default async function MemberPage({ params }) {
+export default async function MemberPage(props) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user) redirect(`/login?redirect=${encodeURIComponent(`/members/${params.id}`)}`);
 

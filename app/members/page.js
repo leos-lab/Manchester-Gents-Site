@@ -13,7 +13,8 @@ export const metadata = { title: 'Members | Manchester Gents' };
 
 // Find a member to message. Without a search it shows people you've been to
 // socials with, rather than a directory of everyone.
-export default async function MembersPage({ searchParams }) {
+export default async function MembersPage(props) {
+  const searchParams = await props.searchParams;
   const session = await getServerSession(authOptions);
   if (!session?.user) redirect('/login?redirect=/members');
   const q = String(searchParams?.q || '').trim().replace(/^@/, '').slice(0, 60);

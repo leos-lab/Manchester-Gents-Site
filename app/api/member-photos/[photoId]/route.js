@@ -7,7 +7,8 @@ export const runtime = 'nodejs';
 // Serves a private member photo to the member themselves or an admin. The
 // image is fetched from Pinstripe (signed, server-side) and streamed back
 // same-origin, so it also works in the in-browser cropper.
-export async function GET(request, { params }) {
+export async function GET(request, props) {
+  const params = await props.params;
   const user = await getRequestUser(request); // website session or app token
   if (!user) return new Response('Not signed in', { status: 401 });
 

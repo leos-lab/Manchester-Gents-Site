@@ -28,7 +28,8 @@ function webHref(path) {
 // The notification inbox (as in the app). Opening it marks everything read:
 // what was unread shows under New, the rest under Read (?tab=read), grouped
 // by day in UK time (Today, Yesterday, weekdays, older).
-export default async function NotificationsPage({ searchParams }) {
+export default async function NotificationsPage(props) {
+  const searchParams = await props.searchParams;
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) redirect('/login?redirect=/notifications');
   const all = await prisma.notification.findMany({

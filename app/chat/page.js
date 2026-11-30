@@ -9,7 +9,8 @@ export const metadata = { title: 'Chats | Manchester Gents' };
 
 // Event chats and DMs in the browser (same chat server as the app).
 // ?event=<eventId> opens an event's chat, ?dm=<userId> a DM, ?room=<roomId> any room.
-export default async function ChatPage({ searchParams }) {
+export default async function ChatPage(props) {
+  const searchParams = await props.searchParams;
   const session = await getServerSession(authOptions);
   if (!session?.user) {
     const query = new URLSearchParams(searchParams || {}).toString();

@@ -13,7 +13,8 @@ const coverSchema = z.object({
   coverFocus: focusSchema.nullable().optional()
 });
 
-export async function PATCH(request, { params }) {
+export async function PATCH(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (!session.user) {
     return session;

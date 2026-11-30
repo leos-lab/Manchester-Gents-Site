@@ -16,8 +16,9 @@ export const metadata = {
 // Pick your phone. The home page's buttons go straight to /get-the-app/ios
 // and /get-the-app/android. On dev and UAT, members request to join the beta
 // here too (and land here if they aren't in it yet).
-export default async function GetTheAppPage({ searchParams }) {
-  const testing = isTestSite();
+export default async function GetTheAppPage(props) {
+  const searchParams = await props.searchParams;
+  const testing = await isTestSite();
   const links = testing ? await getHomeContent() : null;
   // Sent here by middleware: signed in, but not a beta tester yet.
   const betaRequired = testing && searchParams?.beta === 'required';

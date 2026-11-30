@@ -6,7 +6,8 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 // DELETE: let a member post in chats again.
-export async function DELETE(request, { params }) {
+export async function DELETE(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (session instanceof Response) return session;
   await prisma.user.update({ where: { id: params.userId }, data: { chatBannedAt: null } });

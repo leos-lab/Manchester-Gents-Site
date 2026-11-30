@@ -9,7 +9,8 @@ export const runtime = 'nodejs';
 // "remove" deletes the message for everyone (live in open chats) and resolves
 // every open report on it; "remove_and_ban" also stops the author posting in
 // any chat until unbanned.
-export async function POST(request, { params }) {
+export async function POST(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (session instanceof Response) return session;
 

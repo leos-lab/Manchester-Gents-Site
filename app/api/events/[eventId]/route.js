@@ -30,7 +30,8 @@ function normalizeEventInput(data) {
   return eventData;
 }
 
-export async function PUT(request, { params }) {
+export async function PUT(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (!session.user) {
     return session;
@@ -49,7 +50,8 @@ export async function PUT(request, { params }) {
   }
 }
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (!session.user) {
     return session;

@@ -9,7 +9,8 @@ export const metadata = {
     "The new Manchester Gents site is nearly ready. Watch Instagram for the announcement.",
 };
 
-export default async function ComingSoonPage({ searchParams }) {
+export default async function ComingSoonPage(props) {
+  const searchParams = await props.searchParams;
   const showAdminAccess = searchParams?.admin !== undefined;
   const config = await getComingSoonConfig();
 

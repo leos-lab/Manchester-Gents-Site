@@ -30,7 +30,8 @@ async function getEvent(slug) {
   });
 }
 
-export async function generateMetadata({ params }) {
+export async function generateMetadata(props) {
+  const params = await props.params;
   const event = await getEvent(params.slug);
 
   if (!event || !event.published) {
@@ -58,7 +59,8 @@ export async function generateMetadata({ params }) {
   };
 }
 
-export default async function EventPhotosPage({ params }) {
+export default async function EventPhotosPage(props) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user) {
     redirect(`/login?redirect=${encodeURIComponent(`/events/${params.slug}/photos`)}`);

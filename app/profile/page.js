@@ -12,7 +12,8 @@ export const metadata = {
   title: 'Profile | Manchester Gents'
 };
 
-export default async function ProfilePage({ searchParams }) {
+export default async function ProfilePage(props) {
+  const searchParams = await props.searchParams;
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     redirect(`/login?redirect=${encodeURIComponent('/profile')}`);

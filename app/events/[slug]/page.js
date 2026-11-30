@@ -56,7 +56,8 @@ function getGuestDisplayName(user) {
   return preferred || first || (handle ? `@${handle}` : 'Member');
 }
 
-export async function generateMetadata({ params }) {
+export async function generateMetadata(props) {
+  const params = await props.params;
   const event = await prisma.event.findUnique({
     where: { slug: params.slug },
     select: { title: true, description: true }
@@ -83,7 +84,8 @@ export async function generateMetadata({ params }) {
   };
 }
 
-export default async function EventDetailPage({ params }) {
+export default async function EventDetailPage(props) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   const event = await getEvent(params.slug);
 

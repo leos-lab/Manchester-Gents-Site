@@ -8,7 +8,8 @@ function getPinstripeApiBase() {
   return (process.env.PINSTRIPE_API_URL || process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '');
 }
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (session instanceof Response) {
     return session;

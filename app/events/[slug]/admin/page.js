@@ -65,7 +65,8 @@ async function getSelectableUsers() {
   });
 }
 
-export default async function EventAdminPage({ params }) {
+export default async function EventAdminPage(props) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user || session.user.role !== 'ADMIN') {
     redirect(`/login?redirect=${encodeURIComponent(`/events/${params.slug}/admin`)}`);

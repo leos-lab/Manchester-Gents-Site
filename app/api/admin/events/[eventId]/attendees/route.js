@@ -330,7 +330,8 @@ async function handlePlaceholderTable(event, rawTable) {
   }, { status: added.length ? 201 : 200 });
 }
 
-export async function POST(request, { params }) {
+export async function POST(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (!session.user) {
     return session;

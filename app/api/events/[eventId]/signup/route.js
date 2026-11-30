@@ -6,7 +6,8 @@ import { createRsvp, cancelRsvp, RsvpError } from '@/lib/rsvp';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-export async function POST(request, { params }) {
+export async function POST(request, props) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return Response.json({ error: 'Not authenticated.' }, { status: 401 });
@@ -32,7 +33,8 @@ export async function POST(request, { params }) {
   }
 }
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request, props) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return Response.json({ error: 'Not authenticated.' }, { status: 401 });

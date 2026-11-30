@@ -13,7 +13,8 @@ export const metadata = { title: 'Event assets | Manchester Gents', robots: { in
 // Admins only: an event's own gallery for the cover photo and promo material.
 // It is a separate Pinstripe gallery, so nothing here shows in the members'
 // gallery. Set any photo as the event cover from here.
-export default async function EventAssetsPage({ params }) {
+export default async function EventAssetsPage(props) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user) redirect(`/login?redirect=${encodeURIComponent(`/events/${params.slug}/assets`)}`);
   if (session.user.role !== 'ADMIN') notFound();

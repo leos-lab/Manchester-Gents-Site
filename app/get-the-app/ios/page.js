@@ -19,7 +19,7 @@ const TESTFLIGHT_APP = 'https://apps.apple.com/app/testflight/id899247664';
 // the app, which emails the TestFlight invite.
 export default async function IosPage() {
   const { iosAppUrl } = await getHomeContent();
-  const testing = isTestSite();
+  const testing = await isTestSite();
   return (
     <div className={styles.page}>
       <NavBar />

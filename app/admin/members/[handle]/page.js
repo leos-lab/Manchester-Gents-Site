@@ -76,7 +76,8 @@ export const metadata = {
   title: 'Member detail | Manchester Gents Admin'
 };
 
-export default async function MemberDetailPage({ params }) {
+export default async function MemberDetailPage(props) {
+  const params = await props.params;
   const member = await getMember(params.handle);
   if (!member) {
     notFound();

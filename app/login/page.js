@@ -22,7 +22,8 @@ function getRedirectTarget(searchParams) {
   return candidate;
 }
 
-export default async function LoginPage({ searchParams }) {
+export default async function LoginPage(props) {
+  const searchParams = await props.searchParams;
   const redirectTo = getRedirectTarget(searchParams);
   const session = await getServerSession(authOptions);
   if (session) {

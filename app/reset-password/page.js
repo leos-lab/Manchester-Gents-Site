@@ -7,7 +7,8 @@ export const metadata = {
   title: 'Reset password | Manchester Gents'
 };
 
-export default function ResetPasswordPage({ searchParams }) {
+export default async function ResetPasswordPage(props) {
+  const searchParams = await props.searchParams;
   const token = typeof searchParams?.token === 'string' ? searchParams.token : '';
 
   return (

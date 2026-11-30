@@ -7,7 +7,8 @@ export const runtime = 'nodejs';
 
 // DELETE: hide a gallery photo (Pinstripe soft delete: it leaves every
 // gallery, and the original stays on the server).
-export async function DELETE(request, { params }) {
+export async function DELETE(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (session instanceof Response) return session;
   // ?site: Pinstripe refuses photos from another site (dev/UAT show live's).

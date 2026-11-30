@@ -31,7 +31,8 @@ const ogSchema = z.object({
   photosOgDetail: nullableText(120)
 });
 
-export async function PATCH(request, { params }) {
+export async function PATCH(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (session instanceof Response) {
     return session;
