@@ -85,6 +85,9 @@ function Navigator() {
       </Stack.Protected>
       {/* Guidelines, privacy and the photography notice: open to everyone. */}
       <Stack.Screen name="info/[page]" options={{ ...sheetOptions, title: '' }} />
+      {/* Developer-only iPhone Duo layout preview (development builds). */}
+      <Stack.Screen name="duo-preview" options={{ headerShown: false }} />
+      <Stack.Screen name="duo-preview-item/[id]" options={{ title: '' }} />
     </Stack>
   );
 }

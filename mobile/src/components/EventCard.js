@@ -7,8 +7,9 @@ import { PressableScale } from './Motion';
 import { coverPosition } from '../lib/cover';
 
 // Image-led card: cover photo with the date stamped on it. Events without a
-// cover get a text-only card.
-export function EventCard({ event, onPress, compact = false }) {
+// cover get a text-only card. `selected`: the event open beside the list
+// (iPhone Duo unfolded).
+export function EventCard({ event, onPress, compact = false, selected = false }) {
   const day = eventDay(event.startTime);
   const accent = event.accentColor || event.primaryColor || colors.gold;
   const status =
@@ -25,6 +26,7 @@ export function EventCard({ event, onPress, compact = false }) {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${event.title}, ${day.weekday} ${day.day} ${day.month}${status ? `, ${status.label}` : ''}`}
+      accessibilityState={{ selected }}
       style={styles.card}
     >
       {event.coverImageUrl ? (
@@ -43,6 +45,7 @@ export function EventCard({ event, onPress, compact = false }) {
           <Details event={event} status={status} style={styles.textOnlyBody} />
         </View>
       )}
+      {selected ? <View pointerEvents="none" style={styles.selected} /> : null}
     </PressableScale>
   );
 }
@@ -72,6 +75,7 @@ function Details({ event, status, style }) {
 
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden' },
+  selected: { ...StyleSheet.absoluteFillObject, borderRadius: radius.lg, borderWidth: 2, borderColor: colors.gold },
   // Event covers are 16:9 everywhere (website too).
   cover: { aspectRatio: 16 / 9, justifyContent: 'flex-end' },
   coverCompact: {},

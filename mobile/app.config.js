@@ -94,6 +94,8 @@ module.exports = ({ config }) => ({
     typedRoutes: false
   },
   extra: {
+    // 'development' turns on developer-only screens (app/duo-preview).
+    variant: VARIANT || 'production',
     apiUrl: process.env.EXPO_PUBLIC_API_URL || `https://${IS_DEV ? 'dev.' : IS_UAT ? 'uat.' : ''}manchestergents.com`,
     chatUrl: process.env.EXPO_PUBLIC_CHAT_URL || (IS_DEV ? 'wss://chat-dev.manchestergents.com/ws' : IS_UAT ? 'wss://chat-uat.manchestergents.com/ws' : null),
     // Not secret; in the config because EAS cloud builds don't see .env files.

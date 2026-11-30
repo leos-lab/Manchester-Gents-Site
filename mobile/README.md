@@ -1,7 +1,7 @@
 # Manchester Gents app (iOS & Android)
 
 Expo SDK 58, built with the iOS 27 SDK. Liquid Glass on iOS, resizable layouts
-for the iPhone Duo (two columns when unfolded), native tabs.
+for the iPhone Duo (list and detail side by side when unfolded), native tabs.
 
 **Phase 2** includes: sign-in, events (upcoming/past), RSVP and cancel, add to
 calendar, event group chat (live, offline retry, typing, mute, announcements for
@@ -59,7 +59,7 @@ To test against a website running on your Mac: set `EXPO_PUBLIC_API_URL` to
 ## Test checklist
 
 - [ ] Sign in with an email or Instagram handle; wrong password shows an error
-- [ ] Events tab: upcoming and past; pull to refresh; two columns with the Duo unfolded
+- [ ] Events tab: upcoming and past; pull to refresh; with the Duo unfolded, the list and the chosen event side by side
 - [ ] Event: reserve a spot (with and without a note), add to calendar, cancel
 - [ ] After reserving: "Open event chat"; the chat appears in the Chats tab
 - [ ] Chat: send, receive live from another account, typing indicator, scroll up for older messages
@@ -84,7 +84,15 @@ Phase 3:
 - [ ] Website admin → RSVP reminders: members with the app get a push that opens the event; others get the Instagram DM
 - [ ] Create a new event on the website: app users get a "New Manchester Gents event" push
 
+iPhone Duo (simulator: set the posture with Device Hub or the simulator tools):
+- [ ] Unfolded: Chats, Events and Admin → Members show the list and the chosen item side by side; choosing a row opens it in the other pane (no push)
+- [ ] Partly folded on the inner display in landscape: the two panes sit either side of the fold, nothing under it
+- [ ] Fold with a chat open: it's pushed on the folded phone, with any unsent text; unfold again: it goes back beside the list
+- [ ] Folded: everything works as on any iPhone (push to open, back to the list)
+- [ ] Developer builds: `mcrgents://duo-preview` opens the same layout with sample rows, without signing in
+
 ## Tests
 
 `npm test` runs the chat client against the real chat-server logic (needs the
-local Postgres test database used by `chat-server` tests).
+local Postgres test database used by `chat-server` tests), plus plain-Node
+tests such as the iPhone Duo layout rules (`test/duoLayout.test.mjs`).

@@ -31,3 +31,9 @@ export function withSideInsets(style, { left, right }) {
   const pick = (side) => flat[side] ?? flat.paddingHorizontal ?? flat.padding ?? 0;
   return [flat, { paddingLeft: pick('paddingLeft') + left, paddingRight: pick('paddingRight') + right }];
 }
+
+// For a list built by a screen but shown inside a SplitView pane: the render
+// prop gets the gutter for the pane it ends up in, not the whole screen's.
+export function Gutter({ base = 0, children }) {
+  return children(useGutter(base));
+}

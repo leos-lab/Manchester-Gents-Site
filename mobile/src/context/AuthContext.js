@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, setAuthToken, setUnauthorizedHandler } from '../lib/api';
 import { clearSession, loadSession, saveSession, saveUser } from '../lib/session';
 import { unregisterPush } from '../lib/push';
+import { clearSelections } from '../lib/duo';
+import { clearDrafts } from '../lib/drafts';
 import { CHAT_URL } from '../config';
 
 const AuthContext = createContext(null);
@@ -13,6 +15,8 @@ export function AuthProvider({ children }) {
     await unregisterPush();
     await clearSession();
     setAuthToken(null);
+    clearSelections();
+    clearDrafts();
     setState({ loading: false, token: null, user: null, chatUrl: null });
   }, []);
 

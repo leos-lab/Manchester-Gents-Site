@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useChat } from '../../../src/context/ChatContext';
 import { Avatar } from '../../../src/components/Avatar';
@@ -9,8 +9,11 @@ import { Button } from '../../../src/components/Button';
 import { Icon } from '../../../src/components/Icon';
 import { messageTime } from '../../../src/lib/format';
 import { colors, fonts, radius, space, MAX_CONTENT_WIDTH } from '../../../src/theme';
-import { useGutter } from '../../../src/lib/layout';
+import { Gutter } from '../../../src/lib/layout';
 import { NotificationToolbar } from '../../../src/components/NotificationBell';
+import { SplitView } from '../../../src/components/SplitView';
+import { ChatRoom } from '../../../src/screens/ChatRoom';
+import { useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
 
 // Folders: event chats move to Archived 48 hours after the event (they're
 // read-only by then); Active is everything else; Unread is anything waiting.
@@ -34,84 +37,118 @@ export default function Chats() {
     }, [refreshRooms])
   );
 
-  const gutter = useGutter();
+  // iPhone Duo unfolded (or any window with room): the open chat sits beside
+  // the list instead of being pushed. Folding pushes it, unfolding brings it
+  // back (src/lib/duo.js).
+  const split = useSplit();
+  const [selected, select] = useSelection('chats');
+  const chatHref = (s) => ({ pathname: '/chat/[roomId]', params: { roomId: s.roomId, pane: 'chats' } });
+  useFoldToStack({ split, selected, href: chatHref });
+  const openRoom = (roomId) => {
+    select({ roomId });
+    if (!split) router.push(chatHref({ roomId }));
+  };
+
+  const list = (
+    <Gutter>
+      {(gutter) => (
+        <FlatList
+          style={styles.list}
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={[styles.container, gutter]}
+          data={shown}
+          keyExtractor={(r) => r.id}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={async () => {
+                setRefreshing(true);
+                await refreshRooms();
+                setRefreshing(false);
+              }}
+              tintColor={colors.gold}
+            />
+          }
+          ListHeaderComponent={
+            <>
+              {configured && status !== 'ready' && status !== 'idle' ? (
+                <Text style={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Offline. Reconnecting…'}</Text>
+              ) : null}
+              <View style={styles.folders} accessibilityRole="tablist">
+                {FOLDERS.map((f) => (
+                  <Pressable
+                    key={f.key}
+                    onPress={() => setFolder(f.key)}
+                    style={[styles.folder, folder === f.key && styles.folderActive]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: folder === f.key }}
+                  >
+                    <Text style={[styles.folderText, folder === f.key && styles.folderTextActive]}>
+                      {f.label}
+                      {f.key !== 'active' && counts[f.key] ? ` ${counts[f.key]}` : ''}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          }
+          ListFooterComponent={
+            rooms.length ? (
+              <Text style={styles.footer}>
+                Looking for the group chat from a past social? Event chats are archived automatically 48 hours after the event.
+                You’ll find their history in Archived.
+              </Text>
+            ) : null
+          }
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          extraData={split && selected?.roomId}
+          renderItem={({ item }) => <RoomRow room={item} selected={split && selected?.roomId === item.id} onPress={() => openRoom(item.id)} />}
+          ListEmptyComponent={
+            rooms.length ? (
+              <Text style={styles.emptyFolder}>
+                {folder === 'unread' ? 'You’re all caught up.' : folder === 'archived' ? 'No archived chats yet.' : 'No active chats.'}
+              </Text>
+            ) : !configured ? (
+              <EmptyState symbol="bubble.left.and.bubble.right" title="Chat isn’t set up" message="The chat server address is missing from the app’s settings." />
+            ) : status === 'ready' ? (
+              <EmptyState
+                symbol="bubble.left.and.bubble.right"
+                title="No chats yet"
+                message="Reserve a spot at an event to join its group chat, or message any member."
+              >
+                <Button title="New message" variant="secondary" onPress={() => router.push('/new-message')} />
+              </EmptyState>
+            ) : null
+          }
+        />
+      )}
+    </Gutter>
+  );
 
   return (
     <>
+      {/* A large title would change the header's height as the list scrolls,
+          moving the pane beside it. */}
+      <Stack.Screen options={{ headerLargeTitle: !split }} />
       <NotificationToolbar actions={[{ icon: 'square.and.pencil', label: 'New message', onPress: () => router.push('/new-message') }]} />
-      <FlatList
-        style={styles.list}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.container, gutter]}
-        data={shown}
-        keyExtractor={(r) => r.id}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={async () => {
-              setRefreshing(true);
-              await refreshRooms();
-              setRefreshing(false);
-            }}
-            tintColor={colors.gold}
-          />
-        }
-        ListHeaderComponent={
-          <>
-            {configured && status !== 'ready' && status !== 'idle' ? (
-              <Text style={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Offline. Reconnecting…'}</Text>
-            ) : null}
-            <View style={styles.folders} accessibilityRole="tablist">
-              {FOLDERS.map((f) => (
-                <Pressable
-                  key={f.key}
-                  onPress={() => setFolder(f.key)}
-                  style={[styles.folder, folder === f.key && styles.folderActive]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: folder === f.key }}
-                >
-                  <Text style={[styles.folderText, folder === f.key && styles.folderTextActive]}>
-                    {f.label}
-                    {f.key !== 'active' && counts[f.key] ? ` ${counts[f.key]}` : ''}
-                  </Text>
-                </Pressable>
-              ))}
+      <SplitView
+        split={split}
+        list={list}
+        detail={
+          selected ? (
+            <ChatRoom key={selected.roomId} params={selected} embedded onClose={() => select(null)} onOpenRoom={openRoom} />
+          ) : (
+            <View style={styles.noChat}>
+              <EmptyState symbol="bubble.left.and.bubble.right" title="No chat open" message="Choose a chat from the list." />
             </View>
-          </>
-        }
-        ListFooterComponent={
-          rooms.length ? (
-            <Text style={styles.footer}>
-              Looking for the group chat from a past social? Event chats are archived automatically 48 hours after the event.
-              You’ll find their history in Archived.
-            </Text>
-          ) : null
-        }
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
-        renderItem={({ item }) => <RoomRow room={item} onPress={() => router.push(`/chat/${item.id}`)} />}
-        ListEmptyComponent={
-          rooms.length ? (
-            <Text style={styles.emptyFolder}>
-              {folder === 'unread' ? 'You’re all caught up.' : folder === 'archived' ? 'No archived chats yet.' : 'No active chats.'}
-            </Text>
-          ) : !configured ? (
-            <EmptyState symbol="bubble.left.and.bubble.right" title="Chat isn’t set up" message="The chat server address is missing from the app’s settings." />
-          ) : status === 'ready' ? (
-            <EmptyState
-              symbol="bubble.left.and.bubble.right"
-              title="No chats yet"
-              message="Reserve a spot at an event to join its group chat, or message any member."
-            >
-              <Button title="New message" variant="secondary" onPress={() => router.push('/new-message')} />
-            </EmptyState>
-          ) : null
+          )
         }
       />
     </>
   );
 }
 
-function RoomRow({ room, onPress }) {
+function RoomRow({ room, selected, onPress }) {
   const unread = room.unread > 0 && !room.muted;
   const preview =
     room.lastKind === 'ANNOUNCEMENT'
@@ -133,8 +170,9 @@ function RoomRow({ room, onPress }) {
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, selected && styles.selected, pressed && styles.pressed]}
       accessibilityRole="button"
+      accessibilityState={{ selected: Boolean(selected) }}
       accessibilityLabel={`${room.title}${unread ? `, ${room.unread} unread` : ''}`}
     >
       {(room.kind === 'COMMUNITY' || room.kind === 'GROUP') && room.photoUrl ? (
@@ -193,6 +231,9 @@ const styles = StyleSheet.create({
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 86 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.lg },
   pressed: { backgroundColor: colors.cardPressed },
+  // The chat open beside the list (mock-up: gold edge, tinted row).
+  selected: { backgroundColor: 'rgba(255, 212, 96, 0.08)', borderLeftWidth: 3, borderLeftColor: colors.gold, paddingLeft: space.lg - 3 },
+  noChat: { flex: 1, justifyContent: 'center', backgroundColor: colors.navy },
   thumb: { width: 54, height: 54, borderRadius: radius.sm },
   thumbFallback: { backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: 3 },
