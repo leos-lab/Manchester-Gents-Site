@@ -26,3 +26,4 @@ public/uploads
 .open-next/
 .wrangler/
 .dev.vars*
+.env*.cf-hidden
