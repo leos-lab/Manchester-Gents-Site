@@ -17,6 +17,10 @@ export default function AdminStack() {
       <Stack.Screen name="member/[id]" options={{ title: '' }} />
       <Stack.Screen name="add-guests" options={{ ...sheetOptions, title: 'Add guests' }} />
       <Stack.Screen name="cover" options={{ ...sheetOptions, title: 'Cover photo' }} />
+      <Stack.Screen name="door" options={{ title: 'Door list' }} />
+      <Stack.Screen name="photos" options={{ title: 'Photos' }} />
+      <Stack.Screen name="share-card" options={{ ...sheetOptions, title: 'Share card' }} />
+      <Stack.Screen name="add-to-event" options={{ ...sheetOptions, title: 'Add to an event' }} />
       <Stack.Screen name="announce" options={{ title: 'Announcement' }} />
       <Stack.Screen name="reports" options={{ title: 'Chat reports' }} />
       <Stack.Screen name="beta" options={{ title: 'Beta testers' }} />

@@ -4,7 +4,8 @@ import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api, privateImage } from '../lib/api';
 import { useLoader } from '../lib/useLoader';
-import { eventWhen, memberSince } from '../lib/format';
+import { eventWhen, firstName, memberSince } from '../lib/format';
+import { useAuth } from '../context/AuthContext';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
@@ -16,12 +17,14 @@ import { colors, fonts, radius, space } from '../theme';
 
 const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'Waitlist', CANCELLED: 'Cancelled' };
 
-// One member for admins: reference photo, contact details, events, chat ban,
-// and editing their details (as on the website's member editor). Pushed as
+// One member for admins: reference photo, contact details, events (and adding
+// them to one), agreements, chat ban, admin role, and editing their details
+// (as on the website's member editor). Pushed as
 // app/(tabs)/admin/member/[id].js, or `embedded` beside the Members list when
 // the iPhone Duo is unfolded; there `onRemoved` replaces going back.
 export function AdminMember({ id, embedded = false, onRemoved }) {
   const router = useRouter();
+  const { user: me } = useAuth();
   const { data, refreshing, refresh, reload } = useLoader(() => api.admin.member(id));
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -102,6 +105,36 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
       }
     ]);
 
+  const first = firstName(member.name);
+  const isMe = member.id === me?.id;
+
+  // Admins manage events, members and chat reports on the website and here.
+  // You can't remove yourself (another admin can).
+  const setRole = (role) => {
+    const making = role === 'ADMIN';
+    Alert.alert(
+      making ? `Make ${first} an admin?` : `Remove ${first} as an admin?`,
+      making
+        ? `${first} will be able to manage events, guest lists, members and chat reports, on the website and in the app.`
+        : `${first} stays a member but loses the admin tools.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: making ? 'Make admin' : 'Remove admin',
+          style: making ? 'default' : 'destructive',
+          onPress: async () => {
+            try {
+              await api.admin.setRole(member.id, role);
+              await reload();
+            } catch (e) {
+              Alert.alert(making ? `Couldn’t make ${first} an admin` : `Couldn’t remove ${first} as an admin`, e.message);
+            }
+          }
+        }
+      ]
+    );
+  };
+
   const set = (key) => (value) => setEditing((f) => ({ ...f, [key]: value }));
 
   return (
@@ -145,7 +178,6 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             <View style={styles.chips}>
               {member.isAdmin ? <Chip label="Admin" tone="gold" /> : null}
               {member.isPlaceholder ? <Chip label="Placeholder" /> : <Chip label={`Joined ${memberSince(member.memberSince)}`} />}
-              {member.termsAgreed === false ? <Chip label="Terms not accepted" /> : null}
             </View>
             {member.bio ? <Text style={styles.bio}>{member.bio}</Text> : null}
           </View>
@@ -181,6 +213,16 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
           )}
 
           <ListGroup title={`Events · ${events.length}`}>
+            <ListRow
+              symbol="plus.circle"
+              title={`Add ${first} to an event`}
+              onPress={() =>
+                router.push({
+                  pathname: '/admin/add-to-event',
+                  params: { userId: member.id, name: member.name, joined: events.map((e) => e.id).join(',') }
+                })
+              }
+            />
             {events.length ? (
               events.map((e) => (
                 <ListRow
@@ -195,6 +237,25 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             )}
           </ListGroup>
 
+          {!member.isPlaceholder ? (
+            <ListGroup title="Agreements">
+              <ListRow
+                symbol={member.photoNoticeAgreedAt ? 'checkmark.circle' : 'camera'}
+                title="Photography notice"
+                subtitle={
+                  member.photoNoticeAgreedAt
+                    ? `Accepted ${new Date(member.photoNoticeAgreedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`
+                    : 'Not accepted yet'
+                }
+              />
+              <ListRow
+                symbol={member.termsAgreed === false ? 'exclamationmark.triangle' : 'checkmark.circle'}
+                title="Community guidelines"
+                subtitle={member.termsAgreed === false ? 'Not accepted yet' : 'Accepted'}
+              />
+            </ListGroup>
+          ) : null}
+
           <ListGroup title="Chat" footer={member.chatBanned ? 'Banned members can read their chats but can’t post. Bans are made from chat reports.' : undefined}>
             {member.chatBanned ? (
               <ListRow symbol="checkmark.bubble" title="Let them post again" onPress={unban} />
@@ -203,9 +264,22 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             )}
           </ListGroup>
 
+          {!member.isPlaceholder && !(member.isAdmin && isMe) ? (
+            <ListGroup
+              title="Admin"
+              footer={member.isAdmin ? undefined : 'Admins manage events, guest lists, members and chat reports.'}
+            >
+              {member.isAdmin ? (
+                <ListRow symbol="lock.shield" title={`Remove ${first} as an admin`} destructive chevron={false} onPress={() => setRole('MEMBER')} />
+              ) : (
+                <ListRow symbol="lock.shield" title={`Make ${first} an admin`} chevron={false} onPress={() => setRole('ADMIN')} />
+              )}
+            </ListGroup>
+          ) : null}
+
           {!member.isAdmin ? (
             <ListGroup>
-              <ListRow title="Remove member" destructive chevron={false} onPress={remove} />
+              <ListRow title={`Remove ${first} from Manchester Gents`} destructive chevron={false} onPress={remove} />
             </ListGroup>
           ) : null}
         </Content>

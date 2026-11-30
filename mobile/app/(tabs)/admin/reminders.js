@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { eventWhen } from '../../../src/lib/format';
@@ -7,13 +7,18 @@ import { MemberAvatar } from '../../../src/components/MemberAvatar';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
-import { colors, space } from '../../../src/theme';
+import { useKeyboardDone } from '../../../src/components/KeyboardDone';
+import { colors, radius, space } from '../../../src/theme';
 
 // Members who haven't RSVPed for the next event. A reminder goes by push to
 // members with the app and by email to everyone else.
 export default function AdminReminders() {
   const { data, refreshing, refresh } = useLoader(() => api.admin.reminders());
   const [sent, setSent] = useState({});
+  const [q, setQ] = useState('');
+  const keyboard = useKeyboardDone();
+  const term = q.trim().toLowerCase();
+  const members = (data?.members || []).filter((m) => !term || m.name.toLowerCase().includes(term));
 
   const remind = async (member) => {
     setSent((s) => ({ ...s, [member.id]: 'Sending…' }));
@@ -30,6 +35,8 @@ export default function AdminReminders() {
     <ScrollView
       style={styles.screen}
       contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
       <Content style={styles.content}>
@@ -40,8 +47,24 @@ export default function AdminReminders() {
               {data.members.length} {data.members.length === 1 ? 'member hasn’t' : 'members haven’t'} RSVPed for {data.event.title} on{' '}
               {eventWhen(data.event.startTime).date}.
             </Text>
+            {data.members.length > 8 ? (
+              <>
+                <TextInput
+                  {...keyboard.inputProps}
+                  style={styles.search}
+                  placeholder="Search by name"
+                  placeholderTextColor={colors.textFaint}
+                  value={q}
+                  onChangeText={setQ}
+                  autoCorrect={false}
+                  clearButtonMode="while-editing"
+                />
+                {keyboard.bar}
+              </>
+            ) : null}
             <ListGroup footer="Tap to remind. Members with the app get a push; everyone else gets an email.">
-              {data.members.map((m) => (
+              {term && !members.length ? <ListRow title={`No one matches “${q.trim()}”`} /> : null}
+              {members.map((m) => (
                 <ListRow
                   key={m.id}
                   left={<MemberAvatar member={m} size={36} />}
@@ -63,5 +86,6 @@ export default function AdminReminders() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.lg, gap: space.lg, paddingBottom: 140 },
-  intro: { color: colors.text, fontSize: 16, lineHeight: 23 }
+  intro: { color: colors.text, fontSize: 16, lineHeight: 23 },
+  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 12 }
 });

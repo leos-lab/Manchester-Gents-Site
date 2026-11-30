@@ -41,6 +41,16 @@ export function memberSince(iso) {
   return new Date(iso).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 }
 
+// "Bertie" from "Bertie Wooster", for action labels ("Make Bertie an admin").
+export function firstName(name = '') {
+  return name.trim().split(/\s+/)[0] || name;
+}
+
+// "20:14", for check-in times.
+export function clockTime(iso) {
+  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
 export function initials(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'MG';

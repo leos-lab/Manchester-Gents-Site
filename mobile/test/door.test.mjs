@@ -1,0 +1,110 @@
+// The door list's pure logic (src/lib/door.js): who's going, the count,
+// search and filters, optimistic ticks with rollback, and "on the night".
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyArrival,
+  doorCount,
+  doorCountLabel,
+  doorEvent,
+  doorGuests,
+  filterDoor,
+  isDoorTime,
+  markPending,
+  settlePending,
+  withPending
+} from '../src/lib/door.js';
+
+const attendee = (id, name, status = 'CONFIRMED', checkedInAt = null, extra = {}) => ({
+  status,
+  checkedInAt,
+  specialRequests: null,
+  member: { id, name, instagramHandle: name.toLowerCase().replace(/\s+/g, '_'), ...extra }
+});
+
+const attendees = [
+  attendee('c', 'Claude Rains', 'CONFIRMED', '2027-01-08T20:10:00Z'),
+  attendee('a', 'alfie Moon'),
+  attendee('w', 'Walter Waitlist', 'WAITLISTED'),
+  attendee('b', 'Bertie Wooster'),
+  attendee('x', 'Xavier Cancelled', 'CANCELLED')
+];
+
+test('door guests are the going members, in name order, with their check-in time', () => {
+  const guests = doorGuests(attendees);
+  assert.deepEqual(guests.map((g) => g.id), ['a', 'b', 'c']);
+  assert.equal(guests[2].checkedInAt, '2027-01-08T20:10:00Z');
+  assert.equal(guests[0].checkedInAt, null);
+});
+
+test('count and label: "1 of 3 here"', () => {
+  const count = doorCount(doorGuests(attendees));
+  assert.deepEqual(count, { here: 1, total: 3 });
+  assert.equal(doorCountLabel(count), '1 of 3 here');
+  assert.equal(doorCountLabel(doorCount([])), '0 of 0 here');
+});
+
+test('search by name or @handle, and the here / to come filters', () => {
+  const guests = doorGuests(attendees);
+  assert.deepEqual(filterDoor(guests, 'bert').map((g) => g.id), ['b']);
+  assert.deepEqual(filterDoor(guests, '@claude_').map((g) => g.id), ['c']);
+  assert.deepEqual(filterDoor(guests, '', 'here').map((g) => g.id), ['c']);
+  assert.deepEqual(filterDoor(guests, '', 'waiting').map((g) => g.id), ['a', 'b']);
+  assert.deepEqual(filterDoor(guests, 'nobody'), []);
+});
+
+test('a tick shows at once, and goes back if the call fails', () => {
+  const guests = doorGuests(attendees);
+  let pending = markPending({}, 'b', '2027-01-08T20:30:00Z', 1);
+  const shown = withPending(guests, pending);
+  assert.equal(shown.find((g) => g.id === 'b').checkedInAt, '2027-01-08T20:30:00Z');
+  assert.deepEqual(doorCount(shown), { here: 2, total: 3 });
+  // The server said no: dropping the pending tick restores the loaded value.
+  pending = settlePending(pending, 'b', 1);
+  assert.deepEqual(pending, {});
+  assert.equal(withPending(guests, pending).find((g) => g.id === 'b').checkedInAt, null);
+});
+
+test('an undo shows at once; success stores the server time', () => {
+  let guests = doorGuests(attendees);
+  let pending = markPending({}, 'c', null, 2);
+  assert.equal(withPending(guests, pending).find((g) => g.id === 'c').checkedInAt, null);
+  guests = applyArrival(guests, 'c', null);
+  pending = settlePending(pending, 'c', 2);
+  assert.equal(withPending(guests, pending).find((g) => g.id === 'c').checkedInAt, null);
+  assert.deepEqual(doorCount(withPending(guests, pending)), { here: 0, total: 3 });
+});
+
+test('a finished older call leaves a newer pending tick in place', () => {
+  const pending = markPending(markPending({}, 'a', 'T1', 1), 'a', null, 2);
+  assert.deepEqual(settlePending(pending, 'a', 1), pending);
+  assert.deepEqual(settlePending(pending, 'a', 2), {});
+});
+
+test('a reload under a pending tick keeps showing the tick', () => {
+  const pending = markPending({}, 'a', 'T', 3);
+  const reloaded = doorGuests(attendees); // server hasn't seen it yet
+  assert.equal(withPending(reloaded, pending).find((g) => g.id === 'a').checkedInAt, 'T');
+});
+
+test('on the night: from 6 hours before the start to 10 hours after', () => {
+  const start = Date.parse('2027-01-08T19:00:00Z');
+  const h = 3600 * 1000;
+  assert.equal(isDoorTime('2027-01-08T19:00:00Z', start - 7 * h), false);
+  assert.equal(isDoorTime('2027-01-08T19:00:00Z', start - 5 * h), true);
+  assert.equal(isDoorTime('2027-01-08T19:00:00Z', start + 9 * h), true);
+  assert.equal(isDoorTime('2027-01-08T19:00:00Z', start + 11 * h), false);
+  assert.equal(isDoorTime('not a date', start), false);
+});
+
+test('the admin home offers the nearest published event that is on', () => {
+  const now = Date.parse('2027-01-08T21:00:00Z');
+  const events = [
+    { id: 'next-week', startTime: '2027-01-15T19:00:00Z', published: true },
+    { id: 'tonight', startTime: '2027-01-08T19:00:00Z', published: true },
+    { id: 'draft', startTime: '2027-01-08T20:30:00Z', published: false }
+  ];
+  assert.equal(doorEvent(events, now).id, 'tonight');
+  assert.equal(doorEvent([events[0]], now), null);
+  assert.equal(doorEvent(undefined, now), null);
+});

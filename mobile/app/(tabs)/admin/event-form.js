@@ -42,6 +42,8 @@ export default function EventForm() {
     endTime: null,
     signupDeadline: null,
     capacity: '',
+    galleryUrl: '',
+    chatEnabled: true,
     published: false
   });
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
@@ -61,6 +63,8 @@ export default function EventForm() {
           endTime: event.endTime ? new Date(event.endTime) : null,
           signupDeadline: event.signupDeadline ? new Date(event.signupDeadline) : null,
           capacity: event.capacity ? String(event.capacity) : '',
+          galleryUrl: event.galleryUrl || '',
+          chatEnabled: event.chatEnabled !== false,
           published: event.published
         })
       )
@@ -76,6 +80,9 @@ export default function EventForm() {
     if (!/^[a-z0-9-]{3,}$/i.test(form.slug)) return Alert.alert('Check the web address', 'Use letters, numbers and dashes.');
     if (capacity !== undefined && !(capacity > 0)) return Alert.alert('Check the capacity', 'Use a whole number, or leave it blank.');
     if (form.endTime && form.endTime <= form.startTime) return Alert.alert('Check the times', 'The end must be after the start.');
+    if (form.galleryUrl.trim() && !/^https?:\/\/\S+$/i.test(form.galleryUrl.trim())) {
+      return Alert.alert('Check the gallery link', 'Use a full link starting with https://, or leave it blank.');
+    }
     setBusy(true);
     try {
       const fields = {
@@ -88,6 +95,8 @@ export default function EventForm() {
         endTime: form.endTime ? form.endTime.toISOString() : '',
         signupDeadline: form.signupDeadline ? form.signupDeadline.toISOString() : '',
         capacity,
+        galleryUrl: form.galleryUrl.trim(),
+        chatEnabled: form.chatEnabled,
         published: form.published
       };
       if (id) {
@@ -152,6 +161,24 @@ export default function EventForm() {
           value={form.capacity}
           onChangeText={set('capacity')}
           keyboardType="number-pad"
+        />
+        <SectionTitle>Photos</SectionTitle>
+        <Field
+          label="Gallery link"
+          hint="Only to use another event’s photo gallery. Leave blank for this event’s own."
+          value={form.galleryUrl}
+          onChangeText={set('galleryUrl')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+        />
+
+        <SectionTitle>Visibility</SectionTitle>
+        <ToggleRow
+          title="Night chat"
+          description="The chat for everyone going. Off hides it for everyone."
+          value={form.chatEnabled}
+          onValueChange={set('chatEnabled')}
         />
         <ToggleRow
           title="Published"

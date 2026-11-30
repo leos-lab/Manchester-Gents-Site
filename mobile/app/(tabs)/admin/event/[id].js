@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api, privateImage } from '../../../../src/lib/api';
 import { useLoader } from '../../../../src/lib/useLoader';
-import { eventWhen } from '../../../../src/lib/format';
+import { clockTime, eventWhen, firstName } from '../../../../src/lib/format';
+import { doorCount, doorCountLabel, doorGuests, isDoorTime } from '../../../../src/lib/door';
 import { Avatar } from '../../../../src/components/Avatar';
 import { Button } from '../../../../src/components/Button';
 import { Chip } from '../../../../src/components/Chip';
@@ -15,8 +16,8 @@ import { coverPosition } from '../../../../src/lib/cover';
 
 const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'Waitlist', CANCELLED: 'Cancelled' };
 
-// One event's admin workspace: details, cover, publishing and the guest list
-// with private reference photos for the door.
+// One event's admin workspace: details, cover, publishing, the guest list
+// with private reference photos, the door list, photos and the share card.
 export default function AdminEvent() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
@@ -40,6 +41,9 @@ export default function AdminEvent() {
   const when = eventWhen(event.startTime, event.endTime);
   const going = attendees.filter((a) => a.status === 'CONFIRMED');
   const waitlist = attendees.filter((a) => a.status === 'WAITLISTED');
+  const door = doorCount(doorGuests(attendees));
+  const onTheNight = isDoorTime(event.startTime);
+  const openDoor = () => router.push(`/admin/door?eventId=${event.id}`);
 
   const togglePublished = () =>
     run(() => api.admin.updateEvent(event.id, { published: !event.published }), 'Couldn’t update the event');
@@ -52,6 +56,16 @@ export default function AdminEvent() {
     Alert.alert(`Remove ${a.member.name}?`, 'They’ll be taken off the guest list and out of the event chat.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => run(() => api.admin.removeGuest(event.id, a.member.id), 'Couldn’t remove guest') }
+    ]);
+
+  // Off the waiting list: they're told straight away and the night's chat opens to them.
+  const moveToGoing = (a) =>
+    Alert.alert(`Move ${firstName(a.member.name)} to going?`, 'They get a notification and join the night’s chat.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Move to going',
+        onPress: () => run(() => api.admin.setGuestStatus(event.id, a.member.id, 'CONFIRMED'), `Couldn’t move ${firstName(a.member.name)}`)
+      }
     ]);
 
   const deleteEvent = () =>
@@ -86,10 +100,24 @@ export default function AdminEvent() {
         a.member.instagramHandle ? `@${a.member.instagramHandle}` : null,
         a.member.eventsAttended <= 1 ? 'First social' : `${a.member.eventsAttended} socials`,
         a.member.isPlaceholder ? 'Placeholder' : null,
-        a.specialRequests ? `Note: ${a.specialRequests}` : null
+        a.specialRequests ? `Note: ${a.specialRequests}` : null,
+        a.checkedInAt ? `Here since ${clockTime(a.checkedInAt)}` : null
       ]
         .filter(Boolean)
         .join(' · ')}
+      right={
+        a.status === 'WAITLISTED' ? (
+          <Pressable
+            onPress={() => moveToGoing(a)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.move, pressed && styles.movePressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`Move ${a.member.name} to going`}
+          >
+            <Text style={styles.moveText}>Move to going</Text>
+          </Pressable>
+        ) : undefined
+      }
       onPress={() =>
         Alert.alert(a.member.name, STATUS[a.status], [
           { text: 'View member', onPress: () => router.push(`/admin/member/${a.member.id}`) },
@@ -123,6 +151,7 @@ export default function AdminEvent() {
             </View>
           </View>
 
+          {onTheNight ? <Button title={`Door list · ${doorCountLabel(door)}`} onPress={openDoor} /> : null}
           <View style={styles.actions}>
             <Button title="Edit details" variant="secondary" style={styles.flex} onPress={() => router.push(`/admin/event-form?id=${event.id}`)} />
             <Button title={event.published ? 'Unpublish' : 'Publish'} variant="secondary" style={styles.flex} onPress={togglePublished} loading={busy} />
@@ -132,7 +161,8 @@ export default function AdminEvent() {
             <Button title="Event assets" variant="secondary" style={styles.flex} onPress={() => router.push(`/gallery/${event.id}?assets=1`)} />
           </View>
           <View style={styles.actions}>
-            <Button title="Add guests" style={styles.flex} onPress={() => router.push(`/admin/add-guests?eventId=${event.id}`)} />
+            <Button title="Add guests" variant={onTheNight ? 'secondary' : 'primary'} style={styles.flex} onPress={() => router.push(`/admin/add-guests?eventId=${event.id}`)} />
+            {onTheNight ? null : <Button title="Door list" variant="secondary" style={styles.flex} onPress={openDoor} />}
           </View>
 
           <ListGroup title={`Going · ${going.length}`} footer={going.length ? 'Tap a guest to view or remove them.' : undefined}>
@@ -142,7 +172,8 @@ export default function AdminEvent() {
 
           <ListGroup>
             <ListRow title="View as members see it" onPress={() => router.push(`/event/${event.id}`)} />
-            <ListRow title="Event photos" onPress={() => router.push(`/gallery/${event.id}`)} />
+            <ListRow title="Photos" subtitle="Feature photos, choose the cover, hide photos" onPress={() => router.push(`/admin/photos?eventId=${event.id}`)} />
+            <ListRow title="Share card" subtitle="What a link to this night shows when shared" onPress={() => router.push(`/admin/share-card?eventId=${event.id}`)} />
             <ListRow title="Delete event" destructive chevron={false} onPress={deleteEvent} />
           </ListGroup>
         </Content>
@@ -161,5 +192,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   actions: { flexDirection: 'row', gap: space.md },
   flex: { flex: 1, paddingHorizontal: space.md },
-  reference: { width: 48, height: 48, borderRadius: radius.sm }
+  reference: { width: 48, height: 48, borderRadius: radius.sm },
+  move: { backgroundColor: 'rgba(255, 212, 96, 0.16)', borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },
+  movePressed: { opacity: 0.7 },
+  moveText: { color: colors.gold, fontSize: 13, fontWeight: '600' }
 });

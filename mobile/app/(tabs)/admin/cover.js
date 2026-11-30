@@ -20,15 +20,19 @@ const CENTRE = { x: 50, y: 50 };
 //    upload a new one (it goes into Event assets).
 // 2. Crop: tap the photo where the cover should centre; the preview shows the
 //    16:9 cover exactly as it will appear. Nothing changes until "Use as cover".
+//
+// From the night's photos (admin/photos), ?photo=<url> (with photoWidth and
+// photoHeight when known) opens straight at step 2 for that photo.
 export default function CoverPicker() {
-  const { eventId, current } = useLocalSearchParams();
+  const { eventId, current, photo, photoWidth, photoHeight } = useLocalSearchParams();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const padding = useSheetPadding(space.lg);
+  const given = photo ? { width: Number(photoWidth) || null, height: Number(photoHeight) || null } : null;
   const [sections, setSections] = useState(null);
-  const [chosen, setChosen] = useState(null); // photo being cropped
+  const [chosen, setChosen] = useState(photo ? { id: 'given', full: photo, width: given.width, height: given.height } : null); // photo being cropped
   const [focus, setFocus] = useState(CENTRE);
-  const [size, setSize] = useState(null); // chosen photo's pixel size
+  const [size, setSize] = useState(given?.width && given?.height ? given : null); // chosen photo's pixel size
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 

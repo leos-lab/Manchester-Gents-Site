@@ -125,11 +125,25 @@ export const api = {
     addGuestByHandle: (id, instagramHandle) =>
       request(`/api/admin/events/${enc(id)}/attendees`, { method: 'POST', body: { instagramHandle } }),
     removeGuest: (id, userId) => request(`/api/admin/events/${enc(id)}/attendees/${enc(userId)}`, { method: 'DELETE' }),
+    // status: 'CONFIRMED' (going) | 'WAITLISTED' | 'CANCELLED'
+    setGuestStatus: (id, userId, status) =>
+      request(`/api/admin/events/${enc(id)}/attendees/${enc(userId)}`, { method: 'PATCH', body: { status } }),
+    // The door list: { userId, checkedInAt } (null after undoing).
+    door: (id, userId, arrived) =>
+      request(`/api/v1/admin/events/${enc(id)}/door`, { method: 'POST', body: { userId, arrived } }),
+    // Photo curation: featured photos (in order), hiding a gallery photo, and
+    // the share card's text (the image is /events/:slug/opengraph-image).
+    setFeaturedPhotos: (id, photoIds) =>
+      request(`/api/admin/events/${enc(id)}/featured-photos`, { method: 'PUT', body: { photoIds } }),
+    hidePhoto: (photoId) => request(`/api/admin/photos/${enc(photoId)}`, { method: 'DELETE' }),
+    setShareCard: (id, fields) => request(`/api/events/${enc(id)}/og`, { method: 'PATCH', body: fields }),
 
     members: (q = '', { placeholders = false } = {}) =>
       request(`/api/v1/admin/members?q=${enc(q)}${placeholders ? '&placeholders=1' : ''}`),
     member: (id) => request(`/api/v1/admin/members/${enc(id)}`),
     updateMember: (id, fields) => request(`/api/admin/members/${enc(id)}`, { method: 'PATCH', body: fields }),
+    // role: 'ADMIN' | 'MEMBER'
+    setRole: (id, role) => request(`/api/v1/admin/members/${enc(id)}`, { method: 'PATCH', body: { role } }),
     resetLink: (id) => request(`/api/admin/members/${enc(id)}/reset-link`, { method: 'POST' }),
     deleteMember: (id) => request(`/api/admin/members/${enc(id)}`, { method: 'DELETE' }),
     unbanFromChat: (id) => request(`/api/admin/members/${enc(id)}/chat-ban`, { method: 'DELETE' }),
@@ -160,6 +174,12 @@ export const api = {
 export function privateImage(path) {
   if (!path) return null;
   return { uri: `${API_URL}${path}`, headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined };
+}
+
+// An event's share image (public, 1200x630). `version` busts the image cache
+// after the text changes.
+export function shareImageUrl(slug, version = '') {
+  return `${API_URL}/events/${enc(slug)}/opengraph-image${version ? `?v=${enc(version)}` : ''}`;
 }
 
 // Uploads a picked image straight to Pinstripe using the target from the API.

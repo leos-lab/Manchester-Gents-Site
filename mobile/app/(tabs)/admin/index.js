@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { eventWhen, memberSince } from '../../../src/lib/format';
+import { doorEvent } from '../../../src/lib/door';
 import { MemberAvatar } from '../../../src/components/MemberAvatar';
 import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
@@ -13,7 +14,12 @@ import { colors, space } from '../../../src/theme';
 // The admin control room: what needs doing, then every admin workspace.
 export default function AdminHome() {
   const router = useRouter();
-  const { data, error, refreshing, refresh } = useLoader(() => api.admin.overview());
+  // The night's door list goes first while an event is on (the overview only
+  // lists events that haven't started, so the full list is checked too).
+  const { data, error, refreshing, refresh } = useLoader(async () => {
+    const [overview, all] = await Promise.all([api.admin.overview(), api.admin.events().catch(() => null)]);
+    return { ...overview, tonight: doorEvent(all?.events || overview.upcoming) };
+  });
 
   return (
     <ScrollView
@@ -30,6 +36,16 @@ export default function AdminHome() {
 
         {data ? (
           <>
+            {data.tonight ? (
+              <ListGroup title="On the night">
+                <ListRow
+                  symbol="checkmark.circle"
+                  title={`Door list: ${data.tonight.title}`}
+                  subtitle="Tick people off as they arrive"
+                  onPress={() => router.push(`/admin/door?eventId=${data.tonight.id}`)}
+                />
+              </ListGroup>
+            ) : null}
             <View style={styles.tiles}>
               <StatTile value={data.openReports} label="Reports to review" tone="alert" onPress={() => router.push('/admin/reports')} />
               <StatTile value={data.newMembers.length} label="New members (2 weeks)" onPress={() => router.push('/admin/members')} />
