@@ -212,7 +212,9 @@ test('cancelling an RSVP takes you out of the event chat', { skip }, async () =>
   await removed;
   const refused = await ctx.chatB.request({ type: 'send', roomId: ctx.roomId, clientId: clientId(), body: 'E2E after cancel' });
   assert.equal(refused.type, 'error');
-  const { json } = await ctx.B('GET', `/api/v1/events/${ctx.event.id}`);
+  const detail = await ctx.B('GET', `/api/v1/events/${ctx.event.id}`);
+  assert.equal(detail.status, 200, JSON.stringify(detail.json));
+  const { json } = detail;
   assert.equal(json.event.myRsvp, null);
   assert.equal(json.event.canChat, false);
 });
