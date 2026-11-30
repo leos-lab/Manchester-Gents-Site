@@ -31,11 +31,12 @@ The 7 Nov database move switched prod but not the Vercel `mg-dev` and `mg-uat` p
   - Migration `20261130120000` is applied on dev.
   - All 14 e2e tests pass against dev.manchestergents.com.
   - Anything written to Neon dev between 7 and 30 Nov wasn't copied across.
-- [ ] **UAT, still on Neon.** TestFlight testers' sign-ups and RSVPs since 7 Nov are there, so re-sync before switching:
-  1. Neon console → project `polished-queen-68642608` → UAT branch (`ep-autumn-surf`) → copy the **direct** (non-pooler) connection string.
-  2. On the N100: `cd /opt/pinstripehq-db && bin/pgdb import manchester_gents_uat --replace`, then paste that string. It backs up first.
-  3. Then switch `mg-uat`'s `DATABASE_URL` / `DIRECT_DATABASE_URL` to `bin/pgdb url manchester_gents_uat` and redeploy `uat`. Claude can do this step.
-- [ ] Then delete the Neon project. It was due about 21 Nov.
+- ✅ **UAT fixed 2026-11-30:**
+  - `mg-uat` now points at `manchester_gents_uat`, and the `uat` branch (`0384de9`) is redeployed.
+  - All 14 e2e tests pass against uat.manchestergents.com.
+  - Leo chose not to re-sync from Neon. Only prod data matters, and prod (`mg-new`) has been on `manchester_gents_prod` since 7 Nov (checked 2026-11-30).
+- ✅ Prod confirmed on PinstripeHQ DB, so nothing live uses Neon any more.
+- [ ] Delete the Neon project `polished-queen-68642608` in the Neon console. Nothing uses it now.
 
 ## 2. Check the UAT website (15 min)
 
