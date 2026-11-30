@@ -61,7 +61,7 @@ export default function ProfileDetails({ user }) {
             </dd>
           </dl>
           <p className={ui.hint} style={{ marginTop: '0.75rem', maxWidth: '40rem' }}>
-            Your reference photo is a suited shot that helps the team recognise you when editing event photos. Only admins can see it.
+            Your reference photo shows your face, or something that makes you easy to recognise. The team uses it if there’s a question about a photo or a review. Only the team can see it.
           </p>
           <div className={ui.row} style={{ marginTop: '1rem' }}>
             <button type="button" ref={editButton} className={ui.secondary} onClick={open}>

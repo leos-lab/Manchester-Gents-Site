@@ -12,7 +12,7 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 const REFERENCE_NOTE =
-  'Upload a suited photo so the admin team can recognise you when editing event imagery. We keep the original private — only the team can access it.';
+  'Upload a clear photo that shows your face, or something that makes you easy to recognise (suit or no suit). The team uses it to recognise you if there’s a question about a photo or a review. Only the team can see it.';
 
 export default function ProfilePhotoUploader({
   value,
