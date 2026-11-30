@@ -33,6 +33,6 @@ echo "Building $(git rev-parse --short HEAD) for $STAGE"
 npx opennextjs-cloudflare build
 case "$ACTION" in
   build) ;;
-  deploy) npx opennextjs-cloudflare deploy -- "${ENV_ARG[@]}" ;;
+  deploy) npx opennextjs-cloudflare deploy -- ${ENV_ARG[@]+"${ENV_ARG[@]}"} ;;
   *) echo "Unknown action $ACTION" >&2; exit 1 ;;
 esac
