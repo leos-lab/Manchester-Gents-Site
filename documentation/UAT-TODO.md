@@ -22,18 +22,20 @@ Work through these in order. A ✅ means it's already done. **Tell Claude** mean
 
 ---
 
-## ⚠️ Found 2026-11-30: dev and UAT sites aren't on the new databases
+## ⚠️ Dev and UAT sites were still on Neon (found 2026-11-30)
 
-`manchester_gents_dev` and `manchester_gents_uat` on PinstripeHQ DB have had **no writes from the websites since the move on 7 Nov 2026**. The only writes on dev are the e2e test members. `dev.manchestergents.com` also rejects members who exist only in `manchester_gents_dev`.
+The 7 Nov database move switched prod but not the Vercel `mg-dev` and `mg-uat` projects. Their `DATABASE_URL` still pointed at Neon, while the N100 chat servers used the new PinstripeHQ databases.
 
-So the Vercel `mg-dev` and `mg-uat` projects are most likely still on the old Neon databases. The chat servers on the N100 do use the new ones, so:
-- Anyone who joined or RSVPed on dev or UAT since 7 Nov is missing from chat.
-- Both sites break when Neon is deleted.
-
-**Fix (needs Leo):**
-1. In Vercel, set `DATABASE_URL` and `DIRECT_URL` for `mg-dev` and `mg-uat` to the `bin/pgdb url manchester_gents_<env>` values, and the function region to `lhr1`. Redeploy both.
-2. Check whether anything written on Neon since 7 Nov needs copying across first.
-3. Check which database prod (`mg-new`) uses.
+- ✅ **Dev fixed 2026-11-30:**
+  - `mg-dev` `DATABASE_URL` / `DIRECT_DATABASE_URL` now point at `manchester_gents_dev`, and `dev` (`f2a3953`) is redeployed.
+  - Migration `20261130120000` is applied on dev.
+  - All 14 e2e tests pass against dev.manchestergents.com.
+  - Anything written to Neon dev between 7 and 30 Nov wasn't copied across.
+- [ ] **UAT, still on Neon.** TestFlight testers' sign-ups and RSVPs since 7 Nov are there, so re-sync before switching:
+  1. Neon console → project `polished-queen-68642608` → UAT branch (`ep-autumn-surf`) → copy the **direct** (non-pooler) connection string.
+  2. On the N100: `cd /opt/pinstripehq-db && bin/pgdb import manchester_gents_uat --replace`, then paste that string. It backs up first.
+  3. Then switch `mg-uat`'s `DATABASE_URL` / `DIRECT_DATABASE_URL` to `bin/pgdb url manchester_gents_uat` and redeploy `uat`. Claude can do this step.
+- [ ] Then delete the Neon project. It was due about 21 Nov.
 
 ## 2. Check the UAT website (15 min)
 
