@@ -38,7 +38,7 @@
       "name": "mg-site-uat",
       "workers_dev": true,
       "preview_urls": false,
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "HYPERDRIVE_ID_UAT" }],
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "8d77fe4456c14694b1436eadb1f89c8d" }],
       "vars": {
         "NEXTAUTH_URL": "https://uat.manchestergents.com",
         "CHAT_SERVER_URL": "wss://chat-uat.manchestergents.com/ws",
