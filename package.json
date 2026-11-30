@@ -20,7 +20,8 @@
     "cf:build:uat": "bash scripts/cf.sh build uat",
     "cf:deploy:uat": "bash scripts/cf.sh deploy uat",
     "cf:build:prod": "bash scripts/cf.sh build prod",
-    "cf:deploy:prod": "bash scripts/cf.sh deploy prod"
+    "cf:deploy:prod": "bash scripts/cf.sh deploy prod",
+    "cf:e2e:local": "bash scripts/cf-local-e2e.sh"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.20.19",
