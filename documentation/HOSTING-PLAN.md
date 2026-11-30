@@ -132,6 +132,32 @@ go-ahead.
 4. Shut the MG Vercel projects down; downgrade or cancel Vercel once the other CPU-heavy
    project is dealt with.
 
+## Gaps found (2026-11-30)
+
+Before UAT moves:
+- [ ] Uploads on Workers aren't tested yet: profile and reference photo, avatar, chat images, event cover, gallery upload. The e2e suite doesn't cover them.
+- [ ] Admin flows on Workers: create or edit an event (sends the "new event" push), RSVP reminders (push, then email for each member: check MXroute's sending limits, because worker-mailer opens a new SMTP connection per email), and chat moderation. This needs an admin test account on dev.
+- [ ] Rollback steps written down (below).
+
+Before prod cutover:
+- [ ] **Bare domain → www:** Vercel currently redirects manchestergents.com to www. On Workers, add both hostnames as custom domains, plus a redirect rule (Cloudflare Redirect Rule or middleware), and set `NEXTAUTH_URL` to the www address.
+- [ ] Check prod's public build settings (`cloudflare/prod.build.env`, coming-soon) against Vercel `mg-new`.
+- [ ] Prod chat server (chat.manchestergents.com); Pinstripe CORS and chat `ALLOWED_ORIGINS` for prod.
+- [ ] Prod database: back up, then run the 28+ migrations `main` is missing (Leo's go-ahead), then a prod e2e smoke test with read-only checks and no test members.
+- [ ] Members are signed out of the website once (new `NEXTAUTH_SECRET`). Instagram automation and Make.com stop on prod (welcome and reminder emails replace them). Tell members.
+- [ ] Retire mg_automations once prod runs the new code (Phase 4 becomes simply turning it off).
+- [ ] Share images are generated per request (2–3 s, CPU-heavy). Event images have `revalidate = 0`; consider caching them for an hour.
+
+Small, already missing on Vercel too:
+- [ ] No favicon, `manifest.json` or `sitemap.xml` (404 on prod).
+- [ ] Dev and UAT have no `noindex`. robots.txt is Cloudflare's managed one, so search engines can index the test sites.
+- [ ] No uptime alerting: nothing tells Leo when the N100 or the site is down. Maintenance mode only covers what visitors see.
+
+## Rollback
+
+- Dev or UAT: in Cloudflare, remove the Worker's custom domain, then recreate the CNAME to Vercel (dev was `7692c999b3cbbb24.vercel-dns-016.com`). Vercel `mg-dev`/`mg-uat` stay deployed until a week after prod moves.
+- Prod: keep `mg-new` deployed for a week after cutover; DNS back to Vercel is one record change.
+
 ## Later
 
 - Amazon SES (via a `mail.pinstripehq.com` gateway Worker, MXroute as fallback) when
