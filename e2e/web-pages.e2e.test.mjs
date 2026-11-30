@@ -106,3 +106,12 @@ test('rate limit: a burst of password resets is cut off (Workers only)', async (
   }
   assert.ok(codes.includes(429), `no 429 in ${codes.join(',')}`);
 });
+
+test('sitemap lists the public pages and events', async () => {
+  const res = await fetch(`${s.baseUrl}/sitemap.xml`);
+  assert.equal(res.status, 200);
+  const xml = await res.text();
+  assert.match(xml, /<urlset/);
+  assert.match(xml, /\/events<\/loc>/);
+  assert.ok(!xml.includes('e2e-'), 'test events must not be in the sitemap');
+});
