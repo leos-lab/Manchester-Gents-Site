@@ -44,6 +44,24 @@ Status 2026-11-30: items 1 and 2 committed on `dev` (`7dc37cf`, `b1088a5`) and p
 
 ## Phase 1: port the site to Cloudflare Workers (on `dev`)
 
+**Status 2026-11-30 (decisions: Next 15 yes; outage = maintenance page only):**
+- ✅ Next 15.5 / React 19 (`e940be1`).
+- ✅ Prisma 6.19 engine-free client + `@prisma/adapter-pg`; per-request client on the `HYPERDRIVE` binding (`lib/prisma.js`).
+- ✅ Email: nodemailer on Node, `worker-mailer` on Workers (`lib/email.js`). Not yet tested against MXroute from a real Worker.
+- ✅ `wrangler.jsonc` (Workers `mg-site-dev` / `mg-site-uat` / `mg-site`), `open-next.config.ts`, and `cloudflare/<env>.build.env` for public build settings.
+  - `npm run cf:build:<env>` / `cf:deploy:<env>` builds committed code only, and moves `.env` aside during the build.
+- ✅ Image optimisation off; `MAINTENANCE_MODE` is read per request.
+- ✅ `npm run cf:e2e:local`: the built Worker in local workerd, on the dev DB → **34/36 pass** (2 maintenance skips).
+- Upload size 3.5 MB gzip: needs **Workers Paid** (free plan limit is 3 MB).
+- [ ] Leo: `npx wrangler login`, then confirm the account is on Workers Paid.
+- [ ] Then:
+  - create Hyperdrive configs (dev/uat/prod) and put Worker secrets
+  - deploy dev to workers.dev and run e2e against it
+  - send a test email through MXroute
+- [ ] Cache the middleware's settings lookups (below).
+- [ ] Add the Workers hostnames to Pinstripe `CORS_ALLOWED_ORIGINS` and chat `ALLOWED_ORIGINS`.
+- Website sessions: `NEXTAUTH_SECRET` can't be read back from Vercel, so the Workers sites get new ones. Members are signed out of the **website** once at cutover; app tokens use `CHAT_TOKEN_SECRET` and are unaffected.
+
 Found in Phase 0: the middleware makes 2–3 internal requests on every page and API call
 (`/api/coming-soon`, `/api/session-version`, and `/api/photo-notice` or `/api/beta-access`),
 which is why those two routes top Vercel's invocation list. On Workers, read these settings
