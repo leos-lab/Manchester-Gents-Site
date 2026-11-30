@@ -6,15 +6,15 @@
 // database whose name doesn't end in _dev or _uat.
 //
 //   node e2e/setup.mjs
-import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { loadSettings } from './lib.mjs';
+import { createPrismaClient } from '../lib/prisma.js';
 
 const s = loadSettings();
 if (!s.ready) throw new Error(`Test members not set: fill E2E_A_* and E2E_B_* in ${s.file}`);
 
-const prisma = new PrismaClient();
-const [{ db }] = await prisma.$queryRaw`select current_database() as db`;
+const prisma = createPrismaClient();
+const [{ db }] = await prisma.$queryRaw`select current_database()::text as db`;
 if (!/_(dev|uat)$/.test(db)) throw new Error(`Refusing to set up e2e data in database "${db}".`);
 
 const now = new Date();

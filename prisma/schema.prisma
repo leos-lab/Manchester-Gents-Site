@@ -1,5 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  // No native query engine: runs on Cloudflare Workers through @prisma/adapter-pg (lib/prisma.js).
+  engineType = "client"
 }
 
 datasource db {
