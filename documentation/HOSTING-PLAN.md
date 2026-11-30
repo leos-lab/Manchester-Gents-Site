@@ -63,7 +63,14 @@ Status 2026-11-30: items 1 and 2 committed on `dev` (`7dc37cf`, `b1088a5`) and p
   - **Turn caching off** (`--caching-disabled true`). Otherwise reads right after a write come back stale.
   - Point Hyperdrive at the **transaction-mode pool** (`manchester_gents_<env>`, the `DATABASE_URL` database), not `_direct`. The `_direct` pools are session mode with 5 connections, and Hyperdrive filled them (PgBouncer `query_wait_timeout`).
   - worker-mailer: import `worker-mailer/dist/index.mjs` (its CommonJS build breaks in a Worker), and pass addresses as `{ name, email }`.
-- [ ] UAT and prod: Hyperdrive configs, secrets, Workers.
+- ✅ **dev.manchestergents.com moved to the Worker** (2026-11-30, Leo's go-ahead). The Vercel CNAME was deleted (it was `7692c999b3cbbb24.vercel-dns-016.com`, DNS-only), and the Worker owns the hostname as a custom domain.
+- ✅ Middleware keeps site-wide settings for 10 s per instance; `/events` went from about 0.46 s to about 0.2 s.
+- ✅ The Worker hostnames are in chat `ALLOWED_ORIGINS` (dev/uat) and Pinstripe `CORS_ALLOWED_ORIGINS`. Backups are `*.bak-2026-11-30-workers*` on the N100.
+- ✅ **UAT Worker ready at https://mg-site-uat.leoleung.workers.dev**: Hyperdrive `mg-uat` (`8d77fe4456c14694b1436eadb1f89c8d`), e2e 34/36. Maintenance mode was also checked on it (`MAINTENANCE_MODE=1` → 503s), then turned off.
+  - It runs `dev` code on the UAT database, which works because the code doesn't need the dropped columns.
+  - `uat.manchestergents.com` is still on Vercel.
+- [ ] Leo: OK to move `uat.manchestergents.com` (testers use it)? First promote `dev` → `uat`, run migration `20261130120000` on UAT after the switch, then delete the UAT Vercel CNAME and add the custom domain.
+- [ ] Prod: Hyperdrive and Worker, at cutover (Phase 5).
 - [ ] Cache the middleware's settings lookups (below).
 - [ ] Add the Workers hostnames to Pinstripe `CORS_ALLOWED_ORIGINS` and chat `ALLOWED_ORIGINS`.
 - Website sessions: `NEXTAUTH_SECRET` can't be read back from Vercel, so the Workers sites get new ones. Members are signed out of the **website** once at cutover; app tokens use `CHAT_TOKEN_SECRET` and are unaffected.
@@ -97,6 +104,18 @@ Rate limits (Cloudflare rules and/or in the Worker) on:
 - `/api/profile/photo` (accepts uploads without sign-in, needed for registration)
 - Pinstripe's public upload endpoint (open upload token)
 - Pinstripe's gallery list API (public to anyone who knows an event slug)
+
+**Proposal (2026-11-30, needs Leo's OK):**
+- Website: use the Workers **Rate Limiting binding** (`ratelimits` in `wrangler.jsonc`, keyed by `cf-connecting-ip`) in a small helper called from the three open routes:
+  - `/api/profile/photo`: 10 per 10 min per IP
+  - `/api/register`: 5 per 10 min
+  - `/api/auth/forgot-password`: 5 per 10 min
+  - Over the limit, return 429 with a friendly message.
+  - On Node (`next dev`), the helper does nothing.
+- Pinstripe (api.pinstripehq.com) is on the N100 behind Nginx Proxy Manager, not Cloudflare. Two options:
+  - an NPM/Nginx `limit_req` on `/api/public/upload-token` and the gallery list
+  - proxy api.pinstripehq.com through Cloudflare (orange cloud) and use a free WAF rate-limit rule
+- Questions for Leo: are those numbers OK? For Pinstripe, Nginx limits or Cloudflare proxy?
 
 ## Phase 4: secrets out of plain text
 

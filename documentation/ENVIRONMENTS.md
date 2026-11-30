@@ -5,7 +5,7 @@ Three environments, each with its own database, chat server, photo site and app 
 | | Dev | UAT | Prod |
 |---|---|---|---|
 | Git branch | `dev` | `uat` | `main` |
-| Website | Vercel `mg-dev` → dev.manchestergents.com (and `next dev` on your Mac) | Vercel `mg-uat` → uat.manchestergents.com | Vercel `mg-new` → manchestergents.com |
+| Website | **Cloudflare Worker `mg-site-dev`** → dev.manchestergents.com (since 2026-11-30; and `next dev` on your Mac) | Vercel `mg-uat` → uat.manchestergents.com (Worker `mg-site-uat` ready at mg-site-uat.leoleung.workers.dev) | Vercel `mg-new` → manchestergents.com |
 | Database (PinstripeHQ DB on the N100) | `manchester_gents_dev` | `manchester_gents_uat` | `manchester_gents_prod` |
 | Chat server (N100, `mg-chat`) | `chat-dev` service + `tunnel-dev`, chat-dev.manchestergents.com | `chat-uat` service + `tunnel-uat`, chat-uat.manchestergents.com | not set up yet (chat.manchestergents.com is kept for it) |
 | Pinstripe site | `manchestergents-dev` (parent: live) | `manchestergents-uat` (parent: live) | `manchestergents` |
@@ -20,6 +20,7 @@ All apps are called MCR Gents and install side by side.
 
 - Never run migrations against `production`. Migrate dev, then UAT, over the direct (non-pooler) URL. Before each one, check the host.
 - Dev and UAT hold real member emails, and since 2026-11-01 they email members for real (`EMAIL_FROM` says which site sent it). All three send through heracles.mxrouting.net as leoleung@manchestergents.com. To send every email to one test inbox instead, set `EMAIL_REDIRECT_TO`.
+- **Dev deploys to Cloudflare:** `npm run cf:deploy:dev`. It builds committed code only and needs `npx wrangler login` once on the Mac. Worker settings are in `wrangler.jsonc`, public build settings in `cloudflare/<env>.build.env`, and secrets are Worker secrets. The database is reached through Hyperdrive (`mg-dev`, `mg-uat`). See `documentation/HOSTING-PLAN.md`. Vercel `mg-dev` is no longer on the dev domain and is kept only to roll back.
 - The repo folder is linked to `mg-uat`, so UAT deploys with `vercel deploy --prod` from the `uat` branch. Dev deploys the same way with `VERCEL_ORG_ID=team_gzMFZFoU3wYdvn9FFFcnRaH5 VERCEL_PROJECT_ID=prj_JSwwfxdCcf73ANy3PzLLI1eWXw2g` set. `.vercelignore` keeps the app and chat server out of the upload.
 - Dev and UAT Pinstripe sites have the live site as their parent. They show all live events and photos, which are marked `inherited`, and their databases keep the live photo ids. Uploads go to their own site and folder. Uploading to a live event creates the site's own event of the same name, so those photos never land in the live event.
 - Deletes and photo changes always pass `?site=<own slug>`. Pinstripe refuses them for a photo from another site, so dev and UAT can never change live photos. Keep that query parameter on any new Pinstripe change call.
