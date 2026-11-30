@@ -1,0 +1,19 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Uptime monitor: npx wrangler deploy (from this folder). See index.js.
+  // Secrets: ALERT_TO, SMTP_USER, SMTP_PASS.
+  "name": "mg-uptime",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "kv_namespaces": [{ "binding": "STATE", "id": "9c4aec58f9984ac9865e1b08de3a7af3" }],
+  "observability": { "enabled": true },
+  "vars": {
+    "SMTP_HOST": "heracles.mxrouting.net",
+    "SMTP_PORT": "465",
+    "ALERT_FROM": "info@manchestergents.com"
+  }
+}
