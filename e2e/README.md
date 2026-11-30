@@ -10,6 +10,7 @@ These check what the MCR Gents app does, against a running website and chat serv
 - DMs with block and unblock
 - push tokens
 - cancelling an RSVP, which takes you out of the chat
+- maintenance mode (`maintenance.e2e.test.mjs`): `/api/health` is 200 on a normal site. With `E2E_MAINTENANCE_URL` pointing at a site started with `MAINTENANCE_MODE=1`, `/api/health` and `/api/v1/*` answer 503 `{ maintenance: true }`, which shows the app's "Back shortly" screen.
 
 They are plain `node:test` files with no extra packages (Node 22+).
 
