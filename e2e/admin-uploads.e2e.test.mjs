@@ -66,7 +66,7 @@ test('avatar: signed upload straight to Pinstripe, set, then remove', { skip }, 
   const up = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
   const uploaded = await up.json();
   assert.ok(up.ok, `Pinstripe upload → ${up.status} ${JSON.stringify(uploaded)}`);
-  const photoId = uploaded.photo?.id || uploaded.id;
+  const photoId = uploaded.data?.id || uploaded.photo?.id || uploaded.id;
   assert.ok(photoId, `no photo id in ${JSON.stringify(uploaded)}`);
 
   const set = await ctx.A('PUT', '/api/v1/me/avatar', { photoId: String(photoId) });

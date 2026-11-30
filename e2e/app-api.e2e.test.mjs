@@ -49,6 +49,13 @@ test('sign-in returns a token, the member and the chat address', { skip }, async
   assert.match(ctx.a.chatUrl || '', /^wss?:\/\//, 'login must return chatUrl (CHAT_SERVER_URL on the site)');
 });
 
+test('the site is wired to its own environment (dev → chat-dev, uat → chat-uat)', { skip }, async () => {
+  const host = new URL(s.baseUrl).hostname;
+  const stage = host.startsWith('dev.') || host.includes('-dev.') ? 'dev' : host.startsWith('uat.') || host.includes('-uat.') ? 'uat' : null;
+  if (!stage) return;
+  assert.ok(new URL(ctx.a.chatUrl).hostname.startsWith(`chat-${stage}.`), `${host} returned chat server ${ctx.a.chatUrl}`);
+});
+
 test('me: read and update own profile', { skip }, async () => {
   const me = await ctx.A('GET', '/api/v1/me');
   assert.equal(me.status, 200);
