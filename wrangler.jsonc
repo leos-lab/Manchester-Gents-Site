@@ -14,6 +14,7 @@
   "observability": { "enabled": true },
   "workers_dev": true,
   "preview_urls": false,
+  "routes": [{ "pattern": "dev.manchestergents.com", "custom_domain": true }],
   // Postgres on PinstripeHQ DB (db.pinstripehq.com) through Hyperdrive.
   "hyperdrive": [
     {
