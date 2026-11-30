@@ -15,7 +15,7 @@ instead of errors. Each deploy, server change and prod migration waits for Leo's
 
 ## Phase 0: before the app build (urgent, small)
 
-Status 2026-11-30: items 1 and 2 built and tested locally (not committed or deployed).
+Status 2026-11-30: items 1 and 2 committed on `dev` (`7dc37cf`, `b1088a5`) and pushed, **not deployed** yet. The maintenance e2e tests pass against a local `MAINTENANCE_MODE=1` site.
 - `/api/health` (`lib/health.js`): 200 when the database answers, 503 `{ maintenance: true }`
   when it doesn't or `MAINTENANCE_MODE=1` is set. Photos are reported but never fail it.
 - `/api/v1` and every `/api/*` call answer 503 `{ maintenance: true }` when the database is down
@@ -23,14 +23,14 @@ Status 2026-11-30: items 1 and 2 built and tested locally (not committed or depl
   `/coming-soon` with 200 HTML, which the app read as success with empty data.
 - App: `mobile/src/lib/maintenance.js` + `MaintenanceScreen.js` cover the app with "Back
   shortly", polling `/api/health` every 20 s; any other 5xx triggers one health check.
-  `mobile/test/maintenance.test.mjs` (7 tests). Not yet seen on a device or simulator.
-- Known gap: native sheets and full-screen modals sit above the overlay on iOS.
+  `mobile/test/maintenance.test.mjs` (7 tests). Checked in the iOS simulator: it's a full-screen
+  modal (above sheets), and screens reload when the site is back.
 - Pages still redirect to `/coming-soon` when the database is down; Phase 2 replaces that.
 
 1. App: when `/api/v1` answers 503 `{ maintenance: true }`, show a branded "back shortly"
    screen that retries by itself. Must be in the build submitted to the stores.
 2. Website: `/api/health` checks the database and Pinstripe with a 2 s timeout.
-3. Finish e2e tests and ship the app builds.
+3. ✅ e2e tests (`e2e/`, 14 app + 4 maintenance). Still to do: ship the app builds.
 
 ## Phase 1: port the site to Cloudflare Workers (on `dev`)
 
