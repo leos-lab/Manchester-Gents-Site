@@ -11,6 +11,7 @@ import { ChatProvider } from '../src/context/ChatContext';
 import { registerForPush, notificationPath } from '../src/lib/push';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
+import { useMaintenanceRecoveries } from '../src/lib/maintenance';
 import { stackScreenOptions, sheetOptions } from '../src/navigation';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -90,6 +91,8 @@ function Navigator() {
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Thelorin: require('../assets/fonts/Thelorin.otf') });
+  // After maintenance, start the screens afresh so they reload their data.
+  const recoveries = useMaintenanceRecoveries();
   if (!fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.navy }}>
@@ -97,7 +100,7 @@ export default function RootLayout() {
         <AuthProvider>
           <ChatProvider>
             <StatusBar style="light" />
-            <Navigator />
+            <Navigator key={recoveries} />
             <MaintenanceOverlay />
           </ChatProvider>
         </AuthProvider>

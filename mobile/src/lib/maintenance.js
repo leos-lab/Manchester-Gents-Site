@@ -6,6 +6,9 @@ import { API_URL } from '../config';
 
 let active = false;
 let message = null;
+// Counts recoveries, so the app can reload its screens (and their data) once
+// the site is back.
+let recoveries = 0;
 const listeners = new Set();
 
 function emit() {
@@ -23,6 +26,7 @@ export function leaveMaintenance() {
   if (!active) return;
   active = false;
   message = null;
+  recoveries += 1;
   emit();
 }
 
@@ -38,6 +42,11 @@ export function isMaintenance() {
 export function useMaintenance() {
   const on = useSyncExternalStore(subscribe, () => active, () => active);
   return { active: on, message };
+}
+
+// Changes each time maintenance ends; used as a key to remount the navigator.
+export function useMaintenanceRecoveries() {
+  return useSyncExternalStore(subscribe, () => recoveries, () => recoveries);
 }
 
 // Asks the website whether it's serving members again. Returns true (back),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { AppState, Modal, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from './Button';
@@ -10,6 +10,7 @@ const POLL_MS = 20000;
 
 // Covers the whole app while the website is in maintenance. Checks every 20s
 // (and when the app comes back to the foreground), then gets out of the way.
+// A Modal, so it sits above native screens, sheets and full-screen views too.
 export function MaintenanceOverlay() {
   const { active, message } = useMaintenance();
   const insets = useSafeAreaInsets();
@@ -34,30 +35,28 @@ export function MaintenanceOverlay() {
     };
   }, [active, check]);
 
-  if (!active) return null;
-
   return (
-    <View
-      style={[styles.screen, { paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl }]}
-      accessibilityViewIsModal
-    >
-      <Image source={require('../../assets/images/splash-icon.png')} style={styles.logo} contentFit="contain" />
-      <Text style={styles.title} accessibilityRole="header">
-        Back shortly
-      </Text>
-      <Text style={styles.message}>
-        {message || 'Manchester Gents is down for maintenance. We’ll be back shortly.'}
-      </Text>
-      <Text style={styles.hint}>This screen closes by itself when we’re back.</Text>
-      <Button title="Try again" variant="secondary" loading={checking} onPress={check} style={styles.button} />
-    </View>
+    <Modal visible={active} animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={() => {}}>
+      <View style={[styles.screen, { paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl }]}>
+        <Image source={require('../../assets/images/splash-icon.png')} style={styles.logo} contentFit="contain" />
+        <Text style={styles.title} accessibilityRole="header">
+          Back shortly
+        </Text>
+        <Text style={styles.message}>
+          {message || 'Manchester Gents is down for maintenance. We’ll be back shortly.'}
+        </Text>
+        <Text style={styles.hint}>This screen closes by itself when we’re back.</Text>
+        <View style={styles.buttonRow}>
+          <Button title="Try again" variant="secondary" loading={checking} onPress={check} />
+        </View>
+      </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 1000,
+    flex: 1,
     backgroundColor: colors.navy,
     alignItems: 'center',
     justifyContent: 'center',
@@ -68,5 +67,5 @@ const styles = StyleSheet.create({
   title: { color: colors.gold, fontFamily: fonts.heading, fontSize: 32, textAlign: 'center' },
   message: { color: colors.text, fontSize: 17, lineHeight: 24, textAlign: 'center', maxWidth: 420 },
   hint: { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
-  button: { marginTop: space.lg, alignSelf: 'stretch', maxWidth: 320, width: '100%' }
+  buttonRow: { marginTop: space.lg, width: '100%', maxWidth: 320 }
 });
