@@ -38,7 +38,7 @@
       "name": "mg-site-uat",
       "workers_dev": true,
       "preview_urls": false,
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "8d77fe4456c14694b1436eadb1f89c8d" }],
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "8d77fe4456c14694b1436eadb1f89c8d", "localConnectionString": "postgresql://localhost:5432/manchester_gents_uat" }],
       "vars": {
         "NEXTAUTH_URL": "https://uat.manchestergents.com",
         "CHAT_SERVER_URL": "wss://chat-uat.manchestergents.com/ws",
@@ -53,7 +53,7 @@
       "name": "mg-site",
       "workers_dev": false,
       "preview_urls": false,
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "HYPERDRIVE_ID_PROD" }],
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "HYPERDRIVE_ID_PROD", "localConnectionString": "postgresql://localhost:5432/manchester_gents_prod" }],
       "vars": {
         "NEXTAUTH_URL": "https://manchestergents.com",
         "CHAT_SERVER_URL": "wss://chat.manchestergents.com/ws",
