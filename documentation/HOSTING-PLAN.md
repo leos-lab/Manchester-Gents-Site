@@ -120,7 +120,11 @@ Rate limits (Cloudflare rules and/or in the Worker) on:
 - sign-in 10/min per IP **and account**, for both the app and website sign-in
 - Cloudflare counts approximately: in a test the cut-off came after about 8 requests, then 429s.
 
-**Pinstripe: still open.** It isn't behind Cloudflare: NPM `limit_req`, or proxy it through Cloudflare (Leo to choose).
+**Pinstripe: done 2026-11-30 in Nginx Proxy Manager.**
+- Zones are in `custom/http_top.conf`; host 27's Advanced config holds the rules (set through the NPM API).
+- Per IP: upload token 10/min (+5 burst), public bulk upload 6/min (+3), gallery listing 300/min (+100). Over the limit returns 429.
+- Tested: the 7th token request in a burst got 429, and gallery, sites and London York still work.
+- Backup: NPM `database.sqlite.bak-2026-11-30-ratelimit`.
 
 **Original proposal:**
 - Website: use the Workers **Rate Limiting binding** (`ratelimits` in `wrangler.jsonc`, keyed by `cf-connecting-ip`) in a small helper called from the three open routes:
@@ -152,8 +156,8 @@ go-ahead.
 ## Gaps found (2026-11-30)
 
 Before UAT moves:
-- [x] Uploads on Workers: chat image through the site and avatar straight to Pinstripe are tested (`e2e/admin-uploads.e2e.test.mjs`). Event cover and gallery uploads aren't yet.
-- [x] Admin event create, edit and delete (unpublished) is tested, with the admin test member `mg_e2e_admin` (dev and UAT). Still to test: RSVP reminders and moderation. Original item: create or edit an event (sends the "new event" push), RSVP reminders (push, then email for each member: check MXroute's sending limits, because worker-mailer opens a new SMTP connection per email), and chat moderation. This needs an admin test account on dev.
+- [x] Uploads on Workers: chat image, avatar, event cover, and gallery set-up (Pinstripe event + upload token) are tested (`admin-uploads`, `moderation` e2e).
+- [x] Admin event create, edit and delete (unpublished) is tested, with the admin test member `mg_e2e_admin` (dev and UAT). RSVP reminder and moderation (report → live removal → ban → unban, which runs through `pg_notify` via Hyperdrive and PgBouncer) are tested too. Original item: create or edit an event (sends the "new event" push), RSVP reminders (push, then email for each member: check MXroute's sending limits, because worker-mailer opens a new SMTP connection per email), and chat moderation. This needs an admin test account on dev.
 - [x] Rollback steps written down (below).
 
 Before prod cutover:
@@ -166,7 +170,7 @@ Before prod cutover:
 - [x] Share images now send `Cache-Control: public, max-age=3600`. Original item: share images are generated per request (2–3 s, CPU-heavy). Event images have `revalidate = 0`; consider caching them for an hour.
 
 Small, already missing on Vercel too:
-- [x] `/favicon.ico` and `/manifest.webmanifest` added. Still missing: `sitemap.xml`.
+- [x] `/favicon.ico` and `/manifest.webmanifest` added. `/sitemap.xml` added (public pages and published events; e2e events left out).
 - [x] Dev, UAT and `*.workers.dev` send `X-Robots-Tag: noindex, nofollow`. Original item: dev and UAT have no `noindex`. robots.txt is Cloudflare's managed one, so search engines can index the test sites.
 - [x] **Uptime monitor `mg-uptime`** (`cloudflare/uptime/`):
   - a cron every 5 min checks prod, UAT, dev, Pinstripe and both chat servers
