@@ -69,6 +69,7 @@ Status 2026-11-30: items 1 and 2 committed on `dev` (`7dc37cf`, `b1088a5`) and p
 - ✅ **UAT Worker ready at https://mg-site-uat.leoleung.workers.dev**: Hyperdrive `mg-uat` (`8d77fe4456c14694b1436eadb1f89c8d`), e2e 34/36. Maintenance mode was also checked on it (`MAINTENANCE_MODE=1` → 503s), then turned off.
   - It runs `dev` code on the UAT database, which works because the code doesn't need the dropped columns.
   - `uat.manchestergents.com` is still on Vercel.
+- **Lesson:** Wrangler environments inherit the top-level `routes`. The UAT deploy took over dev.manchestergents.com for about an hour on 2026-11-30, until `"routes": []` was set for uat (prod has its own). An e2e test now checks each site talks to its own chat server.
 - [ ] Leo: OK to move `uat.manchestergents.com` (testers use it)? First promote `dev` → `uat`, run migration `20261130120000` on UAT after the switch, then delete the UAT Vercel CNAME and add the custom domain.
 - [ ] Prod: Hyperdrive and Worker, at cutover (Phase 5).
 - [ ] Cache the middleware's settings lookups (below).
@@ -93,6 +94,15 @@ once and cache them for a few seconds instead.
 
 ## Phase 2: maintenance mode
 
+**Done 2026-11-30 (`18ff756`):**
+- Pages get the branded "Back shortly" page (503, from the mock-up; `lib/maintenancePage.js`) when the database is down or `MAINTENANCE_MODE=1`. It checks `/api/health` every 30 s and reloads itself.
+- `/api/*` gets 503 JSON for the app.
+- The switch now covers the whole site, not only `/api/v1`.
+- A failed settings read is remembered for 5 s.
+- Tested on the UAT Worker with the switch on.
+- Cached home and event pages were not built (Leo: maintenance page only).
+
+
 1. The Worker checks `/api/health`, caching the result for 30 s.
 2. Database down: pages get a branded maintenance page (503); `/api/v1` gets 503 JSON.
 3. Photos down: site stays up with placeholders.
@@ -105,7 +115,14 @@ Rate limits (Cloudflare rules and/or in the Worker) on:
 - Pinstripe's public upload endpoint (open upload token)
 - Pinstripe's gallery list API (public to anyone who knows an event slug)
 
-**Proposal (2026-11-30, needs Leo's OK):**
+**Website: done 2026-11-30 (`279716b`)** with Workers Rate Limiting bindings (`lib/rateLimit.js`), per minute because Cloudflare only allows 10 s or 60 s windows:
+- photo upload 5/min per IP; sign-up 3/min; password reset 3/min
+- sign-in 10/min per IP **and account**, for both the app and website sign-in
+- Cloudflare counts approximately: in a test the cut-off came after about 8 requests, then 429s.
+
+**Pinstripe: still open.** It isn't behind Cloudflare: NPM `limit_req`, or proxy it through Cloudflare (Leo to choose).
+
+**Original proposal:**
 - Website: use the Workers **Rate Limiting binding** (`ratelimits` in `wrangler.jsonc`, keyed by `cf-connecting-ip`) in a small helper called from the three open routes:
   - `/api/profile/photo`: 10 per 10 min per IP
   - `/api/register`: 5 per 10 min
@@ -135,23 +152,27 @@ go-ahead.
 ## Gaps found (2026-11-30)
 
 Before UAT moves:
-- [ ] Uploads on Workers aren't tested yet: profile and reference photo, avatar, chat images, event cover, gallery upload. The e2e suite doesn't cover them.
-- [ ] Admin flows on Workers: create or edit an event (sends the "new event" push), RSVP reminders (push, then email for each member: check MXroute's sending limits, because worker-mailer opens a new SMTP connection per email), and chat moderation. This needs an admin test account on dev.
-- [ ] Rollback steps written down (below).
+- [x] Uploads on Workers: chat image through the site and avatar straight to Pinstripe are tested (`e2e/admin-uploads.e2e.test.mjs`). Event cover and gallery uploads aren't yet.
+- [x] Admin event create, edit and delete (unpublished) is tested, with the admin test member `mg_e2e_admin` (dev and UAT). Still to test: RSVP reminders and moderation. Original item: create or edit an event (sends the "new event" push), RSVP reminders (push, then email for each member: check MXroute's sending limits, because worker-mailer opens a new SMTP connection per email), and chat moderation. This needs an admin test account on dev.
+- [x] Rollback steps written down (below).
 
 Before prod cutover:
-- [ ] **Bare domain → www:** Vercel currently redirects manchestergents.com to www. On Workers, add both hostnames as custom domains, plus a redirect rule (Cloudflare Redirect Rule or middleware), and set `NEXTAUTH_URL` to the www address.
+- [x] (built, not live) **Bare domain → www:** a 308 redirect in the middleware; the prod config in `wrangler.jsonc` has both custom domains and `NEXTAUTH_URL` on www. Original item: Vercel currently redirects manchestergents.com to www. On Workers, add both hostnames as custom domains, plus a redirect rule (Cloudflare Redirect Rule or middleware), and set `NEXTAUTH_URL` to the www address.
 - [ ] Check prod's public build settings (`cloudflare/prod.build.env`, coming-soon) against Vercel `mg-new`.
 - [ ] Prod chat server (chat.manchestergents.com); Pinstripe CORS and chat `ALLOWED_ORIGINS` for prod.
 - [ ] Prod database: back up, then run the 28+ migrations `main` is missing (Leo's go-ahead), then a prod e2e smoke test with read-only checks and no test members.
 - [ ] Members are signed out of the website once (new `NEXTAUTH_SECRET`). Instagram automation and Make.com stop on prod (welcome and reminder emails replace them). Tell members.
 - [ ] Retire mg_automations once prod runs the new code (Phase 4 becomes simply turning it off).
-- [ ] Share images are generated per request (2–3 s, CPU-heavy). Event images have `revalidate = 0`; consider caching them for an hour.
+- [x] Share images now send `Cache-Control: public, max-age=3600`. Original item: share images are generated per request (2–3 s, CPU-heavy). Event images have `revalidate = 0`; consider caching them for an hour.
 
 Small, already missing on Vercel too:
-- [ ] No favicon, `manifest.json` or `sitemap.xml` (404 on prod).
-- [ ] Dev and UAT have no `noindex`. robots.txt is Cloudflare's managed one, so search engines can index the test sites.
-- [ ] No uptime alerting: nothing tells Leo when the N100 or the site is down. Maintenance mode only covers what visitors see.
+- [x] `/favicon.ico` and `/manifest.webmanifest` added. Still missing: `sitemap.xml`.
+- [x] Dev, UAT and `*.workers.dev` send `X-Robots-Tag: noindex, nofollow`. Original item: dev and UAT have no `noindex`. robots.txt is Cloudflare's managed one, so search engines can index the test sites.
+- [x] **Uptime monitor `mg-uptime`** (`cloudflare/uptime/`):
+  - a cron every 5 min checks prod, UAT, dev, Pinstripe and both chat servers
+  - emails Leo after two failed checks in a row, and again on recovery
+  - status at https://mg-uptime.leoleung.workers.dev
+  - Original item: no uptime alerting: nothing tells Leo when the N100 or the site is down. Maintenance mode only covers what visitors see.
 
 ## Rollback
 

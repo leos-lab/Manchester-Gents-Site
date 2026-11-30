@@ -10,6 +10,8 @@ These check what the MCR Gents app does, against a running website and chat serv
 - DMs with block and unblock
 - push tokens
 - cancelling an RSVP, which takes you out of the chat
+- uploads and admin (`admin-uploads.e2e.test.mjs`): chat image through the site, avatar straight to Pinstripe, and an admin creating, editing and deleting an unpublished event
+- on Cloudflare: noindex on test sites, favicon and manifest, the password-reset rate limit, and each site talking to its own chat server
 - the website's pages (`web-pages.e2e.test.mjs`): signed out, and signed in through the login form (NextAuth credentials): dashboard, profile, members, chat, notifications, events
 - maintenance mode (`maintenance.e2e.test.mjs`): `/api/health` is 200 on a normal site. With `E2E_MAINTENANCE_URL` pointing at a site started with `MAINTENANCE_MODE=1`, `/api/health` and `/api/v1/*` answer 503 `{ maintenance: true }`, which shows the app's "Back shortly" screen.
 
@@ -25,6 +27,7 @@ The tests read their settings from `/Volumes/claude/tests/mg-dev-e2e.env`. That 
 | `E2E_EVENT_SLUG` | Test event. Default `e2e-test-event`. |
 | `E2E_A_EMAIL`, `E2E_A_HANDLE`, `E2E_A_PASSWORD` | Test member A. |
 | `E2E_B_EMAIL`, `E2E_B_HANDLE`, `E2E_B_PASSWORD` | Test member B. |
+| `E2E_ADMIN_EMAIL`, `E2E_ADMIN_HANDLE`, `E2E_ADMIN_PASSWORD` | Admin test member, for `admin-uploads.e2e.test.mjs`. Dev and UAT only. |
 
 ## First time, and after a database copy
 
