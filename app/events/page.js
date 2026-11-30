@@ -1,7 +1,7 @@
 import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
-import { Cover, CoverShelf, NightActions, NightBand, NightButton, NightSentence, NightStrip, NightStrips } from '@/components/night';
+import { Cover, CoverShelf, NightBand, NightSentence, NightStrip, NightStrips } from '@/components/night';
 import prisma from '@/lib/prisma';
 import { authOptions } from '@/lib/auth';
 import { coversForEvents } from '@/lib/covers';
@@ -19,6 +19,8 @@ import {
   placesLine
 } from './_lib/nights';
 import styles from './page.module.css';
+import Button, { ButtonRow } from '@/components/ui/Button';
+import PageShell from '@/components/ui/PageShell';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -90,7 +92,7 @@ export default async function EventsPage() {
   });
 
   return (
-    <div className={styles.page}>
+    <PageShell>
       <main>
         {moment ? (
           <MomentCover moment={moment} cover={cover} seed={event.id} top={<NavBar />} />
@@ -100,9 +102,9 @@ export default async function EventsPage() {
               The next night is on its way.
             </NightSentence>
             {!signedIn ? (
-              <NightActions>
-                <NightButton href="/register">Join the club</NightButton>
-              </NightActions>
+              <ButtonRow>
+                <Button href="/register">Join the club</Button>
+              </ButtonRow>
             ) : null}
           </Cover>
         )}
@@ -145,6 +147,6 @@ export default async function EventsPage() {
         ) : null}
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

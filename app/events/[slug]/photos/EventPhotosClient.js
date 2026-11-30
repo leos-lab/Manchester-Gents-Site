@@ -1,15 +1,18 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element */
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { FaDownload, FaSyncAlt, FaTimes, FaUpload } from 'react-icons/fa';
 import { useAdminMode } from '@/components/AdminModeProvider';
-import { nightButtonClass } from '@/components/night';
+
 import Field from '@/components/ui/Field';
 import EmptyState from '@/components/ui/EmptyState';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import styles from './page.module.css';
+import { buttonClass } from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
+import SectionHeading from '@/components/ui/SectionHeading';
 
 const PAGE_LIMIT = 100;
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
@@ -228,6 +231,7 @@ export default function EventPhotosClient({
   hideTitle = false
 }) {
   const { adminMode } = useAdminMode();
+  const [confirmDialog, confirm] = useConfirm();
   const { data: session, status: sessionStatus } = useSession();
   const [photos, setPhotos] = useState([]);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
@@ -508,7 +512,9 @@ export default function EventPhotosClient({
   }
 
   async function handleDeletePhoto(photo) {
-    if (!eventId || !window.confirm('Delete this photo from the gallery?')) return;
+    if (!eventId) return;
+    const ok = await confirm({ title: 'Delete this photo from the gallery?', body: 'It can’t be put back.', action: 'Delete it', danger: true });
+    if (!ok) return;
 
     setBusyPhotoId(photo.id);
     try {
@@ -645,6 +651,7 @@ export default function EventPhotosClient({
 
   return (
     <section className={styles.galleryPage}>
+      {confirmDialog}
       {uploading && (
         <div className={styles.uploadOverlay} aria-live="polite">
           <div className={styles.uploadProgressBox}>
@@ -667,7 +674,7 @@ export default function EventPhotosClient({
         </div>
         <div className={styles.galleryButtons}>
           {selectedIds.size > 0 ? (
-            <button type="button" onClick={handleDownloadSelected} className={nightButtonClass({ variant: 'gold', size: 'sm' })}>
+            <button type="button" onClick={handleDownloadSelected} className={buttonClass({ variant: 'gold', size: 'sm' })}>
               <FaDownload aria-hidden="true" className={styles.buttonIcon} />
               Download {selectedIds.size}
             </button>
@@ -676,7 +683,7 @@ export default function EventPhotosClient({
             type="button"
             onClick={openUploaderPrompt}
             disabled={uploading}
-            className={nightButtonClass({ variant: 'line', size: 'sm' })}
+            className={buttonClass({ variant: 'line', size: 'sm' })}
           >
             <FaUpload aria-hidden="true" className={styles.buttonIcon} />
             Add your photos
@@ -686,7 +693,7 @@ export default function EventPhotosClient({
               type="button"
               onClick={handleUnsetCover}
               disabled={busyPhotoId === 'cover'}
-              className={nightButtonClass({ variant: 'line', size: 'sm', className: styles.adminButton })}
+              className={buttonClass({ variant: 'line', size: 'sm', className: styles.adminButton })}
             >
               Standard OG
             </button>
@@ -700,9 +707,9 @@ export default function EventPhotosClient({
           >
             <FaSyncAlt aria-hidden="true" />
           </button>
-          <Link href={eventPageHref} className={styles.backButton}>
+          <TextLink tone="inline" href={eventPageHref} className={styles.back}>
             Back to the night
-          </Link>
+          </TextLink>
         </div>
       </header>
 
@@ -718,7 +725,7 @@ export default function EventPhotosClient({
       {showUploaderPrompt && (
         <div className={styles.uploaderOverlay} role="dialog" aria-modal="true" aria-labelledby="uploader-title">
           <div className={styles.uploaderModal}>
-            <h2 id="uploader-title" className={styles.uploaderTitle}>Who’s adding these photos?</h2>
+            <SectionHeading id="uploader-title">Who’s adding these photos?</SectionHeading>
             <p>Your name shows next to each photo. Add your Instagram handle too, like this: Alfie @alfie.mcr</p>
             <Field
               ref={uploaderInputRef}
@@ -733,10 +740,10 @@ export default function EventPhotosClient({
               error={uploaderError || undefined}
             />
             <div className={styles.uploaderActions}>
-              <button type="button" className={nightButtonClass({ variant: 'gold', size: 'sm' })} onClick={confirmUploaderPrompt}>
+              <button type="button" className={buttonClass({ variant: 'gold', size: 'sm' })} onClick={confirmUploaderPrompt}>
                 Choose photos
               </button>
-              <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={cancelUploaderPrompt}>
+              <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={cancelUploaderPrompt}>
                 Cancel
               </button>
             </div>
@@ -768,7 +775,7 @@ export default function EventPhotosClient({
           {hasMore && (
             <button
               type="button"
-              className={nightButtonClass({ variant: 'line', className: styles.loadMoreButton })}
+              className={buttonClass({ variant: 'line', className: styles.loadMoreButton })}
               onClick={() => loadPhotos({ nextPage: page + 1, append: true })}
             >
               Load more
@@ -778,7 +785,7 @@ export default function EventPhotosClient({
       ) : (
         <EmptyState
           action={
-            <button type="button" className={nightButtonClass({ variant: 'gold' })} onClick={openUploaderPrompt}>
+            <button type="button" className={buttonClass({ variant: 'gold' })} onClick={openUploaderPrompt}>
               Add your photos
             </button>
           }

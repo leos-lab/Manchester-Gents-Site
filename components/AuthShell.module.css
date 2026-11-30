@@ -5,7 +5,6 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #1c2837;
 }
 
 .auth {
@@ -16,8 +15,6 @@
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   min-height: max(760px, 100vh);
   min-height: max(760px, 100svh);
-  background: #1c2837;
-  color: #f7f4ed;
 }
 
 /* The nav sits over both halves. */
@@ -88,31 +85,6 @@
   font-size: 15.5px;
   line-height: 1.55;
   color: rgba(247, 244, 237, 0.7);
-}
-
-.rowEnd {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin: 12px 0 0;
-  font-size: 15px;
-  color: rgba(247, 244, 237, 0.7);
-}
-
-.textLink {
-  color: #ffd460;
-  text-decoration: none;
-}
-
-.textLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.textLink:focus-visible {
-  outline: 2px solid #ffd460;
-  outline-offset: 3px;
-  border-radius: 2px;
 }
 
 @media (max-width: 1000px) {

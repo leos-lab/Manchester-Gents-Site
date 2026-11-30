@@ -4,6 +4,7 @@ import Footer from '@/components/Footer';
 import { Cover, NightSentence } from '@/components/night';
 import OnThisPage from './OnThisPage';
 import styles from './LongformPage.module.css';
+import PageShell from '@/components/ui/PageShell';
 
 // A reading page (guidelines, privacy, the photography notice): a short cover
 // band with the title, then the text at a comfortable width with the
@@ -18,7 +19,7 @@ import styles from './LongformPage.module.css';
 // also      [{ href, label }] for "Also worth reading"
 export default function LongformPage({ title, cover, lede, updated, sections = [], aside = null, also = [], children }) {
   return (
-    <div className={styles.page}>
+    <PageShell>
       <Cover cover={cover?.cover ?? null} seed={cover?.seed ?? title} size="band" top={<NavBar />} credit={false} className={styles.band}>
         <NightSentence size="page" className={styles.title}>
           {title}
@@ -50,7 +51,7 @@ export default function LongformPage({ title, cover, lede, updated, sections = [
         </aside>
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }
 

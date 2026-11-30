@@ -1,14 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { nightButtonClass } from '@/components/night';
+
 import Section from '@/components/ui/Section';
 import FormMessage from '@/components/ui/FormMessage';
 import { termsChecklist } from '@/lib/consentContent';
 import { numberWords } from '@/lib/tonight';
 import styles from './profile.module.css';
+import { buttonClass } from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
 
 function formatDate(value) {
   if (!value) return null;
@@ -56,9 +57,9 @@ export default function CommunityTerms({ user }) {
       <Section id="community-terms" title="Community terms" intro={intro}>
         <p className={styles.agreed}>
           <span>{signedOn ? `You agreed to them on ${signedOn}.` : 'You’ve agreed to them.'}</span>
-          <Link href="/guidelines" className={styles.goldLink}>
+          <TextLink tone="inline" href="/guidelines">
             Read them again
-          </Link>
+          </TextLink>
         </p>
       </Section>
     );
@@ -89,7 +90,7 @@ export default function CommunityTerms({ user }) {
       </ul>
       <FormMessage tone="error">{error}</FormMessage>
       <div className={styles.buttons}>
-        <button type="button" className={nightButtonClass({ size: 'sm' })} onClick={agree} disabled={!allTicked || saving}>
+        <button type="button" className={buttonClass({ size: 'sm' })} onClick={agree} disabled={!allTicked || saving}>
           {saving ? 'Saving…' : 'Agree to the terms'}
         </button>
       </div>

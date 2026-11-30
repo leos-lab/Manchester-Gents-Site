@@ -2,13 +2,14 @@
 
 import { useRef, useState } from 'react';
 import { getCsrfToken, signOut, useSession } from 'next-auth/react';
-import { nightButtonClass } from '@/components/night';
+
 import Section from '@/components/ui/Section';
 import Field from '@/components/ui/Field';
 import TextLink from '@/components/ui/TextLink';
 import FormMessage from '@/components/ui/FormMessage';
 import ConfirmButtons from '@/components/ui/ConfirmButtons';
 import styles from './profile.module.css';
+import { buttonClass } from '@/components/ui/Button';
 
 const MIN_PASSWORD = 6; // as sign-up and password reset (lib/validators.js)
 
@@ -64,7 +65,7 @@ export default function AccountSettings({ email }) {
         <button
           type="button"
           ref={passwordButton}
-          className={nightButtonClass({ variant: 'line', size: 'sm' })}
+          className={buttonClass({ variant: 'line', size: 'sm' })}
           aria-expanded={open === 'password'}
           aria-controls="change-password"
           onClick={() => {
@@ -74,7 +75,7 @@ export default function AccountSettings({ email }) {
         >
           Change password
         </button>
-        <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={() => signOut({ callbackUrl: '/' })}>
+        <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={() => signOut({ callbackUrl: '/' })}>
           Sign out
         </button>
       </div>
@@ -156,10 +157,10 @@ function ChangePassword({ onDone }) {
       <Field id="pw-confirm" label="Type it again" type="password" value={form.confirm} onChange={set('confirm')} autoComplete="new-password" required />
       <FormMessage tone="error">{error}</FormMessage>
       <div className={styles.buttons}>
-        <button type="submit" className={nightButtonClass({ size: 'sm' })} disabled={saving}>
+        <button type="submit" className={buttonClass({ size: 'sm' })} disabled={saving}>
           {saving ? 'Saving…' : 'Change password'}
         </button>
-        <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={() => onDone()} disabled={saving}>
+        <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={() => onDone()} disabled={saving}>
           Cancel
         </button>
       </div>

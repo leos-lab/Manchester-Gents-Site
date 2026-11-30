@@ -11,6 +11,7 @@ import EventPhotosClient from './EventPhotosClient';
 import styles from './page.module.css';
 import { getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { nightWhere } from '../../_lib/nights';
+import PageShell from '@/components/ui/PageShell';
 
 
 function getPinstripeApiBase() {
@@ -88,7 +89,7 @@ export default async function EventPhotosPage(props) {
   const ahead = (londonParts(event.startTime)?.dayNumber ?? 0) - (londonParts(now)?.dayNumber ?? 0);
 
   return (
-    <div className={styles.pageShell}>
+    <PageShell>
       <Cover cover={cover} seed={event.id} size="short" top={<NavBar />} credit={credit} style={{ zIndex: 2 }} className={styles.cover}>
         <NightSentence size="page" tone="gold" sub={`${when}. ${ahead > 0 ? 'Photos go up here after the night, for members only.' : 'For members only.'}`}>
           {event.title}
@@ -107,6 +108,6 @@ export default async function EventPhotosPage(props) {
         />
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

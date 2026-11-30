@@ -1,10 +1,10 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import PageHeader from '@/components/ui/PageHeader';
 import Note from '@/components/ui/Note';
+import TextLink from '@/components/ui/TextLink';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import ProfileHeader from '@/components/profile/ProfileHeader';
@@ -13,6 +13,7 @@ import PhotographyNoticeStatus from '@/components/profile/PhotographyNoticeStatu
 import CommunityTerms from '@/components/profile/CommunityTerms';
 import AccountSettings from '@/components/profile/AccountSettings';
 import styles from './page.module.css';
+import PageShell from '@/components/ui/PageShell';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,7 +73,7 @@ export default async function ProfilePage(props) {
   const handle = user.instagramHandle && !user.instagramHandle.startsWith('noinsta_') ? user.instagramHandle : null;
 
   return (
-    <div className={styles.page}>
+    <PageShell>
       <NavBar />
       <main className={styles.main}>
         {searchParams?.review ? (
@@ -85,9 +86,9 @@ export default async function ProfilePage(props) {
           lead={
             <>
               Your photo and bio are public to members. Everything else on this page is only for you and the organisers.{' '}
-              <Link href={`/members/${id}`} className={styles.goldLink}>
+              <TextLink tone="inline" href={`/members/${id}`}>
                 See your profile as others do
-              </Link>
+              </TextLink>
             </>
           }
           className={styles.header}
@@ -99,6 +100,6 @@ export default async function ProfilePage(props) {
         <AccountSettings email={user.email} />
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

@@ -1,5 +1,5 @@
-import { Cover, CoverAside, FaceStack, NightActions, NightSentence } from '@/components/night';
-import LinkButton from '@/components/ui/LinkButton';
+import { Cover, CoverAside, FaceStack, NightSentence } from '@/components/night';
+import Button, { ButtonRow } from '@/components/ui/Button';
 
 // The cover at the top of the home page and What's on: the night's picture,
 // the sentence for this moment, its buttons and the aside.
@@ -21,13 +21,13 @@ export default function MomentCover({ moment, cover, seed, top, before = null, s
         {moment.sentence}
       </NightSentence>
       {moment.actions.length ? (
-        <NightActions>
+        <ButtonRow>
           {moment.actions.map((action) => (
-            <LinkButton key={action.label} href={action.href} variant={action.variant} download={action.download}>
+            <Button key={action.label} href={action.href} variant={action.variant} download={action.download}>
               {action.label}
-            </LinkButton>
+            </Button>
           ))}
-        </NightActions>
+        </ButtonRow>
       ) : null}
     </Cover>
   );

@@ -12,26 +12,3 @@
 .dialog::backdrop {
   background: rgba(10, 15, 22, 0.7);
 }
-
-.title {
-  font-family: inherit;
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: #f7f4ed;
-  margin: 0 0 8px;
-}
-
-.body {
-  margin: 0 0 18px;
-  font-size: 15px;
-  line-height: 1.55;
-  color: rgba(247, 244, 237, 0.7);
-}
-
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-}

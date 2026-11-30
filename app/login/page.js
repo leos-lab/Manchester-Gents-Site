@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import Footer from '@/components/Footer';
 import AuthShell from '@/components/AuthShell';
 import { LoginForm } from '@/components/AuthForm';
@@ -7,6 +6,7 @@ import { authOptions } from '@/lib/auth';
 import { getAuthNight } from '@/lib/authNight';
 import { redirect } from 'next/navigation';
 import shell from '@/components/AuthShell.module.css';
+import TextLink from '@/components/ui/TextLink';
 
 export const metadata = {
   title: 'Sign in | Manchester Gents'
@@ -41,16 +41,16 @@ export default async function LoginPage(props) {
         <LoginForm
           redirectTo={redirectTo}
           forgotLink={
-            <Link href={`/forgot-password${redirectQuery}`} className={shell.textLink}>
+            <TextLink tone="inline" href={`/forgot-password${redirectQuery}`}>
               Forgot your password?
-            </Link>
+            </TextLink>
           }
         />
         <p className={shell.alt}>
           New here?{' '}
-          <Link href={`/register${redirectQuery}`} className={shell.textLink}>
+          <TextLink tone="inline" href={`/register${redirectQuery}`}>
             Join the club
-          </Link>
+          </TextLink>
         </p>
       </AuthShell>
       <Footer />

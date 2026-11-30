@@ -1,8 +1,7 @@
-import Link from 'next/link';
 import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
-import { Cover, CoverAside, Faces, NightActions, NightBand, NightButton, NightSentence } from '@/components/night';
+import { Cover, CoverAside, Faces, NightBand, NightSentence } from '@/components/night';
 import { getHomeContent } from '@/lib/homeContent';
 import { galleryEvents } from '@/lib/adminGallery';
 import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
@@ -17,6 +16,9 @@ import GalleryGrid from '@/components/ui/GalleryGrid';
 import { loadCurrentNight, momentFor, recentAndUpcomingNights } from './events/_lib/currentMoment';
 import { galleryPhotos, nightHref, nightWhere, photosHref, placesLine } from './events/_lib/nights';
 import styles from './page.module.css';
+import Button, { ButtonRow } from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
+import PageShell from '@/components/ui/PageShell';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -119,7 +121,7 @@ export default async function HomePage() {
 
   return (
     <AdminModeProvider isAdmin={isAdmin} picker={picker}>
-      <div className={styles.page}>
+      <PageShell>
         <main>
           {moment ? (
             <MomentCover moment={moment} cover={cover} seed={event.id} top={<NavBar />} before={heroEdit} />
@@ -133,18 +135,18 @@ export default async function HomePage() {
             >
               {heroEdit}
               <NightSentence sub={home.lede}>The next night is on its way.</NightSentence>
-              <NightActions>
+              <ButtonRow>
                 {signedIn ? (
-                  <NightButton href="/events#past-nights">See past nights</NightButton>
+                  <Button href="/events#past-nights">See past nights</Button>
                 ) : (
                   <>
-                    <NightButton href="/register">Join the club</NightButton>
-                    <NightButton href="/events#past-nights" variant="ghost">
+                    <Button href="/register">Join the club</Button>
+                    <Button href="/events#past-nights" variant="ghost">
                       See past nights
-                    </NightButton>
+                    </Button>
                   </>
                 )}
-              </NightActions>
+              </ButtonRow>
             </Cover>
           )}
 
@@ -190,15 +192,15 @@ export default async function HomePage() {
               title={`Next up: ${nextUp.title}`}
               sub={`${nightWhere(nextUp, now)}.${placesLine(nextUp) ? ` ${placesLine(nextUp)}.` : ''}`}
             >
-              <NightActions>
+              <ButtonRow>
                 {statuses.get(nextUp.id) === 'CONFIRMED' ? (
-                  <NightButton href={nightHref(nextUp)} variant="line">
+                  <Button href={nightHref(nextUp)} variant="line">
                     You’re going: see the night
-                  </NightButton>
+                  </Button>
                 ) : (
-                  <NightButton href={`${nightHref(nextUp)}#rsvp`}>Count me in</NightButton>
+                  <Button href={`${nightHref(nextUp)}#rsvp`}>Count me in</Button>
                 )}
-              </NightActions>
+              </ButtonRow>
             </NightBand>
           ) : null}
 
@@ -211,9 +213,9 @@ export default async function HomePage() {
               <Facts items={later.slice(0, 3).map((e) => seasonItem(e, statuses.get(e.id)))} label="Later this season" />
               {later.length > 3 ? (
                 <p className={styles.more}>
-                  <Link href="/events" className={styles.textLink}>
+                  <TextLink tone="inline" href="/events">
                     {`See all ${later.length} nights on What’s on`}
-                  </Link>
+                  </TextLink>
                 </p>
               ) : null}
             </NightBand>
@@ -224,9 +226,9 @@ export default async function HomePage() {
             <NightBand title={`From ${lastEvent.title}`} className={styles.tight}>
               <div className={styles.bandHead}>
                 <EditButton section="featured" eventId={lastEvent.id} label="Choose photos" />
-                <Link href={lastNightHref} className={styles.textLink}>
+                <TextLink tone="inline" href={lastNightHref}>
                   See every photo
-                </Link>
+                </TextLink>
               </div>
               <GalleryGrid photos={lastNightPhotos.slice(0, lastNightPhotos.length >= 9 ? 9 : 5)} href={lastNightHref} label={`${lastEvent.title} photos`} />
             </NightBand>
@@ -257,9 +259,9 @@ export default async function HomePage() {
                 </div>
                 <Facts items={home.eveningPoints.map((p) => ({ title: p.title, text: p.text }))} label={home.eveningTitle} />
                 {!signedIn ? (
-                  <NightActions className={styles.bandActions}>
-                    <NightButton href="/register">Join the club</NightButton>
-                  </NightActions>
+                  <ButtonRow className={styles.bandActions}>
+                    <Button href="/register">Join the club</Button>
+                  </ButtonRow>
                 ) : null}
               </NightBand>
             );
@@ -272,21 +274,21 @@ export default async function HomePage() {
               sub="Event chats have moved off Instagram and into the app, along with RSVPs, messages and photos from every social."
               className={styles.tight}
             >
-              <NightActions>
+              <ButtonRow>
                 {home.iosAppUrl ? (
-                  <NightButton href="/get-the-app/ios" variant="line">
+                  <Button href="/get-the-app/ios" variant="line">
                     Get the app for iPhone
-                  </NightButton>
+                  </Button>
                 ) : null}
                 {home.androidAppUrl ? (
-                  <NightButton href="/get-the-app/android" variant="line">
+                  <Button href="/get-the-app/android" variant="line">
                     Get the app for Android
-                  </NightButton>
+                  </Button>
                 ) : null}
                 <EditButton section="apps" label="Edit app links" />
-              </NightActions>
+              </ButtonRow>
               <p className={styles.note}>
-                Can’t use the app? <Link href="/chat" className={styles.textLink}>Chats also work on the website.</Link>
+                Can’t use the app? <TextLink tone="inline" href="/chat">Chats also work on the website.</TextLink>
               </p>
             </NightBand>
           ) : (
@@ -298,7 +300,7 @@ export default async function HomePage() {
           )}
         </main>
         <Footer />
-      </div>
+      </PageShell>
     </AdminModeProvider>
   );
 }

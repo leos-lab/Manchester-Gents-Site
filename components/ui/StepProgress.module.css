@@ -18,9 +18,7 @@
 
 .line {
   margin: 0 0 20px;
-  font-family: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 400;
-  letter-spacing: 0;
   font-size: 14.5px;
   color: rgba(247, 244, 237, 0.7);
 }

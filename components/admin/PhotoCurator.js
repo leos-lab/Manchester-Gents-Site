@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Chips from '@/components/ui/Chips';
 import Button from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
-import RadioCards from '@/components/ui/RadioCards';
+import Choices from '@/components/ui/Choices';
 import PhotoTiles from '@/components/ui/PhotoTiles';
 import EmptyState from '@/components/ui/EmptyState';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
@@ -206,14 +206,15 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
 
       {selected && picking ? (
         <div className={styles.pop}>
-          <RadioCards
+          <Choices
+            cards
             legend="Use this photo as the cover for"
             name="cover-target"
             value={target}
             onChange={setTarget}
             options={coverTargets.map((n) => ({
               value: n.id,
-              title: n.id === night.id ? `${n.title}, the night these are from` : n.title,
+              label: n.id === night.id ? `${n.title}, the night these are from` : n.title,
               text: covers[n.id] === selected.src ? 'This is its cover already.' : covers[n.id] ? `${londonDateLabel(n.startTime)}. Replaces its cover.` : `${londonDateLabel(n.startTime)}. No cover yet.`
             }))}
           />

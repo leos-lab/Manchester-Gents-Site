@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { buttonClass } from '@/components/ui/Button';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import styles from './ChatApp.module.css';
 
 // Member search for picking people (group chats).
@@ -171,7 +173,7 @@ export function NewGroupPanel({ client, onCreated, onClose }) {
       <span className={styles.fieldLabel}>People</span>
       <MemberPicker picked={picked} setPicked={setPicked} exclude={[]} />
       {error ? <p className={styles.panelError}>{error}</p> : null}
-      <button type="submit" className={styles.primaryButton} disabled={busy || !title.trim() || !picked.size}>
+      <button type="submit" className={buttonClass({ size: 'sm' })} disabled={busy || !title.trim() || !picked.size}>
         {busy ? 'Creating…' : 'Create group'}
       </button>
     </form>
@@ -188,6 +190,7 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
   const [error, setError] = useState(null);
   const [photoUrl, setPhotoUrl] = useState(room.photoUrl || null);
   const fileRef = useRef(null);
+  const [confirmDialog, confirm] = useConfirm();
   const isGroup = room.kind === 'GROUP';
 
   const load = () =>
@@ -227,8 +230,9 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
       setPhotoUrl(null);
     });
 
-  const leave = () => {
-    if (!window.confirm('Leave this group? You won’t see its messages unless someone adds you back.')) return;
+  const leave = async () => {
+    const ok = await confirm({ title: 'Leave this group?', body: 'You won’t see its messages unless someone adds you back.', action: 'Leave the group', danger: true });
+    if (!ok) return;
     act(async () => {
       await client.request('leave_group', { roomId: room.roomId });
       onLeft();
@@ -237,6 +241,7 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
 
   return (
     <aside className={styles.panel} aria-label="Chat info">
+      {confirmDialog}
       <header className={styles.panelHead}>
         <h2>{isGroup ? 'Group info' : 'Chat info'}</h2>
         <button type="button" onClick={onClose}>
@@ -302,7 +307,10 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.confirm(`Remove ${m.name} from the group?`) && act(() => client.request('remove_member', { roomId: room.roomId, userId: m.id }))}
+                  onClick={async () => {
+                    const ok = await confirm({ title: `Remove ${m.name} from the group?`, action: 'Remove', danger: true });
+                    if (ok) act(() => client.request('remove_member', { roomId: room.roomId, userId: m.id }));
+                  }}
                 >
                   Remove
                 </button>
@@ -318,7 +326,7 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
             <MemberPicker picked={picked} setPicked={setPicked} exclude={members.map((m) => m.id)} />
             <button
               type="button"
-              className={styles.primaryButton}
+              className={buttonClass({ size: 'sm' })}
               disabled={!picked.size}
               onClick={() =>
                 act(async () => {
@@ -332,13 +340,13 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
             </button>
           </div>
         ) : (
-          <button type="button" className={styles.secondaryButton} onClick={() => setAdding(true)}>
+          <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={() => setAdding(true)}>
             Add people
           </button>
         )
       ) : null}
       {isGroup ? (
-        <button type="button" className={styles.dangerButton} onClick={leave}>
+        <button type="button" className={buttonClass({ variant: 'danger', size: 'sm' })} onClick={leave}>
           Leave group
         </button>
       ) : null}

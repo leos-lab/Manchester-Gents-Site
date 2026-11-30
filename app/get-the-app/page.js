@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import { NightButton } from '@/components/night';
+
 import { getHomeContent } from '@/lib/homeContent';
 import { isTestSite } from '@/lib/siteStage';
 import BetaSection from './BetaSection';
 import { phoneNight } from './night';
 import { AppFootnote, AppLayout, AppSteps, FeedbackNote, TestingNotice, TestSiteNote } from './shared';
 import styles from './page.module.css';
+import Button from '@/components/ui/Button';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,12 +43,12 @@ export default async function GetTheAppPage(props) {
       sub="Every night’s chat lives in the app now, along with your place on the list and the photos the morning after. It’s called MCR Gents."
       actions={
         <>
-          <NightButton href={iosHref} {...external(iosHref)}>
+          <Button href={iosHref} {...external(iosHref)}>
             Get it for iPhone
-          </NightButton>
-          <NightButton href={androidHref} variant="line" {...external(androidHref)}>
+          </Button>
+          <Button href={androidHref} variant="line" {...external(androidHref)}>
             Get it for Android
-          </NightButton>
+          </Button>
         </>
       }
     >

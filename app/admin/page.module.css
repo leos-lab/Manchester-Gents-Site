@@ -32,10 +32,6 @@
   gap: 14px;
 }
 
-.none {
-  padding: 10px 0 8px;
-}
-
 .up {
   display: grid;
   grid-template-columns: 76px 1fr;

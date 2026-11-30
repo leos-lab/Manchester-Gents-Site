@@ -130,14 +130,6 @@
   cursor: pointer;
 }
 
-.avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  object-fit: cover;
-  box-shadow: 0 0 0 1.5px rgba(255, 212, 96, 0.35);
-}
-
 .meName {
   max-width: 12ch;
   overflow: hidden;

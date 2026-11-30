@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { buttonClass } from '@/components/ui/Button';
 import styles from './page.module.css';
 
 // Ask to join the app beta. An admin approves it in the app, which emails the
@@ -86,7 +87,7 @@ export default function BetaRequestForm({ platform: initialPlatform = '', email:
           {state.error}
         </p>
       ) : null}
-      <button type="submit" className={styles.primary} disabled={state.busy}>
+      <button type="submit" className={buttonClass()} disabled={state.busy}>
         {state.busy ? 'Sending…' : 'Ask to join the test'}
       </button>
     </form>

@@ -1,9 +1,9 @@
-import Link from 'next/link';
 import Footer from '@/components/Footer';
 import AuthShell from '@/components/AuthShell';
 import { ForgotPasswordForm } from '@/components/AuthForm';
 import { getAuthNight } from '@/lib/authNight';
 import shell from '@/components/AuthShell.module.css';
+import TextLink from '@/components/ui/TextLink';
 
 export const metadata = {
   title: 'Forgot your password? | Manchester Gents'
@@ -20,9 +20,9 @@ export default async function ForgotPasswordPage() {
       <AuthShell night={night} page="password">
         <ForgotPasswordForm />
         <p className={shell.alt}>
-          <Link href="/login" className={shell.textLink}>
+          <TextLink tone="inline" href="/login">
             Back to sign in
-          </Link>
+          </TextLink>
         </p>
       </AuthShell>
       <Footer />

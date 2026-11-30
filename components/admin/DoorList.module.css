@@ -93,11 +93,6 @@
   color: rgba(247, 244, 237, 0.75);
 }
 
-.none {
-  color: var(--mute);
-  font-size: 15px;
-}
-
 .more {
   margin: 16px 0 0;
   font-size: 15px;

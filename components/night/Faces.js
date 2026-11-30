@@ -1,15 +1,9 @@
 import Link from 'next/link';
+import Avatar from '@/components/ui/Avatar';
 import styles from './Faces.module.css';
 
-const tint = (i) => (i % 3 === 2 ? styles.t3 : i % 2 === 1 ? styles.t2 : null);
-
 function Face({ person, index }) {
-  const disc = person.avatarUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img className={[styles.disc, tint(index)].filter(Boolean).join(' ')} src={person.avatarUrl} alt="" loading="lazy" decoding="async" />
-  ) : (
-    <span className={[styles.disc, tint(index)].filter(Boolean).join(' ')} aria-hidden="true" />
-  );
+  const disc = <Avatar src={person.avatarUrl} seed={person.id ?? `${person.name}-${index}`} size={64} className={styles.disc} />;
   const body = (
     <>
       {disc}
@@ -60,14 +54,9 @@ export default function Faces({ people = [], total, max = 8, moreHref, label, cl
 export function FaceStack({ people = [], max = 4, className }) {
   return (
     <span className={[styles.stack, className].filter(Boolean).join(' ')} aria-hidden="true">
-      {people.slice(0, max).map((person, i) =>
-        person.avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={person.id ?? i} className={[styles.stackDisc, tint(i)].filter(Boolean).join(' ')} src={person.avatarUrl} alt="" loading="lazy" decoding="async" />
-        ) : (
-          <i key={person.id ?? i} className={[styles.stackDisc, tint(i)].filter(Boolean).join(' ')} />
-        )
-      )}
+      {people.slice(0, max).map((person, i) => (
+        <Avatar key={person.id ?? i} src={person.avatarUrl} seed={person.id ?? i} ring={false} className={styles.stackDisc} />
+      ))}
     </span>
   );
 }

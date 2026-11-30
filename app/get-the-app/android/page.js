@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import { NightButton } from '@/components/night';
+
 import { getHomeContent } from '@/lib/homeContent';
 import { isTestSite } from '@/lib/siteStage';
 import { AppFootnote, AppLayout, AppSteps, FeedbackNote, Requirements, TestingNotice, TestSiteNote } from '../shared';
 import BetaSection from '../BetaSection';
 import { phoneNight } from '../night';
 import styles from '../page.module.css';
+import Button from '@/components/ui/Button';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,9 +40,9 @@ export default async function AndroidPage() {
         sentence="Your nights, chats and photos, on your Android phone."
         sub="Download MCR Gents from Google Play, then sign in with your Manchester Gents email and password."
         actions={
-          <NightButton href={androidAppUrl} target="_blank" rel="noreferrer">
+          <Button href={androidAppUrl} target="_blank" rel="noreferrer">
             Get it on Google Play
-          </NightButton>
+          </Button>
         }
       >
         {footnote}
@@ -54,7 +55,7 @@ export default async function AndroidPage() {
       night={night}
       sentence="Your nights, chats and photos, on your Android phone."
       sub="While the app is in testing, Google only lets signed-up testers install it. Ask to join below, and once we’ve approved you, you install it from Google Play as usual."
-      actions={<NightButton href="#request">Ask to join the test</NightButton>}
+      actions={<Button href="#request">Ask to join the test</Button>}
     >
       <AppSteps>
         <li>

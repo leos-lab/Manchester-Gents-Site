@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
-import { CoverImage, NightActions, NightSentence } from '@/components/night';
+import { CoverImage, NightSentence } from '@/components/night';
 import NumberedSteps from '@/components/ui/NumberedSteps';
 import Note from '@/components/ui/Note';
 import styles from './page.module.css';
+import { ButtonRow } from '@/components/ui/Button';
+import PageShell from '@/components/ui/PageShell';
 
 // Pieces shared by /get-the-app and its iPhone and Android pages
 // (documentation/mockups/all-pages-members.html, "Get the app").
@@ -16,7 +18,7 @@ import styles from './page.module.css';
 // night     from phoneNight() (night.js), for the phone
 export function AppLayout({ sentence, sub, actions, night, notice = null, children }) {
   return (
-    <div className={styles.page}>
+    <PageShell>
       <NavBar />
       <main className={styles.app}>
         <div className={styles.copy}>
@@ -24,13 +26,13 @@ export function AppLayout({ sentence, sub, actions, night, notice = null, childr
           <NightSentence size="page" className={styles.say} subClassName={styles.sub} sub={sub}>
             {sentence}
           </NightSentence>
-          {actions ? <NightActions className={styles.actions}>{actions}</NightActions> : null}
+          {actions ? <ButtonRow className={styles.actions}>{actions}</ButtonRow> : null}
           {children}
         </div>
         <PhoneDevice night={night} />
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }
 

@@ -7,11 +7,14 @@ import { clockTime, londonParts, nightDateLabel, nightName, nightSentence, night
 import Cover from '@/components/night/Cover';
 import CoverImage from '@/components/night/CoverImage';
 import NightSentence from '@/components/night/NightSentence';
-import NightButton from '@/components/night/NightButton';
 import UiAvatar from '@/components/ui/Avatar';
+import Chips from '@/components/ui/Chips';
+import EmptyState from '@/components/ui/EmptyState';
 import SearchField from '@/components/ui/SearchField';
 import { ChatInfoPanel, NewChatPanel, NewGroupPanel } from './GroupPanels';
 import styles from './ChatApp.module.css';
+import Button from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
@@ -117,7 +120,7 @@ function TonightBanner({ night, cover, seed }) {
         </NightSentence>
       </div>
       {night.location ? (
-        <NightButton
+        <Button
           href={mapsLink(night.location)}
           variant="ghost"
           size="sm"
@@ -126,7 +129,7 @@ function TonightBanner({ night, cover, seed }) {
           rel="noreferrer"
         >
           Directions
-        </NightButton>
+        </Button>
       ) : null}
     </div>
   );
@@ -557,14 +560,12 @@ export default function ChatApp({ me, initialOpen }) {
             onChange={(e) => setQuery(e.target.value)}
           />
           {unreadCount || unreadOnly ? (
-            <button
-              type="button"
-              className={`${styles.chip} ${unreadOnly ? styles.chipOn : ''}`}
-              aria-pressed={unreadOnly}
-              onClick={() => setUnreadOnly((v) => !v)}
-            >
-              {unreadCount ? `${unreadCount} unread` : 'Unread'}
-            </button>
+            <Chips
+              className={styles.chips}
+              label="Show"
+              current={unreadOnly ? 'unread' : null}
+              items={[{ key: 'unread', label: unreadCount ? `${unreadCount} unread` : 'Unread', onClick: () => setUnreadOnly((v) => !v) }]}
+            />
           ) : null}
         </div>
         {status !== 'ready' ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</p> : null}
@@ -624,12 +625,14 @@ export default function ChatApp({ me, initialOpen }) {
         })}
 
         {rooms.length && !shownRooms.length ? (
-          <p className={styles.emptyRooms}>{unreadOnly && !needle ? 'You’re all caught up.' : 'No chats match that.'}</p>
+          <EmptyState compact className={styles.emptyRooms}>
+            {unreadOnly && !needle ? 'You’re all caught up.' : 'No chats match that.'}
+          </EmptyState>
         ) : null}
         {status === 'ready' && rooms.length === 0 ? (
-          <p className={styles.emptyRooms}>
+          <EmptyState compact className={styles.emptyRooms}>
             Book a place at a <Link href="/events">night</Link> to join its chat, or message any member.
-          </p>
+          </EmptyState>
         ) : null}
       </aside>
 
@@ -716,9 +719,9 @@ export default function ChatApp({ me, initialOpen }) {
               )}
               <div className={styles.convActions}>
                 {open.kind === 'EVENT' && openSlug ? (
-                  <NightButton href={`/events/${openSlug}`} variant="line" size="sm" className={styles.seeNight}>
+                  <Button href={`/events/${openSlug}`} variant="line" size="sm" className={styles.seeNight}>
                     See the night
-                  </NightButton>
+                  </Button>
                 ) : null}
                 {open.kind !== 'DIRECT' ? (
                   <button
@@ -954,9 +957,9 @@ export default function ChatApp({ me, initialOpen }) {
                 {open.closed ? (
                   <>
                     This chat closed 48 hours after the night. Keep talking in the{' '}
-                    <button type="button" className={styles.linkButton} onClick={() => openRoom({ roomId: 'community' })}>
+                    <TextLink tone="inline" onClick={() => openRoom({ roomId: 'community' })}>
                       community chat
-                    </button>
+                    </TextLink>
                     , or message someone directly.
                   </>
                 ) : open.kind === 'DIRECT' ? (

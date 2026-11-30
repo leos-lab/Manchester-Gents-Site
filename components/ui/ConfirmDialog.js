@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { buttonClass } from './Button';
+import ConfirmButtons from './ConfirmButtons';
 import styles from './ConfirmDialog.module.css';
 
 // "Are you sure?" as a modal dialog, for actions that can't be taken back.
+// The words and buttons are ConfirmButtons, as used in place elsewhere.
 //
 //   const [dialog, confirm] = useConfirm();
 //   if (await confirm({ title, body, action: 'Remove Bertie', danger: true })) …
@@ -49,19 +50,19 @@ export function useConfirm() {
         close(false);
       }}
     >
-      <h2 id={titleId} className={styles.title}>
-        {opts.title}
-      </h2>
-      {opts.body ? <p className={styles.body}>{opts.body}</p> : null}
-      <div className={styles.buttons}>
-        <button type="button" className={buttonClass({ variant: 'ghost', size: 'sm' })} onClick={() => close(false)}>
-          {opts.cancel || 'Cancel'}
-        </button>
-        {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
-        <button type="button" className={buttonClass({ variant: opts.danger ? 'danger' : 'gold', size: 'sm' })} onClick={() => close(true)} autoFocus>
-          {opts.action || 'Yes'}
-        </button>
-      </div>
+      <ConfirmButtons
+        question={opts.title}
+        questionAs="h2"
+        questionId={titleId}
+        body={opts.body}
+        keepLabel={opts.cancel || 'Cancel'}
+        confirmLabel={opts.action || 'Yes'}
+        danger={Boolean(opts.danger)}
+        onKeep={() => close(false)}
+        onConfirm={() => close(true)}
+        autoFocus
+        align="end"
+      />
     </dialog>
   ) : null;
 

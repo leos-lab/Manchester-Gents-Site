@@ -4,9 +4,8 @@ import { notFound } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import EventSignupButton from '@/components/EventSignupButton';
-import { Cover, CoverAside, FaceStack, Faces, NightActions, NightPanel, NightSentence, Timeline } from '@/components/night';
+import { Cover, CoverAside, FaceStack, Faces, NightPanel, NightSentence, Timeline } from '@/components/night';
 import GalleryGrid from '@/components/ui/GalleryGrid';
-import LinkButton from '@/components/ui/LinkButton';
 import prisma from '@/lib/prisma';
 import { authOptions } from '@/lib/auth';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
@@ -33,6 +32,10 @@ import {
 } from '../_lib/nights';
 import ClientAdminControls from './client-admin-controls';
 import styles from './page.module.css';
+import Button, { ButtonRow } from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
+import SectionHeading from '@/components/ui/SectionHeading';
+import PageShell from '@/components/ui/PageShell';
 
 export const dynamic = 'force-dynamic';
 
@@ -206,7 +209,7 @@ export default async function EventDetailPage(props) {
     : null;
 
   return (
-    <div className={styles.page}>
+    <PageShell>
       <main>
         <Cover cover={cover} seed={event.id} top={<NavBar />} aside={aside} style={{ zIndex: 2 }} aria-labelledby="event-title">
           <NightSentence
@@ -226,13 +229,13 @@ export default async function EventDetailPage(props) {
             <span id="event-title">{event.title}</span>
           </NightSentence>
           {shownActions.length ? (
-            <NightActions>
+            <ButtonRow>
               {shownActions.map((action, i) => (
-                <LinkButton key={action.label} href={action.href} download={action.download} variant={i === 0 ? 'gold' : 'ghost'}>
+                <Button key={action.label} href={action.href} download={action.download} variant={i === 0 ? 'gold' : 'ghost'}>
                   {action.label}
-                </LinkButton>
+                </Button>
               ))}
-            </NightActions>
+            </ButtonRow>
           ) : null}
         </Cover>
 
@@ -243,9 +246,9 @@ export default async function EventDetailPage(props) {
 
             {timeline.length ? (
               <section aria-labelledby="the-evening" className={styles.section}>
-                <h2 id="the-evening" className={styles.heading}>
+                <SectionHeading id="the-evening">
                   The evening
-                </h2>
+                </SectionHeading>
                 <Timeline items={timeline} label="The evening" />
               </section>
             ) : null}
@@ -268,42 +271,42 @@ export default async function EventDetailPage(props) {
 
             {started ? (
               <section aria-labelledby="the-photos" className={styles.section}>
-                <h2 id="the-photos" className={styles.heading}>
+                <SectionHeading id="the-photos">
                   From the night
-                </h2>
+                </SectionHeading>
                 {user ? (
                   photos.length ? (
                     <>
                       <GalleryGrid photos={photos} href={photosHref(event)} label={`${event.title} photos`} />
                       <p className={styles.more}>
-                        <Link href={photosHref(event)} className={styles.textLink}>
+                        <TextLink tone="inline" href={photosHref(event)}>
                           {gallery.total ? `See all ${photosLine(gallery.total)}` : 'See all the photos'}
-                        </Link>
+                        </TextLink>
                       </p>
                     </>
                   ) : (
                     <p className={styles.copy}>
                       The photos aren’t up yet.{' '}
-                      <Link href={photosHref(event)} className={styles.textLink}>
+                      <TextLink tone="inline" href={photosHref(event)}>
                         Add yours to the gallery
-                      </Link>
+                      </TextLink>
                     </p>
                   )
                 ) : (
                   <p className={styles.copy}>
                     The photos are for members.{' '}
-                    <Link href={signInForPhotos} className={styles.textLink}>
+                    <TextLink tone="inline" href={signInForPhotos}>
                       Sign in to see them
-                    </Link>
+                    </TextLink>
                   </p>
                 )}
               </section>
             ) : null}
 
             <section aria-labelledby="whos-coming" className={styles.section}>
-              <h2 id="whos-coming" className={styles.heading}>
+              <SectionHeading id="whos-coming">
                 {started ? 'Who came' : 'Who’s coming'}
-              </h2>
+              </SectionHeading>
               {guests?.length ? (
                 <>
                   <Faces people={guests} max={6} label={started ? 'Who came' : 'Who’s coming'} />
@@ -342,9 +345,9 @@ export default async function EventDetailPage(props) {
                   <p>
                     {event.location}.{' '}
                     {directions ? (
-                      <a href={directions} target="_blank" rel="noopener noreferrer" className={styles.textLink}>
+                      <TextLink tone="inline" href={directions}>
                         Directions
-                      </a>
+                      </TextLink>
                     ) : null}
                   </p>
                 </>
@@ -359,9 +362,9 @@ export default async function EventDetailPage(props) {
                 <>
                   <h4>Last time here</h4>
                   <p>
-                    <Link href={user ? photosHref(previous) : nightHref(previous)} className={styles.textLink}>
+                    <TextLink tone="inline" href={user ? photosHref(previous) : nightHref(previous)}>
                       {previous.title}
-                    </Link>
+                    </TextLink>
                     {`, ${nightDateLabel(previous, { time: false, year: londonParts(previous.startTime)?.year !== thisYear })}${
                       photosLine(previousGallery.total) ? `: ${photosLine(previousGallery.total)}` : ''
                     }.`}
@@ -373,6 +376,6 @@ export default async function EventDetailPage(props) {
         </div>
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

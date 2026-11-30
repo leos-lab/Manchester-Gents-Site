@@ -1,3 +1,24 @@
+.inline {
+  color: var(--night-gold, #ffd460);
+  text-decoration: none;
+}
+
+.inline:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mute {
+  color: var(--night-mute, rgba(247, 244, 237, 0.7));
+  text-decoration: none;
+}
+
+.mute:hover {
+  color: var(--night-cream, #f7f4ed);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .gold {
   color: var(--night-gold, #ffd460);
   font-weight: 600;
@@ -38,8 +59,11 @@
   cursor: default;
 }
 
+.inline:focus-visible,
+.mute:focus-visible,
 .gold:focus-visible,
 .quiet:focus-visible {
   outline: 2px solid var(--night-gold, #ffd460);
   outline-offset: 3px;
+  border-radius: 2px;
 }

@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
-import Portrait from '@/components/ui/Portrait';
+import Avatar from '@/components/ui/Avatar';
 import Chips from '@/components/ui/Chips';
 import SearchField from '@/components/ui/SearchField';
 import EmptyState from '@/components/ui/EmptyState';
@@ -14,6 +14,8 @@ import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, nightsAttendedCounts } from '@/lib/memberNights';
 import { nightName } from '@/lib/tonight';
 import styles from './members.module.css';
+import Button from '@/components/ui/Button';
+import PageShell from '@/components/ui/PageShell';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Members | Manchester Gents' };
@@ -119,7 +121,7 @@ export default async function MembersPage(props) {
           : 'No members to show yet.';
 
   return (
-    <div className={styles.page}>
+    <PageShell>
       <NavBar />
       <main className={styles.wallPage}>
         <NightSentence size="page" sub={metCount ? 'A gold dot means you’ve been to a night together.' : 'Come to a night and the gents you meet get a gold dot here.'}>
@@ -144,7 +146,7 @@ export default async function MembersPage(props) {
               return (
                 <li key={member.id}>
                   <Link href={`/members/${member.id}`} className={styles.member}>
-                    <Portrait src={member.avatarUrl} seed={member.id} className={styles.memberPortrait} />
+                    <Avatar shape="portrait" src={member.avatarUrl} seed={member.id} className={styles.memberPortrait} />
                     <b className={styles.memberName}>
                       {member.name}
                       {shared ? (
@@ -165,9 +167,9 @@ export default async function MembersPage(props) {
 
         {members.length > shown.length ? (
           <p className={styles.more}>
-            <Link href={href({ q: searching ? q : '', show: show === 'everyone' ? '' : show, n: String(requested + PAGE) })} className={styles.moreLink} scroll={false}>
+            <Button href={href({ q: searching ? q : '', show: show === 'everyone' ? '' : show, n: String(requested + PAGE) })} variant="line" size="sm" scroll={false}>
               Show more members
-            </Link>
+            </Button>
             <span>
               {shown.length} of {members.length} shown
             </span>
@@ -175,6 +177,6 @@ export default async function MembersPage(props) {
         ) : null}
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

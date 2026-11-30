@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import Link from 'next/link';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
@@ -16,11 +15,13 @@ import Field from './ui/Field';
 import PasswordField from './ui/PasswordField';
 import Choices from './ui/Choices';
 import StepProgress from './ui/StepProgress';
-import { nightButtonClass } from './night/NightButton';
-import styles from './AuthForm.module.css';
 
-const goldButton = nightButtonClass({ variant: 'gold', block: true });
-const lineButton = nightButtonClass({ variant: 'line', block: true });
+import styles from './AuthForm.module.css';
+import { buttonClass } from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
+
+const goldButton = buttonClass({ variant: 'gold', block: true });
+const lineButton = buttonClass({ variant: 'line', block: true });
 
 const REFERENCE_NOTE =
   'A clear photo that shows your face, or something that makes you easy to recognise. Suit or no suit, either is fine. The team uses it to recognise you if there’s ever a question about a photo or a review. Only the team sees it.';
@@ -339,9 +340,9 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
   const loginLine = (
     <>
       Already a member?{' '}
-      <Link href={loginHref} className={styles.textLink}>
+      <TextLink tone="inline" href={loginHref}>
         Sign in
-      </Link>
+      </TextLink>
     </>
   );
 
@@ -435,16 +436,14 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
             required
           />
         )}
-        <button
-          type="button"
-          className={styles.textButton}
+        <TextLink tone="inline" className={styles.textButton}
           onClick={() => {
             setFormState((prev) => ({ ...prev, hasInstagram: !prev.hasInstagram }));
             clearErrors('instagramHandle', 'preferredContactMethod', 'hasInstagram');
           }}
         >
           {formState.hasInstagram ? 'I don’t have Instagram' : 'I do have Instagram'}
-        </button>
+        </TextLink>
 
         <div className={styles.pair}>
           <FormField
@@ -800,9 +799,7 @@ export function ForgotPasswordForm() {
           <button type="submit" disabled={isSubmitting} className={lineButton}>
             {isSubmitting ? 'Sending…' : 'Send it again'}
           </button>
-          <button
-            type="button"
-            className={styles.textButton}
+          <TextLink tone="inline" className={styles.textButton}
             onClick={() => {
               setSuccess(null);
               setResent(false);
@@ -811,7 +808,7 @@ export function ForgotPasswordForm() {
             }}
           >
             Use a different email or username
-          </button>
+          </TextLink>
         </>
       ) : (
         <ForgotPasswordFields
@@ -968,9 +965,9 @@ export function ResetPasswordForm({ token = '' }) {
         <>
           <input type="hidden" value={formState.token} readOnly />
           <p className={styles.hint}>Reset link applied from your email.</p>
-          <button type="button" className={styles.textButton} onClick={() => setShowTokenField(true)}>
+          <TextLink tone="inline" className={styles.textButton} onClick={() => setShowTokenField(true)}>
             Use a different link
-          </button>
+          </TextLink>
         </>
       )}
       {showTokenField && (

@@ -1,3 +1,4 @@
+import SectionHeading from './SectionHeading';
 import styles from './Section.module.css';
 
 // One section of a calm single-column page (settings, a form in parts): a rule
@@ -10,11 +11,10 @@ export default function Section({ id, title, intro, as: Tag = 'section', heading
   return (
     <Tag id={id} className={[styles.section, className].filter(Boolean).join(' ')} aria-labelledby={headingId}>
       {title ? (
-        <Heading id={headingId} className={styles.title}>
+        <SectionHeading as={Heading} id={headingId} sub={intro}>
           {title}
-        </Heading>
+        </SectionHeading>
       ) : null}
-      {intro ? <p className={styles.intro}>{intro}</p> : null}
       {children}
     </Tag>
   );

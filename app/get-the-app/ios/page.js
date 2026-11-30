@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import { NightButton } from '@/components/night';
+
 import { getHomeContent } from '@/lib/homeContent';
 import { isTestSite } from '@/lib/siteStage';
 import { AppFootnote, AppLayout, AppSteps, FeedbackNote, Requirements, TestingNotice, TestSiteNote } from '../shared';
 import BetaSection from '../BetaSection';
 import { phoneNight } from '../night';
 import styles from '../page.module.css';
+import Button from '@/components/ui/Button';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,9 +42,9 @@ export default async function IosPage() {
         sentence="Your nights, chats and photos, on your iPhone."
         sub="Download MCR Gents from the App Store, then sign in with your Manchester Gents email and password."
         actions={
-          <NightButton href={iosAppUrl} target="_blank" rel="noreferrer">
+          <Button href={iosAppUrl} target="_blank" rel="noreferrer">
             Download on the App Store
-          </NightButton>
+          </Button>
         }
       >
         {footnote}
@@ -58,10 +59,10 @@ export default async function IosPage() {
       sub="While the app is in testing, it comes through TestFlight, Apple’s own app for trying apps before they reach the App Store. Ask to join below, and once we’ve approved you it takes about two minutes to install."
       actions={
         <>
-          <NightButton href="#request">Ask to join the test</NightButton>
-          <NightButton href={TESTFLIGHT_APP} variant="line" target="_blank" rel="noreferrer">
+          <Button href="#request">Ask to join the test</Button>
+          <Button href={TESTFLIGHT_APP} variant="line" target="_blank" rel="noreferrer">
             Get TestFlight now
-          </NightButton>
+          </Button>
         </>
       }
     >

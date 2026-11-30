@@ -3,6 +3,7 @@
 import { CoverImage } from '@/components/night';
 import { nightSentence } from '@/lib/tonight';
 import styles from './NightEditor.module.css';
+import SectionHeading from '@/components/ui/SectionHeading';
 
 const DAY = 86_400_000;
 
@@ -21,9 +22,9 @@ export default function MomentsPreview({ night, cover, seed }) {
   const start = night.startTime ? new Date(night.startTime).getTime() : NaN;
   return (
     <section className={styles.preview} aria-labelledby="moments-title">
-      <h2 id="moments-title" className={styles.previewTitle}>
+      <SectionHeading id="moments-title">
         How the home page will look
-      </h2>
+      </SectionHeading>
       <p className={styles.previewSub}>
         The sentence writes itself from the date and the guest list. You only choose the photo.
       </p>

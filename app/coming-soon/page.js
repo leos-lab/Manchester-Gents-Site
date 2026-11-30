@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { NavWordmark } from "@/components/NavBar";
-import { Cover, NightActions, NightSentence } from "@/components/night";
-import LinkButton from "@/components/ui/LinkButton";
+import { Cover, NightSentence } from "@/components/night";
 import Note from "@/components/ui/Note";
 import { getComingSoonConfig } from "@/lib/comingSoonConfig";
 import { daysUntil, numberWords } from "@/lib/tonight";
 import styles from "./page.module.css";
+import Button, { ButtonRow } from '@/components/ui/Button';
 
 export const metadata = {
   title: "Coming soon | Manchester Gents",
@@ -43,9 +43,9 @@ export default async function ComingSoonPage(props) {
         <NightSentence sub="We’re putting the finishing touches to it. Follow us on Instagram for the announcement.">
           {countdown(config?.disableAt, new Date())}
         </NightSentence>
-        <NightActions>
-          <LinkButton href="https://www.instagram.com/manchestergents/">Follow @manchestergents</LinkButton>
-        </NightActions>
+        <ButtonRow>
+          <Button href="https://www.instagram.com/manchestergents/">Follow @manchestergents</Button>
+        </ButtonRow>
         {showAdminAccess ? (
           <Note title="Admin access" className={styles.admin}>
             <p>Sign in as an admin to preview the full site and switch the coming-soon page off.</p>

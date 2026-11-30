@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { nightButtonClass } from '@/components/night';
+
 import styles from './AgreeButton.module.css';
+import { buttonClass } from '@/components/ui/Button';
 
 // "I agree": records the date (POST /api/photo-notice/acknowledge), moves the
 // session onto it so the middleware stops sending you here, then goes back
@@ -33,7 +34,7 @@ export default function AgreeButton({ next = '/' }) {
 
   return (
     <>
-      <button type="button" className={nightButtonClass({ variant: 'gold' })} onClick={agree} disabled={saving}>
+      <button type="button" className={buttonClass({ variant: 'gold' })} onClick={agree} disabled={saving}>
         {saving ? 'Saving…' : 'I agree'}
       </button>
       {error ? (

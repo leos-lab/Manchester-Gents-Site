@@ -122,7 +122,7 @@ export default function DoorList({ eventId, eventTitle, rows: initialRows, membe
           );
         })}
       </ul>
-      {q && shown.length === 0 && going.length ? <p className={styles.none}>Nobody going matches “{query}”.</p> : null}
+      {q && shown.length === 0 && going.length ? <EmptyState>Nobody going matches “{query}”.</EmptyState> : null}
 
       {adding ? (
         <AddAtDoor members={members} onList={new Set(going.map((r) => r.userId))} onAdd={addAtDoor} onClose={() => setAdding(false)} initial={query} />

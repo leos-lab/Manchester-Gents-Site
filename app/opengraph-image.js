@@ -43,12 +43,9 @@ export default function Image() {
             alignItems: 'center'
           }}
         >
-          <span style={{ fontSize: 28, letterSpacing: 8, textTransform: 'uppercase', opacity: 0.7, textAlign: 'center' }}>
-            Relaxed socials for suited gents
-          </span>
           <h1 style={{ fontSize: 72, margin: 0, lineHeight: 1.1, textAlign: 'center' }}>Manchester Gents</h1>
-          <p style={{ fontSize: 28, margin: 0, opacity: 0.8, textAlign: 'center' }}>
-            Tailored evenings at The Lodge • Drinks, conversation, effortless style
+          <p style={{ fontSize: 30, margin: 0, opacity: 0.8, textAlign: 'center' }}>
+            Relaxed socials for suited gents at The Lodge: drinks, conversation and effortless style.
           </p>
         </div>
       </div>

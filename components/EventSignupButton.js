@@ -5,12 +5,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { photographyNotice, termsChecklist } from '@/lib/consentContent';
-import { NightPanel, nightButtonClass } from '@/components/night';
+import { NightPanel } from '@/components/night';
 import ConfirmButtons from '@/components/ui/ConfirmButtons';
 import Field from '@/components/ui/Field';
 import Note from '@/components/ui/Note';
 import StepProgress from '@/components/ui/StepProgress';
 import styles from './EventSignupButton.module.css';
+import { buttonClass } from '@/components/ui/Button';
+import SectionHeading from '@/components/ui/SectionHeading';
 
 const TOTAL_STEPS = 3;
 const STEP_TITLES = ['Before you book', 'Anything we should know?', 'Book your place'];
@@ -198,13 +200,13 @@ export default function EventSignupButton({
           ) : (
             <div className={styles.actions}>
               {chatHref ? (
-                <Link href={chatHref} className={nightButtonClass({ variant: 'gold', size: 'sm' })}>
+                <Link href={chatHref} className={buttonClass({ variant: 'gold', size: 'sm' })}>
                   Open the event chat
                 </Link>
               ) : null}
               <button
                 type="button"
-                className={nightButtonClass({ variant: 'line', size: 'sm' })}
+                className={buttonClass({ variant: 'line', size: 'sm' })}
                 onClick={() => setShowCancelConfirm(true)}
               >
                 Give your place back
@@ -232,7 +234,7 @@ export default function EventSignupButton({
         <div className={styles.actions}>
           <button
             type="button"
-            className={nightButtonClass({ variant: 'line', size: 'sm' })}
+            className={buttonClass({ variant: 'line', size: 'sm' })}
             disabled={isCancelling}
             onClick={handleCancel}
           >
@@ -247,7 +249,7 @@ export default function EventSignupButton({
   if (isClosed) {
     return closed ? null : (
       <NightPanel as="div" className={styles.panel}>
-        <h2 className={styles.heading}>Booking has closed</h2>
+        <SectionHeading>Booking has closed</SectionHeading>
         <p className={styles.copy}>Bookings for this night are closed. See you at the next one.</p>
       </NightPanel>
     );
@@ -256,7 +258,7 @@ export default function EventSignupButton({
   if (full) {
     return (
       <NightPanel as="div" className={styles.panel}>
-        <h2 className={styles.heading}>This night is full</h2>
+        <SectionHeading>This night is full</SectionHeading>
         <p className={styles.copy}>
           Every place is taken. Places sometimes come back when someone can’t make it, so check again nearer the night.
         </p>
@@ -268,13 +270,13 @@ export default function EventSignupButton({
   if (!isLoggedIn) {
     return (
       <NightPanel as="div" className={styles.panel}>
-        <h2 className={styles.heading}>Count me in</h2>
+        <SectionHeading>Count me in</SectionHeading>
         <p className={styles.copy}>Sign in to book your place. New to the club? Join first, then book.</p>
         <div className={styles.actions}>
-          <Link href={loginUrl} className={nightButtonClass({ variant: 'gold' })}>
+          <Link href={loginUrl} className={buttonClass({ variant: 'gold' })}>
             Sign in to book
           </Link>
-          <Link href={registerUrl} className={nightButtonClass({ variant: 'line' })}>
+          <Link href={registerUrl} className={buttonClass({ variant: 'line' })}>
             Join the club
           </Link>
         </div>
@@ -284,7 +286,7 @@ export default function EventSignupButton({
 
   return (
     <NightPanel as="div" className={styles.panel}>
-      <h2 className={styles.heading}>Count me in</h2>
+      <SectionHeading>Count me in</SectionHeading>
       <StepProgress step={step} total={TOTAL_STEPS} title={STEP_TITLES[step - 1]} />
 
       {step === 1 && (
@@ -361,13 +363,13 @@ export default function EventSignupButton({
 
       <div className={styles.actions}>
         {step < TOTAL_STEPS ? (
-          <button type="button" className={nightButtonClass({ variant: 'gold' })} onClick={handleNext}>
+          <button type="button" className={buttonClass({ variant: 'gold' })} onClick={handleNext}>
             Continue
           </button>
         ) : (
           <button
             type="button"
-            className={nightButtonClass({ variant: 'gold' })}
+            className={buttonClass({ variant: 'gold' })}
             onClick={handleReserve}
             disabled={isSubmitting || consentNeedsAttention}
           >
@@ -375,7 +377,7 @@ export default function EventSignupButton({
           </button>
         )}
         {step > 1 ? (
-          <button type="button" className={nightButtonClass({ variant: 'line' })} onClick={handleBack}>
+          <button type="button" className={buttonClass({ variant: 'line' })} onClick={handleBack}>
             Back
           </button>
         ) : null}

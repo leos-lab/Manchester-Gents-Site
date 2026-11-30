@@ -8,6 +8,7 @@ import { getDisplayName } from "@/lib/displayName";
 import { photoSrc } from "@/lib/memberPhotoRef";
 import ToggleAdminModeButton from "@/components/ToggleAdminModeButton";
 import NotificationBell from "@/components/NotificationBell";
+import Avatar from "@/components/ui/Avatar";
 import styles from "./NavBar.module.css";
 
 // The site's nav: the wordmark, then What's on, Photos, Members and Chat, the
@@ -160,10 +161,7 @@ function NavBarContent() {
             aria-controls="nav-menu"
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatarUrl} alt="" width={28} height={28} className={styles.avatar} />
-            ) : null}
+            {avatarUrl ? <Avatar src={avatarUrl} size={28} priority /> : null}
             <span className={styles.meName}>{shortName}</span>
             <span className={styles.srOnly}>{menuOpen ? ", close your menu" : ", open your menu"}</span>
             <span className={cx(styles.caret, menuOpen && styles.caretOpen)} aria-hidden="true" />

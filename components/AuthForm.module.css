@@ -16,17 +16,9 @@
 
 .title {
   margin: 0;
-  font-family:
-    var(--font-body),
-    Inter,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
   font-size: 32px;
-  font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.01em;
-  color: var(--af-cream);
   scroll-margin-top: 7rem;
 }
 
@@ -88,30 +80,12 @@
   color: var(--af-mute);
 }
 
-.textButton,
-.textLink {
-  color: var(--af-gold);
-  text-decoration: none;
-}
-
-.textButton {
+.textButton.textButton {
   align-self: flex-start;
   padding: 2px 0;
-  border: 0;
-  background: none;
-  font: inherit;
   font-size: 15px;
-  cursor: pointer;
 }
 
-.textLink:hover,
-.textButton:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.textButton:focus-visible,
-.textLink:focus-visible,
 .termCard:focus-visible {
   outline: 2px solid var(--af-gold);
   outline-offset: 3px;

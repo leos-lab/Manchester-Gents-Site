@@ -209,15 +209,6 @@
   background: var(--night);
 }
 
-.previewTitle {
-  font-family: var(--body);
-  font-size: 21px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--cream);
-  margin: 0 0 4px;
-}
-
 .previewSub {
   color: var(--mute);
   font-size: 15px;

@@ -6,7 +6,6 @@
   gap: 16px 34px;
   padding: 30px var(--footer-gutter) 36px;
   border-top: 1px solid rgba(247, 244, 237, 0.14);
-  background: #1c2837;
   color: rgba(247, 244, 237, 0.7);
   font-family: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
   font-size: 14.5px;

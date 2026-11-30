@@ -1,13 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { nightButtonClass } from '@/components/night';
+
 import Section from '@/components/ui/Section';
-import Portrait from '@/components/ui/Portrait';
+import Avatar from '@/components/ui/Avatar';
 import Field from '@/components/ui/Field';
 import TextLink from '@/components/ui/TextLink';
 import FormMessage from '@/components/ui/FormMessage';
 import styles from './profile.module.css';
+import { buttonClass } from '@/components/ui/Button';
 
 const BIO_MAX = 300;
 
@@ -115,7 +116,7 @@ export default function ProfileHeader({ userId, handle, initialAvatarUrl, hasRef
     <Section id="photo-and-bio" title="Your photo and bio" intro="Members see these on your profile and next to your messages.">
       <div className={styles.meCard}>
         <div>
-          <Portrait src={avatarUrl} seed={userId} alt={avatarUrl ? 'Your profile photo' : ''} />
+          <Avatar shape="portrait" src={avatarUrl} seed={userId} alt={avatarUrl ? 'Your profile photo' : ''} />
         </div>
         <div className={styles.meWords}>
           {editing ? (
@@ -128,7 +129,7 @@ export default function ProfileHeader({ userId, handle, initialAvatarUrl, hasRef
                 onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
               />
               <div className={styles.photoActions}>
-                <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={() => fileRef.current?.click()} disabled={Boolean(busy)}>
+                <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={() => fileRef.current?.click()} disabled={Boolean(busy)}>
                   {busy === 'upload' ? 'Uploading…' : avatarUrl ? 'Choose a different photo' : 'Add a photo'}
                 </button>
                 {canUseReference ? (
@@ -160,10 +161,10 @@ export default function ProfileHeader({ userId, handle, initialAvatarUrl, hasRef
                   placeholder="What you do, what you’re drinking, what you’d talk about all night"
                 />
                 <div className={styles.buttons}>
-                  <button type="submit" className={nightButtonClass({ size: 'sm' })} disabled={Boolean(busy) || bio.trim() === savedBio}>
+                  <button type="submit" className={buttonClass({ size: 'sm' })} disabled={Boolean(busy) || bio.trim() === savedBio}>
                     {busy === 'bio' ? 'Saving…' : 'Save bio'}
                   </button>
-                  <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={finish} disabled={busy === 'bio'}>
+                  <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={finish} disabled={busy === 'bio'}>
                     Done
                   </button>
                 </div>
@@ -184,7 +185,7 @@ export default function ProfileHeader({ userId, handle, initialAvatarUrl, hasRef
               <button
                 type="button"
                 ref={editButton}
-                className={nightButtonClass({ variant: 'line', size: 'sm' })}
+                className={buttonClass({ variant: 'line', size: 'sm' })}
                 onClick={() => {
                   setPhotoStatus(null);
                   setEditing(true);

@@ -8,7 +8,7 @@ const SIZES = new Set(['hero', 'short', 'band', 'thumb']);
 //   <Cover cover={await coverForEvent(event)} seed={event.id} top={<NavBar />}
 //          aside={<CoverAside title="34 going">6 places left</CoverAside>}>
 //     <NightSentence sub="Thursday 16 January at The Lodge…">Sixteen days until…</NightSentence>
-//     <NightActions>…</NightActions>
+//     <ButtonRow>…</ButtonRow>
 //   </Cover>
 //
 // cover    from lib/covers.js ({ url, focus, mobileFocus, credit }) or null for

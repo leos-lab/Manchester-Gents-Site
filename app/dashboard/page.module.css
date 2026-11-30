@@ -1,14 +1,5 @@
 /* Your evenings (documentation/mockups/all-pages-members.html). */
 
-.page {
-  composes: tokens from '../../components/night/night.module.css';
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--night-navy);
-  color: var(--night-cream);
-}
-
 .main {
   flex: 1;
   width: 100%;
@@ -18,23 +9,6 @@
   max-width: 15ch;
 }
 
-.asideLink {
-  color: var(--night-mute);
-  text-decoration: none;
-}
-
-.asideLink:hover {
-  color: var(--night-cream);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.asideLink:focus-visible {
-  outline: 2px solid var(--night-gold);
-  outline-offset: 3px;
-  border-radius: 2px;
-}
-
 .lastBand {
   padding-bottom: 64px;
 }
@@ -42,20 +16,4 @@
 .more {
   margin: 22px 0 0;
   font-size: 15px;
-}
-
-.goldLink {
-  color: var(--night-gold);
-  text-decoration: none;
-}
-
-.goldLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.goldLink:focus-visible {
-  outline: 2px solid var(--night-gold);
-  outline-offset: 3px;
-  border-radius: 2px;
 }

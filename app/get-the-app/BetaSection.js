@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Button, { ButtonRow } from '@/components/ui/Button';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
@@ -20,14 +20,14 @@ export default async function BetaSection({ platform = '', links }) {
       <section className={styles.notice} id="request">
         <h2>Ask to join the test</h2>
         <p>Sign in with your Manchester Gents account first. We’ll fill in your details so you can send your request.</p>
-        <div className={styles.buttons}>
-          <Link href={`/login?callbackUrl=${encodeURIComponent(`${here}#request`)}`} className={styles.primary}>
+        <ButtonRow>
+          <Button href={`/login?callbackUrl=${encodeURIComponent(`${here}#request`)}`}>
             Sign in to request
-          </Link>
-          <Link href="/register" className={styles.secondary}>
+          </Button>
+          <Button href="/register" variant="line">
             Not a member yet? Join
-          </Link>
-        </div>
+          </Button>
+        </ButtonRow>
       </section>
     );
   }
@@ -56,26 +56,26 @@ export default async function BetaSection({ platform = '', links }) {
             : 'You can use the signed-in site, and your install links are in your email.'}
         </p>
         {platform === 'IOS' && links.iosAppUrl ? (
-          <div className={styles.buttons}>
-            <a href={TESTFLIGHT_APP} className={styles.secondary} target="_blank" rel="noreferrer">
+          <ButtonRow>
+            <Button href={TESTFLIGHT_APP} variant="line">
               Get TestFlight
-            </a>
-            <a href={links.iosAppUrl} className={styles.primary} target="_blank" rel="noreferrer">
+            </Button>
+            <Button href={links.iosAppUrl}>
               Open the TestFlight invite
-            </a>
-          </div>
+            </Button>
+          </ButtonRow>
         ) : null}
         {platform === 'ANDROID' && links.androidAppUrl ? (
-          <div className={styles.buttons}>
+          <ButtonRow>
             {links.androidGroupUrl ? (
-              <a href={links.androidGroupUrl} className={styles.secondary} target="_blank" rel="noreferrer">
+              <Button href={links.androidGroupUrl} variant="line">
                 1. Join the testers group
-              </a>
+              </Button>
             ) : null}
-            <a href={links.androidAppUrl} className={styles.primary} target="_blank" rel="noreferrer">
+            <Button href={links.androidAppUrl}>
               {links.androidGroupUrl ? '2. Become a tester' : 'Become a tester'}
-            </a>
-          </div>
+            </Button>
+          </ButtonRow>
         ) : null}
       </section>
     );

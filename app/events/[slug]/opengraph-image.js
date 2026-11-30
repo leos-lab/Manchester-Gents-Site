@@ -35,7 +35,7 @@ export default async function Image({ params } = {}) {
     const title = event?.photosOgTitle || event?.title || 'Manchester Gents Event';
     const subtitle = event?.photosOgSubtitle || event?.subtitle || 'Club socials for well-dressed gents';
     const detail = event?.photosOgDetail || (event?.startTime
-      ? `${format(new Date(event.startTime), 'EEEE d MMM yyyy')} • ${event.location || 'The Lodge, Manchester'}`
+      ? `${format(new Date(event.startTime), 'EEEE d MMMM yyyy')} at ${event.location || 'The Lodge, Manchester'}`
       : event?.location || 'Manchester, United Kingdom');
 
     const coverData = await fetchOgImageArrayBuffer(event?.coverImageUrl);
@@ -105,9 +105,6 @@ function renderOgCard({ logo, title, subtitle, detail, coverData }) {
           style={{ objectFit: 'contain', position: 'relative' }}
         />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 760, position: 'relative' }}>
-          <span style={{ fontSize: 26, letterSpacing: 8, textTransform: 'uppercase', opacity: 0.7 }}>
-            Manchester Gents Presents
-          </span>
           <h1 style={{ fontSize: 68, margin: 0, lineHeight: 1.1 }}>{title}</h1>
           <p style={{ fontSize: 30, margin: 0, opacity: 0.85 }}>{subtitle}</p>
           <p style={{ fontSize: 26, margin: 0, opacity: 0.7 }}>{detail}</p>

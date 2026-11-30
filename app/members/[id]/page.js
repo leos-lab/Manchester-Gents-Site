@@ -1,16 +1,19 @@
-import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
-import Portrait from '@/components/ui/Portrait';
-import { Cover, CoverShelf, NightButton } from '@/components/night';
+import Avatar from '@/components/ui/Avatar';
+import { Cover, CoverShelf } from '@/components/night';
 import prisma from '@/lib/prisma';
 import { authOptions } from '@/lib/auth';
 import { coversForEvents } from '@/lib/covers';
 import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib/publicProfile';
 import { londonParts, nightName, nightShortDate, numberWords, venueShortName } from '@/lib/tonight';
 import styles from '../members.module.css';
+import Button from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
+import SectionHeading from '@/components/ui/SectionHeading';
+import PageShell from '@/components/ui/PageShell';
 
 export const dynamic = 'force-dynamic';
 
@@ -135,11 +138,11 @@ export default async function MemberPage(props) {
   ].slice(0, 10);
 
   return (
-    <div className={styles.page}>
+    <PageShell>
       <Cover size="band" cover={bandCover} seed={last?.id ?? member.id} top={<NavBar />} credit={credit} as="div" className={styles.band} />
       <main className={styles.profile}>
         <div className={styles.portraitColumn}>
-          <Portrait src={member.avatarUrl} seed={member.id} alt={`${member.name}’s photo`} priority />
+          <Avatar shape="portrait" src={member.avatarUrl} seed={member.id} alt={`${member.name}’s photo`} priority />
         </div>
         <div className={styles.details}>
           <h1 className={styles.name}>{member.name}</h1>
@@ -155,27 +158,27 @@ export default async function MemberPage(props) {
           ) : null}
 
           {isMe ? (
-            <NightButton href="/profile">Edit your profile</NightButton>
+            <Button href="/profile">Edit your profile</Button>
           ) : !block ? (
-            <NightButton href={`/chat?dm=${encodeURIComponent(member.id)}`} className={styles.message}>
+            <Button href={`/chat?dm=${encodeURIComponent(member.id)}`} className={styles.message}>
               Message {member.name}
-            </NightButton>
+            </Button>
           ) : null}
           {block?.blockerId === me ? <p className={styles.blocked}>You’ve blocked {member.name}. You can unblock them in the app.</p> : null}
 
           {!isMe ? (
             <section className={styles.together} aria-labelledby="nights-together">
-              <h2 id="nights-together" className={styles.togetherTitle}>
+              <SectionHeading id="nights-together">
                 Nights together
-              </h2>
+              </SectionHeading>
               <p className={styles.togetherLine}>{togetherLine(member.name, sharedCount, upcoming)}</p>
               {shelf.length ? (
                 <CoverShelf nights={shelf} columns={5} label={`Nights you and ${member.name} have been to`} />
               ) : (
                 <p className={styles.togetherLine}>
-                  <Link href="/events" className={styles.goldLink}>
+                  <TextLink tone="inline" href="/events">
                     See what’s on
-                  </Link>
+                  </TextLink>
                 </p>
               )}
             </section>
@@ -183,6 +186,6 @@ export default async function MemberPage(props) {
         </div>
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

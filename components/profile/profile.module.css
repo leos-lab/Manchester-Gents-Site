@@ -9,22 +9,6 @@
   margin-top: 6px;
 }
 
-.goldLink {
-  color: #ffd460;
-  text-decoration: none;
-}
-
-.goldLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.goldLink:focus-visible {
-  outline: 2px solid #ffd460;
-  outline-offset: 3px;
-  border-radius: 2px;
-}
-
 /* Your photo and bio */
 .meCard {
   display: grid;
@@ -185,12 +169,8 @@
 }
 
 .panelTitle {
-  font-family: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
-  letter-spacing: 0;
-  color: #f7f4ed;
   margin: 0 0 14px;
   font-size: 17px;
-  font-weight: 600;
   line-height: 1.35;
 }
 

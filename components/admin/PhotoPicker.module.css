@@ -75,7 +75,3 @@
   color: #1c2837;
 }
 
-.controls button:global(.danger) {
-  border-color: rgba(255, 107, 107, 0.6);
-  color: #ff6b6b;
-}

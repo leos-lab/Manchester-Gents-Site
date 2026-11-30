@@ -1,6 +1,6 @@
-import Link from 'next/link';
 import Section from '@/components/ui/Section';
 import styles from './profile.module.css';
+import TextLink from '@/components/ui/TextLink';
 
 function formatDate(value) {
   if (!value) return null;
@@ -19,9 +19,9 @@ export default function PhotographyNoticeStatus({ agreedAt }) {
     <Section id="photography-notice" title="Photography notice" intro="We take photos and video at every night. The notice explains how we use them.">
       <p className={styles.agreed}>
         <span>{agreedOn ? `You agreed on ${agreedOn}.` : 'You haven’t agreed to it yet.'}</span>
-        <Link href="/photo-notice" className={styles.goldLink}>
+        <TextLink tone="inline" href="/photo-notice">
           {agreedOn ? 'Read it again' : 'Read and agree'}
-        </Link>
+        </TextLink>
       </p>
     </Section>
   );

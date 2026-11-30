@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Field from '@/components/ui/Field';
-import RadioCards from '@/components/ui/RadioCards';
+import Choices from '@/components/ui/Choices';
 import SettingRow from '@/components/ui/SettingRow';
 import Switch from '@/components/ui/Switch';
 import Button from '@/components/ui/Button';
@@ -98,16 +98,16 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
   }
 
   const options = [
-    { value: 'ALL', title: `Every member (${totals.all})`, text: 'Also posted in the community chat.' },
+    { value: 'ALL', label: `Every member (${totals.all})`, text: 'Also posted in the community chat.' },
     {
       value: 'GOING',
-      title: night ? `Everyone going to ${night.title} (${night.going})` : 'Everyone going to a night',
+      label: night ? `Everyone going to ${night.title} (${night.going})` : 'Everyone going to a night',
       text: night ? 'Also posted in the night’s chat.' : 'Choose a night first.',
       disabled: !night
     },
     {
       value: 'NOT_RSVPED',
-      title: night ? `Members who haven’t replied to ${night.title} (${night.notReplied})` : 'Members who haven’t replied',
+      label: night ? `Members who haven’t replied to ${night.title} (${night.notReplied})` : 'Members who haven’t replied',
       text: night ? 'A notification with a link to the night. This is the RSVP reminder.' : 'Choose a night first.',
       disabled: !night
     }
@@ -124,7 +124,7 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
             </option>
           ))}
         </Field>
-        <RadioCards legend="Who it’s for" name="audience" value={audience} onChange={chooseAudience} options={options} />
+        <Choices cards legend="Who it’s for" name="audience" value={audience} onChange={chooseAudience} options={options} />
 
         <p className={styles.pl}>How it gets there</p>
         <SettingRow title="Notification on their phone">

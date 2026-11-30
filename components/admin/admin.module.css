@@ -45,10 +45,6 @@ a.nn:hover {
   text-wrap: balance;
 }
 
-.sayGold {
-  color: var(--gold);
-}
-
 .dimText {
   color: var(--dim);
 }

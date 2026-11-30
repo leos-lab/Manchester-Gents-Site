@@ -30,12 +30,8 @@
 
 .title {
   margin: 0 0 8px;
-  font-family: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
   font-size: 17px;
-  font-weight: 600;
   line-height: 1.35;
-  letter-spacing: 0;
-  color: #f7f4ed;
 }
 
 .note a {

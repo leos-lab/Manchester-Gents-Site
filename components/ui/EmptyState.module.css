@@ -13,3 +13,12 @@
 .action {
   margin-top: 16px;
 }
+
+.compact .text {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.text a {
+  color: #ffd460;
+}

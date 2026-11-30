@@ -6,12 +6,13 @@
   max-width: 36rem;
 }
 
+/* The number sits in the gutter so a step can mix bold words, text and links
+   (a grid would make each run of text its own column). */
 .steps > li {
   counter-increment: step;
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  gap: 12px;
-  padding: 12px 0;
+  position: relative;
+  min-height: 52px;
+  padding: 12px 0 12px 50px;
   border-top: 1px solid rgba(247, 244, 237, 0.14);
   font-size: 16px;
   line-height: 1.55;
@@ -20,6 +21,9 @@
 
 .steps > li::before {
   content: counter(step);
+  position: absolute;
+  top: 12px;
+  left: 0;
   display: grid;
   place-items: center;
   width: 28px;

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { nightButtonClass } from '@/components/night';
+
 import Field from '@/components/ui/Field';
 import Choices from '@/components/ui/Choices';
 import FormMessage from '@/components/ui/FormMessage';
@@ -11,6 +11,7 @@ import { termsChecklist } from '@/lib/consentContent';
 import { profileUpdateSchema } from '@/lib/validators';
 import ProfilePhotoUploader from './ProfilePhotoUploader';
 import ui from './profile/profile.module.css';
+import { buttonClass } from '@/components/ui/Button';
 
 // Groups of fields a "Change" link opens on its own.
 const GROUPS = ['name', 'phone', 'contact', 'photo'];
@@ -165,10 +166,10 @@ export default function ProfileForm({ user, onDone, only }) {
 
       <FormMessage tone="error">{error}</FormMessage>
       <div className={ui.buttons}>
-        <button type="submit" className={nightButtonClass({ size: 'sm' })} disabled={isSaving}>
+        <button type="submit" className={buttonClass({ size: 'sm' })} disabled={isSaving}>
           {isSaving ? 'Saving…' : 'Save'}
         </button>
-        <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={() => onDone?.({ saved: false })} disabled={isSaving}>
+        <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={() => onDone?.({ saved: false })} disabled={isSaving}>
           Cancel
         </button>
       </div>

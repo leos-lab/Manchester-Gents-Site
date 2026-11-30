@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
@@ -9,9 +8,7 @@ import {
   CoverShelf,
   Faces,
   FaceStack,
-  NightActions,
   NightBand,
-  NightButton,
   NightSentence,
   NightStrip,
   NightStrips
@@ -23,6 +20,9 @@ import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, nightPhotoCount, pastNightsWhere } from '@/lib/memberNights';
 import { londonParts, nightDateLabel, nightName, nightPhase, nightSentence, nightShortDate, numberWords, venueShortName } from '@/lib/tonight';
 import styles from './page.module.css';
+import Button, { ButtonRow } from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
+import PageShell from '@/components/ui/PageShell';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Your evenings | Manchester Gents' };
@@ -168,21 +168,21 @@ function Lead({ data }) {
         style={{ minHeight: 560 }}
         aside={
           <CoverAside faces={faces.length ? <FaceStack people={faces} /> : null} title={waiting ? 'You’re on the waiting list' : 'You’re going'}>
-            <Link href={`/events/${event.slug}`} className={styles.asideLink}>
+            <TextLink tone="mute" href={`/events/${event.slug}`}>
               {waiting ? 'We’ll tell you if a place comes up' : 'Can’t make it? Give your place back'}
-            </Link>
+            </TextLink>
           </CoverAside>
         }
       >
         <NightSentence tone={said?.phase === 'tonight' ? 'gold' : 'cream'} sub={[said?.sub, others].filter(Boolean).join(' ')} className={styles.sentence}>
           {said?.sentence || `${capitalise(nightName(event.title))}.`}
         </NightSentence>
-        <NightActions>
-          {event.chatEnabled && !waiting ? <NightButton href={`/chat?event=${encodeURIComponent(event.id)}`}>Open the event chat</NightButton> : null}
-          <NightButton href={`/events/${event.slug}`} variant={event.chatEnabled && !waiting ? 'ghost' : 'gold'}>
+        <ButtonRow>
+          {event.chatEnabled && !waiting ? <Button href={`/chat?event=${encodeURIComponent(event.id)}`}>Open the event chat</Button> : null}
+          <Button href={`/events/${event.slug}`} variant={event.chatEnabled && !waiting ? 'ghost' : 'gold'}>
             See the night
-          </NightButton>
-        </NightActions>
+          </Button>
+        </ButtonRow>
       </Cover>
     );
   }
@@ -192,12 +192,12 @@ function Lead({ data }) {
     return (
       <Cover cover={covers.get(after.id)} seed={after.id} top={top} style={{ minHeight: 560 }}>
         <NightSentence sub={said?.sub}>{said?.sentence}</NightSentence>
-        <NightActions>
-          <NightButton href={`/events/${after.slug}/photos`}>See the photos</NightButton>
-          <NightButton href="/events" variant="ghost">
+        <ButtonRow>
+          <Button href={`/events/${after.slug}/photos`}>See the photos</Button>
+          <Button href="/events" variant="ghost">
             See what’s on
-          </NightButton>
-        </NightActions>
+          </Button>
+        </ButtonRow>
       </Cover>
     );
   }
@@ -214,12 +214,12 @@ function Lead({ data }) {
     return (
       <Cover cover={covers.get(open.id)} seed={open.id} top={top} style={{ minHeight: 560 }}>
         <NightSentence sub={sub}>Nothing booked yet.</NightSentence>
-        <NightActions>
-          <NightButton href={`/events/${open.slug}`}>See the night</NightButton>
-          <NightButton href="/events" variant="ghost">
+        <ButtonRow>
+          <Button href={`/events/${open.slug}`}>See the night</Button>
+          <Button href="/events" variant="ghost">
             See what’s on
-          </NightButton>
-        </NightActions>
+          </Button>
+        </ButtonRow>
       </Cover>
     );
   }
@@ -227,9 +227,9 @@ function Lead({ data }) {
   return (
     <Cover cover={null} seed="evenings" top={top} style={{ minHeight: 480 }}>
       <NightSentence sub="The next night will be announced here first, and members hear about it before anyone else.">Nothing booked yet.</NightSentence>
-      <NightActions>
-        <NightButton href="/events">See what’s on</NightButton>
-      </NightActions>
+      <ButtonRow>
+        <Button href="/events">See what’s on</Button>
+      </ButtonRow>
     </Cover>
   );
 }
@@ -259,7 +259,7 @@ export default async function DashboardPage() {
   });
 
   return (
-    <div className={styles.page}>
+    <PageShell>
       <main className={styles.main}>
         <Lead data={data} />
 
@@ -292,9 +292,9 @@ export default async function DashboardPage() {
           {metPeople.length ? (
             <Faces people={metPeople} total={met.size} max={8} moreHref="/members?show=met" label="Gents you’ve met" />
           ) : (
-            <NightButton href="/members" variant="line" size="sm">
+            <Button href="/members" variant="line" size="sm">
               See the members
-            </NightButton>
+            </Button>
           )}
         </NightBand>
 
@@ -310,20 +310,20 @@ export default async function DashboardPage() {
           {shelf.length ? (
             <CoverShelf nights={shelf} columns={6} label="Nights you’ve been to" />
           ) : (
-            <NightButton href="/events" variant="line" size="sm">
+            <Button href="/events" variant="line" size="sm">
               See what’s on
-            </NightButton>
+            </Button>
           )}
           {pastCount ? (
             <p className={styles.more}>
-              <Link href="/events#past" className={styles.goldLink}>
+              <TextLink tone="inline" href="/events#past">
                 Every past night
-              </Link>
+              </TextLink>
             </p>
           ) : null}
         </NightBand>
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

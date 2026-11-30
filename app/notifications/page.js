@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
-import { Cover, NightButton } from '@/components/night';
+import { Cover } from '@/components/night';
 import PageHeader from '@/components/ui/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
 import prisma from '@/lib/prisma';
@@ -11,6 +11,9 @@ import { authOptions } from '@/lib/auth';
 import { coversForEvents } from '@/lib/covers';
 import { clockTime, londonParts, nightDateLabel, numberWords, venueShortName } from '@/lib/tonight';
 import styles from './page.module.css';
+import Button from '@/components/ui/Button';
+import SectionHeading from '@/components/ui/SectionHeading';
+import PageShell from '@/components/ui/PageShell';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Notifications | Manchester Gents' };
@@ -139,7 +142,7 @@ export default async function NotificationsPage() {
   };
 
   return (
-    <div className={styles.page}>
+    <PageShell>
       <NavBar />
       <main className={styles.main}>
         <PageHeader
@@ -148,7 +151,7 @@ export default async function NotificationsPage() {
         />
 
         {!all.length ? (
-          <EmptyState action={<NightButton href="/events" variant="line" size="sm">See what’s on</NightButton>}>
+          <EmptyState action={<Button href="/events" variant="line" size="sm">See what’s on</Button>}>
             Reminders, messages and news about the nights will appear here.
           </EmptyState>
         ) : null}
@@ -179,9 +182,9 @@ export default async function NotificationsPage() {
               <img src="/images/Logo.svg" alt="" />
             </span>
             <div className={styles.words}>
-              <h2 id="everything-else" className={styles.plain}>
+              <SectionHeading id="everything-else">
                 Everything else
-              </h2>
+              </SectionHeading>
               <p className={styles.when}>Messages and club news</p>
               <ul className={styles.list}>{rest.map((n) => line(n, null))}</ul>
             </div>
@@ -189,6 +192,6 @@ export default async function NotificationsPage() {
         ) : null}
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }
