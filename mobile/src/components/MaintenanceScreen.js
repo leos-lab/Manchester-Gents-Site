@@ -1,0 +1,72 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from './Button';
+import { checkHealth, leaveMaintenance, useMaintenance } from '../lib/maintenance';
+import { colors, fonts, space } from '../theme';
+
+const POLL_MS = 20000;
+
+// Covers the whole app while the website is in maintenance. Checks every 20s
+// (and when the app comes back to the foreground), then gets out of the way.
+export function MaintenanceOverlay() {
+  const { active, message } = useMaintenance();
+  const insets = useSafeAreaInsets();
+  const [checking, setChecking] = useState(false);
+
+  const check = useCallback(async () => {
+    setChecking(true);
+    try {
+      if ((await checkHealth()) === true) leaveMaintenance();
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const timer = setInterval(check, POLL_MS);
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && check());
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [active, check]);
+
+  if (!active) return null;
+
+  return (
+    <View
+      style={[styles.screen, { paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl }]}
+      accessibilityViewIsModal
+    >
+      <Image source={require('../../assets/images/splash-icon.png')} style={styles.logo} contentFit="contain" />
+      <Text style={styles.title} accessibilityRole="header">
+        Back shortly
+      </Text>
+      <Text style={styles.message}>
+        {message || 'Manchester Gents is down for maintenance. We’ll be back shortly.'}
+      </Text>
+      <Text style={styles.hint}>This screen closes by itself when we’re back.</Text>
+      <Button title="Try again" variant="secondary" loading={checking} onPress={check} style={styles.button} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 1000,
+    backgroundColor: colors.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.xxl,
+    gap: space.md
+  },
+  logo: { width: 88, height: 88, marginBottom: space.md },
+  title: { color: colors.gold, fontFamily: fonts.heading, fontSize: 32, textAlign: 'center' },
+  message: { color: colors.text, fontSize: 17, lineHeight: 24, textAlign: 'center', maxWidth: 420 },
+  hint: { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
+  button: { marginTop: space.lg, alignSelf: 'stretch', maxWidth: 320, width: '100%' }
+});

@@ -36,7 +36,9 @@ const FALLBACK_DISABLE_AT_MS = parseDateToMs(process.env.NEXT_PUBLIC_COMING_SOON
 async function getComingSoonState(req) {
   const fallback = {
     enabled: IS_PREVIEW ? false : FALLBACK_COMING_SOON_ENABLED,
-    disableAtMs: FALLBACK_DISABLE_AT_MS
+    disableAtMs: FALLBACK_DISABLE_AT_MS,
+    // The settings couldn't be read: usually the database is down.
+    unavailable: true
   };
   try {
     const res = await internalFetch(req, '/api/coming-soon');
@@ -47,7 +49,9 @@ async function getComingSoonState(req) {
     const disableAtMs = data?.disableAt ? parseDateToMs(data.disableAt) : null;
     return {
       enabled: typeof data?.enabled === 'boolean' ? data.enabled : fallback.enabled,
-      disableAtMs: Number.isNaN(disableAtMs) ? fallback.disableAtMs : disableAtMs
+      disableAtMs: Number.isNaN(disableAtMs) ? fallback.disableAtMs : disableAtMs,
+      // The route answers from env defaults when its database read failed.
+      unavailable: data?.source === 'env-fallback'
     };
   } catch (error) {
     return fallback;
@@ -71,14 +75,26 @@ async function getPhotoNoticeState(req) {
   }
 }
 
+// Maintenance (see lib/health.js; middleware can't import Prisma, so the
+// switch is read here too). The app shows its maintenance screen for this reply.
+const MAINTENANCE_SWITCH_ON = ['1', 'true', 'on'].includes(String(process.env.MAINTENANCE_MODE || '').toLowerCase());
+
+function maintenanceJson() {
+  return NextResponse.json(
+    { error: 'Manchester Gents is down for maintenance. We’ll be back shortly.', maintenance: true },
+    { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } }
+  );
+}
+
 const STATIC_PUBLIC_PATH =
   /(^\/_next|^\/icons|^\/images|^\/fonts|^\/favicon\.ico$|^\/manifest\.json$|^\/site\.webmanifest$|^\/robots\.txt$|^\/sitemap\.xml$|\/opengraph-image$|\.[^/]+$)/;
 
-// Paths middleware fetches internally (getComingSoonState/getPhotoNoticeState/session-version).
+// Paths middleware fetches internally (getComingSoonState/getPhotoNoticeState/session-version),
+// plus /api/health, which must answer even when the database (and so every gate) is down.
 // These must bail out before any network call, or a request to one of them re-enters
 // middleware, which fetches them again, recursing exponentially.
 const INTERNAL_STATUS_PATH =
-  /^\/api\/(auth|session-version|coming-soon|photo-notice|beta-access)(\/|$)/;
+  /^\/api\/(auth|session-version|coming-soon|photo-notice|beta-access|health)(\/|$)/;
 
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
@@ -103,7 +119,18 @@ export async function middleware(req) {
     return NextResponse.next();
   }
 
+  const isApi = pathname.startsWith('/api/');
+  if (MAINTENANCE_SWITCH_ON && pathname.startsWith('/api/v1/')) {
+    return maintenanceJson();
+  }
+
   const comingSoon = await getComingSoonState(req);
+
+  // Without the gate settings (database down), API callers such as the app
+  // get a 503 they understand instead of a redirect to an HTML page.
+  if (comingSoon.unavailable && isApi && !IS_PREVIEW) {
+    return maintenanceJson();
+  }
   const hasExpired =
     comingSoon.disableAtMs !== null && Date.now() >= comingSoon.disableAtMs;
   const comingSoonActive = comingSoon.enabled && !hasExpired;

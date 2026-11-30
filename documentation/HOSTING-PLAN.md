@@ -1,0 +1,91 @@
+# Hosting plan: Manchester Gents site (drafted 2026-11-30)
+
+Goal: get the app out first, then move the website off Vercel ($24/month, over its CPU limit) to
+Cloudflare Workers ($5/month), with a maintenance mode so an N100 outage shows a friendly page
+instead of errors. Each deploy, server change and prod migration waits for Leo's go-ahead.
+
+## Where things stand (checked 2026-11-30)
+
+- Prod (`mg-new`, manchestergents.com) has used `manchester_gents_prod` on the N100 since
+  2026-11-07: 176 members, newest sign-up 2026-11-30.
+- Database, photos (Pinstripe) and chat are all on the N100. Only the website is on Vercel.
+- MG's own Vercel routes used about 12 s of Active CPU in 12 hours, so another Vercel project
+  is causing the over-limit warnings.
+- Email goes through MXroute SMTP (`heracles.mxrouting.net:465`).
+
+## Phase 0: before the app build (urgent, small)
+
+Status 2026-11-30: items 1 and 2 built and tested locally (not committed or deployed).
+- `/api/health` (`lib/health.js`): 200 when the database answers, 503 `{ maintenance: true }`
+  when it doesn't or `MAINTENANCE_MODE=1` is set. Photos are reported but never fail it.
+- `/api/v1` and every `/api/*` call answer 503 `{ maintenance: true }` when the database is down
+  (middleware) or the switch is on. Before this, a database outage redirected API calls to
+  `/coming-soon` with 200 HTML, which the app read as success with empty data.
+- App: `mobile/src/lib/maintenance.js` + `MaintenanceScreen.js` cover the app with "Back
+  shortly", polling `/api/health` every 20 s; any other 5xx triggers one health check.
+  `mobile/test/maintenance.test.mjs` (7 tests). Not yet seen on a device or simulator.
+- Known gap: native sheets and full-screen modals sit above the overlay on iOS.
+- Pages still redirect to `/coming-soon` when the database is down; Phase 2 replaces that.
+
+1. App: when `/api/v1` answers 503 `{ maintenance: true }`, show a branded "back shortly"
+   screen that retries by itself. Must be in the build submitted to the stores.
+2. Website: `/api/health` checks the database and Pinstripe with a 2 s timeout.
+3. Finish e2e tests and ship the app builds.
+
+## Phase 1: port the site to Cloudflare Workers (on `dev`)
+
+Found in Phase 0: the middleware makes 2–3 internal requests on every page and API call
+(`/api/coming-soon`, `/api/session-version`, and `/api/photo-notice` or `/api/beta-access`),
+which is why those two routes top Vercel's invocation list. On Workers, read these settings
+once and cache them for a few seconds instead.
+
+1. `@opennextjs/cloudflare`, `wrangler.toml`, `cf:deploy` script (pattern from the London York
+   storefront).
+2. Prisma in driver-adapter mode through Hyperdrive to `db.pinstripehq.com`; test sign-in,
+   RSVP, admin, `/api/v1`, chat tokens.
+3. Email: keep MXroute, sent from the Worker with `worker-mailer` over port 465, behind a single
+   `sendEmail()` function. First step: a test email from a dev Worker. If it fails, use Amazon
+   SES directly.
+4. Turn off Next image optimisation (Pinstripe already serves sized images).
+5. Env vars become Worker secrets; one Worker each for dev, UAT, prod.
+6. Add the Workers hostnames to Pinstripe `CORS_ALLOWED_ORIGINS` and chat `ALLOWED_ORIGINS`.
+
+## Phase 2: maintenance mode
+
+1. The Worker checks `/api/health`, caching the result for 30 s.
+2. Database down: pages get a branded maintenance page (503); `/api/v1` gets 503 JSON.
+3. Photos down: site stays up with placeholders.
+4. Mock-up of the maintenance page before any code.
+
+## Phase 3: protect the open upload routes
+
+Rate limits (Cloudflare rules and/or in the Worker) on:
+- `/api/profile/photo` (accepts uploads without sign-in, needed for registration)
+- Pinstripe's public upload endpoint (open upload token)
+- Pinstripe's gallery list API (public to anyone who knows an event slug)
+
+## Phase 4: secrets out of plain text
+
+Move the Instagram/Discord credentials inlined in `/opt/mg_automations/docker-compose.yml` into
+an env file (600, copy in 1Password **Homelab Env Files**). No rotation. Restart needs Leo's
+go-ahead.
+
+## Phase 5: rollout
+
+1. dev.manchestergents.com on Workers; test and compare page speed with Vercel.
+2. UAT on Workers; point the test app at it; run the e2e tests.
+3. Prod: back up `manchester_gents_prod`, merge `uat` into `main`, run prod migrations (Leo's
+   go-ahead), switch DNS at a quiet time, keep `mg-new` ready to roll back for a week.
+4. Shut the MG Vercel projects down; downgrade or cancel Vercel once the other CPU-heavy
+   project is dealt with.
+
+## Later
+
+- Amazon SES (via a `mail.pinstripehq.com` gateway Worker, MXroute as fallback) when
+  announcements are wanted: unsubscribe list, batching, images linked from R2.
+
+## Open decisions
+
+- Upgrade to Next 15 during the port? (Suggested: yes, on `dev`.)
+- During an outage, show read-only cached home/events pages, or only the maintenance page?
+- Go-ahead to start Phase 0.

@@ -1,6 +1,7 @@
 // Client for the website's /api/v1 (see documentation/app-api.md).
 import { API_URL } from '../config';
 import { filePart } from './filePart';
+import { enterMaintenance, probeAfterServerError } from './maintenance';
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -42,6 +43,8 @@ export async function request(path, { method = 'GET', body, form, token = authTo
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && token && onUnauthorized) onUnauthorized();
+    if (json.maintenance) enterMaintenance(json.error);
+    else if (res.status >= 500) probeAfterServerError();
     throw new ApiError(json.error || 'Something went wrong.', res.status);
   }
   return json;

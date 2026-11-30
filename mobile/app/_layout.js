@@ -10,6 +10,7 @@ import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { ChatProvider } from '../src/context/ChatContext';
 import { registerForPush, notificationPath } from '../src/lib/push';
 import { colors } from '../src/theme';
+import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
 import { stackScreenOptions, sheetOptions } from '../src/navigation';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -97,6 +98,7 @@ export default function RootLayout() {
           <ChatProvider>
             <StatusBar style="light" />
             <Navigator />
+            <MaintenanceOverlay />
           </ChatProvider>
         </AuthProvider>
       </SafeAreaProvider>
