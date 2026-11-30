@@ -259,8 +259,7 @@ function NavBarContent() {
         }
         .nav-link {
           font-size: 0.95rem;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
+          letter-spacing: 0;
           opacity: 0.78;
           padding: 0.65rem 1rem;
           border-radius: 12px;
@@ -295,8 +294,7 @@ function NavBarContent() {
           border-radius: 999px;
           font-size: 0.9rem;
           font-weight: 600;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
+          letter-spacing: 0;
         }
         :global(.nav-bell) {
           position: relative;
@@ -411,7 +409,7 @@ function NavBarContent() {
           }
           .nav-link {
             font-size: 1rem;
-            letter-spacing: 0.1em;
+            letter-spacing: 0;
           }
         }
       `}</style>

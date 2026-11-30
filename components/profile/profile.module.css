@@ -17,6 +17,8 @@
 }
 
 .sectionNote {
+  font-family: var(--font-body), Inter, sans-serif;
+  text-transform: none;
   font-size: 0.9rem;
   font-weight: 400;
   letter-spacing: 0;

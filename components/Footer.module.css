@@ -23,8 +23,7 @@
   display: flex;
   gap: 1.5rem;
   flex-wrap: wrap;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   font-size: 0.8rem;
 }
 
