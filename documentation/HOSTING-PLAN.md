@@ -1,8 +1,18 @@
 # Hosting plan: Manchester Gents site (drafted 2026-11-30)
 
-Goal: get the app out first, then move the website off Vercel ($24/month, over its CPU limit) to
-Cloudflare Workers ($5/month), with a maintenance mode so an N100 outage shows a friendly page
-instead of errors. Each deploy, server change and prod migration waits for Leo's go-ahead.
+Goal: move the website off Vercel ($24/month, over its CPU limit) to Cloudflare Workers
+($5/month), with a maintenance mode so an N100 outage shows a friendly page instead of errors.
+Each deploy, server change and prod migration waits for Leo's go-ahead.
+
+**Order (Leo, 2026-11-30):** switch hosting **before** releasing the app. Target mid-December 2026.
+1. Phase 1 (port to Workers on `dev`)
+2. Phase 2 (maintenance page)
+3. Phase 3 (rate limits, simpler on Workers)
+4. Phase 5 rollout to dev and UAT
+5. New UAT app builds pointed at the Workers sites, then tester round
+6. Prod cutover and store release together
+
+`manchestergents.com` DNS is already on Cloudflare.
 
 ## Where things stand (checked 2026-11-30)
 
