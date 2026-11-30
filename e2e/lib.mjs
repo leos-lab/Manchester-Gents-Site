@@ -20,14 +20,20 @@ export function loadSettings() {
     baseUrl: get('E2E_BASE_URL', 'https://dev.manchestergents.com').replace(/\/$/, ''),
     eventSlug: get('E2E_EVENT_SLUG', 'e2e-test-event'),
     a: { email: get('E2E_A_EMAIL'), handle: get('E2E_A_HANDLE'), password: get('E2E_A_PASSWORD') },
-    b: { email: get('E2E_B_EMAIL'), handle: get('E2E_B_HANDLE'), password: get('E2E_B_PASSWORD') }
+    b: { email: get('E2E_B_EMAIL'), handle: get('E2E_B_HANDLE'), password: get('E2E_B_PASSWORD') },
+    admin: { email: get('E2E_ADMIN_EMAIL'), handle: get('E2E_ADMIN_HANDLE'), password: get('E2E_ADMIN_PASSWORD') }
   };
   // Never against the live site: it has real members and real pushes.
   const host = new URL(s.baseUrl).hostname;
   if (host === 'manchestergents.com' || host === 'www.manchestergents.com') {
     throw new Error('E2E tests never run against prod. Use dev, UAT or localhost.');
   }
-  return { ...s, file, ready: Boolean(s.a.email && s.a.password && s.b.email && s.b.password) };
+  return {
+    ...s,
+    file,
+    ready: Boolean(s.a.email && s.a.password && s.b.email && s.b.password),
+    adminReady: Boolean(s.admin.email && s.admin.password)
+  };
 }
 
 export function api(baseUrl, token) {

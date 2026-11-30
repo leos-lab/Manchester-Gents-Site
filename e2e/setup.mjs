@@ -18,7 +18,7 @@ const [{ db }] = await prisma.$queryRaw`select current_database()::text as db`;
 if (!/_(dev|uat)$/.test(db)) throw new Error(`Refusing to set up e2e data in database "${db}".`);
 
 const now = new Date();
-async function member(m, firstName) {
+async function member(m, firstName, role = 'MEMBER') {
   const passwordHash = await bcrypt.hash(m.password, 12);
   const data = {
     passwordHash,
@@ -36,7 +36,8 @@ async function member(m, firstName) {
     termsSignedAt: now,
     photoNoticeAgreedAt: now,
     avatarPromptDoneAt: now,
-    bio: 'Automated test account. Please ignore.'
+    bio: 'Automated test account. Please ignore.',
+    role
   };
   return prisma.user.upsert({
     where: { email: m.email },
@@ -47,6 +48,8 @@ async function member(m, firstName) {
 
 const a = await member(s.a, 'Alfie');
 const b = await member(s.b, 'Bertie');
+// Optional admin test member, for the admin e2e tests (dev and UAT only).
+const admin = s.adminReady ? await member(s.admin, 'Archie', 'ADMIN') : null;
 
 const event = await prisma.event.upsert({
   where: { slug: s.eventSlug },
@@ -69,5 +72,5 @@ await prisma.userBlock.deleteMany({
   where: { OR: [{ blockerId: a.id, blockedId: b.id }, { blockerId: b.id, blockedId: a.id }] }
 });
 
-console.log(`e2e setup done on ${db}: members ${a.id}, ${b.id}; event ${event.id} (${event.slug})`);
+console.log(`e2e setup done on ${db}: members ${a.id}, ${b.id}${admin ? `, admin ${admin.id}` : ''}; event ${event.id} (${event.slug})`);
 await prisma.$disconnect();
