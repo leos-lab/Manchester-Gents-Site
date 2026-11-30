@@ -1,85 +1,147 @@
+import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
-import EventCard from '@/components/EventCard';
+import { Cover, CoverShelf, NightActions, NightBand, NightButton, NightSentence, NightStrip, NightStrips } from '@/components/night';
 import prisma from '@/lib/prisma';
+import { authOptions } from '@/lib/auth';
+import { coversForEvents } from '@/lib/covers';
+import { nightDateLabel, nightShortDate, londonParts, venueShortName } from '@/lib/tonight';
+import MomentCover from './_components/MomentCover';
+import { loadCurrentNight, momentFor, recentAndUpcomingNights } from './_lib/currentMoment';
+import {
+  NIGHT_SELECT,
+  bookingClosed,
+  galleryTotals,
+  nightHref,
+  nightWhen,
+  photosHref,
+  photosLine,
+  placesLine
+} from './_lib/nights';
 import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-async function getEventsByGrouping() {
+export const metadata = {
+  title: 'What’s on | Manchester Gents'
+};
+
+// How many past nights get a photo count on the shelf (one small gallery
+// request each, cached for five minutes).
+const COUNTED_PAST_NIGHTS = 12;
+
+async function getNights(session, now) {
   try {
-    const now = new Date();
-    const upcoming = await prisma.event.findMany({
-      where: {
-        published: true,
-        startTime: { gte: now }
-      },
-      orderBy: { startTime: 'asc' }
-    });
-    const past = await prisma.event.findMany({
-      where: {
-        published: true,
-        startTime: { lt: now }
-      },
-      orderBy: { startTime: 'desc' }
-    });
-    return { upcoming, past };
+    const [recent, past] = await Promise.all([
+      recentAndUpcomingNights(now),
+      prisma.event.findMany({
+        where: { published: true, startTime: { lt: now } },
+        orderBy: { startTime: 'desc' },
+        select: NIGHT_SELECT
+      })
+    ]);
+    const current = await loadCurrentNight(recent, session, now);
+    const upcoming = recent.filter((e) => new Date(e.startTime) >= now);
+    return { upcoming, past, ...current };
   } catch (error) {
-    console.error('Failed to load events for events page, rendering fallback state.', error);
-    return { upcoming: [], past: [] };
+    console.error('Failed to load events for What’s on, rendering fallback state.', error);
+    return { upcoming: [], past: [], night: null, statuses: new Map(), guests: null };
   }
 }
 
-export const metadata = {
-  title: 'Events | Manchester Gents'
-};
+function stripStatus(event, status, now) {
+  if (status === 'CONFIRMED') return { title: 'You’re going', text: placesLine(event), highlight: true };
+  if (status === 'WAITLISTED') return { title: 'You’re on the waiting list', text: event.subtitle };
+  if (bookingClosed(event, now)) return { title: 'Booking has closed', text: event.subtitle };
+  if (!event.location) return { title: 'Save the date', text: event.subtitle };
+  return { title: placesLine(event) || 'Booking open', text: event.subtitle };
+}
 
 export default async function EventsPage() {
-  const { upcoming, past } = await getEventsByGrouping();
-  const [next, ...later] = upcoming;
+  const now = new Date();
+  const session = await getServerSession(authOptions);
+  const signedIn = Boolean(session?.user);
+  const data = await getNights(session, now);
+  const { upcoming, past, night, statuses } = data;
+  const event = night?.event || null;
+  const later = upcoming.filter((e) => e.id !== event?.id);
+
+  const [covers, totals] = await Promise.all([
+    coversForEvents([...(event ? [event] : []), ...later, ...past], {
+      photosByEvent: signedIn && event && night.phase === 'after' ? { [event.id]: data.photos } : undefined
+    }).catch(() => new Map()),
+    galleryTotals(past.slice(0, COUNTED_PAST_NIGHTS)).catch(() => new Map())
+  ]);
+  const cover = event ? covers.get(event.id) || null : null;
+  const moment = event ? momentFor(data, cover, now) : null;
+  const thisYear = londonParts(now)?.year;
+
+  const shelf = past.map((e) => {
+    const year = londonParts(e.startTime)?.year;
+    return {
+      id: e.id,
+      title: e.title,
+      cover: covers.get(e.id) || null,
+      href: signedIn ? photosHref(e) : nightHref(e),
+      left: nightShortDate(e, { year: year !== thisYear }),
+      right: photosLine(totals.get(e.id)) || ''
+    };
+  });
 
   return (
     <div className={styles.page}>
-      <NavBar />
-      <main className={styles.v2Main}>
-        <header className={styles.v2Header}>
-          <h1 className="heading-font">Events</h1>
-          <p>
-            Relaxed evenings at The Lodge. Drinks, conversation, and the option to keep the night going
-            afterwards. We keep each guest list small so everyone gets time to talk.
-          </p>
-        </header>
+      <main>
+        {moment ? (
+          <MomentCover moment={moment} cover={cover} seed={event.id} top={<NavBar />} />
+        ) : (
+          <Cover seed="whats-on" top={<NavBar />} style={{ zIndex: 2 }}>
+            <NightSentence sub="Members hear first when the next night is announced. Until then, here’s every night so far.">
+              The next night is on its way.
+            </NightSentence>
+            {!signedIn ? (
+              <NightActions>
+                <NightButton href="/register">Join the club</NightButton>
+              </NightActions>
+            ) : null}
+          </Cover>
+        )}
 
-        <section aria-labelledby="upcoming" className={styles.v2Section}>
-          <h2 id="upcoming" className={styles.v2Title}>Coming up</h2>
-          {next ? (
-            <>
-              <EventCard event={next} variant="feature" />
-              {later.length ? (
-                <div className={styles.v2Grid}>
-                  {later.map((event) => (
-                    <EventCard key={event.id} event={event} />
-                  ))}
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <p className={styles.v2Empty}>
-              No dates are open yet. Members hear first when the next social is announced.
-            </p>
-          )}
-        </section>
+        {later.length ? (
+          <NightBand
+            title="Later this season"
+            sub={`${later.length === 1 ? 'One more night' : `${later.length} more nights`} so far. Each gets its cover once it’s announced.`}
+          >
+            <NightStrips>
+              {later.map((e, i) => {
+                const plain = !venueShortName(e.location);
+                return (
+                  <NightStrip
+                    key={e.id}
+                    title={e.title}
+                    when={plain ? `${nightDateLabel(e, { time: false })}. Venue to be announced.` : nightWhen(e, now)}
+                    status={stripStatus(e, statuses.get(e.id), now)}
+                    cover={covers.get(e.id) || null}
+                    seed={e.id}
+                    size={i === 0 ? 'big' : 'default'}
+                    plain={plain}
+                    href={nightHref(e)}
+                  />
+                );
+              })}
+            </NightStrips>
+          </NightBand>
+        ) : null}
 
-        {past.length ? (
-          <section aria-labelledby="past" className={styles.v2Section}>
-            <h2 id="past" className={styles.v2Title}>Past socials</h2>
-            <div className={`${styles.v2Grid} ${styles.v2GridPast}`}>
-              {past.map((event) => (
-                <EventCard key={event.id} event={event} variant="condensed" />
-              ))}
-            </div>
-          </section>
+        {shelf.length ? (
+          <NightBand
+            id="past-nights"
+            title="Past nights"
+            sub={signedIn ? 'Every night by its cover. Open one for its photos.' : 'Every night by its cover. Members can open each one for its photos.'}
+            className={[styles.past, later.length ? styles.tight : null].filter(Boolean).join(' ')}
+          >
+            <CoverShelf nights={shelf} label="Past nights" />
+          </NightBand>
         ) : null}
       </main>
       <Footer />

@@ -1,0 +1,22 @@
+.avatar {
+  display: block;
+  flex: none;
+  width: var(--avatar-size, 34px);
+  height: var(--avatar-size, 34px);
+  border-radius: 50%;
+  object-fit: cover;
+  background: #3c5272;
+  box-shadow: 0 0 0 1.5px rgba(255, 212, 96, 0.3);
+}
+
+.t2 {
+  background: #4f6079;
+}
+
+.t3 {
+  background: #45506a;
+}
+
+.t4 {
+  background: #5a6a84;
+}

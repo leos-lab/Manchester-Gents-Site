@@ -1,26 +1,33 @@
-import Link from 'next/link';
 import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
-import AdminPhotoCurator from '@/components/admin/AdminPhotoCurator';
-import { galleryEvents } from '@/lib/adminGallery';
-import styles from '../page.module.css';
+import PageHeader from '@/components/ui/PageHeader';
+import PhotoCurator from '@/components/admin/PhotoCurator';
+import { photoNights } from '@/lib/adminPhotos';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Photos | Manchester Gents Admin' };
+export const metadata = { title: 'Photos | Manchester Gents admin' };
 
-export default async function AdminPhotosPage() {
-  const events = await galleryEvents();
+// Photos: each night's gallery by its cover. Feature the best, hide what
+// shouldn't be seen, use any photo as a night's cover.
+export default async function AdminPhotosPage(props) {
+  const searchParams = await props.searchParams;
+  const { nights, coverTargets } = await photoNights();
+  const initial = nights.some((n) => n.id === searchParams?.night) ? searchParams.night : nights[0]?.id;
+  const noCover = coverTargets.filter((n) => new Date(n.startTime) > new Date() && !n.coverImageUrl);
   return (
-    <main className={styles.main}>
-      <header className={styles.header}>
-        <Link href="/admin">Admin</Link>
-        <h1>Photos</h1>
-        <p>Choose which photos members see first for each event, on the home page and the event page. Hide any that shouldn’t be in the gallery.</p>
-      </header>
-      <AdminPhotoCurator
-        events={events}
+    <>
+      <PageHeader
+        title="Photos"
+        lead={`Choose a night, feature its best photos and hide any that shouldn’t be seen.${
+          noCover.length ? ` ${noCover.map((n) => n.title).join(' and ')} ${noCover.length === 1 ? 'still needs a cover' : 'still need covers'}: any photo here can be one.` : ''
+        }`}
+      />
+      <PhotoCurator
+        nights={nights}
+        initialNightId={initial}
+        coverTargets={coverTargets}
         apiBase={(process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '')}
         siteSlug={PINSTRIPE_SITE_SLUG}
       />
-    </main>
+    </>
   );
 }

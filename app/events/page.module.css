@@ -2,157 +2,19 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: #1c2837;
+  color: #f7f4ed;
 }
 
-.eventsMain {
+.page > main {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3rem;
-  padding: clamp(2.5rem, 6vw, 3.25rem) clamp(1rem, 5vw, 1.75rem) clamp(4rem, 10vw, 5.5rem);
-  max-width: 1160px;
-  margin: 0 auto;
-  width: 100%;
 }
 
-.eventsHero {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  max-width: 620px;
-  padding: clamp(1.75rem, 5vw, 2.5rem);
-  border-radius: 28px;
-  background: rgba(12, 22, 35, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.tight {
+  padding-top: 6px;
 }
 
-.eventsList {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: clamp(1.4rem, 3vw, 1.9rem);
-  position: relative;
-  padding: clamp(1.5rem, 4vw, 2.25rem);
-  border-radius: 26px;
-  background: rgba(12, 22, 35, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.eventsList::before {
-  content: '';
-  position: absolute;
-  inset: clamp(-2rem, -4vw, -1.5rem) clamp(-1rem, -3vw, -0.5rem) auto
-    clamp(-1rem, -3vw, -0.5rem);
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
-  pointer-events: none;
-}
-
-.featuredCardWrapper {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: clamp(1.25rem, 3vw, 1.75rem);
-}
-
-.eventCardWrapper {
-  display: flex;
-}
-
-.featuredCardWrapper > *,
-.eventCardWrapper > * {
-  width: 100%;
-}
-
-.eventsGroup {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(1.6rem, 4vw, 2rem);
-}
-
-.groupHeader {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  max-width: 560px;
-}
-
-.noEvents {
-  padding: clamp(1.5rem, 4vw, 2rem);
-  text-align: center;
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(15, 26, 40, 0.5);
-}
-
-@media (max-width: 720px) {
-  .eventsMain {
-    gap: 2rem;
-  }
-  .eventsList::before {
-    inset: -1.5rem 0 auto;
-  }
-  .featuredCardWrapper {
-    grid-template-columns: 1fr;
-  }
-  .noEvents {
-    padding: 1.5rem;
-  }
-}
-.sectionEyebrow {
-  font-size: 0.75rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  opacity: 0.68;
-}
-
-/* v2 */
-.v2Main {
-  flex: 1;
-  width: 100%;
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.25rem, 4vw, 3rem) 6rem;
-}
-
-.v2Header h1 {
-  margin: 0;
-  font-size: clamp(3.2rem, 9vw, 6.5rem);
-  line-height: 0.95;
-  color: var(--color-gold);
-}
-
-.v2Header p {
-  margin: 1rem 0 0;
-  max-width: 38rem;
-  font-size: 1.1rem;
-  line-height: 1.6;
-  color: rgba(247, 244, 237, 0.8);
-}
-
-.v2Section {
-  padding-top: clamp(3rem, 7vw, 5rem);
-}
-
-.v2Title {
-  margin: 0 0 1.75rem;
-  font-size: clamp(1.5rem, 2.6vw, 2rem);
-  color: var(--color-body);
-}
-
-.v2Grid {
-  margin-top: clamp(2rem, 5vw, 3.5rem);
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: clamp(1.5rem, 3vw, 2.5rem);
-}
-
-.v2GridPast {
-  margin-top: 0;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-}
-
-.v2Empty {
-  max-width: 38rem;
-  font-size: 1.1rem;
-  color: rgba(247, 244, 237, 0.75);
+/* "Past nights" is where the nav's Photos link lands. */
+.past {
+  scroll-margin-top: 16px;
 }

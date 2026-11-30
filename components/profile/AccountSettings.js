@@ -2,7 +2,13 @@
 
 import { useRef, useState } from 'react';
 import { getCsrfToken, signOut, useSession } from 'next-auth/react';
-import ui from './profile.module.css';
+import { nightButtonClass } from '@/components/night';
+import Section from '@/components/ui/Section';
+import Field from '@/components/ui/Field';
+import TextLink from '@/components/ui/TextLink';
+import FormMessage from '@/components/ui/FormMessage';
+import ConfirmButtons from '@/components/ui/ConfirmButtons';
+import styles from './profile.module.css';
 
 const MIN_PASSWORD = 6; // as sign-up and password reset (lib/validators.js)
 
@@ -38,8 +44,9 @@ async function keepSignedIn(update, sessionProof) {
   }
 }
 
-// Account: change password, delete account.
-export default function AccountSettings() {
+// Your account: who you're signed in as, change password (keeps this browser
+// signed in, ends the others), sign out, and a quiet way to delete it.
+export default function AccountSettings({ email }) {
   const [open, setOpen] = useState(null); // 'password' | 'delete' | null
   const [status, setStatus] = useState(null);
   const passwordButton = useRef(null);
@@ -52,15 +59,12 @@ export default function AccountSettings() {
   };
 
   return (
-    <section className={ui.section} aria-labelledby="account">
-      <h2 id="account" className={ui.sectionTitle}>
-        Account
-      </h2>
-      <div className={ui.row}>
+    <Section id="account" title="Your account" intro={email ? `Signed in as ${email}.` : null}>
+      <div className={styles.buttons}>
         <button
           type="button"
           ref={passwordButton}
-          className={ui.secondary}
+          className={nightButtonClass({ variant: 'line', size: 'sm' })}
           aria-expanded={open === 'password'}
           aria-controls="change-password"
           onClick={() => {
@@ -70,10 +74,17 @@ export default function AccountSettings() {
         >
           Change password
         </button>
-        <button
-          type="button"
+        <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={() => signOut({ callbackUrl: '/' })}>
+          Sign out
+        </button>
+      </div>
+      <FormMessage>{status}</FormMessage>
+      {open === 'password' ? <ChangePassword onDone={(message) => close('password', message)} /> : null}
+      <p className={styles.leaving}>
+        Leaving the club?{' '}
+        <TextLink
+          tone="danger"
           ref={deleteButton}
-          className={ui.danger}
           aria-expanded={open === 'delete'}
           aria-controls="delete-account"
           onClick={() => {
@@ -81,17 +92,12 @@ export default function AccountSettings() {
             setOpen(open === 'delete' ? null : 'delete');
           }}
         >
-          Delete account
-        </button>
-      </div>
-      {status ? (
-        <p className={ui.status} role="status">
-          {status}
-        </p>
-      ) : null}
-      {open === 'password' ? <ChangePassword onDone={(message) => close('password', message)} /> : null}
+          Delete your account
+        </TextLink>
+        . This removes your profile and your messages, and it can’t be undone.
+      </p>
       {open === 'delete' ? <DeleteAccount onCancel={() => close('delete')} /> : null}
-    </section>
+    </Section>
   );
 }
 
@@ -131,51 +137,29 @@ function ChangePassword({ onDone }) {
   };
 
   return (
-    <form id="change-password" className={ui.panel} onSubmit={submit} aria-labelledby="change-password-title">
-      <h3 id="change-password-title" className={ui.panelTitle}>
-        Change password
+    <form id="change-password" className={styles.panel} onSubmit={submit} aria-labelledby="change-password-title">
+      <h3 id="change-password-title" className={styles.panelTitle}>
+        Change your password
       </h3>
-      <div className={ui.field}>
-        <label htmlFor="pw-current" className={ui.label}>
-          Current password
-        </label>
-        <input id="pw-current" type="password" className={ui.input} value={form.current} onChange={set('current')} autoComplete="current-password" required />
-      </div>
-      <div className={ui.field}>
-        <label htmlFor="pw-new" className={ui.label}>
-          New password
-        </label>
-        <input
-          id="pw-new"
-          type="password"
-          className={ui.input}
-          value={form.next}
-          onChange={set('next')}
-          autoComplete="new-password"
-          minLength={MIN_PASSWORD}
-          aria-describedby="pw-new-hint"
-          required
-        />
-        <p id="pw-new-hint" className={ui.hint}>
-          At least {MIN_PASSWORD} characters.
-        </p>
-      </div>
-      <div className={ui.field}>
-        <label htmlFor="pw-confirm" className={ui.label}>
-          Confirm new password
-        </label>
-        <input id="pw-confirm" type="password" className={ui.input} value={form.confirm} onChange={set('confirm')} autoComplete="new-password" required />
-      </div>
-      {error ? (
-        <p className={ui.error} role="alert">
-          {error}
-        </p>
-      ) : null}
-      <div className={ui.row} style={{ marginTop: '1.1rem' }}>
-        <button type="submit" className={ui.primary} disabled={saving}>
+      <Field id="pw-current" label="Current password" type="password" value={form.current} onChange={set('current')} autoComplete="current-password" required />
+      <Field
+        id="pw-new"
+        label="New password"
+        hint={`At least ${MIN_PASSWORD} characters.`}
+        type="password"
+        value={form.next}
+        onChange={set('next')}
+        autoComplete="new-password"
+        minLength={MIN_PASSWORD}
+        required
+      />
+      <Field id="pw-confirm" label="Type it again" type="password" value={form.confirm} onChange={set('confirm')} autoComplete="new-password" required />
+      <FormMessage tone="error">{error}</FormMessage>
+      <div className={styles.buttons}>
+        <button type="submit" className={nightButtonClass({ size: 'sm' })} disabled={saving}>
           {saving ? 'Saving…' : 'Change password'}
         </button>
-        <button type="button" className={ui.secondary} onClick={() => onDone()} disabled={saving}>
+        <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={() => onDone()} disabled={saving}>
           Cancel
         </button>
       </div>
@@ -189,7 +173,7 @@ function DeleteAccount({ onCancel }) {
   const [error, setError] = useState(null);
 
   const submit = async (event) => {
-    event.preventDefault();
+    event?.preventDefault();
     if (!password) return setError('Enter your password to delete your account.');
     setDeleting(true);
     setError(null);
@@ -203,43 +187,35 @@ function DeleteAccount({ onCancel }) {
   };
 
   return (
-    <form id="delete-account" className={`${ui.panel} ${ui.panelDanger}`} onSubmit={submit} aria-labelledby="delete-account-title">
-      <h3 id="delete-account-title" className={ui.panelTitle}>
+    <form id="delete-account" className={`${styles.panel} ${styles.panelDanger}`} onSubmit={submit} aria-labelledby="delete-account-title">
+      <h3 id="delete-account-title" className={styles.panelTitle}>
         Delete your account
       </h3>
-      <p className={ui.intro} style={{ marginTop: '0.5rem' }}>
-        This removes your profile, RSVPs, photos and chat memberships for good. Messages you’ve sent stay in chats without your name. It can’t be undone.
+      <p className={styles.panelText}>
+        This removes your profile, your places on the list, your photos and your chats for good. Messages you’ve sent stay in the chats without your name.
       </p>
-      <div className={ui.field}>
-        <label htmlFor="delete-password" className={ui.label}>
-          Your password
-        </label>
-        <input
-          id="delete-password"
-          type="password"
-          className={ui.input}
-          value={password}
-          onChange={(e) => {
-            setError(null);
-            setPassword(e.target.value);
-          }}
-          autoComplete="current-password"
-          required
-        />
-      </div>
-      {error ? (
-        <p className={ui.error} role="alert">
-          {error}
-        </p>
-      ) : null}
-      <div className={ui.row} style={{ marginTop: '1.1rem' }}>
-        <button type="submit" className={ui.danger} disabled={deleting}>
-          {deleting ? 'Deleting…' : 'Delete my account'}
-        </button>
-        <button type="button" className={ui.secondary} onClick={onCancel} disabled={deleting}>
-          Cancel
-        </button>
-      </div>
+      <Field
+        id="delete-password"
+        label="Your password"
+        type="password"
+        value={password}
+        onChange={(e) => {
+          setError(null);
+          setPassword(e.target.value);
+        }}
+        autoComplete="current-password"
+        required
+      />
+      <FormMessage tone="error">{error}</FormMessage>
+      <ConfirmButtons
+        question="Delete your account? This can’t be undone."
+        keepLabel="Keep my account"
+        confirmLabel="Delete my account"
+        busyLabel="Deleting…"
+        busy={deleting}
+        onKeep={onCancel}
+        onConfirm={() => submit()}
+      />
     </form>
   );
 }

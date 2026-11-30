@@ -4,6 +4,8 @@ import { v1, ApiError } from '@/lib/apiV1';
 import { pushToUsers } from '@/lib/expoPush';
 import { notifyChat } from '@/lib/chatNotify';
 import { getDisplayName } from '@/lib/displayName';
+import { getBaseUrl } from '@/lib/appUrl';
+import { sendMessageEmails } from '@/lib/adminMessages';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,7 +19,10 @@ const schema = z
     // What it's about: an event, or null for general news.
     eventId: z.string().min(1).nullable().optional(),
     // ALL members, members GOING to the event, or members who have NOT_RSVPED to it.
-    audience: z.enum(['ALL', 'GOING', 'NOT_RSVPED'])
+    audience: z.enum(['ALL', 'GOING', 'NOT_RSVPED']),
+    // Also email the members in the audience who don't have the app. Off
+    // unless asked for: dev and UAT send real emails.
+    email: z.boolean().optional().default(false)
   })
   .refine((a) => a.audience === 'ALL' || a.eventId, {
     message: 'Choose the event this is about.',
@@ -41,6 +46,21 @@ async function audienceIds(audience, eventId) {
     select: { id: true }
   });
   return users.map((u) => u.id);
+}
+
+// Members in the audience without the app (no push token), with an address.
+async function emailRecipients(userIds) {
+  const people = await prisma.user.findMany({
+    where: { id: { in: userIds }, isPlaceholder: false, pushTokens: { none: {} } },
+    select: { email: true, firstName: true, preferredName: true, instagramHandle: true }
+  });
+  return people.map((p) => ({ email: p.email, name: p.preferredName || p.firstName || p.instagramHandle }));
+}
+
+function emailAction(audience, event) {
+  if (!event) return { label: 'Open Manchester Gents', url: getBaseUrl() };
+  const url = `${getBaseUrl()}/events/${event.slug}`;
+  return { label: audience === 'NOT_RSVPED' ? 'Count me in' : 'See the night', url };
 }
 
 // Recent announcements, newest first.
@@ -68,7 +88,7 @@ export const POST = v1(
   async ({ request, user }) => {
     const data = schema.parse(await request.json());
     const event = data.eventId
-      ? await prisma.event.findUnique({ where: { id: data.eventId }, select: { id: true, title: true } })
+      ? await prisma.event.findUnique({ where: { id: data.eventId }, select: { id: true, slug: true, title: true } })
       : null;
     if (data.eventId && !event) throw new ApiError('Event not found.', 404);
 
@@ -122,7 +142,15 @@ export const POST = v1(
         recipients: userIds.length
       }
     });
-    return { announcement, recipients: userIds.length, delivered };
+    let email = null;
+    if (data.email && userIds.length) {
+      email = await sendMessageEmails(await emailRecipients(userIds), {
+        title: data.title,
+        body: data.body,
+        action: emailAction(data.audience, event)
+      });
+    }
+    return { announcement, recipients: userIds.length, delivered, email };
   },
   { auth: 'admin' }
 );

@@ -1,0 +1,23 @@
+/* Extra looks on top of components/night's buttons (doubled classes so they
+   win over the night styles whatever order the sheets load in). */
+.danger.danger {
+  background: transparent;
+  color: #f0907e;
+  box-shadow: inset 0 0 0 1.5px #f0907e;
+}
+
+.danger.danger:hover:not(:disabled) {
+  background: rgba(240, 144, 126, 0.1);
+  color: #f0907e;
+  box-shadow: inset 0 0 0 1.5px #f0907e;
+}
+
+.xs.xs {
+  min-height: 32px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}

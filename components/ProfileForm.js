@@ -3,16 +3,25 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { nightButtonClass } from '@/components/night';
+import Field from '@/components/ui/Field';
+import Choices from '@/components/ui/Choices';
+import FormMessage from '@/components/ui/FormMessage';
 import { termsChecklist } from '@/lib/consentContent';
 import { profileUpdateSchema } from '@/lib/validators';
 import ProfilePhotoUploader from './ProfilePhotoUploader';
 import ui from './profile/profile.module.css';
 
-// "Your details" editor on the profile page: names, how your name is shown,
-// contact details and the private reference photo. Saves through
-// PATCH /api/profile, which also re-records the community terms, so the
-// member must have agreed to those first (see CommunityTerms).
-export default function ProfileForm({ user, onDone }) {
+// Groups of fields a "Change" link opens on its own.
+const GROUPS = ['name', 'phone', 'contact', 'photo'];
+
+// The private details editor on the profile page: names, how your name is
+// shown, contact details and the private reference photo. `only` opens one
+// group in place ('name', 'phone', 'contact' or 'photo'); without it, all of
+// them. Either way it saves every detail through PATCH /api/profile, which
+// also re-records the community terms, so the member must have agreed to
+// those first (see CommunityTerms).
+export default function ProfileForm({ user, onDone, only }) {
   const router = useRouter();
   const { update: updateSession } = useSession();
   const [formState, setFormState] = useState({
@@ -28,6 +37,7 @@ export default function ProfileForm({ user, onDone }) {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
   const termsAgreed = termsChecklist.every((term) => user[term.key]);
+  const shows = (group) => !GROUPS.includes(only) || only === group;
 
   const set = (field, value) => {
     setError(null);
@@ -88,98 +98,80 @@ export default function ProfileForm({ user, onDone }) {
   };
 
   return (
-    <form onSubmit={handleSubmit} className={ui.form} aria-label="Edit your details">
-      <div className={ui.pair}>
-        <Field id="pf-first" label="First name" value={formState.firstName} onChange={handleChange('firstName')} required autoComplete="given-name" />
-        <Field id="pf-last" label="Last name" value={formState.lastName} onChange={handleChange('lastName')} required autoComplete="family-name" />
-      </div>
+    <form onSubmit={handleSubmit} className={ui.form} aria-label="Change your details">
+      {shows('name') ? (
+        <>
+          <div className={ui.pair}>
+            <Field id="pf-first" label="First name" value={formState.firstName} onChange={handleChange('firstName')} required autoComplete="given-name" />
+            <Field id="pf-last" label="Last name" value={formState.lastName} onChange={handleChange('lastName')} required autoComplete="family-name" />
+          </div>
+          <Choices
+            legend="Can other members see your first name?"
+            name="shareFirstName"
+            value={formState.shareFirstName}
+            onChange={(value) => set('shareFirstName', value)}
+            options={[
+              { value: true, label: 'Yes, show it' },
+              { value: false, label: 'No, use another name' }
+            ]}
+          />
+          {formState.shareFirstName === false ? (
+            <Field
+              id="pf-preferred"
+              label="The name members see"
+              hint="Shown to members instead of your first name."
+              value={formState.preferredName}
+              onChange={handleChange('preferredName')}
+              placeholder="How should we address you?"
+              required
+            />
+          ) : null}
+        </>
+      ) : null}
 
-      <fieldset className={ui.choices}>
-        <legend>Share my first name with members</legend>
-        <label className={ui.choice}>
-          <input type="radio" name="shareFirstName" checked={formState.shareFirstName === true} onChange={() => set('shareFirstName', true)} />
-          <span>Yes</span>
-        </label>
-        <label className={ui.choice}>
-          <input type="radio" name="shareFirstName" checked={formState.shareFirstName === false} onChange={() => set('shareFirstName', false)} />
-          <span>No</span>
-        </label>
-      </fieldset>
+      {shows('phone') ? (
+        <Field id="pf-phone" label="Phone (optional)" type="tel" value={formState.phoneNumber} onChange={handleChange('phoneNumber')} autoComplete="tel" />
+      ) : null}
 
-      {formState.shareFirstName === false ? (
+      {shows('contact') ? (
         <Field
-          id="pf-preferred"
-          label="Preferred name"
-          hint="Shown to members instead of your first name."
-          value={formState.preferredName}
-          onChange={handleChange('preferredName')}
-          placeholder="How should we address you?"
-          required
+          id="pf-contact"
+          label="Best way to reach you (optional)"
+          value={formState.preferredContactMethod}
+          onChange={handleChange('preferredContactMethod')}
+          placeholder="WhatsApp, a call, email"
         />
       ) : null}
 
-      <Field
-        id="pf-phone"
-        label="Phone number (optional)"
-        type="tel"
-        value={formState.phoneNumber}
-        onChange={handleChange('phoneNumber')}
-        autoComplete="tel"
-      />
-      <Field
-        id="pf-contact"
-        label="Preferred contact method (optional)"
-        value={formState.preferredContactMethod}
-        onChange={handleChange('preferredContactMethod')}
-        placeholder="A phone, email or other channel"
-      />
-
-      <div className={ui.field}>
-        <ProfilePhotoUploader
-          value={{
-            originalUrl: formState.profilePhotoOriginalUrl,
-            croppedUrl: formState.profilePhotoUrl
-          }}
-          onChange={({ originalUrl, croppedUrl }) => {
-            setError(null);
-            setFormState((prev) => ({
-              ...prev,
-              profilePhotoOriginalUrl: originalUrl,
-              profilePhotoUrl: croppedUrl
-            }));
-          }}
-        />
-      </div>
-
-      {error ? (
-        <p className={ui.error} role="alert">
-          {error}
-        </p>
+      {shows('photo') ? (
+        <div className={ui.uploader}>
+          <ProfilePhotoUploader
+            label="Reference photo"
+            value={{
+              originalUrl: formState.profilePhotoOriginalUrl,
+              croppedUrl: formState.profilePhotoUrl
+            }}
+            onChange={({ originalUrl, croppedUrl }) => {
+              setError(null);
+              setFormState((prev) => ({
+                ...prev,
+                profilePhotoOriginalUrl: originalUrl,
+                profilePhotoUrl: croppedUrl
+              }));
+            }}
+          />
+        </div>
       ) : null}
-      <div className={ui.row} style={{ marginTop: '1.25rem' }}>
-        <button type="submit" className={ui.primary} disabled={isSaving}>
-          {isSaving ? 'Saving…' : 'Save details'}
+
+      <FormMessage tone="error">{error}</FormMessage>
+      <div className={ui.buttons}>
+        <button type="submit" className={nightButtonClass({ size: 'sm' })} disabled={isSaving}>
+          {isSaving ? 'Saving…' : 'Save'}
         </button>
-        <button type="button" className={ui.secondary} onClick={() => onDone?.({ saved: false })} disabled={isSaving}>
+        <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={() => onDone?.({ saved: false })} disabled={isSaving}>
           Cancel
         </button>
       </div>
     </form>
-  );
-}
-
-function Field({ id, label, hint, ...inputProps }) {
-  return (
-    <div className={ui.field}>
-      <label htmlFor={id} className={ui.label}>
-        {label}
-      </label>
-      <input id={id} className={ui.input} aria-describedby={hint ? `${id}-hint` : undefined} {...inputProps} />
-      {hint ? (
-        <p id={`${id}-hint`} className={ui.hint}>
-          {hint}
-        </p>
-      ) : null}
-    </div>
   );
 }

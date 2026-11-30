@@ -31,7 +31,7 @@ export const GET = v1(async ({ request, params, user }) => {
       apiBase,
       siteSlug: PINSTRIPE_SITE_SLUG,
       eventSlug: assets ? getPinstripeAssetsSlug(event) : getPinstripeEventSlug(event),
-      eventTitle: assets ? `${event.title} · Event assets` : event.title,
+      eventTitle: assets ? `${event.title} promo photos` : event.title,
       assets,
       eventDate: event.startTime.toISOString().slice(0, 10),
       // Pre-filled in the app instead of asking "who is uploading?" each time.

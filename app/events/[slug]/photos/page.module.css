@@ -1,204 +1,120 @@
+/* A night's photos (and the admin-only Event assets gallery, which shares
+   EventPhotosClient): the gallery under the night's cover. */
+
 .pageShell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: #1c2837;
+  color: #f7f4ed;
 }
 
 .photosMain {
   flex: 1;
   width: 100%;
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: clamp(1.25rem, 3vw, 1.8rem) clamp(1rem, 5vw, 1.75rem)
-    clamp(3.25rem, 8vw, 5rem);
+  padding: 22px clamp(22px, 4.2vw, 48px) 56px;
 }
 
 .galleryPage {
   display: flex;
   flex-direction: column;
-  gap: clamp(0.9rem, 2vw, 1.25rem);
-  color: var(--color-body);
+  gap: 18px;
 }
 
+/* The toolbar: how many photos on the left, things to do on the right. */
 .galleryHero {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: clamp(0.85rem, 3vw, 1.4rem);
-  padding: clamp(0.85rem, 2vw, 1.1rem) clamp(0.85rem, 2.5vw, 1.25rem);
-  border-radius: 14px;
-  background: rgba(12, 22, 35, 0.58);
+  gap: 14px 20px;
 }
 
 .heroCopy {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
 }
 
-.sectionEyebrow {
-  font-size: 0.66rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  opacity: 0.62;
-}
-
-.heroCopy h1 {
-  max-width: 780px;
-  font-size: clamp(1.55rem, 3.8vw, 2.45rem);
-  line-height: 1;
+.title {
+  margin: 0 0 6px;
+  font-family: var(--font-heading), 'Thelorin', serif;
+  font-weight: 400;
+  font-size: clamp(2.4rem, 1.6rem + 3vw, 4rem);
+  line-height: 0.95;
+  color: #ffd460;
+  text-wrap: balance;
 }
 
 .galleryStats {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 18px;
+  margin: 0;
+  font-size: 16px;
+  color: rgba(247, 244, 237, 0.7);
 }
 
-.galleryStats span {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.55rem;
-  padding: 0.2rem 0.55rem;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(247, 244, 237, 0.78);
-  font-size: 0.64rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+.galleryStats span + span {
+  color: #ffd460;
 }
 
 .galleryButtons {
   display: flex;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
+  gap: 8px 10px;
 }
 
-.backButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  padding: 0 0.82rem;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--color-gold);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  transition: background 0.2s ease, border-color 0.2s ease;
+.buttonIcon {
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
 }
 
-.backButton:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.22);
-}
-
-.standardButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  padding: 0 0.82rem;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 212, 96, 0.28);
-  background: rgba(255, 212, 96, 0.1);
-  color: var(--color-gold);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  transition: background 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
-}
-
-.standardButton:hover:not(:disabled) {
-  background: rgba(255, 212, 96, 0.16);
-  border-color: rgba(255, 212, 96, 0.42);
-}
-
-.standardButton:disabled {
-  cursor: wait;
-  opacity: 0.55;
+.adminButton {
+  box-shadow: inset 0 0 0 1.5px #ff4d4d;
 }
 
 .iconButton {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
   width: 40px;
   height: 40px;
-  padding: 0;
-  border-radius: 10px;
-  color: var(--color-gold);
-  font-size: 0.92rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.4);
+  color: #f7f4ed;
+  cursor: pointer;
+}
+
+.iconButton:hover {
+  box-shadow: inset 0 0 0 1.5px #ffd460;
+  color: #ffd460;
+}
+
+.backButton {
+  margin-left: 6px;
+  color: #ffd460;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.backButton:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .iconButton:focus-visible,
 .backButton:focus-visible,
-.standardButton:focus-visible,
 .photoImageButton:focus-visible,
-.loadMoreButton:focus-visible,
 .modalCloseButton:focus-visible,
 .modalNavButton:focus-visible,
 .circleButton:focus-visible,
-.uploaderActions button:focus-visible {
-  outline: 2px solid var(--color-gold);
+.photoCheckbox:focus-visible,
+.adminPhotoActions button:focus-visible,
+.modalAdminActions button:focus-visible {
+  outline: 2px solid #ffd460;
   outline-offset: 3px;
-}
-
-.secondaryButton {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.secondaryButton:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.22);
-}
-
-.primaryButton {
-  min-width: 50px;
-  background: var(--color-gold);
-  color: var(--color-navy);
-  border-color: rgba(255, 212, 96, 0.75);
-}
-
-.primaryButton:hover:not(:disabled) {
-  background: var(--color-amber);
-}
-
-.iconButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.48;
-}
-
-.downloadCount {
-  position: absolute;
-  top: -7px;
-  right: -7px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  background: rgba(12, 22, 35, 0.96);
-  color: var(--color-gold);
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 0 1px rgba(255, 212, 96, 0.32);
 }
 
 .hiddenInput {
@@ -206,32 +122,32 @@
 }
 
 .feedbackMessage {
-  width: 100%;
-  padding: 0.85rem 1rem;
-  border-radius: 14px;
-  font-size: 0.9rem;
-  font-weight: 600;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #141d29;
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.14);
+  font-size: 15px;
 }
 
 .feedbacksuccess {
-  background: rgba(209, 250, 229, 0.92);
-  color: #064e3b;
+  background: rgba(255, 212, 96, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 212, 96, 0.35);
 }
 
 .feedbackerror {
-  background: rgba(254, 226, 226, 0.95);
-  color: #7f1d1d;
+  color: #f2b8a8;
+  box-shadow: inset 0 0 0 1px rgba(242, 184, 168, 0.45);
 }
 
 .feedbackinfo {
-  background: rgba(219, 234, 254, 0.94);
-  color: #1e3a8a;
+  color: rgba(247, 244, 237, 0.8);
 }
 
+/* The gallery: staggered columns, tight gaps, square-ish corners. */
 .masonryGrid {
   display: flex;
   align-items: flex-start;
-  gap: clamp(0.75rem, 2vw, 1rem);
+  gap: 6px;
 }
 
 .masonryColumn {
@@ -239,496 +155,328 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: clamp(0.75rem, 2vw, 1rem);
+  gap: 6px;
 }
 
 .photoCard {
   position: relative;
-  display: block;
-  width: 100%;
-  overflow: hidden;
-  border-radius: 10px;
-  background: rgba(12, 22, 35, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 20px 34px rgba(7, 13, 24, 0.26);
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.photoCard:hover {
-  transform: translateY(-2px);
-  border-color: rgba(255, 212, 96, 0.28);
-  box-shadow: 0 24px 44px rgba(7, 13, 24, 0.34);
 }
 
 .checkboxWrapper {
   position: absolute;
-  top: 0.65rem;
-  left: 0.65rem;
+  top: 8px;
+  left: 8px;
   z-index: 2;
-  display: inline-flex;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.photoCard:hover .checkboxWrapper,
+.checkboxWrapper:focus-within,
+.galleryPage:has(.photoCheckbox:checked) .checkboxWrapper {
+  opacity: 1;
 }
 
 .photoCheckbox {
-  width: 1.2rem;
-  height: 1.2rem;
+  appearance: none;
+  width: 22px;
+  height: 22px;
   margin: 0;
-  accent-color: var(--color-gold);
+  border-radius: 50%;
+  background: rgba(20, 29, 41, 0.55);
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.85);
+  cursor: pointer;
+}
+
+.photoCheckbox:checked {
+  background: #ffd460;
+  box-shadow: inset 0 0 0 6px #ffd460, inset 0 0 0 8px #1c2837;
+}
+
+@media (hover: none) {
+  .checkboxWrapper {
+    opacity: 1;
+  }
 }
 
 .photoImageButton {
-  width: 100%;
-  min-height: 150px;
-  padding: 0;
-  background: rgba(45, 64, 89, 0.5);
   display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
   overflow: hidden;
+  background: #141d29;
+  cursor: zoom-in;
 }
 
 .photoSelected {
-  box-shadow: inset 0 0 0 3px var(--color-gold);
+  box-shadow: 0 0 0 2px #ffd460;
 }
 
 .photoImage {
+  display: block;
   width: 100%;
   height: auto;
-  min-height: 150px;
-  display: block;
-  object-fit: cover;
-  transition: opacity 0.2s ease, transform 0.24s ease;
+  transition: filter 0.2s ease;
 }
 
 .photoImageButton:hover .photoImage {
-  opacity: 0.88;
-  transform: scale(1.015);
+  filter: brightness(1.08);
 }
 
+/* Admin tools under each photo (admin mode, or the assets gallery). */
 .photoMeta {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.65rem 0.75rem 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 2px 10px;
+  font-size: 13px;
+  color: rgba(247, 244, 237, 0.6);
 }
 
 .photoUploader {
-  min-height: 1rem;
-  color: var(--color-gold);
-  font-size: 0.82rem;
-  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 100%;
 }
 
-.photoDateTime {
+.adminPhotoActions,
+.modalAdminActions {
   display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  color: rgba(247, 244, 237, 0.62);
-  font-size: 0.72rem;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.adminPhotoActions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.45rem;
-  padding-top: 0.45rem;
+.adminPhotoActions button,
+.modalAdminActions button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(20, 29, 41, 0.9);
+  box-shadow: inset 0 0 0 1.5px #ff4d4d;
+  color: #f7f4ed;
+  font-size: 13px;
+  cursor: pointer;
 }
 
-.adminPhotoActions button {
-  min-height: 2rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--color-gold);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  transition: background 0.2s ease, opacity 0.2s ease;
+.adminPhotoActions button:disabled,
+.modalAdminActions button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
-.adminPhotoActions button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
+.adminPhotoActions .deletePhotoButton,
+.modalAdminActions button:last-child {
+  color: #f2b8a8;
 }
 
-.adminPhotoActions button:disabled {
-  cursor: wait;
-  opacity: 0.55;
-}
-
-.adminPhotoActions .deletePhotoButton {
-  color: #fecaca;
-}
-
-.emptyState,
 .loadMoreButton {
   align-self: center;
-  padding: 0.9rem 1.1rem;
-  border-radius: 16px;
-  background: rgba(12, 22, 35, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: rgba(247, 244, 237, 0.78);
-  font-size: 0.9rem;
+  margin-top: 10px;
 }
 
-.loadMoreButton {
-  color: var(--color-gold);
-  transition: background 0.2s ease, border-color 0.2s ease;
-}
-
-.loadMoreButton:hover {
-  background: rgba(22, 34, 56, 0.86);
-  border-color: rgba(255, 212, 96, 0.26);
-}
-
+/* Uploading, the uploader's name, and a photo opened full size. */
 .uploadOverlay,
 .uploaderOverlay,
 .modalOverlay {
   position: fixed;
   inset: 0;
   z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(7, 13, 24, 0.82);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(10, 15, 22, 0.86);
 }
 
 .uploadProgressBox,
 .uploaderModal {
-  width: min(420px, 90vw);
-  border-radius: 20px;
-  background: rgba(12, 22, 35, 0.94);
-  color: var(--color-body);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.42);
+  width: min(440px, 100%);
+  padding: 26px;
+  border-radius: 6px;
+  background: #141d29;
+  box-shadow: inset 0 0 0 1px rgba(255, 212, 96, 0.35), 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
 .uploadProgressBox {
-  width: min(320px, 90vw);
-  padding: 1.5rem 2rem;
-  text-align: center;
-  font-size: 1rem;
-  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 16px;
 }
 
 .uploadBarWrapper {
-  height: 0.65rem;
-  margin-top: 1rem;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(247, 244, 237, 0.16);
   overflow: hidden;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
 }
 
 .uploadBar {
   height: 100%;
-  border-radius: 999px;
-  background: var(--color-gold);
+  background: #ffd460;
   transition: width 0.3s ease;
 }
 
 .uploadPercent {
-  margin-top: 0.5rem;
-  color: rgba(247, 244, 237, 0.68);
+  font-size: 14px;
+  color: rgba(247, 244, 237, 0.7);
 }
 
-.uploaderOverlay {
-  z-index: 110;
-}
-
-.uploaderModal {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  padding: 1.5rem;
-}
-
-.uploaderModal h2 {
-  margin: 0;
-  color: var(--color-gold);
-  font-size: 1.15rem;
+.uploaderTitle {
+  margin: 0 0 8px;
+  font-family: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
   letter-spacing: 0;
+  color: #f7f4ed;
 }
 
 .uploaderModal p {
-  margin: 0;
-  color: rgba(247, 244, 237, 0.68);
-  font-size: 0.88rem;
-  line-height: 1.5;
-}
-
-.uploaderModal input {
-  width: 100%;
-  padding: 0.75rem 0.85rem;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--color-body);
-  font-size: 0.95rem;
-}
-
-.uploaderModal input::placeholder {
-  color: rgba(247, 244, 237, 0.5);
-}
-
-.uploaderError {
-  color: #fecaca;
-  font-size: 0.82rem;
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgba(247, 244, 237, 0.7);
 }
 
 .uploaderActions {
   display: flex;
-  justify-content: flex-end;
-  gap: 0.65rem;
-}
-
-.uploaderActions button {
-  min-width: 88px;
-  padding: 0.65rem 1rem;
-  border-radius: 12px;
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.uploaderActions button:first-of-type {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--color-body);
-}
-
-.uploaderActions button:last-of-type {
-  background: var(--color-gold);
-  color: var(--color-navy);
-}
-
-.modalOverlay {
-  z-index: 120;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .modalContent {
   position: relative;
-  width: min(1040px, 92vw);
-  min-height: 40vh;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 1rem;
+  gap: 14px;
+  width: min(1200px, 100%);
+  max-height: 100%;
 }
 
 .modalImage {
+  display: block;
   max-width: 100%;
-  max-height: 82vh;
-  border-radius: 12px;
+  max-height: calc(100vh - 160px);
   object-fit: contain;
-  user-select: none;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+  border-radius: 2px;
+}
+
+.modalCloseButton,
+.modalNavButton,
+.circleButton {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 29, 41, 0.85);
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.4);
+  color: #f7f4ed;
+  font-size: 18px;
+  cursor: pointer;
 }
 
 .modalCloseButton {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  z-index: 3;
-  width: 2.6rem;
-  height: 2.6rem;
-  border-radius: 14px;
-  background: rgba(12, 22, 35, 0.94);
-  color: var(--color-gold);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+  top: 0;
+  right: 0;
+  z-index: 2;
 }
 
 .modalNavButton {
   position: absolute;
   top: 50%;
   z-index: 2;
+  font-size: 28px;
+  line-height: 1;
   transform: translateY(-50%);
-  width: 46px;
-  height: 58px;
-  border-radius: 14px;
-  background: rgba(12, 22, 35, 0.78);
-  color: var(--color-gold);
-  font-size: 2rem;
-  opacity: 0.82;
-  transition: opacity 0.2s ease, background 0.2s ease;
 }
 
-.modalNavButton:hover:not(:disabled) {
-  opacity: 1;
-  background: rgba(12, 22, 35, 0.96);
+.modalNavButton:hover:not(:disabled),
+.modalCloseButton:hover,
+.circleButton:hover {
+  box-shadow: inset 0 0 0 1.5px #ffd460;
+  color: #ffd460;
 }
 
 .modalNavButton:disabled {
+  opacity: 0.3;
   cursor: default;
-  opacity: 0.25;
 }
 
 .modalPrevButton {
-  left: 0.5rem;
+  left: 8px;
 }
 
 .modalNextButton {
-  right: 0.5rem;
+  right: 8px;
 }
 
 .modalMeta {
-  position: absolute;
-  bottom: 1rem;
-  left: 1rem;
-  max-width: min(420px, 62%);
-  padding: 0.85rem 1rem;
-  border-radius: 14px;
-  background: rgba(12, 22, 35, 0.9);
-  color: var(--color-body);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 0.85rem;
+  text-align: center;
 }
 
 .modalMeta p {
-  margin: 0 0 0.25rem;
-  color: var(--color-gold);
-  font-weight: 700;
+  margin: 0;
+  font-size: 15px;
+  color: #f7f4ed;
 }
 
 .modalMeta span {
-  color: rgba(247, 244, 237, 0.68);
+  font-size: 13.5px;
+  color: rgba(247, 244, 237, 0.6);
 }
 
 .modalActions {
-  position: absolute;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 3;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.65rem;
-}
-
-.circleButton {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  background: var(--color-gold);
-  color: var(--color-navy);
-  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.28);
+  gap: 10px;
 }
 
-.modalAdminActions {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.modalAdminActions button {
-  min-height: 2.2rem;
-  padding: 0.45rem 0.75rem;
-  border-radius: 12px;
-  background: rgba(12, 22, 35, 0.92);
-  color: var(--color-gold);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.modalAdminActions button:last-child {
-  color: #fecaca;
-}
-
-.modalAdminActions button:disabled {
-  cursor: wait;
-  opacity: 0.55;
-}
-
-@media (max-width: 900px) {
-}
-
-@media (max-width: 560px) {
-  .photosMain {
-    padding-top: 1rem;
-  }
-
+@media (max-width: 640px) {
   .galleryHero {
-    align-items: stretch;
+    align-items: flex-start;
     flex-direction: column;
-    border-radius: 12px;
-  }
-
-  .heroCopy h1 {
-    font-size: clamp(1.45rem, 8vw, 2rem);
-  }
-
-  .galleryButtons {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 0.5rem;
   }
 
   .backButton {
-    flex: 0 0 auto;
-  }
-
-  .iconButton {
-    flex: 0 0 40px;
-    min-width: 0;
-  }
-
-  .downloadCount {
-    top: -5px;
-    right: -5px;
-  }
-
-  .masonryGrid,
-  .masonryColumn {
-    gap: 0.65rem;
-  }
-
-  .photoCard {
-    border-radius: 9px;
-  }
-
-  .photoMeta {
-    padding: 0.55rem 0.6rem 0.65rem;
-  }
-
-  .modalContent {
-    width: 96vw;
-    min-height: 0;
-    flex-direction: column;
-    padding: 0.75rem;
+    margin-left: 0;
   }
 
   .modalImage {
-    width: 100%;
-    height: auto;
+    max-height: calc(100vh - 200px);
   }
+}
 
-  .modalMeta,
-  .modalActions {
-    position: static;
-    max-width: 100%;
-    width: 100%;
-    margin-top: 1rem;
+@media (prefers-reduced-motion: reduce) {
+  .checkboxWrapper,
+  .photoImage,
+  .uploadBar {
+    transition: none;
   }
+}
 
-  .modalActions {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
+/* The night's cover above the gallery: shorter than a night's page. */
+.cover {
+  min-height: 400px;
+}
 
-  .modalPrevButton {
-    left: 0.25rem;
-  }
-
-  .modalNextButton {
-    right: 0.25rem;
+@media (max-width: 640px) {
+  .cover {
+    min-height: 340px;
   }
 }

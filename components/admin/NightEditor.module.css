@@ -1,0 +1,339 @@
+.editor {
+  max-width: 1160px;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  margin: 22px 0 4px;
+}
+
+.lead {
+  margin: 0;
+  max-width: 40rem;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--mute);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 36px;
+  align-items: start;
+}
+
+.form {
+  min-width: 0;
+}
+
+.more {
+  margin-top: 14px;
+  border-top: 1px solid var(--faint);
+  padding-top: 12px;
+}
+
+.more summary {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 14px;
+  cursor: pointer;
+}
+
+.more summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.colours > span {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 500;
+  margin: 0 0 8px;
+}
+
+.sws {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.swatch input {
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.3);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.swatch input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.swatch input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.swatch input::-moz-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.swatch input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+/* The cover column */
+.cov {
+  position: sticky;
+  top: 20px;
+  min-width: 0;
+}
+
+.covTitle {
+  margin-top: 0;
+}
+
+.focus {
+  position: relative;
+  width: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: crosshair;
+  background: var(--night);
+}
+
+.focus img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  user-select: none;
+}
+
+.focus:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.crop {
+  position: absolute;
+  box-shadow: 0 0 0 1.5px rgba(247, 244, 237, 0.55);
+  pointer-events: none;
+}
+
+.cropOn {
+  box-shadow: 0 0 0 2px var(--gold), 0 0 0 9999px rgba(20, 29, 41, 0.35);
+}
+
+.dot {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 4px rgba(255, 212, 96, 0.3);
+  pointer-events: none;
+}
+
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 12px 0 0;
+}
+
+.noCover {
+  padding: 22px 18px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(135deg, rgba(247, 244, 237, 0.04) 0 6px, transparent 6px 12px);
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.22);
+  color: var(--mute);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.noCover p {
+  margin: 0;
+}
+
+.pl {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 18px 0 10px;
+}
+
+.sources {
+  margin: 0 0 12px;
+}
+
+.showAll {
+  display: inline-block;
+  margin-top: 10px;
+}
+
+/* The four moments */
+.preview {
+  margin-top: 40px;
+  padding: 30px 32px 34px;
+  border-radius: 4px;
+  background: var(--night);
+}
+
+.previewTitle {
+  font-family: var(--body);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--cream);
+  margin: 0 0 4px;
+}
+
+.previewSub {
+  color: var(--mute);
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 0 0 20px;
+}
+
+.strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.mini {
+  position: relative;
+  aspect-ratio: 16 / 11;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 14px;
+  isolation: isolate;
+}
+
+.miniPic {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.miniPic::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.4), transparent 35%, rgba(20, 29, 41, 0.88) 85%);
+}
+
+.miniLogo {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  width: 14px;
+  height: 17px;
+}
+
+.miniSay {
+  font-family: var(--heading);
+  font-weight: 400;
+  font-size: 23px;
+  line-height: 0.96;
+  letter-spacing: 0.01em;
+  color: var(--cream);
+  max-width: 12ch;
+  text-wrap: balance;
+}
+
+.miniGold {
+  color: var(--gold);
+}
+
+.miniBtn {
+  display: block;
+  width: 70px;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--gold);
+  margin-top: 10px;
+}
+
+.momentTitle {
+  display: block;
+  font-size: 15px;
+  margin: 12px 0 2px;
+}
+
+.momentWhen {
+  font-size: 13.5px;
+  color: var(--mute);
+  line-height: 1.45;
+}
+
+@media (max-width: 1100px) {
+  .ed {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+
+@media (max-width: 900px) {
+  .ed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cov {
+    position: static;
+  }
+
+  .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .preview {
+    padding: 22px 16px 24px;
+    margin-left: -16px;
+    margin-right: -16px;
+    border-radius: 0;
+  }
+
+  .strip {
+    gap: 12px;
+  }
+
+  .miniSay {
+    font-size: 19px;
+  }
+}

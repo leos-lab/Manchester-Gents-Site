@@ -1,0 +1,157 @@
+/* Admin-only layout bits. Generic pieces (buttons, links, chips, fields,
+   switches, tables, tabs, dialogs) are in components/ui. */
+
+.tokens {
+  --navy: #1c2837;
+  --night: #141d29;
+  --gold: #ffd460;
+  --cream: #f7f4ed;
+  --mute: rgba(247, 244, 237, 0.7);
+  --dim: rgba(247, 244, 237, 0.55);
+  --faint: rgba(247, 244, 237, 0.14);
+  --danger: #f0907e;
+  --heading: var(--font-heading), 'Thelorin', serif;
+  --body: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
+  /* components/night and components/ui read these. */
+  --night-navy: #1c2837;
+  --night-gold: #ffd460;
+  --night-cream: #f7f4ed;
+  --night-mute: rgba(247, 244, 237, 0.7);
+  --night-faint: rgba(247, 244, 237, 0.14);
+}
+
+/* A night's name in Thelorin, in lists. */
+.nn {
+  font-family: var(--heading);
+  font-weight: 400;
+  font-size: 21px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--cream);
+  text-decoration: none;
+}
+
+a.nn:hover {
+  color: var(--gold);
+}
+
+.say {
+  font-family: var(--heading);
+  font-weight: 400;
+  color: var(--cream);
+  line-height: 0.96;
+  letter-spacing: 0.01em;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.sayGold {
+  color: var(--gold);
+}
+
+.dimText {
+  color: var(--dim);
+}
+
+.hint {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: rgba(247, 244, 237, 0.6);
+  margin: 6px 0 14px;
+}
+
+.status {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--mute);
+  margin: 8px 0 0;
+}
+
+.error {
+  composes: status;
+  color: var(--danger);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 0 0 12px;
+}
+
+/* Fields side by side (components/ui/Field inside). */
+.row2,
+.row3 {
+  display: grid;
+  gap: 0 14px;
+}
+
+.row2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.row3 {
+  grid-template-columns: 1.4fr 1fr 1fr;
+}
+
+/* Two columns: the main thing and a narrow side. */
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 44px;
+  margin-top: 30px;
+}
+
+/* Cover thumbnails: a night with no cover at all is hatched. */
+.th {
+  position: relative;
+  border-radius: 3px;
+  overflow: hidden;
+  flex: none;
+  display: block;
+}
+
+.thNone {
+  background: repeating-linear-gradient(135deg, rgba(247, 244, 237, 0.05) 0 6px, transparent 6px 12px);
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.25);
+}
+
+.more {
+  font-size: 14px;
+  color: var(--mute);
+  margin: 10px 0 0;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 900px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+  }
+}
+
+@media (max-width: 640px) {
+  .row2,
+  .row3 {
+    grid-template-columns: 1fr;
+  }
+}

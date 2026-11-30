@@ -1,263 +1,208 @@
-import Image from 'next/image';
-import Link from 'next/link';
-import { FaCamera } from 'react-icons/fa';
-import { FaPeopleGroup, FaPerson, FaUserTag } from 'react-icons/fa6';
 import prisma from '@/lib/prisma';
-import AdminPlaceholderForm from '@/components/AdminPlaceholderForm';
-import styles from './members.module.css';
-import { photoSrc } from '@/lib/memberPhotoRef';
+import PageHeader from '@/components/ui/PageHeader';
+import SearchField from '@/components/ui/SearchField';
+import Chips from '@/components/ui/Chips';
+import Table from '@/components/ui/Table';
+import PersonLine from '@/components/ui/PersonLine';
+import EmptyState from '@/components/ui/EmptyState';
+import PlaceholderForm from '@/components/admin/PlaceholderForm';
+import { personFor, PERSON_SELECT, agreedToLatest } from '@/lib/adminData';
+import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
+import { shortDate, fullDate, countWords } from '@/lib/adminTime';
+import a from '@/components/admin/admin.module.css';
+import styles from './page.module.css';
 
-async function getMembers() {
-  return prisma.user.findMany({
-    select: {
-      id: true,
-      instagramHandle: true,
-      firstName: true,
-      lastName: true,
-      preferredName: true,
-      shareFirstName: true,
-      email: true,
-      phoneNumber: true,
-      profilePhotoUrl: true,
-      profilePhotoOriginalUrl: true,
-      generalPhotoConsent: true,
-      groupFaceConsent: true,
-      otherFaceConsent: true,
-      taggingConsent: true,
-      createdAt: true,
-      isPlaceholder: true,
-      _count: {
-        select: {
-          eventsSignedUp: true
-        }
-      }
-    }
-  });
-}
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Members | Manchester Gents admin' };
 
-export const metadata = {
-  title: 'Members | Manchester Gents Admin'
-};
-
-const defaultDirections = {
-  joined: 'desc',
-  events: 'desc'
-};
-
-const directionLabels = {
-  joined: {
-    asc: 'Oldest to newest',
-    desc: 'Newest to oldest'
-  },
-  events: {
-    asc: 'Fewest to most',
-    desc: 'Most to fewest'
-  }
-};
+const WEEK = 7 * 86_400_000;
+const SHOWS = [
+  ['everyone', 'Everyone'],
+  ['new', 'New this week'],
+  ['app', 'Waiting for app access'],
+  ['notice', 'Hasn’t agreed to the latest notice'],
+  ['placeholders', 'Placeholders'],
+  ['banned', 'Banned from chat'],
+  ['admins', 'Admins']
+];
+const SORTS = [
+  ['newest', 'Newest first'],
+  ['name', 'By name'],
+  ['nights', 'By nights with us']
+];
+const PLATFORM = { IOS: 'iPhone', ANDROID: 'Android' };
 
 export default async function AdminMembersPage(props) {
   const searchParams = await props.searchParams;
-  const sortParam = typeof searchParams?.sort === 'string' ? searchParams.sort : '';
-  const directionParam = typeof searchParams?.direction === 'string' ? searchParams.direction : '';
-  const sortField = sortParam === 'events' ? 'events' : 'joined';
-  const sortDirection =
-    directionParam === 'asc' || directionParam === 'desc'
-      ? directionParam
-      : defaultDirections[sortField];
+  const show = SHOWS.some(([k]) => k === searchParams?.show) ? searchParams.show : 'everyone';
+  const sort = SORTS.some(([k]) => k === searchParams?.sort) ? searchParams.sort : 'newest';
+  const q = typeof searchParams?.q === 'string' ? searchParams.q.trim() : '';
+  const now = new Date();
 
-  const members = await getMembers();
-  const consentColumns = [
-    { key: 'generalPhotoConsent', Icon: FaCamera, label: 'General' },
-    { key: 'groupFaceConsent', Icon: FaPeopleGroup, label: 'Group' },
-    { key: 'otherFaceConsent', Icon: FaPerson, label: 'Other' },
-    { key: 'taggingConsent', Icon: FaUserTag, label: 'Tagging' }
-  ];
+  const [users, notice] = await Promise.all([
+    prisma.user.findMany({
+      orderBy: { createdAt: 'desc' },
+      select: {
+        ...PERSON_SELECT,
+        email: true,
+        role: true,
+        isPlaceholder: true,
+        createdAt: true,
+        chatBannedAt: true,
+        betaApprovedAt: true,
+        photoNoticeAgreedAt: true,
+        betaRequests: { where: { status: 'PENDING' }, select: { platform: true }, take: 1 },
+        _count: { select: { eventsSignedUp: { where: { status: 'CONFIRMED', event: { startTime: { lt: now } } } }, pushTokens: true } }
+      }
+    }),
+    getPhotoNoticeConfig()
+  ]);
 
-  const sortMultiplier = sortDirection === 'asc' ? 1 : -1;
-  const compareMembers = (a, b) => {
-    let diff;
-    if (sortField === 'events') {
-      diff = a._count.eventsSignedUp - b._count.eventsSignedUp;
-    } else {
-      diff = a.createdAt.getTime() - b.createdAt.getTime();
-    }
-    if (diff === 0) {
-      diff = a.createdAt.getTime() - b.createdAt.getTime();
-    }
-    return diff * sortMultiplier;
+  const members = users.map((u) => {
+    const person = personFor(u);
+    const agreed = agreedToLatest(u.photoNoticeAgreedAt, notice.updatedAt);
+    const pending = u.betaRequests[0]?.platform || null;
+    return {
+      ...person,
+      user: u,
+      isNew: !u.isPlaceholder && now - u.createdAt < WEEK,
+      agreed,
+      pending,
+      nights: u._count.eventsSignedUp
+    };
+  });
+
+  const counts = {
+    members: members.filter((m) => !m.user.isPlaceholder).length,
+    placeholders: members.filter((m) => m.user.isPlaceholder).length,
+    newThisWeek: members.filter((m) => m.isNew).length,
+    waiting: members.filter((m) => m.pending).length
   };
 
-  const sortMembers = (list) => [...list].sort(compareMembers);
-  const registeredMembers = sortMembers(members.filter((member) => !member.isPlaceholder));
-  const placeholderMembers = sortMembers(members.filter((member) => member.isPlaceholder));
+  const needle = q.toLowerCase().replace(/^@/, '');
+  let list = members.filter((m) => {
+    const u = m.user;
+    if (show === 'new' && !m.isNew) return false;
+    if (show === 'app' && !m.pending) return false;
+    if (show === 'notice' && (u.isPlaceholder || m.agreed)) return false;
+    if (show === 'placeholders' && !u.isPlaceholder) return false;
+    if (show === 'banned' && !u.chatBannedAt) return false;
+    if (show === 'admins' && u.role !== 'ADMIN') return false;
+    if (needle && !`${m.name} ${u.instagramHandle || ''} ${u.isPlaceholder ? '' : u.email}`.toLowerCase().includes(needle)) return false;
+    return true;
+  });
+  if (sort === 'name') list = [...list].sort((x, y) => x.name.localeCompare(y.name));
+  if (sort === 'nights') list = [...list].sort((x, y) => y.nights - x.nights);
 
-  const buildFieldHref = (field) => {
-    const params = new URLSearchParams();
-    params.set('sort', field);
-    const direction = sortField === field ? sortDirection : defaultDirections[field];
-    params.set('direction', direction);
-    return `/admin/members?${params.toString()}`;
+  const href = (params) => {
+    const p = new URLSearchParams();
+    const next = { show, sort, q, ...params };
+    if (next.show !== 'everyone') p.set('show', next.show);
+    if (next.sort !== 'newest') p.set('sort', next.sort);
+    if (next.q) p.set('q', next.q);
+    const s = p.toString();
+    return `/admin/members${s ? `?${s}` : ''}`;
   };
 
-  const buildDirectionHref = () => {
-    const params = new URLSearchParams();
-    params.set('sort', sortField);
-    params.set('direction', sortDirection === 'asc' ? 'desc' : 'asc');
-    return `/admin/members?${params.toString()}`;
-  };
-
-  const sortFieldLabel = (field) => (field === 'events' ? 'Events attended' : 'Joined date');
-  const directionLabel = directionLabels[sortField][sortDirection];
+  const lead = `${counts.members} members and ${counts.placeholders} placeholder ${counts.placeholders === 1 ? 'profile' : 'profiles'} from before the site.${
+    counts.newThisWeek || counts.waiting
+      ? ` ${[
+          counts.newThisWeek ? `${countWords(counts.newThisWeek, { capital: true })} joined this week` : null,
+          counts.waiting ? `${countWords(counts.waiting, { capital: !counts.newThisWeek })} ${counts.waiting === 1 ? 'is' : 'are'} waiting for app access` : null
+        ]
+          .filter(Boolean)
+          .join('; ')}.`
+      : ''
+  }`;
 
   return (
-    <main className={styles.main}>
-      <header className={styles.header}>
-        <Link href="/admin" className={styles.backLink}>
-          ← Back to admin
-        </Link>
-        <h1>Member directory</h1>
-        <p>Review all registered gents, their consent preferences, and private reference photos.</p>
-      </header>
-      <section className={styles.placeholderSection}>
-        <AdminPlaceholderForm />
-      </section>
-      <div className={styles.controls}>
-        <span className={styles.sortLabel}>Sort members by</span>
-        <Link
-          href={buildFieldHref('joined')}
-          className={`${styles.sortButton} ${sortField === 'joined' ? styles.sortButtonActive : ''}`}
-        >
-          {sortFieldLabel('joined')}
-        </Link>
-        <Link
-          href={buildFieldHref('events')}
-          className={`${styles.sortButton} ${sortField === 'events' ? styles.sortButtonActive : ''}`}
-        >
-          {sortFieldLabel('events')}
-        </Link>
-        <Link href={buildDirectionHref()} className={styles.sortDirectionButton}>
-          {directionLabel}
-        </Link>
+    <div className={styles.page}>
+      <PageHeader title="Members" lead={lead} actions={<PlaceholderForm />} />
+      <div className={a.toolbar}>
+        <SearchField
+          action="/admin/members"
+          label="Search by name, @handle or email"
+          placeholder="Name, @handle or email"
+          defaultValue={q}
+          hidden={{ show: show !== 'everyone' ? show : '', sort: sort !== 'newest' ? sort : '' }}
+        />
+        <Chips label="Show" current={show} items={SHOWS.map(([key, label]) => ({ key, label, href: href({ show: key }) }))} />
       </div>
-      <MemberTable
-        title="Registered members"
-        members={registeredMembers}
-        emptyMessage="No registered members yet."
-        consentColumns={consentColumns}
-      />
-      <MemberTable
-        title="Placeholder profiles"
-        members={placeholderMembers}
-        emptyMessage="No placeholder profiles available."
-        consentColumns={consentColumns}
-      />
-    </main>
-  );
-}
-
-function MemberTable({ title, members, emptyMessage, consentColumns }) {
-  return (
-    <section className={styles.groupSection}>
-      <header className={styles.groupHeader}>
-        <h2>{title}</h2>
-        <span className={styles.groupMeta}>
-          {members.length} {members.length === 1 ? 'member' : 'members'}
-        </span>
-      </header>
-      {members.length > 0 ? (
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>Profile</th>
-                <th>Member</th>
-                <th>Contact</th>
-                <th>Photo consent</th>
-                <th>Events</th>
-                <th>Joined</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((member) => (
-                <MemberRow key={member.id} member={member} consentColumns={consentColumns} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className={styles.emptyNotice}>{emptyMessage}</p>
-      )}
-    </section>
-  );
-}
-
-function MemberRow({ member, consentColumns }) {
-  const displayName = getAdminDisplayName(member);
-  const slug = member.instagramHandle || member.id;
-  const eventCount = member._count?.eventsSignedUp ?? 0;
-  const avatarInitial = displayName.charAt(0) || member.firstName?.charAt(0) || '?';
-
-  return (
-    <tr>
-      <td className={styles.avatarCell} data-label="Profile">
-        {member.profilePhotoUrl ? (
-          <Image
-            src={photoSrc(member.profilePhotoUrl, 'thumb')}
-            unoptimized
-            alt={`Reference for ${displayName}`}
-            width={56}
-            height={56}
-            className={styles.avatar}
-          />
-        ) : (
-          <div className={styles.avatarPlaceholder}>{avatarInitial}</div>
-        )}
-      </td>
-      <td className={styles.nameCell} data-label="Member">
-        <Link href={`/admin/members/${slug}`} className={styles.nameLink}>
-          <span className={styles.name}>{displayName}</span>
-          <span className={styles.handle}>@{member.instagramHandle || 'no-instagram'}</span>
-          <span className={styles.subtle}>
-            {member.shareFirstName ? 'Shares first name' : 'Prefers alias'}
+      <p className={styles.sortby}>
+        {SORTS.map(([key, label], i) => (
+          <span key={key}>
+            {i ? (i === SORTS.length - 1 ? ' or ' : ', ') : ''}
+            {key === sort ? (
+              <b>{label}</b>
+            ) : (
+              <a href={href({ sort: key })} className={styles.sortLink}>
+                {label.toLowerCase()}
+              </a>
+            )}
           </span>
-          {member.isPlaceholder && <span className={styles.placeholderBadge}>Placeholder</span>}
-        </Link>
-      </td>
-      <td data-label="Contact">
-        <div className={styles.contactBlock}>
-          <span>{member.email}</span>
-          {member.phoneNumber && <span className={styles.subtle}>{member.phoneNumber}</span>}
-        </div>
-      </td>
-      <td data-label="Photo consent">
-        <div className={styles.consentRow}>
-          {consentColumns.map(({ key, Icon, label }) => {
-            const value = member[key];
+        ))}
+      </p>
+      {list.length === 0 ? (
+        <EmptyState>{q ? `Nobody matches “${q}”.` : 'Nobody here.'}</EmptyState>
+      ) : (
+        <Table
+          label="Members"
+          columns={[
+            { label: 'Member', width: '27%' },
+            { label: 'Joined', width: '15%' },
+            { label: 'Nights', width: '8%' },
+            { label: 'Photography notice', width: '24%' },
+            { label: 'App' }
+          ]}
+        >
+          {list.map((m) => {
+            const u = m.user;
+            const app = u.isPlaceholder
+              ? 'Not signed up'
+              : m.pending
+                ? `Asked for ${PLATFORM[m.pending]} access`
+                : u._count.pushTokens
+                  ? 'Uses the app'
+                  : u.betaApprovedAt
+                    ? 'Approved for the app'
+                    : 'Website only';
+            const notes = [
+              !u.isPlaceholder && !u.profilePhotoUrl ? 'No reference photo yet' : null,
+              u.chatBannedAt ? `Banned from chat since ${shortDate(u.chatBannedAt, now)}` : null,
+              u.role === 'ADMIN' ? 'Admin' : null
+            ].filter(Boolean);
             return (
-              <span
-                key={key}
-                className={`${styles.consentPill} ${value ? styles.consentYes : styles.consentNo}`}
-                title={`${label}: ${value ? 'Yes' : 'No'}`}
-              >
-                <Icon aria-hidden className={styles.consentIcon} />
-                <span>{value ? 'Yes' : 'No'}</span>
-                <span className={styles.srOnly}>{`${label}: ${value ? 'Yes' : 'No'}`}</span>
-              </span>
+              <tr key={u.id}>
+                <td>
+                  <PersonLine name={m.name} line={m.handle ? `@${m.handle}` : null} src={m.face} seed={u.id} href={m.href} />
+                </td>
+                <td data-label="Joined">{u.isPlaceholder ? 'Added from Instagram' : shortDate(u.createdAt, now)}</td>
+                <td data-label="Nights">{m.nights || 'None'}</td>
+                <td data-label="Photography notice">
+                  {u.isPlaceholder ? (
+                    <span className={a.dimText}>Not signed up yet</span>
+                  ) : m.agreed ? (
+                    `Agreed ${fullDate(u.photoNoticeAgreedAt)}`
+                  ) : (
+                    <span className={styles.attention}>Hasn’t agreed to the latest notice</span>
+                  )}
+                </td>
+                <td data-label="App">
+                  {app}
+                  {notes.map((n) => (
+                    <span key={n} className={styles.note}>
+                      {n}
+                    </span>
+                  ))}
+                </td>
+              </tr>
             );
           })}
-        </div>
-      </td>
-      <td data-label="Events">{eventCount}</td>
-      <td data-label="Joined">{new Date(member.createdAt).toLocaleDateString('en-GB')}</td>
-    </tr>
+        </Table>
+      )}
+      <p className={a.more}>
+        Showing {list.length} of {members.length}
+      </p>
+    </div>
   );
-}
-
-function getAdminDisplayName(member) {
-  const preferred = member.preferredName?.trim();
-  const first = member.firstName?.trim();
-  if (member.shareFirstName === false) {
-    return preferred || first || member.instagramHandle || 'Member';
-  }
-  return preferred || first || member.instagramHandle || 'Member';
 }

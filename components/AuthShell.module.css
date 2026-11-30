@@ -1,153 +1,158 @@
-/* Height of the sticky NavBar, so the photo fills the rest of the screen. */
-.split {
-  --auth-nav: 78px;
+/* Sign in, join, forgot and reset password: the night's cover on the left,
+   the form on the right (documentation/mockups/all-pages-members.html). */
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #1c2837;
+}
+
+.auth {
+  --auth-gutter: clamp(22px, 4.2vw, 48px);
+  position: relative;
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  min-height: calc(100vh - var(--auth-nav));
-  min-height: calc(100svh - var(--auth-nav));
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  min-height: max(760px, 100vh);
+  min-height: max(760px, 100svh);
+  background: #1c2837;
+  color: #f7f4ed;
+}
+
+/* The nav sits over both halves. */
+.top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
 }
 
 .left {
-  position: sticky;
-  top: var(--auth-nav);
-  align-self: start;
-  height: calc(100vh - var(--auth-nav));
-  height: calc(100svh - var(--auth-nav));
-  display: flex;
-  align-items: flex-end;
-  padding: clamp(1.75rem, 4vw, 3.25rem);
-  isolation: isolate;
+  position: relative;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 var(--auth-gutter) 46px;
+  isolation: isolate;
 }
 
-.photo {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-}
-
-.photo img,
-.cloth {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.cloth {
-  background:
-    repeating-linear-gradient(90deg, transparent 0 26px, rgba(255, 212, 96, 0.07) 26px 27px),
-    var(--color-steel);
-}
-
-.photo::after {
+/* Dark at the top for the nav, clear in the middle, dark at the foot. */
+.left::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(28, 40, 55, 0.95), rgba(28, 40, 55, 0) 60%);
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.6) 0%, rgba(20, 29, 41, 0.05) 35%, rgba(20, 29, 41, 0.85) 85%);
 }
 
-.title {
-  margin: 0;
-  font-weight: 400;
-  font-size: clamp(3.5rem, 6.4vw, 6.25rem);
-  line-height: 0.95;
-  color: var(--color-gold);
-  text-shadow: 0 4px 40px rgba(18, 26, 37, 0.55);
+.words {
+  position: relative;
+  z-index: 2;
+}
+
+/* Two classes, so it wins over the component's own size. */
+.left .say {
+  font-size: clamp(3rem, 1.4rem + 3.4vw, 4.375rem);
+  line-height: 0.94;
+  max-width: 13ch;
+}
+
+.sub {
+  margin: 14px 0 0;
+  max-width: 30rem;
+  font-size: 16px;
+  line-height: 1.55;
+  color: rgba(247, 244, 237, 0.7);
+  text-wrap: pretty;
 }
 
 .right {
   display: flex;
-  align-items: center;
-  padding: clamp(2.5rem, 5vw, 4rem) clamp(1.5rem, 4vw, 3.5rem) clamp(3rem, 6vw, 4.5rem);
+  flex-direction: column;
+  justify-content: center;
+  padding: 110px clamp(24px, 5vw, 64px) 50px;
 }
 
-.rightInner {
+.form {
   width: 100%;
-  max-width: 32rem;
+  max-width: 440px;
 }
 
-@media (max-width: 899px) {
-  .split {
+/* Words around the forms, used by the pages. */
+.alt {
+  margin: 24px 0 0;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: rgba(247, 244, 237, 0.7);
+}
+
+.rowEnd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 12px 0 0;
+  font-size: 15px;
+  color: rgba(247, 244, 237, 0.7);
+}
+
+.textLink {
+  color: #ffd460;
+  text-decoration: none;
+}
+
+.textLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.textLink:focus-visible {
+  outline: 2px solid #ffd460;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+@media (max-width: 1000px) {
+  .right {
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+}
+
+/* Phone: the cover is a short band above the form. */
+@media (max-width: 760px) {
+  .auth {
     display: block;
     min-height: 0;
   }
 
   .left {
-    position: static;
-    height: auto;
-    display: block;
-    padding: 2rem clamp(1rem, 5vw, 1.75rem) 0;
-    overflow: visible;
+    height: 250px;
+    padding: 0 22px 14px;
   }
 
-  .photo {
-    display: none;
+  .left::after {
+    background: linear-gradient(180deg, rgba(20, 29, 41, 0.6), rgba(20, 29, 41, 0.1) 40%, #1c2837 100%);
   }
 
-  .title {
-    font-size: clamp(2.5rem, 11vw, 3.25rem);
-    text-shadow: none;
+  .left .say {
+    font-size: 36px;
+    max-width: 16ch;
   }
 
-  .title br {
+  .sub {
     display: none;
   }
 
   .right {
     display: block;
-    padding: 1rem clamp(1rem, 5vw, 1.75rem) 3.5rem;
+    padding: 18px 22px 34px;
   }
 
-  .rightInner {
-    max-width: 34rem;
+  .form {
+    max-width: none;
   }
-}
-
-/* Text around the forms, used by the pages. */
-.lede {
-  margin: 0 0 1.5rem;
-  font-size: 1.05rem;
-  line-height: 1.55;
-  color: rgba(247, 244, 237, 0.8);
-}
-
-.aside {
-  margin: 1rem 0 0;
-  font-size: 0.95rem;
-  color: rgba(247, 244, 237, 0.7);
-}
-
-.aside + .aside {
-  margin-top: 0.6rem;
-}
-
-.aside.asideGap {
-  margin-top: 2rem;
-}
-
-.textLink {
-  color: var(--color-gold);
-  font-weight: 600;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.3em;
-}
-
-.textLink:hover {
-  color: var(--color-gold-soft);
-}
-
-.textLink:focus-visible {
-  outline: 2px solid var(--color-gold);
-  outline-offset: 3px;
-  border-radius: 2px;
-}
-
-/* Page wrapper: NavBar, the split, Footer. */
-.page {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
 }

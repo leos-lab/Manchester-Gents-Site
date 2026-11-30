@@ -27,7 +27,11 @@ export async function POST(request, props) {
 
   const now = new Date();
   if (action === 'dismiss') {
-    await prisma.chatReport.update({ where: { id: report.id }, data: { status: 'DISMISSED', resolvedAt: now } });
+    // Every open report on the same message is dealt with together.
+    await prisma.chatReport.updateMany({
+      where: { messageId: report.messageId, status: 'OPEN' },
+      data: { status: 'DISMISSED', resolvedAt: now }
+    });
     return Response.json({ ok: true });
   }
 

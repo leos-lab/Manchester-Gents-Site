@@ -1,244 +1,193 @@
-import Image from 'next/image';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { getServerSession } from 'next-auth';
 import prisma from '@/lib/prisma';
-import { getDisplayName } from '@/lib/displayName';
-import AdminMemberEditor from '@/components/AdminMemberEditor';
-import AdminResetLinkButton from '@/components/AdminResetLinkButton';
-import AdminMemberEventManager from '@/components/AdminMemberEventManager';
-import styles from './member.module.css';
+import { authOptions } from '@/lib/auth';
+import PageHeader from '@/components/ui/PageHeader';
+import SectionHeading from '@/components/ui/SectionHeading';
+import PersonLine from '@/components/ui/PersonLine';
+import TextLink from '@/components/ui/TextLink';
+import EmptyState from '@/components/ui/EmptyState';
+import NightThumb from '@/components/admin/NightThumb';
+import MemberActions from '@/components/admin/MemberActions';
+import MemberDetailsForm from '@/components/admin/MemberDetailsForm';
+import AddToNight from '@/components/admin/AddToNight';
+import { coversForEvents } from '@/lib/covers';
+import { personFor, PERSON_SELECT, agreedToLatest } from '@/lib/adminData';
+import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { photoSrc } from '@/lib/memberPhotoRef';
+import { fullDate, londonDateLabel, countWords } from '@/lib/adminTime';
+import a from '@/components/admin/admin.module.css';
+import styles from './page.module.css';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Member | Manchester Gents admin' };
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLED: 'Gave his place back' };
+
+const SELECT = {
+  ...PERSON_SELECT,
+  email: true,
+  phoneNumber: true,
+  role: true,
+  isPlaceholder: true,
+  createdAt: true,
+  chatBannedAt: true,
+  betaApprovedAt: true,
+  photoNoticeAgreedAt: true,
+  termsSignedAt: true,
+  profilePhotoOriginalUrl: true,
+  betaRequests: { where: { status: 'PENDING' }, orderBy: { createdAt: 'asc' }, take: 1, select: { id: true, platform: true, createdAt: true } },
+  eventsSignedUp: {
+    orderBy: { event: { startTime: 'desc' } },
+    select: {
+      status: true,
+      checkedInAt: true,
+      event: { select: { id: true, slug: true, title: true, location: true, startTime: true, coverImageUrl: true, coverFocus: true, featuredPhotoIds: true } }
+    }
+  }
+};
 
 async function getMember(identifier) {
-  const lower = identifier.toLowerCase();
-  const select = {
-    id: true,
-    instagramHandle: true,
-    firstName: true,
-    lastName: true,
-    preferredName: true,
-    shareFirstName: true,
-    email: true,
-    phoneNumber: true,
-    profilePhotoUrl: true,
-    profilePhotoOriginalUrl: true,
-    generalPhotoConsent: true,
-    groupFaceConsent: true,
-    otherFaceConsent: true,
-    taggingConsent: true,
-    createdAt: true,
-    updatedAt: true,
-    isPlaceholder: true,
-    eventsSignedUp: {
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        createdAt: true,
-        event: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-            startTime: true
-          }
-        }
-      }
-    }
-  };
-
-  const byHandle = await prisma.user.findUnique({
-    where: { instagramHandle: lower },
-    select
-  });
-  if (byHandle) {
-    return byHandle;
-  }
-
-  return prisma.user.findUnique({
-    where: { id: identifier },
-    select
-  });
+  const handle = decodeURIComponent(identifier).replace(/^@/, '').toLowerCase();
+  return (
+    (await prisma.user.findUnique({ where: { instagramHandle: handle }, select: SELECT })) ||
+    prisma.user.findUnique({ where: { id: decodeURIComponent(identifier) }, select: SELECT })
+  );
 }
-
-async function getEventOptions() {
-  return prisma.event.findMany({
-    orderBy: [{ startTime: 'asc' }, { createdAt: 'desc' }],
-    select: {
-      id: true,
-      title: true,
-      slug: true,
-      startTime: true
-    }
-  });
-}
-
-export const metadata = {
-  title: 'Member detail | Manchester Gents Admin'
-};
 
 export default async function MemberDetailPage(props) {
   const params = await props.params;
-  const member = await getMember(params.handle);
-  if (!member) {
-    notFound();
-  }
+  const [member, session, notice] = await Promise.all([getMember(params.handle), getServerSession(authOptions), getPhotoNoticeConfig()]);
+  if (!member) notFound();
+  const now = new Date();
+  const person = personFor(member);
+  const n = person.firstName;
 
-  const events = await getEventOptions();
+  const [reportedThisWeek, upcomingNights] = await Promise.all([
+    prisma.chatReport.count({ where: { createdAt: { gte: new Date(now - 7 * 86_400_000) }, message: { userId: member.id } } }),
+    prisma.event.findMany({
+      where: { startTime: { gte: now }, attendees: { none: { userId: member.id } } },
+      orderBy: { startTime: 'asc' },
+      select: { id: true, title: true, startTime: true, published: true }
+    })
+  ]);
 
-  const displayName = getDisplayName({
-    firstName: member.firstName,
-    lastName: member.lastName,
-    preferredName: member.preferredName,
-    shareFirstName: member.shareFirstName,
-    instagramHandle: member.instagramHandle
-  });
+  const signups = member.eventsSignedUp;
+  const covers = await coversForEvents(signups.map((s) => s.event));
+  const past = signups.filter((s) => s.status === 'CONFIRMED' && new Date(s.event.startTime) < now);
+  const next = [...signups].reverse().find((s) => s.status === 'CONFIRMED' && new Date(s.event.startTime) >= now);
+  const joined = new Date(member.createdAt);
+  const joinedText = `${MONTHS[joined.getUTCMonth()]} ${joined.getUTCFullYear()}`;
+  const contact = [member.instagramHandle ? `@${member.instagramHandle}` : null, member.isPlaceholder ? null : member.email].filter(Boolean).join(', ');
+  const lead = [
+    contact ? `${contact}.` : null,
+    member.isPlaceholder ? 'A placeholder profile, added from Instagram.' : `Joined in ${joinedText}.`,
+    past.length ? `${countWords(past.length, { capital: true })} ${past.length === 1 ? 'night' : 'nights'} with us, most recently ${past[0].event.title}.` : 'No nights with us yet.',
+    next ? `${n} is going to ${next.event.title}.` : null
+  ]
+    .filter(Boolean)
+    .join(' ');
 
-  const consentPairs = [
-    ['General photos', member.generalPhotoConsent],
-    ['Group photos', member.groupFaceConsent],
-    ['Other faces', member.otherFaceConsent],
-    ['Tagging', member.taggingConsent]
-  ];
-
-  const eventHistory = (member.eventsSignedUp || []).filter((entry) => entry.event);
-  const attendedEventIds = eventHistory.map((entry) => entry.event.id);
+  const agreed = agreedToLatest(member.photoNoticeAgreedAt, notice.updatedAt);
+  const reference = photoSrc(member.profilePhotoUrl, 'medium');
+  const referenceFull = photoSrc(member.profilePhotoOriginalUrl || member.profilePhotoUrl, 'original');
 
   return (
-    <main className={styles.main}>
-      <header className={styles.header}>
-        <Link href="/admin/members" className={styles.backLink}>
-          ← Back to members
-        </Link>
-        <h1>{displayName}</h1>
-        <p>@{member.instagramHandle || 'no-instagram'}</p>
-      </header>
-      <section className={styles.content}>
-        <div className={styles.profileColumn}>
-          <div className={styles.profileCard}>
-            {member.profilePhotoUrl ? (
-              // Opens the full, uncropped reference photo (admins only).
-              <a
-                href={photoSrc(member.profilePhotoOriginalUrl || member.profilePhotoUrl, 'original')}
-                target="_blank"
-                rel="noreferrer"
-                title="Open full photo"
-              >
-                <Image
-                  src={photoSrc(member.profilePhotoUrl, 'medium')}
-                  unoptimized
-                  alt={`Reference for ${displayName}`}
-                  width={160}
-                  height={160}
-                  className={styles.profileImage}
-                />
-              </a>
-            ) : (
-              <div className={styles.profilePlaceholder}>{displayName.charAt(0)}</div>
-            )}
-            <dl className={styles.infoList}>
-              <div>
-                <dt>First name</dt>
-                <dd>{member.firstName || '—'}</dd>
-              </div>
-              <div>
-                <dt>Last name</dt>
-                <dd>{member.lastName || '—'}</dd>
-              </div>
-              <div>
-                <dt>Preferred name</dt>
-                <dd>{member.preferredName || '—'}</dd>
-              </div>
-              <div>
-                <dt>Name sharing</dt>
-                <dd>{member.shareFirstName ? 'Shares first name' : 'Prefers alias'}</dd>
-              </div>
-              <div>
-                <dt>Status</dt>
-                <dd>{member.isPlaceholder ? 'Placeholder' : 'Full member'}</dd>
-              </div>
-              <div>
-                <dt>Email</dt>
-                <dd>{member.email}</dd>
-              </div>
-              <div>
-                <dt>Phone</dt>
-                <dd>{member.phoneNumber || '—'}</dd>
-              </div>
-              <div>
-                <dt>Joined</dt>
-                <dd>{new Date(member.createdAt).toLocaleDateString('en-GB')}</dd>
-              </div>
-            </dl>
+    <div className={styles.mdet}>
+      <aside className={styles.refc}>
+        {reference ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className={styles.ref} src={reference} alt={`Reference photo of ${person.name}`} />
+        ) : (
+          <div className={`${styles.ref} ${styles.refNone}`}>
+            <span>{member.isPlaceholder ? 'Placeholders don’t have a reference photo.' : 'No reference photo yet.'}</span>
           </div>
-        </div>
-        <div className={styles.detailsColumn}>
-          <div className={styles.consentCard}>
-            <h2>Photo consents</h2>
-            <ul>
-              {consentPairs.map(([label, value]) => (
-                <li key={label} className={value ? styles.consentYes : styles.consentNo}>
-                  <span>{label}</span>
-                  <strong>{value ? 'Yes' : 'No'}</strong>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className={styles.eventsCard}>
-            <div className={styles.eventsHeader}>
-              <h2>Event history</h2>
-              <span className={styles.eventsMeta}>
-                {eventHistory.length} {eventHistory.length === 1 ? 'attendance' : 'attendances'}
-              </span>
-            </div>
-            {eventHistory.length > 0 ? (
-              <ul className={styles.eventList}>
-                {eventHistory.map((signup) => (
-                  <li key={signup.id} className={styles.eventRow}>
-                    <div className={styles.eventInfo}>
-                      <Link href={`/events/${signup.event.slug}/admin`} className={styles.eventTitle}>
-                        {signup.event.title}
-                      </Link>
-                      <span className={styles.eventStart}>
-                        {signup.event.startTime
-                          ? new Date(signup.event.startTime).toLocaleString('en-GB', {
-                              dateStyle: 'medium',
-                              timeStyle: 'short'
-                            })
-                          : 'Schedule TBA'}
-                      </span>
-                    </div>
-                    <span className={styles.eventJoined}>
-                      Joined {new Date(signup.createdAt).toLocaleDateString('en-GB')}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={styles.emptyEvents}>No events attended yet.</p>
-            )}
-            <div className={styles.eventActions}>
-              <h3>Add to event</h3>
-              <AdminMemberEventManager
-                memberId={member.id}
-                memberName={displayName}
-                events={events}
-                existingEventIds={attendedEventIds}
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-      <section className={styles.editorSection}>
-        <h2>Edit member</h2>
-        <AdminMemberEditor member={member} />
-        {!member.isPlaceholder ? (
-          <>
-            <h2>Password</h2>
-            <p>If their reset emails aren’t arriving, make a link and send it to them yourself.</p>
-            <AdminResetLinkButton userId={member.id} />
-          </>
+        )}
+        <p className={styles.refNote}>
+          Private reference photo: a clear photo that shows {n}’s face, or something that makes him easy to recognise. Only admins and {n} can see it; it’s how we find him in the photos.
+        </p>
+        {reference ? (
+          <TextLink href={referenceFull} target="_blank" rel="noreferrer">
+            Open full size
+          </TextLink>
         ) : null}
-      </section>
-    </main>
+        <PersonLine className={styles.avatar} name={member.avatarUrl ? `${n}’s avatar` : 'No avatar yet'} line="What other members see" src={member.avatarUrl} seed={member.id} size={44} />
+      </aside>
+
+      <div className={styles.main}>
+        <PageHeader title={person.name} back={{ href: '/admin/members', label: 'All members' }} lead={lead} />
+
+        {member.isPlaceholder ? null : (
+          <section>
+            <SectionHeading size="small">Photography notice</SectionHeading>
+            <ul className={styles.plain}>
+              <li className={agreed ? undefined : styles.attention}>
+                {agreed
+                  ? `Agreed to the photography notice on ${fullDate(member.photoNoticeAgreedAt)}.`
+                  : member.photoNoticeAgreedAt
+                    ? `Hasn’t agreed to the latest photography notice. ${n} agreed to an earlier one on ${fullDate(member.photoNoticeAgreedAt)}.`
+                    : 'Hasn’t agreed to the latest photography notice.'}
+              </li>
+              {member.termsSignedAt ? <li className={a.dimText}>Agreed to the house rules on {fullDate(member.termsSignedAt)}.</li> : null}
+            </ul>
+          </section>
+        )}
+
+        <section>
+          <SectionHeading size="small">Name{member.isPlaceholder ? '' : ' and contact details'}</SectionHeading>
+          <MemberDetailsForm member={{ ...member, eventsSignedUp: undefined, betaRequests: undefined }} />
+        </section>
+
+        <section>
+          <SectionHeading size="small" count={signups.length || null}>
+            Nights
+          </SectionHeading>
+          {signups.length === 0 ? <EmptyState>{n} hasn’t signed up to a night yet.</EmptyState> : null}
+          <ul className={styles.nights}>
+            {signups.map((s) => {
+              const isPast = new Date(s.event.startTime) < now;
+              const state = isPast ? (s.status === 'CONFIRMED' ? (s.checkedInAt ? 'Came' : 'Was going') : STATUS[s.status]) : STATUS[s.status];
+              return (
+                <li key={s.event.id}>
+                  <a href={`/events/${s.event.slug}/admin`} className={styles.night}>
+                    <NightThumb cover={covers.get(s.event.id)} seed={s.event.id} width={64} />
+                    <span>
+                      <b className={a.nn}>{s.event.title}</b>
+                      <span>
+                        {state}, {londonDateLabel(s.event.startTime, now)}
+                      </span>
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+          <AddToNight
+            memberId={member.id}
+            firstName={n}
+            nights={upcomingNights.map((e) => ({ id: e.id, title: e.title, label: `${e.title}, ${londonDateLabel(e.startTime, now)}${e.published ? '' : ' (draft)'}` }))}
+          />
+        </section>
+
+        <section>
+          <SectionHeading size="small">Admin</SectionHeading>
+          <MemberActions
+            member={{
+              id: member.id,
+              name: person.name,
+              firstName: n,
+              isPlaceholder: member.isPlaceholder,
+              isAdmin: member.role === 'ADMIN',
+              isSelf: session?.user?.id === member.id,
+              chatBannedAt: member.chatBannedAt?.toISOString() || null,
+              betaApprovedAt: member.betaApprovedAt?.toISOString() || null,
+              betaRequest: member.betaRequests[0] ? { ...member.betaRequests[0], createdAt: member.betaRequests[0].createdAt.toISOString() } : null,
+              reportedThisWeek
+            }}
+          />
+        </section>
+      </div>
+    </div>
   );
 }

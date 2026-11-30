@@ -82,6 +82,9 @@ export async function DELETE(request, props) {
   }
 
   const { userId } = params;
+  if (userId === session.user.id) {
+    return Response.json({ error: 'You can’t remove yourself. Ask another admin.' }, { status: 409 });
+  }
   try {
     await prisma.user.delete({ where: { id: userId } });
     return Response.json({ success: true });

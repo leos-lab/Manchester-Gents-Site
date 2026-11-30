@@ -1,0 +1,36 @@
+.back {
+  margin: 0 0 10px;
+}
+
+.cover {
+  --night-gutter: 30px;
+  border-radius: 4px;
+  overflow: hidden;
+  min-height: 210px;
+}
+
+.sub {
+  margin-top: 10px;
+  margin-bottom: 0;
+  font-size: 16px;
+  color: rgba(247, 244, 237, 0.8);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .cover {
+    --night-gutter: 18px;
+    margin: 0 -16px;
+    border-radius: 0;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}

@@ -97,6 +97,36 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
   - `400` when ids are missing.
   - `500` on unexpected failure.
 
+### `PATCH /api/admin/events/{eventId}/attendees/{userId}`
+- **Auth:** Admin only.
+- **Payload:** `{ status: 'CONFIRMED' | 'WAITLISTED' | 'CANCELLED' }` (going, waiting list, gave his place back).
+- **Behaviour:** Moving someone to going pushes "You're going to …" to him. Leaving going clears his door tick.
+- **Responses:** `200 { ok, status }`, `400`, `404` when he isn't on the list.
+
+### `POST /api/v1/admin/events/{eventId}/door` (the door list, 2026-12-01)
+- **Auth:** Admin only (app bearer token or website session).
+- **Payload:** `{ userId: string, arrived: boolean }`.
+- **Response:** `200 { userId, checkedInAt: ISO string | null }`. Ticking twice keeps the first time; `arrived: false` clears it. Stored on `EventSignup.checkedInAt` / `checkedInById`.
+- **Errors:** `400` bad body, `403` not an admin, `404` not on the guest list (or no such event), `409` he's on the waiting list or gave his place back (move him to going first).
+- `GET /api/v1/admin/events/{eventId}` includes `checkedInAt` (ISO or null) on every attendee.
+
+### `PATCH /api/v1/admin/members/{userId}` (make or remove an admin, 2026-12-01)
+- **Auth:** Admin only.
+- **Payload:** `{ role?: 'ADMIN' | 'MEMBER', appAccess?: boolean }` (at least one).
+- **Response:** `200 { member }` (the admin member shape, `isAdmin`, plus `betaApprovedAt`).
+- **Errors:** `400` bad body, `403` not an admin, `404` no such member, `409` removing your own admin role, demoting the last admin, or making a placeholder an admin.
+- The website session reads the role from the database on every request, so a change applies at once.
+
+### `GET /api/v1/admin/cover-options?eventId=&location=&before=`
+- Admin only. A night's own gallery and promo gallery slugs, and earlier nights at the same venue (`normaliseLocation`) with their galleries and covers, for the cover picker.
+
+### Other admin additions (2026-12-01)
+- `PATCH /api/events/{eventId}/cover`: `coverFocus` may carry `mobile: { x, y }` for tall (phone) crops.
+- `POST /api/admin/members/{userId}/chat-ban` bans from chat (DELETE lifts it). `DELETE /api/admin/members/{userId}` refuses your own account.
+- `POST /api/admin/rsvp-reminders/send` takes `kind: 'going'` to remind someone already going.
+- `POST /api/v1/admin/announcements` takes `email: true` to also email audience members without the app (50 per request, one at a time, the rest after the reply; `EMAIL_REDIRECT_TO` applies). Reply adds `email: { sent, failed, queued }`.
+- Dismissing a chat report dismisses every open report on that message.
+
 ### Chat, app and push APIs
 See `documentation/app-api.md` (the Instagram attendee sync route was removed when chats moved in-app).
 

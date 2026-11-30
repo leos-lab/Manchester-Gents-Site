@@ -1,0 +1,45 @@
+.gold {
+  color: var(--night-gold, #ffd460);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.quiet {
+  color: var(--night-cream, #f7f4ed);
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-decoration-color: rgba(247, 244, 237, 0.4);
+  text-underline-offset: 4px;
+}
+
+.quiet:hover {
+  text-decoration-color: currentColor;
+}
+
+.danger {
+  composes: quiet;
+  color: #f0907e;
+  text-decoration-color: rgba(240, 144, 126, 0.5);
+}
+
+.button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.gold:focus-visible,
+.quiet:focus-visible {
+  outline: 2px solid var(--night-gold, #ffd460);
+  outline-offset: 3px;
+}

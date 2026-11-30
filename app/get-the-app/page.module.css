@@ -1,163 +1,111 @@
+/* Get the app (documentation/mockups/all-pages-members.html, "Get the app"):
+   the words and steps on the left, the app on a phone on the right. */
+
 .page {
+  composes: tokens from '../../components/night/night.module.css';
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: var(--night-navy);
+  color: var(--night-cream);
 }
 
-.main {
+.app {
   flex: 1;
-  width: calc(100% - 2rem);
-  max-width: 720px;
-  margin: 3rem auto 5rem;
-  padding: 3rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  border-radius: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 60px;
+  align-items: start;
+  padding: 30px var(--night-gutter) 60px;
 }
 
-.main h1 {
+.copy {
+  min-width: 0;
+  max-width: 40rem;
+  padding-top: 40px;
+}
+
+/* 64px on a wide screen. */
+.say.say {
+  max-width: 16ch;
+  font-size: clamp(2.6rem, 1.6rem + 3.6vw, 4rem);
+  line-height: 0.95;
   margin: 0;
 }
 
-.intro {
-  margin: 0;
-  font-size: 1.1rem;
-  line-height: 1.6;
+.sub.sub {
+  margin: 18px 0 28px;
+  max-width: 34rem;
+  font-size: 19px;
+  line-height: 1.55;
+  color: var(--night-mute);
 }
 
+.small {
+  margin: 14px 0 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--night-mute);
+}
+
+/* "This is the test site." */
+.test {
+  margin-top: 26px;
+  max-width: 36rem;
+}
+
+.test a,
+.note a,
+.notice a,
+.platform a:not(.primary):not(.secondary) {
+  color: var(--night-gold);
+  text-decoration: none;
+}
+
+.test a:hover,
+.note a:hover,
+.notice a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Quieter sections under the steps: before you start, the beta request,
+   good to know, testing notes, feedback. */
+.notice,
+.requirements,
 .platform {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--color-border);
-}
-
-.platform h2 {
-  margin: 0;
-  color: var(--color-gold);
-}
-
-.steps {
-  margin: 0;
-  padding-left: 1.4rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
+  gap: 12px;
+  margin-top: 34px;
+  padding-top: 30px;
+  border-top: 1px solid var(--night-faint);
+  font-size: 16px;
   line-height: 1.6;
-}
-
-.steps li > a {
-  display: flex;
-  width: fit-content;
-  margin-top: 0.6rem;
-}
-
-.primary,
-.secondary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 3rem;
-  padding: 0 1.6rem;
-  border-radius: 999px;
-  font-weight: 700;
-  text-decoration: none;
-  transition: background-color 0.2s ease;
-}
-
-.primary {
-  background: var(--color-gold);
-  color: var(--color-navy);
-}
-
-.primary:hover {
-  background: var(--color-gold-soft);
-}
-
-.secondary {
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  color: var(--color-body);
-}
-
-.secondary:hover {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-/* Pick your phone. */
-.choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 1rem;
-}
-
-.choice {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 1.4rem 1.5rem;
-  border-radius: 20px;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  color: var(--color-body);
-  text-decoration: none;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.choice strong {
-  color: var(--color-gold);
-  font-size: 1.3rem;
-}
-
-.choice span {
-  color: rgba(247, 244, 237, 0.75);
-  font-size: 0.95rem;
-}
-
-.choice:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: var(--color-gold);
-}
-
-.back {
-  color: var(--color-gold);
-  text-decoration: none;
-  font-weight: 600;
-  width: fit-content;
-}
-
-/* Testing notice, feedback and prerequisites. */
-.notice,
-.requirements {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.4rem 1.5rem;
-  border-radius: 20px;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  line-height: 1.6;
-}
-
-.requirements {
-  border-color: rgba(255, 212, 96, 0.45);
+  color: var(--night-mute);
 }
 
 .notice h2,
-.requirements h2 {
+.requirements h2,
+.platform h2 {
   margin: 0;
-  color: var(--color-gold);
-  font-size: 1.15rem;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--night-cream);
 }
 
-.notice p {
+.notice p,
+.platform p {
   margin: 0;
+  max-width: 38rem;
 }
 
-.notice p a {
-  color: var(--color-gold);
+.notice strong,
+.requirements strong {
+  color: var(--night-cream);
+  font-weight: 600;
 }
 
 .notice ul,
@@ -167,76 +115,122 @@
   padding-left: 1.2rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  line-height: 1.6;
+  gap: 8px;
+  max-width: 38rem;
 }
 
 .note {
-  margin: 0;
-  color: rgba(247, 244, 237, 0.75);
-  font-size: 0.95rem;
-  line-height: 1.5;
+  margin: 34px 0 0;
+  max-width: 38rem;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--night-mute);
 }
 
-.note a {
-  color: var(--color-gold);
+/* Buttons used by the beta request (match components/night buttons). */
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 8px;
 }
 
-@media (max-width: 600px) {
-  .main {
-    margin: 1.5rem auto 3rem;
-    padding: 1.75rem 1.25rem;
-  }
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 999px;
+  font-family: var(--night-body);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
 }
 
-/* Request to join the beta. */
+.primary {
+  background: var(--night-gold);
+  color: var(--night-navy);
+}
+
+.primary:hover {
+  background: var(--night-gold-soft);
+}
+
+.secondary {
+  background: transparent;
+  color: var(--night-cream);
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.4);
+}
+
+.secondary:hover {
+  color: var(--night-gold);
+  box-shadow: inset 0 0 0 1.5px var(--night-gold);
+}
+
+.primary:focus-visible,
+.secondary:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 3px;
+}
+
+/* Request to join the test. */
 .form {
   width: 100%;
+  max-width: 440px;
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
+  gap: 18px;
+  margin-top: 6px;
 }
 
 .form label {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  font-weight: 600;
+  gap: 7px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--night-cream);
 }
 
 .form input,
 .form textarea {
   width: 100%;
-  padding: 0.8rem 1rem;
-  border-radius: 14px;
-  border: 1px solid var(--color-border);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--color-body);
+  min-height: 50px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(247, 244, 237, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.22);
+  color: var(--night-cream);
   font: inherit;
+  font-size: 16px;
   font-weight: 400;
 }
 
-.form input:focus,
-.form textarea:focus {
-  outline: 2px solid var(--color-gold);
+.form input::placeholder,
+.form textarea::placeholder {
+  color: rgba(247, 244, 237, 0.4);
+}
+
+.form input:focus-visible,
+.form textarea:focus-visible {
+  outline: 2px solid var(--night-gold);
   outline-offset: 1px;
 }
 
 .form small {
-  color: rgba(247, 244, 237, 0.65);
+  font-size: 14px;
   font-weight: 400;
-}
-
-.form button {
-  width: fit-content;
-  border: none;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
+  color: var(--night-mute);
 }
 
 .form button:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: default;
 }
 
@@ -246,33 +240,40 @@
   border: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 10px;
 }
 
 .platformChoice legend {
-  margin-bottom: 0.5rem;
-  font-weight: 600;
+  margin-bottom: 8px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--night-cream);
 }
 
 .form .platformChoice label {
   flex-direction: row;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.7rem 1.2rem;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 18px;
   border-radius: 999px;
-  border: 1px solid var(--color-border);
-  background: var(--color-card);
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.25);
+  font-size: 15.5px;
   cursor: pointer;
 }
 
 .form .platformChoice label.chosen {
-  border-color: var(--color-gold);
-  color: var(--color-gold);
+  box-shadow: inset 0 0 0 1.5px var(--night-gold);
+  color: var(--night-gold);
 }
 
 .form .platformChoice input {
   width: auto;
-  accent-color: var(--color-gold);
+  min-height: 0;
+  box-shadow: none;
+  background: none;
+  padding: 0;
+  accent-color: var(--night-gold);
 }
 
 .hp {
@@ -285,28 +286,173 @@
 
 .error {
   margin: 0;
-  color: #ff8a8a;
+  color: #f2b8a8;
 }
 
 .formDone {
-  padding: 1.4rem 1.5rem;
-  border-radius: 20px;
-  border: 1px solid var(--color-gold);
-  background: rgba(255, 212, 96, 0.08);
+  margin: 0 0 24px;
+  padding: 16px 18px;
+  border-radius: 8px;
+  background: rgba(255, 212, 96, 0.1);
+  box-shadow: inset 0 0 0 1px var(--night-ring);
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--night-cream);
 }
 
 .formDone h3 {
-  margin: 0 0 0.4rem;
-  color: var(--color-gold);
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--night-cream);
 }
 
 .formDone p {
   margin: 0;
-  line-height: 1.6;
 }
 
-.buttons {
+/* The app on a phone. */
+.deviceColumn {
+  position: sticky;
+  top: 30px;
+  padding-top: 10px;
+}
+
+.device {
+  width: 320px;
+  margin: 0 auto;
+  padding: 11px;
+  border-radius: 48px;
+  background: var(--night-deep);
+  box-shadow: 0 0 0 1.5px var(--night-ring), 0 34px 70px rgba(0, 0, 0, 0.45);
+}
+
+.screen {
+  position: relative;
+  height: 640px;
+  border-radius: 38px;
+  overflow: hidden;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+  flex-direction: column;
+  background: var(--night-navy);
+  isolation: isolate;
+}
+
+.screenPicture {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.screenPicture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.4), rgba(20, 29, 41, 0.05) 35%, rgba(20, 29, 41, 0.9) 80%, var(--night-navy));
+}
+
+.screenTop {
+  position: relative;
+  z-index: 1;
+  padding: 44px 20px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--night-cream);
+}
+
+.screenBottom {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  padding: 0 20px 18px;
+}
+
+.screenSay {
+  margin: 0;
+  font-family: var(--night-heading);
+  font-weight: 400;
+  font-size: 38px;
+  line-height: 0.94;
+  letter-spacing: 0.01em;
+  color: var(--night-gold);
+  text-wrap: balance;
+}
+
+.screenSub {
+  margin: 10px 0 14px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--night-mute);
+  text-wrap: pretty;
+}
+
+.screenButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--night-gold);
+  color: var(--night-navy);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tabs {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-around;
+  padding: 12px 10px 24px;
+  background: var(--night-deep);
+  font-size: 11.5px;
+  color: var(--night-mute);
+}
+
+.tabOn {
+  color: var(--night-gold);
+}
+
+@media (max-width: 1000px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 40px;
+  }
+
+  .device {
+    width: 280px;
+  }
+
+  .screen {
+    height: 560px;
+  }
+}
+
+/* On a phone the page is the phone: the frame goes. */
+@media (max-width: 820px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 12px;
+  }
+
+  .copy {
+    padding-top: 10px;
+  }
+
+  .deviceColumn {
+    display: none;
+  }
+
+  .sub.sub {
+    font-size: 16.5px;
+    margin: 14px 0 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .secondary {
+    transition: none;
+  }
 }

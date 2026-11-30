@@ -18,7 +18,7 @@ export default async function BetaSection({ platform = '', links }) {
   if (!session?.user?.id) {
     return (
       <section className={styles.notice} id="request">
-        <h2>Request to join the beta</h2>
+        <h2>Ask to join the test</h2>
         <p>Sign in with your Manchester Gents account first. We’ll fill in your details so you can send your request.</p>
         <div className={styles.buttons}>
           <Link href={`/login?callbackUrl=${encodeURIComponent(`${here}#request`)}`} className={styles.primary}>
@@ -49,7 +49,7 @@ export default async function BetaSection({ platform = '', links }) {
   if (inBeta && (!platform || approvedFor.has(platform) || user.role === 'ADMIN')) {
     return (
       <section className={styles.notice} id="request">
-        <h2>You’re in the beta</h2>
+        <h2>You’re in the test</h2>
         <p>
           {platform
             ? `Here are your install links. We’ve also emailed them to you.`
@@ -83,7 +83,7 @@ export default async function BetaSection({ platform = '', links }) {
 
   return (
     <section className={styles.platform} id="request">
-      <h2>Request to join the beta</h2>
+      <h2>Ask to join the test</h2>
       {pending ? (
         <p className={styles.formDone}>
           Your {PHONE[pending.platform]} request is waiting for approval. We’ll email {pending.email} once you’re in. You can

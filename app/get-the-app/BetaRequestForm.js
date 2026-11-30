@@ -87,7 +87,7 @@ export default function BetaRequestForm({ platform: initialPlatform = '', email:
         </p>
       ) : null}
       <button type="submit" className={styles.primary} disabled={state.busy}>
-        {state.busy ? 'Sending…' : 'Request to join the beta'}
+        {state.busy ? 'Sending…' : 'Ask to join the test'}
       </button>
     </form>
   );

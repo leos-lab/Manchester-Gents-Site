@@ -1,16 +1,15 @@
 import Link from 'next/link';
-import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import AuthShell from '@/components/AuthShell';
 import { LoginForm } from '@/components/AuthForm';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { getAuthCoverPhoto } from '@/lib/authCover';
+import { getAuthNight } from '@/lib/authNight';
 import { redirect } from 'next/navigation';
 import shell from '@/components/AuthShell.module.css';
 
 export const metadata = {
-  title: 'Log in | Manchester Gents'
+  title: 'Sign in | Manchester Gents'
 };
 
 function getRedirectTarget(searchParams) {
@@ -34,28 +33,20 @@ export default async function LoginPage(props) {
   }
 
   const redirectQuery = redirectTo && redirectTo !== '/' ? `?redirect=${encodeURIComponent(redirectTo)}` : '';
-  const photo = await getAuthCoverPhoto();
+  const night = await getAuthNight();
 
   return (
     <div className={shell.page}>
-      <NavBar />
-      <AuthShell
-        photo={photo}
-        title={
-          <>
-            Welcome <br />
-            back
-          </>
-        }
-      >
-        <p className={shell.lede}>Sign in with your email or Instagram username.</p>
-        <LoginForm redirectTo={redirectTo} />
-        <p className={shell.aside}>
-          <Link href={`/forgot-password${redirectQuery}`} className={shell.textLink}>
-            Forgot your password?
-          </Link>
-        </p>
-        <p className={`${shell.aside} ${shell.asideGap}`}>
+      <AuthShell night={night} page="login">
+        <LoginForm
+          redirectTo={redirectTo}
+          forgotLink={
+            <Link href={`/forgot-password${redirectQuery}`} className={shell.textLink}>
+              Forgot your password?
+            </Link>
+          }
+        />
+        <p className={shell.alt}>
           New here?{' '}
           <Link href={`/register${redirectQuery}`} className={shell.textLink}>
             Join the club

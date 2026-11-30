@@ -1,0 +1,206 @@
+/* Reading pages (documentation/mockups/all-pages-members.html, "Guidelines,
+   privacy and the photo notice"): a short cover band, a column under 70
+   characters a line, and the sections listed alongside. */
+
+.page {
+  composes: tokens from '../night/night.module.css';
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--night-navy);
+  color: var(--night-cream);
+}
+
+.band {
+  min-height: 330px;
+}
+
+/* 76px on a wide screen, the full width of the band. */
+.title.title {
+  max-width: none;
+  margin: 0;
+  font-size: clamp(2.6rem, 1.4rem + 4.2vw, 4.75rem);
+  line-height: 0.95;
+}
+
+.doc {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 68ch) 240px;
+  gap: 72px;
+  justify-content: start;
+  padding: 20px var(--night-gutter) 70px;
+}
+
+.text {
+  min-width: 0;
+}
+
+.section {
+  scroll-margin-top: 24px;
+}
+
+.heading {
+  margin: 34px 0 10px;
+  font-family: var(--night-body);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--night-cream);
+  text-wrap: balance;
+  scroll-margin-top: 24px;
+}
+
+.text p {
+  font-size: 17.5px;
+  line-height: 1.72;
+  color: rgba(247, 244, 237, 0.86);
+  margin: 0 0 14px;
+  text-wrap: pretty;
+}
+
+.text .lede {
+  margin: 0 0 10px;
+  font-size: 21px;
+  line-height: 1.6;
+  color: var(--night-cream);
+}
+
+.text .updated {
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--night-mute);
+  margin-bottom: 34px;
+}
+
+.text a {
+  color: var(--night-gold);
+  text-decoration: none;
+}
+
+.text a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.text a:focus-visible,
+.links a:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Side column. */
+.side {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  padding-top: 6px;
+}
+
+.sideTitle {
+  margin: 0 0 10px;
+  font-family: var(--night-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--night-cream);
+}
+
+.links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.links a {
+  display: block;
+  padding: 6px 0 6px 14px;
+  border-left: 1.5px solid var(--night-faint);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--night-mute);
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.links a:hover {
+  color: var(--night-cream);
+}
+
+.links a.current {
+  color: var(--night-cream);
+  border-left-color: var(--night-gold);
+}
+
+.note + .also,
+.toc + .also {
+  margin-top: 28px;
+}
+
+.why {
+  margin: 0;
+  max-width: 240px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--night-mute);
+}
+
+/* The agree row at the foot of the photography notice. */
+.agree {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 30px;
+  padding-top: 28px;
+  border-top: 1px solid var(--night-faint);
+}
+
+@media (max-width: 900px) {
+  .doc {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding-top: 12px;
+  }
+
+  /* The list of sections comes first on a narrow screen. */
+  .side {
+    position: static;
+    order: -1;
+    padding: 0 0 22px;
+    border-bottom: 1px solid var(--night-faint);
+  }
+
+  .why {
+    max-width: 38rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .band {
+    min-height: 250px;
+  }
+
+  .doc {
+    padding-bottom: 48px;
+  }
+
+  .text .lede {
+    font-size: 18.5px;
+  }
+
+  .text p {
+    font-size: 16.5px;
+  }
+
+  .heading {
+    font-size: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .links a {
+    transition: none;
+  }
+}

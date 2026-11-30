@@ -1,0 +1,128 @@
+/* The booking panel on a night's page (sits inside components/night's NightPanel). */
+
+.panel {
+  scroll-margin-top: 20px;
+}
+
+/* "You're on the guest list": a panel heading, in Thelorin like the mock-up's. */
+.title {
+  margin: 0 0 10px;
+  font-family: var(--font-heading), 'Thelorin', serif;
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #ffd460;
+  text-wrap: balance;
+}
+
+.heading {
+  margin: 0 0 12px;
+  font-family: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: #f7f4ed;
+}
+
+.panel .copy {
+  max-width: 38rem;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.panel .request {
+  font-size: 15px;
+  color: #f7f4ed;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 8px;
+  margin-top: 6px;
+}
+
+.confirm {
+  margin-top: 6px;
+}
+
+.panel .hint {
+  font-size: 14px;
+  color: rgba(247, 244, 237, 0.55);
+}
+
+.panel .error {
+  margin: 14px 0 0;
+  font-size: 15px;
+  color: #f2b8a8;
+}
+
+.block {
+  margin: 0 0 18px;
+}
+
+/* The club's promises, each with its state. */
+.terms {
+  margin: 4px 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.terms li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(247, 244, 237, 0.08);
+}
+
+.terms li:first-child {
+  border-top: 0;
+}
+
+.terms b {
+  display: inline;
+  margin-right: 8px;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #f7f4ed;
+}
+
+.tick {
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.35);
+}
+
+.agreed .tick {
+  background: #ffd460;
+  box-shadow: none;
+}
+
+.termState {
+  font-size: 13.5px;
+  color: rgba(247, 244, 237, 0.55);
+}
+
+.missing .termState {
+  color: #ffd460;
+}
+
+.termText {
+  display: block;
+  margin-top: 4px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: rgba(247, 244, 237, 0.7);
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 28px;
+  }
+}

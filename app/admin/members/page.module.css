@@ -1,0 +1,36 @@
+.page {
+  max-width: 1160px;
+}
+
+.sortby {
+  font-size: 14px;
+  margin: 4px 0 14px;
+  color: var(--mute);
+}
+
+.sortby b {
+  color: var(--cream);
+  font-weight: 600;
+}
+
+.sortLink {
+  color: var(--mute);
+  text-decoration: underline;
+  text-decoration-color: rgba(247, 244, 237, 0.35);
+  text-underline-offset: 3px;
+}
+
+.sortLink:hover {
+  color: var(--cream);
+}
+
+.attention {
+  color: var(--gold);
+}
+
+.note {
+  display: block;
+  font-size: 13px;
+  color: var(--gold);
+  margin-top: 2px;
+}

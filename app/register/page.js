@@ -1,10 +1,9 @@
-import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import AuthShell from '@/components/AuthShell';
 import { RegisterForm } from '@/components/AuthForm';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { getAuthCoverPhoto } from '@/lib/authCover';
+import { getAuthNight } from '@/lib/authNight';
 import { redirect } from 'next/navigation';
 import shell from '@/components/AuthShell.module.css';
 
@@ -33,20 +32,11 @@ export default async function RegisterPage(props) {
   }
 
   const redirectQuery = redirectTo && redirectTo !== '/' ? `?redirect=${encodeURIComponent(redirectTo)}` : '';
-  const photo = await getAuthCoverPhoto();
+  const night = await getAuthNight();
 
   return (
     <div className={shell.page}>
-      <NavBar />
-      <AuthShell
-        photo={photo}
-        title={
-          <>
-            Join the <br />
-            club
-          </>
-        }
-      >
+      <AuthShell night={night} page="register">
         <RegisterForm redirectTo={redirectTo} loginHref={`/login${redirectQuery}`} />
       </AuthShell>
       <Footer />

@@ -12,7 +12,18 @@ import {
 } from '@/lib/validators';
 import { photographyNotice, termsChecklist } from '@/lib/consentContent';
 import ProfilePhotoUploader from './ProfilePhotoUploader';
+import Field from './ui/Field';
+import PasswordField from './ui/PasswordField';
+import Choices from './ui/Choices';
+import StepProgress from './ui/StepProgress';
+import { nightButtonClass } from './night/NightButton';
 import styles from './AuthForm.module.css';
+
+const goldButton = nightButtonClass({ variant: 'gold', block: true });
+const lineButton = nightButtonClass({ variant: 'line', block: true });
+
+const REFERENCE_NOTE =
+  'A clear photo that shows your face, or something that makes you easy to recognise. Suit or no suit, either is fine. The team uses it to recognise you if there’s ever a question about a photo or a review. Only the team sees it.';
 
 const loginSchema = z.object({
   identifier: z.string().min(2),
@@ -37,39 +48,21 @@ function useFocusRequest() {
   return (id) => setRequest({ id, at: Date.now() });
 }
 
-function FormField({ id, label, hint, error, prefix, ...inputProps }) {
-  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ');
+// The heading and opening line of each form.
+function FormHead({ title, intro, id }) {
   return (
-    <div className={styles.field}>
-      <label htmlFor={id} className={styles.label}>
-        {label}
-      </label>
-      <div className={`${styles.inputWrap} ${prefix ? styles.hasPrefix : ''}`}>
-        {prefix ? (
-          <span className={styles.prefix} aria-hidden="true">
-            {prefix}
-          </span>
-        ) : null}
-        <input
-          id={id}
-          className={styles.input}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy || undefined}
-          {...inputProps}
-        />
-      </div>
-      {hint ? (
-        <p id={`${id}-hint`} className={styles.hint}>
-          {hint}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={`${id}-error`} className={styles.fieldError}>
-          {error}
-        </p>
-      ) : null}
-    </div>
+    <>
+      <h2 id={id} className={styles.title}>
+        {title}
+      </h2>
+      {intro ? <p className={styles.intro}>{intro}</p> : null}
+    </>
   );
+}
+
+// A field on these forms: the shared Field, or PasswordField (with Show).
+function FormField({ type, ...props }) {
+  return type === 'password' ? <PasswordField {...props} /> : <Field type={type} {...props} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -88,8 +81,8 @@ const STEPS = [
       'instagramHandle',
       'hasInstagram',
       'preferredContactMethod',
-      'phoneNumber',
       'email',
+      'phoneNumber',
       'password'
     ]
   },
@@ -341,37 +334,29 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
   const hasFieldErrors = Object.keys(fieldErrors).length > 0;
   const termsMissing = termsChecklist.some((term) => fieldErrors[term.key]);
   const photoError = errorFor('profilePhotoUrl') || errorFor('profilePhotoOriginalUrl');
-  const upcoming = STEPS.slice(step + 1).map((s, index) => `${step + 2 + index} ${s.title}`);
+  const nextStep = STEPS[step + 1] || null;
 
   const loginLine = (
     <>
       Already a member?{' '}
       <Link href={loginHref} className={styles.textLink}>
-        Log in
+        Sign in
       </Link>
     </>
   );
 
   return (
     <form onSubmit={handleSubmit} className={styles.form} noValidate aria-labelledby={headingId}>
-      <div className={styles.stepHead}>
-        <h2 id={headingId} className={styles.stepTitle} tabIndex={-1}>
-          Step {step + 1} of {STEPS.length} · <span className={styles.stepName}>{STEPS[step].title}</span>
-        </h2>
-        <div
-          className={styles.progress}
-          role="progressbar"
-          aria-label="Sign-up progress"
-          aria-valuemin={1}
-          aria-valuemax={STEPS.length}
-          aria-valuenow={step + 1}
-          aria-valuetext={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step].title}`}
-        >
-          {STEPS.map((s, index) => (
-            <span key={s.title} className={index <= step ? styles.done : undefined} />
-          ))}
-        </div>
-      </div>
+      <StepProgress
+        className={styles.stepHead}
+        step={step + 1}
+        total={STEPS.length}
+        title={STEPS[step].title}
+        next={nextStep ? nextStep.title.toLowerCase() : null}
+        as="h2"
+        id={headingId}
+        label="Sign-up progress"
+      />
 
       {/* Every step stays mounted (hidden when not current), so uploads and
           answers survive going Back and forward. */}
@@ -399,30 +384,17 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           />
         </div>
 
-        <fieldset className={styles.fieldset}>
-          <legend className={styles.legend}>Can other members see your first name?</legend>
-          <div className={styles.choices}>
-            <label className={styles.choice}>
-              <input
-                id={fieldId('shareFirstName')}
-                type="radio"
-                name={`${uid}-share-first-name`}
-                checked={formState.shareFirstName === true}
-                onChange={() => update('shareFirstName', true)}
-              />
-              Yes, show my first name
-            </label>
-            <label className={styles.choice}>
-              <input
-                type="radio"
-                name={`${uid}-share-first-name`}
-                checked={formState.shareFirstName === false}
-                onChange={() => update('shareFirstName', false)}
-              />
-              No, use a preferred name
-            </label>
-          </div>
-        </fieldset>
+        <Choices
+          legend="Can other members see your first name?"
+          name={`${uid}-share-first-name`}
+          id={fieldId('shareFirstName')}
+          value={formState.shareFirstName}
+          onChange={(value) => update('shareFirstName', value)}
+          options={[
+            { value: true, label: 'Yes, show it' },
+            { value: false, label: 'No, use another name' }
+          ]}
+        />
 
         <FormField
           id={fieldId('preferredName')}
@@ -454,9 +426,9 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
         ) : (
           <FormField
             id={fieldId('preferredContactMethod')}
-            label="Preferred contact method"
+            label="Best way to reach you"
             type="text"
-            placeholder="A phone number, email or other way to reach you"
+            placeholder="A phone number, email or another way"
             value={formState.preferredContactMethod}
             onChange={handleChange('preferredContactMethod')}
             error={errorFor('preferredContactMethod')}
@@ -474,26 +446,27 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           {formState.hasInstagram ? 'I don’t have Instagram' : 'I do have Instagram'}
         </button>
 
-        <FormField
-          id={fieldId('phoneNumber')}
-          label="Phone number (optional)"
-          type="tel"
-          autoComplete="tel"
-          placeholder="Include your country code if outside the UK"
-          value={formState.phoneNumber}
-          onChange={handleChange('phoneNumber')}
-          error={errorFor('phoneNumber')}
-        />
-        <FormField
-          id={fieldId('email')}
-          label="Email"
-          type="email"
-          autoComplete="email"
-          value={formState.email}
-          onChange={handleChange('email')}
-          error={errorFor('email')}
-          required
-        />
+        <div className={styles.pair}>
+          <FormField
+            id={fieldId('email')}
+            label="Email"
+            type="email"
+            autoComplete="email"
+            value={formState.email}
+            onChange={handleChange('email')}
+            error={errorFor('email')}
+            required
+          />
+          <FormField
+            id={fieldId('phoneNumber')}
+            label="Phone (optional)"
+            type="tel"
+            autoComplete="tel"
+            value={formState.phoneNumber}
+            onChange={handleChange('phoneNumber')}
+            error={errorFor('phoneNumber')}
+          />
+        </div>
         <FormField
           id={fieldId('password')}
           label="Password"
@@ -516,6 +489,8 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
         >
           <ProfilePhotoUploader
             required
+            label="Reference photo"
+            note={REFERENCE_NOTE}
             value={{
               originalUrl: formState.profilePhotoOriginalUrl,
               croppedUrl: formState.profilePhotoUrl
@@ -536,41 +511,24 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           ) : null}
         </div>
 
-        <fieldset className={styles.fieldset}>
-          <legend className={styles.legend}>Your public photo</legend>
-          <p className={styles.copy}>
-            Members see it on your profile and next to your messages. Your reference photo stays private unless you
-            choose to use it here. You can change it any time.
-          </p>
-          <div className={`${styles.choices} ${styles.choicesColumn}`}>
-            {[
-              ['reference', 'Use my reference photo'],
-              ['upload', 'Upload a different photo'],
-              ['none', 'Not now']
-            ].map(([value, label], index) => (
-              <label key={value} className={styles.choice}>
-                <input
-                  id={index === 0 ? fieldId('avatarChoice') : undefined}
-                  type="radio"
-                  name={`${uid}-avatar-choice`}
-                  value={value}
-                  checked={formState.avatarChoice === value}
-                  aria-describedby={errorFor('avatarChoice') ? `${fieldId('avatarChoice')}-error` : undefined}
-                  onChange={() => {
-                    update('avatarChoice', value);
-                    clearErrors('avatarPhotoUrl');
-                  }}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-          {errorFor('avatarChoice') ? (
-            <p id={`${fieldId('avatarChoice')}-error`} className={styles.fieldError}>
-              {errorFor('avatarChoice')}
-            </p>
-          ) : null}
-        </fieldset>
+        <Choices
+          legend="Your public photo"
+          hint="Members see it on your profile and next to your messages. You can change it any time."
+          name={`${uid}-avatar-choice`}
+          id={fieldId('avatarChoice')}
+          column
+          value={formState.avatarChoice}
+          error={errorFor('avatarChoice')}
+          onChange={(value) => {
+            update('avatarChoice', value);
+            clearErrors('avatarPhotoUrl');
+          }}
+          options={[
+            { value: 'reference', label: 'Use my reference photo' },
+            { value: 'upload', label: 'Upload a different photo' },
+            { value: 'none', label: 'Not now' }
+          ]}
+        />
 
         {formState.avatarChoice === 'upload' ? (
           <div
@@ -597,7 +555,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
 
       <div className={styles.panel} hidden={step !== 2}>
         <p className={styles.copy}>
-          Manchester Gents is a curated community. Please read each commitment and tap to agree.
+          Every member agrees to these five things. Read each one and tick it to agree.
         </p>
         <div className={styles.terms}>
           {termsChecklist.map((term) => {
@@ -611,9 +569,11 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
                 aria-pressed={agreed}
                 onClick={handleToggle(term.key)}
               >
-                <span className={styles.termTitle}>{term.title}</span>
-                <span className={styles.termText}>{term.description}</span>
-                <span className={styles.termState}>{agreed ? 'Agreed' : 'Tap to agree'}</span>
+                <span className={styles.tick} aria-hidden="true" />
+                <span className={styles.termWords}>
+                  <span className={styles.termTitle}>{term.title}</span>
+                  <span className={styles.termText}>{term.description}</span>
+                </span>
               </button>
             );
           })}
@@ -644,11 +604,13 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           aria-pressed={formState.photoNoticeAgreed}
           onClick={handleToggle('photoNoticeAgreed')}
         >
-          <span className={styles.termTitle}>Photography notice</span>
-          <span className={styles.termText}>I have read and accept the photography notice above.</span>
-          <span className={styles.termState}>{formState.photoNoticeAgreed ? 'Agreed' : 'Tap to agree'}</span>
+          <span className={styles.tick} aria-hidden="true" />
+          <span className={styles.termWords}>
+            <span className={styles.termTitle}>I agree to the photography notice</span>
+            <span className={styles.termText}>I’ve read the notice above.</span>
+          </span>
         </button>
-        <p className={styles.note}>You can review or update your consents at any time on your member profile.</p>
+        <p className={styles.note}>You can read the notice again any time from your profile.</p>
       </div>
 
       {/* What needs fixing on this step, announced to screen readers. */}
@@ -663,18 +625,16 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
 
       <div className={styles.actions}>
         {step > 0 ? (
-          <button type="button" className={styles.secondary} onClick={handleBack} disabled={isSubmitting}>
+          <button type="button" className={lineButton} onClick={handleBack} disabled={isSubmitting}>
             Back
           </button>
         ) : null}
-        <button type="submit" className={styles.primary} disabled={isSubmitting}>
+        <button type="submit" className={goldButton} disabled={isSubmitting}>
           {step < LAST_STEP ? 'Continue' : isSubmitting ? 'Creating account…' : 'Create account'}
         </button>
-        {step === 0 ? <span className={styles.actionsAside}>{loginLine}</span> : null}
       </div>
 
-      {upcoming.length ? <p className={styles.note}>Next: {upcoming.join(' · ')}</p> : null}
-      {step > 0 ? <p className={styles.after}>{loginLine}</p> : null}
+      <p className={styles.after}>{loginLine}</p>
     </form>
   );
 }
@@ -700,7 +660,7 @@ function loginErrorMessage(error) {
   }
 }
 
-export function LoginForm({ redirectTo = '/' }) {
+export function LoginForm({ redirectTo = '/', forgotLink = null }) {
   const router = useRouter();
   const uid = useId();
   const [formState, setFormState] = useState({ identifier: '', password: '' });
@@ -741,7 +701,8 @@ export function LoginForm({ redirectTo = '/' }) {
   };
 
   return (
-    <form onSubmit={handleSubmit} className={styles.form} noValidate>
+    <form onSubmit={handleSubmit} className={styles.form} noValidate aria-labelledby={`${uid}-title`}>
+      <FormHead id={`${uid}-title`} title="Sign in" intro="Welcome back." />
       <FormField
         id={`${uid}-identifier`}
         label="Email or Instagram username"
@@ -768,9 +729,10 @@ export function LoginForm({ redirectTo = '/' }) {
           {error}
         </p>
       ) : null}
-      <button type="submit" disabled={isSubmitting} className={`${styles.primary} ${styles.block}`}>
-        {isSubmitting ? 'Logging in…' : 'Log in'}
+      <button type="submit" disabled={isSubmitting} className={`${goldButton} ${styles.submit}`}>
+        {isSubmitting ? 'Signing in…' : 'Sign in'}
       </button>
+      {forgotLink ? <p className={styles.rowEnd}>{forgotLink}</p> : null}
     </form>
   );
 }
@@ -781,15 +743,18 @@ export function LoginForm({ redirectTo = '/' }) {
 
 export function ForgotPasswordForm() {
   const uid = useId();
+  const focus = useFocusRequest();
   const [identifier, setIdentifier] = useState('');
   const [error, setError] = useState(null);
+  // The identifier the link went to, once it's sent.
   const [success, setSuccess] = useState(null);
+  const [resent, setResent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError(null);
-    setSuccess(null);
+    const again = Boolean(success);
     const parsed = passwordResetRequestSchema.safeParse({ identifier });
     if (!parsed.success) {
       setError(parsed.error.errors?.[0]?.message || 'Please enter your email or Instagram username.');
@@ -806,7 +771,9 @@ export function ForgotPasswordForm() {
       if (!res.ok) {
         throw new Error(data?.error || 'Unable to send reset link right now.');
       }
-      setSuccess("If your account exists, we'll email you a reset link shortly.");
+      setSuccess(parsed.data.identifier);
+      setResent(again);
+      if (!again) focus(`${uid}-sent`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -815,7 +782,58 @@ export function ForgotPasswordForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className={styles.form} noValidate>
+    <form onSubmit={handleSubmit} className={styles.form} noValidate aria-labelledby={success ? `${uid}-sent` : `${uid}-title`}>
+      {success ? (
+        <>
+          <h2 id={`${uid}-sent`} className={styles.title} tabIndex={-1}>
+            Check your email
+          </h2>
+          <p role="status" className={styles.success}>
+            If {success} has an account, we’ve sent a link to its email to set a new password.
+            {resent ? ' We’ve sent it again.' : ''} Nothing there after a few minutes? Look in junk, or send it again.
+          </p>
+          {error ? (
+            <p role="alert" className={styles.alert}>
+              {error}
+            </p>
+          ) : null}
+          <button type="submit" disabled={isSubmitting} className={lineButton}>
+            {isSubmitting ? 'Sending…' : 'Send it again'}
+          </button>
+          <button
+            type="button"
+            className={styles.textButton}
+            onClick={() => {
+              setSuccess(null);
+              setResent(false);
+              setError(null);
+              focus(`${uid}-identifier`);
+            }}
+          >
+            Use a different email or username
+          </button>
+        </>
+      ) : (
+        <ForgotPasswordFields
+          uid={uid}
+          identifier={identifier}
+          setIdentifier={setIdentifier}
+          error={error}
+          isSubmitting={isSubmitting}
+        />
+      )}
+    </form>
+  );
+}
+
+function ForgotPasswordFields({ uid, identifier, setIdentifier, error, isSubmitting }) {
+  return (
+    <>
+      <FormHead
+        id={`${uid}-title`}
+        title="Forgot your password?"
+        intro="Enter the email or Instagram username on your account and we’ll email you a link to set a new one."
+      />
       <FormField
         id={`${uid}-identifier`}
         label="Email or Instagram username"
@@ -832,15 +850,10 @@ export function ForgotPasswordForm() {
           {error}
         </p>
       ) : null}
-      {success ? (
-        <p role="status" className={styles.success}>
-          {success}
-        </p>
-      ) : null}
-      <button type="submit" disabled={isSubmitting} className={`${styles.primary} ${styles.block}`}>
-        {isSubmitting ? 'Sending link…' : 'Send reset link'}
+      <button type="submit" disabled={isSubmitting} className={`${goldButton} ${styles.submit}`}>
+        {isSubmitting ? 'Sending…' : 'Email me a link'}
       </button>
-    </form>
+    </>
   );
 }
 
@@ -936,7 +949,7 @@ export function ResetPasswordForm({ token = '' }) {
         router.push('/profile?review=1');
         return;
       }
-      setSuccess('Password updated. You can now log in.');
+      setSuccess('Password saved. You can sign in with it now.');
       setFormState((prev) => ({ ...prev, password: '', confirmPassword: '' }));
       router.prefetch('/login');
     } catch (err) {
@@ -949,7 +962,8 @@ export function ResetPasswordForm({ token = '' }) {
   const linkError = tokenValid === false && formState.token && !error;
 
   return (
-    <form onSubmit={handleSubmit} className={styles.form} noValidate>
+    <form onSubmit={handleSubmit} className={styles.form} noValidate aria-labelledby={`${uid}-title`}>
+      <FormHead id={`${uid}-title`} title="Set a new password" intro="Choose a new password for your account. You’ll be signed in straight after." />
       {!showTokenField && (
         <>
           <input type="hidden" value={formState.token} readOnly />
@@ -962,7 +976,8 @@ export function ResetPasswordForm({ token = '' }) {
       {showTokenField && (
         <FormField
           id={`${uid}-token`}
-          label="Reset token"
+          label="Code from the email"
+          hint="Paste it here if the link from the email didn’t fill it in."
           type="text"
           value={formState.token}
           onChange={handleChange('token')}
@@ -982,8 +997,9 @@ export function ResetPasswordForm({ token = '' }) {
       />
       <FormField
         id={`${uid}-confirm`}
-        label="Confirm new password"
+        label="Type it again"
         type="password"
+        placeholder="The same again"
         value={formState.confirmPassword}
         onChange={handleChange('confirmPassword')}
         required
@@ -1004,8 +1020,8 @@ export function ResetPasswordForm({ token = '' }) {
           {success}
         </p>
       ) : null}
-      <button type="submit" disabled={isSubmitting} className={`${styles.primary} ${styles.block}`}>
-        {isSubmitting ? 'Updating…' : 'Update password'}
+      <button type="submit" disabled={isSubmitting} className={`${goldButton} ${styles.submit}`}>
+        {isSubmitting ? 'Saving…' : 'Save and sign in'}
       </button>
     </form>
   );

@@ -6,12 +6,19 @@ import { z } from 'zod';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-// coverFocus: the point the 16:9 crop centres on, as percentages.
-const focusSchema = z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) });
+// coverFocus: the point the wide (16:9) crop centres on, as percentages, plus
+// an optional mobile point for tall (phone) crops (see lib/covers.js).
+const pointSchema = z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) });
+const focusSchema = pointSchema.extend({ mobile: pointSchema.nullable().optional() });
 const coverSchema = z.object({
   coverImageUrl: z.string().url().nullable(),
   coverFocus: focusSchema.nullable().optional()
 });
+
+// { x, y } plus mobile only when it was given.
+function cleanFocus({ x, y, mobile }) {
+  return mobile ? { x, y, mobile: { x: mobile.x, y: mobile.y } } : { x, y };
+}
 
 export async function PATCH(request, props) {
   const params = await props.params;
@@ -26,7 +33,10 @@ export async function PATCH(request, props) {
     const event = await prisma.event.update({
       where: { id: params.eventId },
       // A new cover without a focus point is centred.
-      data: { coverImageUrl, coverFocus: coverImageUrl ? coverFocus ?? Prisma.DbNull : Prisma.DbNull },
+      data: {
+        coverImageUrl,
+        coverFocus: coverImageUrl && coverFocus ? cleanFocus(coverFocus) : Prisma.DbNull
+      },
       select: { id: true, coverImageUrl: true, coverFocus: true }
     });
 

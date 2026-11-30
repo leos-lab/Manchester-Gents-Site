@@ -1,0 +1,44 @@
+/* Only on phones. Pages using it need bottom padding (about 96px). */
+.bar {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .bar {
+    position: fixed;
+    z-index: 40;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    text-align: center;
+    border-top: 1px solid var(--night-faint, rgba(247, 244, 237, 0.14));
+    padding: 0 0 env(safe-area-inset-bottom);
+    background: #141d29;
+  }
+
+  .item {
+    display: block;
+    padding: 15px 0 18px;
+    font: inherit;
+    font-size: 13.5px;
+    color: rgba(247, 244, 237, 0.7);
+    background: none;
+    border: 0;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .item[aria-current='page'],
+  .item[aria-expanded='true'] {
+    color: #ffd460;
+    font-weight: 600;
+  }
+
+  .item:focus-visible {
+    outline: 2px solid #ffd460;
+    outline-offset: -4px;
+  }
+}

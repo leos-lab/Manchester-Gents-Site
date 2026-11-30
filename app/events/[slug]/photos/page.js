@@ -4,9 +4,13 @@ import prisma from '@/lib/prisma';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { notFound, redirect } from 'next/navigation';
+import { Cover, NightSentence } from '@/components/night';
+import { coverForEvent } from '@/lib/covers';
+import { londonParts } from '@/lib/tonight';
 import EventPhotosClient from './EventPhotosClient';
 import styles from './page.module.css';
 import { getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
+import { nightWhere } from '../../_lib/nights';
 
 
 function getPinstripeApiBase() {
@@ -23,6 +27,10 @@ async function getEvent(slug) {
       description: true,
       startTime: true,
       galleryUrl: true,
+      location: true,
+      coverImageUrl: true,
+      coverFocus: true,
+      featuredPhotoIds: true,
       photosOgTitle: true,
       photosOgSubtitle: true,
       published: true
@@ -72,9 +80,20 @@ export default async function EventPhotosPage(props) {
     notFound();
   }
 
+  // Signed in (above), so the cover may come from the night's featured photos.
+  const cover = await coverForEvent(event, { fetchFeatured: true });
+  const credit = cover?.source === 'featured' ? 'Cover chosen from this night’s photos' : undefined;
+  const now = new Date();
+  const when = nightWhere(event, now);
+  const ahead = (londonParts(event.startTime)?.dayNumber ?? 0) - (londonParts(now)?.dayNumber ?? 0);
+
   return (
     <div className={styles.pageShell}>
-      <NavBar />
+      <Cover cover={cover} seed={event.id} size="short" top={<NavBar />} credit={credit} style={{ zIndex: 2 }} className={styles.cover}>
+        <NightSentence size="page" tone="gold" sub={`${when}. ${ahead > 0 ? 'Photos go up here after the night, for members only.' : 'For members only.'}`}>
+          {event.title}
+        </NightSentence>
+      </Cover>
       <main className={styles.photosMain}>
         <EventPhotosClient
           apiBase={getPinstripeApiBase()}
@@ -84,6 +103,7 @@ export default async function EventPhotosPage(props) {
           eventTitle={event.title}
           eventDate={event.startTime?.toISOString() || ''}
           eventPageHref={`/events/${event.slug}`}
+          hideTitle
         />
       </main>
       <Footer />

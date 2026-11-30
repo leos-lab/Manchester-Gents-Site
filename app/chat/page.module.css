@@ -1,0 +1,9 @@
+/* The chat fills the screen under the nav; the panes scroll, not the page. */
+.page {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+  background: #1c2837;
+}

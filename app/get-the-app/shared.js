@@ -1,7 +1,86 @@
 import Link from 'next/link';
+import NavBar from '@/components/NavBar';
+import Footer from '@/components/Footer';
+import { CoverImage, NightActions, NightSentence } from '@/components/night';
+import NumberedSteps from '@/components/ui/NumberedSteps';
+import Note from '@/components/ui/Note';
 import styles from './page.module.css';
 
-// Pieces shared by /get-the-app and its iPhone and Android pages.
+// Pieces shared by /get-the-app and its iPhone and Android pages
+// (documentation/mockups/all-pages-members.html, "Get the app").
+
+// The page: the words and steps on the left, the app on a phone on the right.
+// sentence  the big line (Thelorin)
+// sub       the plain line under it
+// actions   the buttons
+// night     from phoneNight() (night.js), for the phone
+export function AppLayout({ sentence, sub, actions, night, notice = null, children }) {
+  return (
+    <div className={styles.page}>
+      <NavBar />
+      <main className={styles.app}>
+        <div className={styles.copy}>
+          {notice}
+          <NightSentence size="page" className={styles.say} subClassName={styles.sub} sub={sub}>
+            {sentence}
+          </NightSentence>
+          {actions ? <NightActions className={styles.actions}>{actions}</NightActions> : null}
+          {children}
+        </div>
+        <PhoneDevice night={night} />
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+// The app itself, on a phone, showing the night as the home screen does.
+// Decorative: the same words are on the page around it.
+export function PhoneDevice({ night }) {
+  const tonight = night?.phase === 'tonight';
+  return (
+    <div className={styles.deviceColumn} aria-hidden="true">
+      <div className={styles.device}>
+        <div className={styles.screen}>
+          <span className={styles.screenPicture}>
+            <CoverImage cover={night?.cover ?? null} seed={night?.id ?? 'get-the-app'} crop="tall" />
+          </span>
+          <div className={styles.screenTop}>
+            <span>MCR Gents</span>
+          </div>
+          <div className={styles.screenBottom}>
+            <p className={styles.screenSay}>{night?.sentence || 'Your next night will be here.'}</p>
+            <p className={styles.screenSub}>{night?.sub || 'Then its chat, and the photos the morning after.'}</p>
+            <span className={styles.screenButton}>{tonight ? 'Open the chat' : 'See the night'}</span>
+          </div>
+          <div className={styles.tabs}>
+            <span className={styles.tabOn}>Home</span>
+            <span>Events</span>
+            <span>Chats</span>
+            <span>Profile</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// How to get it, in order. items: [node, …]
+export function AppSteps({ children }) {
+  return <NumberedSteps label="How to get the app">{children}</NumberedSteps>;
+}
+
+// The note on dev and UAT.
+export function TestSiteNote() {
+  return (
+    <Note tone="gold" className={styles.test}>
+      <p>
+        <b>This is the test site.</b> The app here is a test version, so it comes through TestFlight on iPhone and Google Play
+        testing on Android. Can’t use the app? <Link href="/chat">Chats also work on the website.</Link>
+      </p>
+    </Note>
+  );
+}
 
 export function TestingNotice() {
   return (
@@ -51,4 +130,9 @@ export function Requirements({ children }) {
       <ul>{children}</ul>
     </section>
   );
+}
+
+// The quiet line at the foot of the left column.
+export function AppFootnote({ children }) {
+  return <p className={styles.note}>{children}</p>;
 }

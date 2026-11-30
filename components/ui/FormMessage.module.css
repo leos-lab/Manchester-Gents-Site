@@ -1,0 +1,10 @@
+.message {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: rgba(247, 244, 237, 0.85);
+}
+
+.error {
+  color: #f2b8a8;
+}

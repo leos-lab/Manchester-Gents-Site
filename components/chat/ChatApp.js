@@ -1,27 +1,55 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatClient } from '@/lib/chatClient';
+import { clockTime, londonParts, nightDateLabel, nightName, nightSentence, nightShortDate } from '@/lib/tonight';
+import Cover from '@/components/night/Cover';
+import CoverImage from '@/components/night/CoverImage';
+import NightSentence from '@/components/night/NightSentence';
+import NightButton from '@/components/night/NightButton';
+import UiAvatar from '@/components/ui/Avatar';
+import SearchField from '@/components/ui/SearchField';
 import { ChatInfoPanel, NewChatPanel, NewGroupPanel } from './GroupPanels';
 import styles from './ChatApp.module.css';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
-// Folders (as in the app): event chats move to Archived 48 hours after the
-// event; Unread is anything waiting.
-const FOLDERS = [
-  { key: 'active', label: 'Active', match: (r) => !r.closed },
-  { key: 'unread', label: 'Unread', match: (r) => r.unread > 0 && !r.muted },
-  { key: 'archived', label: 'Archived', match: (r) => r.closed }
+// The list, grouped as in the mock-up: tonight's and upcoming nights first,
+// then the club-wide chat, then messages (DMs and groups). Night chats close
+// 48 hours after the night and move down to "Earlier nights".
+const SECTIONS = [
+  { key: 'nights', label: 'Nights', match: (r) => r.kind === 'EVENT' && !r.closed },
+  { key: 'club', label: 'The whole club', match: (r) => r.kind === 'COMMUNITY' && !r.closed },
+  { key: 'messages', label: 'Messages', match: (r) => (r.kind === 'DIRECT' || r.kind === 'GROUP') && !r.closed },
+  { key: 'past', label: 'Earlier nights', match: (r) => r.closed }
 ];
 
-function time(iso) {
-  const d = new Date(iso);
-  const sameDay = d.toDateString() === new Date().toDateString();
-  return sameDay
-    ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const isUnread = (r) => r.unread > 0 && !r.muted;
+
+// The club-wide chat is "Community" on the server; it reads better in full.
+const titleOf = (r) => (r?.kind === 'COMMUNITY' && (!r.title || r.title === 'Community') ? 'Community chat' : r?.title || '');
+
+// "7.12pm" today, "Mon" this week, "13 Dec" before that (London time).
+function when(iso) {
+  const p = londonParts(iso);
+  const today = londonParts(new Date());
+  if (!p || !today) return '';
+  const days = today.dayNumber - p.dayNumber;
+  if (days <= 0) return clockTime(iso);
+  if (days < 7) return p.weekday.slice(0, 3);
+  return nightShortDate({ startTime: iso }, { year: p.year !== today.year });
+}
+
+// "Today", "Yesterday", or "Thursday 16 January" above a day's messages.
+function dayLabel(iso) {
+  const p = londonParts(iso);
+  const today = londonParts(new Date());
+  if (!p || !today) return '';
+  const days = today.dayNumber - p.dayNumber;
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return nightDateLabel({ startTime: iso }, { time: false, year: p.year !== today.year });
 }
 
 function initials(name = '') {
@@ -29,14 +57,115 @@ function initials(name = '') {
   return ((p[0]?.[0] || '') + (p[1]?.[0] || '')).toUpperCase() || 'MG';
 }
 
+// A member's face (components/ui/Avatar): the photo, or a disc in a tone
+// that stays the same for the same person.
 function Avatar({ name, src, size = 40 }) {
-  return src ? (
+  return <UiAvatar src={src} seed={name} size={size} />;
+}
+
+// A night chat wears its cover, the club-wide chat the logo, a group its
+// picture (or its initials on steel), a DM the other member's face.
+function RoomThumb({ room, cover, size = 46 }) {
+  if (room.kind === 'EVENT') {
+    return <Cover size="thumb" cover={cover} seed={room.eventId || room.id} style={{ '--cover-thumb': `${size}px` }} />;
+  }
+  if (room.kind === 'DIRECT') return <Avatar name={room.other?.name || room.title} src={room.other?.photoUrl} size={size} />;
+  if (room.photoUrl) {
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" className={styles.avatar} style={{ width: size, height: size }} />
-  ) : (
-    <span className={styles.avatar} style={{ width: size, height: size, fontSize: size * 0.38 }} aria-hidden="true">
-      {initials(name)}
+    return <img src={room.photoUrl} alt="" className={styles.squareThumb} style={{ width: size, height: size }} />;
+  }
+  if (room.kind === 'COMMUNITY') {
+    return (
+      <span className={styles.club} style={{ width: size, height: size }} aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/Logo.svg" alt="" />
+      </span>
+    );
+  }
+  return (
+    <span className={`${styles.club} ${styles.groupThumb}`} style={{ width: size, height: size, fontSize: size * 0.34 }} aria-hidden="true">
+      {initials(room.title)}
     </span>
+  );
+}
+
+function preview(room) {
+  const body = room.lastBody?.trim();
+  if (room.lastKind === 'ANNOUNCEMENT') return body ? `Announcement: ${body}` : 'Announcement';
+  if (body) return body;
+  if (room.lastKind === 'LOCATION') return 'Shared a location';
+  if (room.lastKind === 'IMAGE') return 'Sent a photo';
+  if (room.kind === 'COMMUNITY') return 'Everyone at Manchester Gents';
+  if (room.kind === 'EVENT') return room.closed ? 'This chat has closed' : 'Say hello before the night';
+  if (room.kind === 'GROUP') return room.regarding ? `About ${room.regarding.title}` : 'Group chat';
+  return 'Say hello';
+}
+
+const mapsLink = (location) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
+
+// On the night itself, an event chat opens with the night's cover and its
+// sentence: "Tonight at The Lodge, from seven."
+function TonightBanner({ night, cover, seed }) {
+  const said = nightSentence(night);
+  if (!said || said.phase !== 'tonight') return null;
+  return (
+    <div className={styles.tonight}>
+      <CoverImage cover={cover} seed={seed} crop="wide" />
+      <div className={styles.tonightWords}>
+        <NightSentence as="h2" size="compact" tone="gold" sub={said.sub} subClassName={styles.tonightSub}>
+          {said.sentence}
+        </NightSentence>
+      </div>
+      {night.location ? (
+        <NightButton
+          href={mapsLink(night.location)}
+          variant="ghost"
+          size="sm"
+          className={styles.tonightButton}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Directions
+        </NightButton>
+      ) : null}
+    </div>
+  );
+}
+
+function CameraIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="6" width="18" height="13" rx="2" />
+      <path d="M8.5 6l1.5-2h4l1.5 2" />
+      <circle cx="12" cy="12.5" r="3.5" />
+    </svg>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" />
+      <circle cx="12" cy="10" r="2.4" />
+    </svg>
   );
 }
 
@@ -71,7 +200,9 @@ export default function ChatApp({ me, initialOpen }) {
     let cancelled = false;
     let client;
     (async () => {
-      const first = await fetch('/api/v1/chat/token', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
+      const first = await fetch('/api/v1/chat/token', { cache: 'no-store' })
+        .then((r) => r.json())
+        .catch(() => ({}));
       if (cancelled) return;
       if (!first.chatUrl) {
         setConfigured(false);
@@ -80,7 +211,9 @@ export default function ChatApp({ me, initialOpen }) {
       client = new ChatClient({
         url: first.chatUrl,
         getToken: async () => {
-          const res = await fetch('/api/v1/chat/token', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
+          const res = await fetch('/api/v1/chat/token', { cache: 'no-store' })
+            .then((r) => r.json())
+            .catch(() => ({}));
           return res.token || null;
         }
       });
@@ -100,26 +233,32 @@ export default function ChatApp({ me, initialOpen }) {
     };
   }, [refreshRooms]);
 
-  const openRoom = useCallback(async (target) => {
-    const client = clientRef.current;
-    if (!client) return;
-    if (openRef.current) client.leave(openRef.current.roomId);
-    setPanel(null);
-    setError(null);
-    try {
-      const reply = await client.join(target);
-      setOpen(reply);
-      setMessages(reply.messages || []);
-      setNoMore((reply.messages || []).length < 50);
-      setAnnounce(false);
-      client.request('read', { roomId: reply.roomId }).then(refreshRooms).catch(() => {});
-      const url = new URL(window.location.href);
-      url.search = `?room=${encodeURIComponent(reply.roomId)}`;
-      window.history.replaceState(null, '', url);
-    } catch (e) {
-      setError(e.message);
-    }
-  }, [refreshRooms]);
+  const openRoom = useCallback(
+    async (target) => {
+      const client = clientRef.current;
+      if (!client) return;
+      if (openRef.current) client.leave(openRef.current.roomId);
+      setPanel(null);
+      setError(null);
+      try {
+        const reply = await client.join(target);
+        setOpen(reply);
+        setMessages(reply.messages || []);
+        setNoMore((reply.messages || []).length < 50);
+        setAnnounce(false);
+        client
+          .request('read', { roomId: reply.roomId })
+          .then(refreshRooms)
+          .catch(() => {});
+        const url = new URL(window.location.href);
+        url.search = `?room=${encodeURIComponent(reply.roomId)}`;
+        window.history.replaceState(null, '', url);
+      } catch (e) {
+        setError(e.message);
+      }
+    },
+    [refreshRooms]
+  );
 
   // Open the room from the URL once connected.
   const openedInitial = useRef(false);
@@ -164,7 +303,9 @@ export default function ChatApp({ me, initialOpen }) {
       // Renamed or new picture (groups, community).
       client.on('room_updated', (update) => {
         if (update.roomId !== roomId) return;
-        setOpen((o) => (o ? { ...o, ...(update.title ? { title: update.title } : {}), ...('photoUrl' in update ? { photoUrl: update.photoUrl } : {}) } : o));
+        setOpen((o) =>
+          o ? { ...o, ...(update.title ? { title: update.title } : {}), ...('photoUrl' in update ? { photoUrl: update.photoUrl } : {}) } : o
+        );
       }),
       client.on('typing', ({ roomId: r, user }) => {
         if (r !== roomId) return;
@@ -215,10 +356,33 @@ export default function ChatApp({ me, initialOpen }) {
     } catch {}
   };
 
-  const [folder, setFolder] = useState('active');
+  const [query, setQuery] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [showPast, setShowPast] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const fileRef = useRef(null);
-  const shownRooms = rooms.filter(FOLDERS.find((f) => f.key === folder).match);
+  const unreadCount = rooms.filter(isUnread).length;
+  const needle = query.trim().toLowerCase();
+  const shownRooms = rooms.filter((r) => (!unreadOnly || isUnread(r)) && (!needle || titleOf(r).toLowerCase().includes(needle)));
+
+  // Night chats: covers, venue and how many are going (one request whenever
+  // the set of nights changes). Until it arrives, the room's own cover photo.
+  const [nights, setNights] = useState({});
+  const eventIdsKey = useMemo(() => [...new Set(rooms.map((r) => r.eventId).filter(Boolean))].sort().join(','), [rooms]);
+  useEffect(() => {
+    if (!eventIdsKey) return undefined;
+    let cancelled = false;
+    fetch(`/api/v1/me/chat-nights?ids=${encodeURIComponent(eventIdsKey)}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => !cancelled && json?.nights && setNights(json.nights))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [eventIdsKey]);
+  const coverFor = (room) =>
+    (room?.eventId && nights[room.eventId]?.cover) ||
+    (room?.coverImageUrl ? { url: room.coverImageUrl, focus: { x: 50, y: 50 }, mobileFocus: null } : null);
 
   // Photos go up through the website first (stored privately), then send.
   const sendPhoto = async (file) => {
@@ -306,18 +470,55 @@ export default function ChatApp({ me, initialOpen }) {
     }
   };
 
+  const openRoomInfo = open ? rooms.find((r) => r.id === open.roomId) || null : null;
   const openTitle = useMemo(() => {
     if (!open) return '';
-    return rooms.find((r) => r.id === open.roomId)?.title || open.title || 'Chat';
+    const room = rooms.find((r) => r.id === open.roomId);
+    return (room && titleOf(room)) || titleOf({ kind: open.kind, title: open.title }) || 'Chat';
   }, [open, rooms]);
-  const openOther = open?.kind === 'DIRECT' ? rooms.find((r) => r.id === open.roomId)?.other : null;
+  const openOther = open?.kind === 'DIRECT' ? openRoomInfo?.other : null;
+  const openEventId = open?.eventId || openRoomInfo?.eventId || null;
+  const openNight = openEventId ? nights[openEventId] || null : null;
+  const openCover = open?.kind === 'EVENT' ? coverFor(openRoomInfo || { eventId: openEventId }) : null;
+  const openSlug = openNight?.slug || openRoomInfo?.slug || null;
+  const tonightNight =
+    open?.kind === 'EVENT' && (openNight?.startTime || openRoomInfo?.startTime)
+      ? {
+          title: openNight?.title || openTitle,
+          startTime: openNight?.startTime || openRoomInfo?.startTime,
+          location: openNight?.location || null
+        }
+      : null;
+  const subtitle = !open
+    ? ''
+    : open.kind === 'EVENT'
+      ? open.closed
+        ? 'This chat has closed. You can still read it.'
+        : Number.isInteger(openNight?.going)
+          ? `${openNight.going} ${openNight.going === 1 ? 'gent' : 'gents'} in this chat`
+          : 'Everyone going to this night'
+      : open.kind === 'COMMUNITY'
+        ? 'Everyone at Manchester Gents'
+        : open.kind === 'GROUP'
+          ? open.regarding
+            ? `About ${open.regarding.title}`
+            : 'Group chat'
+          : 'Only the two of you see these messages';
   // Deleted messages just disappear.
   const shown = messages.filter((m) => !m.deleted);
+  const composerName =
+    open?.kind === 'DIRECT'
+      ? openOther?.name || openTitle
+      : open?.kind === 'EVENT'
+        ? nightName(openNight?.title || openTitle)
+        : open?.kind === 'COMMUNITY'
+          ? 'the club'
+          : openTitle;
 
   if (!configured) {
     return (
       <main className={styles.unavailable}>
-        <h1 className="heading-font">Chats</h1>
+        <h1 className={styles.unavailableTitle}>Chats</h1>
         <p>Chat isn’t switched on yet. Set CHAT_SERVER_URL on the website to connect it.</p>
       </main>
     );
@@ -327,101 +528,107 @@ export default function ChatApp({ me, initialOpen }) {
     <main className={`${styles.app} ${open || panel ? styles.hasOpen : ''}`}>
       <aside className={styles.sidebar} aria-label="Your chats">
         <div className={styles.sidebarHead}>
-          <h1 className="heading-font">Chats</h1>
+          <h1>Chats</h1>
           <button type="button" className={styles.composeButton} onClick={() => setPanel('newChat')} aria-label="New chat" title="New chat">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
               <path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />
               <path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8l-3.6.9.9-3.6z" />
             </svg>
           </button>
         </div>
-        {status !== 'ready' ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</p> : null}
-        <div className={styles.folders} role="tablist" aria-label="Chat folders">
-          {FOLDERS.map((f) => {
-            const count = f.key === 'active' ? 0 : rooms.filter(f.match).length;
-            return (
-              <button
-                key={f.key}
-                type="button"
-                role="tab"
-                aria-selected={folder === f.key}
-                className={`${styles.folder} ${folder === f.key ? styles.folderActive : ''}`}
-                onClick={() => setFolder(f.key)}
-              >
-                {f.label}
-                {count ? ` ${count}` : ''}
-              </button>
-            );
-          })}
+        <div className={styles.searchRow}>
+          <SearchField
+            action={null}
+            id="chat-search"
+            label="Search chats"
+            placeholder="Search chats"
+            className={styles.searchBox}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {unreadCount || unreadOnly ? (
+            <button
+              type="button"
+              className={`${styles.chip} ${unreadOnly ? styles.chipOn : ''}`}
+              aria-pressed={unreadOnly}
+              onClick={() => setUnreadOnly((v) => !v)}
+            >
+              {unreadCount ? `${unreadCount} unread` : 'Unread'}
+            </button>
+          ) : null}
         </div>
-        {rooms.length && !shownRooms.length ? (
-          <p className={styles.emptyRooms}>
-            {folder === 'unread' ? 'You’re all caught up.' : folder === 'archived' ? 'No archived chats yet.' : 'No active chats.'}
-          </p>
-        ) : null}
-        <ul className={styles.rooms}>
-          {shownRooms.map((room) => {
-            const unread = room.unread > 0 && !room.muted;
-            return (
-              <li key={room.id}>
-                <button
-                  type="button"
-                  onClick={() => openRoom({ roomId: room.id })}
-                  className={`${styles.room} ${open?.roomId === room.id ? styles.roomActive : ''}`}
-                  aria-current={open?.roomId === room.id ? 'true' : undefined}
-                >
-                  {room.photoUrl || (room.kind === 'EVENT' && room.coverImageUrl) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={room.photoUrl || room.coverImageUrl} alt="" className={styles.roomThumb} />
-                  ) : room.kind === 'COMMUNITY' || room.kind === 'GROUP' ? (
-                    <span className={`${styles.roomThumb} ${styles.roomThumbCloth}`} aria-hidden="true" />
-                  ) : room.kind === 'EVENT' ? (
-                    room.coverImageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={room.coverImageUrl} alt="" className={styles.roomThumb} />
-                    ) : (
-                      <span className={`${styles.roomThumb} ${styles.roomThumbCloth}`} aria-hidden="true" />
-                    )
-                  ) : (
-                    <Avatar name={room.other?.name} src={room.other?.photoUrl} size={48} />
-                  )}
-                  <span className={styles.roomText}>
-                    <span className={`${styles.roomTitle} ${unread ? styles.unread : ''}`}>{room.title}</span>
-                    <span className={styles.roomPreview}>
-                      {room.lastKind === 'ANNOUNCEMENT' ? '📣 ' : room.lastKind === 'LOCATION' ? '📍 ' : room.lastKind === 'IMAGE' ? '📷 ' : ''}
-                      {room.lastBody ||
-                        (room.lastKind === 'LOCATION' ? 'Location' : room.lastKind === 'IMAGE' ? 'Photo' : null) ||
-                        (room.kind === 'COMMUNITY'
-                          ? 'Everyone at Manchester Gents'
-                          : room.kind === 'EVENT'
-                            ? 'Event chat'
-                            : room.kind === 'GROUP'
-                              ? room.regarding
-                                ? `About ${room.regarding.title}`
-                                : 'Group chat'
-                              : 'Say hello')}
-                      {room.closed ? ' · Closed' : ''}
-                    </span>
-                  </span>
-                  <span className={styles.roomMeta}>
-                    {room.lastMessageAt ? <span>{time(room.lastMessageAt)}</span> : null}
-                    {unread ? <span className={styles.badge}>{room.unread > 99 ? '99+' : room.unread}</span> : null}
-                    {room.muted ? <span className={styles.muted}>Muted</span> : null}
-                  </span>
+        {status !== 'ready' ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</p> : null}
+
+        {SECTIONS.map((section) => {
+          const list = shownRooms.filter(section.match);
+          if (!list.length) return null;
+          const past = section.key === 'past';
+          const collapsed = past && !showPast && !needle && !unreadOnly && !list.some((r) => r.id === open?.roomId);
+          return (
+            <section key={section.key} className={styles.roomGroup} aria-label={section.label}>
+              {past ? (
+                <button type="button" className={styles.groupToggle} aria-expanded={!collapsed} onClick={() => setShowPast((v) => !v)}>
+                  {section.label} <span>{collapsed ? `Show ${list.length}` : 'Hide'}</span>
                 </button>
-              </li>
-            );
-          })}
-        </ul>
-        {rooms.length ? (
-          <p className={styles.archiveNote}>
-            Looking for the group chat from a past social? Event chats are archived automatically 48 hours after the
-            event. You’ll find their history in Archived.
-          </p>
+              ) : (
+                <h2 className={styles.groupLabel}>{section.label}</h2>
+              )}
+              {collapsed ? null : (
+                <ul className={styles.rooms}>
+                  {list.map((room) => {
+                    const unread = isUnread(room);
+                    const active = open?.roomId === room.id;
+                    return (
+                      <li key={room.id}>
+                        <button
+                          type="button"
+                          onClick={() => openRoom({ roomId: room.id })}
+                          className={`${styles.room} ${active ? styles.roomActive : ''}`}
+                          aria-current={active ? 'true' : undefined}
+                        >
+                          <RoomThumb room={room} cover={room.kind === 'EVENT' ? coverFor(room) : null} />
+                          <span className={styles.roomText}>
+                            <b className={styles.roomTitle}>{titleOf(room)}</b>
+                            <span className={`${styles.roomPreview} ${unread ? styles.roomPreviewUnread : ''}`}>{preview(room)}</span>
+                          </span>
+                          <span className={styles.roomMeta}>
+                            {room.lastMessageAt ? <span>{when(room.lastMessageAt)}</span> : null}
+                            {unread ? (
+                              <span className={styles.badge} aria-label={`${room.unread} unread`}>
+                                {room.unread > 99 ? '99+' : room.unread}
+                              </span>
+                            ) : null}
+                            {room.muted ? <span className={styles.muted}>Muted</span> : null}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {past && !collapsed ? (
+                <p className={styles.archiveNote}>Night chats close 48 hours after the night. You can still read them here.</p>
+              ) : null}
+            </section>
+          );
+        })}
+
+        {rooms.length && !shownRooms.length ? (
+          <p className={styles.emptyRooms}>{unreadOnly && !needle ? 'You’re all caught up.' : 'No chats match that.'}</p>
         ) : null}
         {status === 'ready' && rooms.length === 0 ? (
           <p className={styles.emptyRooms}>
-            Reserve a spot at an <Link href="/events">event</Link> to join its chat, or message any member.
+            Book a place at a <Link href="/events">night</Link> to join its chat, or message any member.
           </p>
         ) : null}
       </aside>
@@ -464,177 +671,289 @@ export default function ChatApp({ me, initialOpen }) {
         {open && panel !== 'newGroup' && panel !== 'newChat' ? (
           <>
             <header className={styles.convHead}>
-              <button type="button" className={styles.back} onClick={() => setOpen(null)}>
-                Back
+              <button type="button" className={styles.back} onClick={() => setOpen(null)} aria-label="Back to your chats">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M15 5l-7 7 7 7" />
+                </svg>
               </button>
               {openOther ? (
-                <Link href={`/members/${openOther.id}`} className={styles.convTitle}>
-                  <Avatar name={openOther.name} src={openOther.photoUrl} size={32} />
-                  <span>{openOther.name}</span>
+                <Link href={`/members/${openOther.id}`} className={styles.convWho}>
+                  <Avatar name={openOther.name} src={openOther.photoUrl} size={42} />
+                  <span className={styles.convText}>
+                    <b>{openOther.name}</b>
+                    <span>{subtitle}</span>
+                  </span>
                 </Link>
               ) : (
-                <h2 className={styles.convTitle}>{openTitle}</h2>
+                <div className={styles.convWho}>
+                  <RoomThumb
+                    room={{
+                      ...(openRoomInfo || {}),
+                      id: open.roomId,
+                      kind: open.kind,
+                      eventId: openEventId,
+                      photoUrl: open.photoUrl,
+                      title: openTitle
+                    }}
+                    cover={openCover}
+                    size={42}
+                  />
+                  <div className={styles.convText}>
+                    <h2>{openTitle}</h2>
+                    <span>{subtitle}</span>
+                  </div>
+                </div>
               )}
-              {open.kind !== 'DIRECT' ? (
-                <button type="button" className={styles.headButton} onClick={() => setPanel(panel === 'info' ? null : 'info')} aria-pressed={panel === 'info'}>
-                  Info
+              <div className={styles.convActions}>
+                {open.kind === 'EVENT' && openSlug ? (
+                  <NightButton href={`/events/${openSlug}`} variant="line" size="sm" className={styles.seeNight}>
+                    See the night
+                  </NightButton>
+                ) : null}
+                {open.kind !== 'DIRECT' ? (
+                  <button
+                    type="button"
+                    className={styles.headButton}
+                    onClick={() => setPanel(panel === 'info' ? null : 'info')}
+                    aria-pressed={panel === 'info'}
+                  >
+                    Info
+                  </button>
+                ) : null}
+                <button type="button" className={styles.headButton} onClick={toggleMute} aria-pressed={Boolean(open.muted)}>
+                  {open.muted ? 'Unmute' : 'Mute'}
                 </button>
-              ) : null}
-              <button type="button" className={styles.headButton} onClick={toggleMute}>
-                {open.muted ? 'Unmute' : 'Mute'}
-              </button>
+              </div>
             </header>
+            {tonightNight ? <TonightBanner night={tonightNight} cover={openCover} seed={openEventId} /> : null}
             <div className={styles.messages} ref={listRef} onScroll={(e) => e.currentTarget.scrollTop < 60 && loadOlder()}>
               {shown.length === 0 ? (
                 <p className={styles.hello}>
                   {open.kind === 'DIRECT'
                     ? 'Only the two of you can see these messages.'
-                    : 'Messages here are seen by everyone going to this event.'}
+                    : open.kind === 'EVENT'
+                      ? 'Everyone going to this night can see messages here.'
+                      : 'Everyone in this chat can see messages here.'}
                 </p>
               ) : null}
               {shown.map((m, i) => {
                 const prev = shown[i - 1];
                 const mine = m.sender?.id === me.id;
+                const day = dayLabel(m.createdAt);
+                const newDay = !prev || dayLabel(prev.createdAt) !== day;
                 const startsGroup =
-                  !prev || prev.sender?.id !== m.sender?.id || new Date(m.createdAt) - new Date(prev.createdAt) > GROUP_GAP_MS;
+                  newDay ||
+                  !prev ||
+                  prev.kind === 'SYSTEM' ||
+                  prev.kind === 'ANNOUNCEMENT' ||
+                  prev.sender?.id !== m.sender?.id ||
+                  new Date(m.createdAt) - new Date(prev.createdAt) > GROUP_GAP_MS;
+                const stamp = m.status === 'failed' ? 'Not sent' : m.status === 'pending' ? 'Sending…' : clockTime(m.createdAt);
+                const dayLine = newDay ? (
+                  <p key={`day-${m.id}`} className={styles.day}>
+                    {day}
+                  </p>
+                ) : null;
                 // Group events: created, added, left, renamed, admins.
                 if (m.kind === 'SYSTEM') {
                   return (
-                    <p key={m.id} className={styles.system}>
-                      {m.body}
-                    </p>
+                    <Fragment key={`g-${m.id}`}>
+                      {dayLine}
+                      <p key={m.id} className={styles.system}>
+                        {m.body}
+                      </p>
+                    </Fragment>
                   );
                 }
                 if (m.kind === 'ANNOUNCEMENT') {
                   return (
-                    <div key={m.id} className={styles.announcement}>
-                      <strong>Announcement from {m.sender?.name || 'Manchester Gents'}</strong>
-                      <p>{m.deleted ? 'Message deleted' : m.body}</p>
-                      <span>{time(m.createdAt)}</span>
-                    </div>
+                    <Fragment key={`g-${m.id}`}>
+                      {dayLine}
+                      <div key={m.id} className={styles.announcement}>
+                        <strong>Announcement from {m.sender?.name || 'Manchester Gents'}</strong>
+                        <p>{m.deleted ? 'Message deleted' : m.body}</p>
+                        <span>{clockTime(m.createdAt)}</span>
+                      </div>
+                    </Fragment>
                   );
                 }
                 return (
-                  <div key={m.id} className={`${styles.message} ${mine ? styles.mine : ''} ${startsGroup ? styles.groupStart : ''}`}>
-                    {!mine && startsGroup ? (
-                      <Link href={m.sender ? `/members/${m.sender.id}` : '#'} className={styles.sender}>
-                        <Avatar name={m.sender?.name} src={m.sender?.photoUrl} size={28} />
-                        <span>{m.sender?.name || 'Former member'}</span>
-                      </Link>
-                    ) : null}
-                    <div className={styles.bubbleRow}>
-                      <p className={`${styles.bubble} ${m.status ? styles.pending : ''}`}>
-                        {!m.deleted && m.localUri ? (
-                          // Photo still sending: show the local copy.
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={m.localUri} alt="Photo" className={styles.chatImage} />
-                        ) : !m.deleted && m.imageUrl && !m.status ? (
-                          // Private photo: the website checks you're in this chat.
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={m.imageUrl.startsWith('pinstripe:') ? `/api/v1/chat/messages/${encodeURIComponent(m.id)}/image?v=medium` : m.imageUrl}
-                            alt="Photo"
-                            className={styles.chatImage}
-                            loading="lazy"
-                          />
-                        ) : null}
-                        {!m.deleted && m.location ? (
-                          <a
-                            href={`https://maps.apple.com/?ll=${m.location.latitude},${m.location.longitude}&q=${encodeURIComponent(m.location.name || 'Shared location')}`}
-                            target="_blank"
-                            rel="noreferrer"
+                  <Fragment key={`g-${m.id}`}>
+                    {dayLine}
+                    <div key={m.id} className={`${styles.message} ${mine ? styles.mine : ''} ${startsGroup ? styles.groupStart : ''}`}>
+                      {!mine ? (
+                        startsGroup ? (
+                          <Link
+                            href={m.sender ? `/members/${m.sender.id}` : '#'}
+                            className={styles.face}
+                            aria-label={m.sender?.name || 'Former member'}
                           >
-                            📍 {m.location.name || 'Shared location'}
-                          </a>
-                        ) : null}
-                        {m.deleted ? <em>Message deleted</em> : m.body}
-                      </p>
-                      {!m.deleted && !m.status ? (
-                        <details className={styles.menu}>
-                          <summary aria-label="Message options">⋯</summary>
-                          <div>
-                            {!mine && m.sender ? (
-                              <>
-                                <button type="button" onClick={() => act('report', { messageId: m.id, reason: 'Reported from website' }, 'Report this message to the Manchester Gents team?')}>
-                                  Report
-                                </button>
-                                <button type="button" onClick={() => act('block', { userId: m.sender.id }, `Block ${m.sender.name}?`)}>
-                                  Block {m.sender.name}
-                                </button>
-                              </>
-                            ) : null}
-                            {mine || (me.isAdmin && open.kind === 'EVENT') ? (
-                              <button type="button" onClick={() => act('delete', { messageId: m.id }, 'Delete this message for everyone?')}>
-                                Delete
-                              </button>
-                            ) : null}
-                          </div>
-                        </details>
+                            <Avatar name={m.sender?.name} src={m.sender?.photoUrl} size={34} />
+                          </Link>
+                        ) : (
+                          <span className={styles.face} aria-hidden="true" />
+                        )
                       ) : null}
+                      <div className={styles.messageBody}>
+                        {startsGroup || m.status ? (
+                          <p className={styles.who}>
+                            {!mine ? (
+                              <Link href={m.sender ? `/members/${m.sender.id}` : '#'} className={styles.whoName}>
+                                {m.sender?.name || 'Former member'}
+                              </Link>
+                            ) : null}
+                            <span className={m.status === 'failed' ? styles.failed : undefined}>{stamp}</span>
+                          </p>
+                        ) : null}
+                        <div className={styles.bubbleRow}>
+                          <div className={`${styles.bubble} ${m.status ? styles.pending : ''}`} title={startsGroup ? undefined : stamp}>
+                            {!m.deleted && m.localUri ? (
+                              // Photo still sending: show the local copy.
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={m.localUri} alt="Photo" className={styles.chatImage} />
+                            ) : !m.deleted && m.imageUrl && !m.status ? (
+                              // Private photo: the website checks you're in this chat.
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={
+                                  m.imageUrl.startsWith('pinstripe:')
+                                    ? `/api/v1/chat/messages/${encodeURIComponent(m.id)}/image?v=medium`
+                                    : m.imageUrl
+                                }
+                                alt="Photo"
+                                className={styles.chatImage}
+                                loading="lazy"
+                              />
+                            ) : null}
+                            {!m.deleted && m.location ? (
+                              <a
+                                className={styles.place}
+                                href={`https://maps.apple.com/?ll=${m.location.latitude},${m.location.longitude}&q=${encodeURIComponent(m.location.name || 'Shared location')}`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <PinIcon />
+                                {m.location.name || 'Shared location'}
+                              </a>
+                            ) : null}
+                            {m.deleted ? <em>Message deleted</em> : m.body ? <span className={styles.text}>{m.body}</span> : null}
+                          </div>
+                          {!m.deleted && !m.status ? (
+                            <details className={styles.menu}>
+                              <summary aria-label="Message options">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                                  <circle cx="5" cy="12" r="1.7" />
+                                  <circle cx="12" cy="12" r="1.7" />
+                                  <circle cx="19" cy="12" r="1.7" />
+                                </svg>
+                              </summary>
+                              <div>
+                                {!mine && m.sender ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        act(
+                                          'report',
+                                          { messageId: m.id, reason: 'Reported from website' },
+                                          'Report this message to the Manchester Gents team?'
+                                        )
+                                      }
+                                    >
+                                      Report
+                                    </button>
+                                    <button type="button" onClick={() => act('block', { userId: m.sender.id }, `Block ${m.sender.name}?`)}>
+                                      Block {m.sender.name}
+                                    </button>
+                                  </>
+                                ) : null}
+                                {mine || (me.isAdmin && open.kind === 'EVENT') ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => act('delete', { messageId: m.id }, 'Delete this message for everyone?')}
+                                  >
+                                    Delete
+                                  </button>
+                                ) : null}
+                              </div>
+                            </details>
+                          ) : null}
+                        </div>
+                      </div>
                     </div>
-                    <span className={styles.time}>
-                      {m.status === 'failed' ? 'Not sent' : m.status === 'pending' ? 'Sending…' : time(m.createdAt)}
-                    </span>
-                  </div>
+                  </Fragment>
                 );
               })}
+              {typing ? <p className={styles.typing}>{typing} is typing</p> : null}
             </div>
-            {typing ? <p className={styles.typing}>{typing} is typing…</p> : null}
             {open.canPost ? (
               <form className={styles.composer} onSubmit={send}>
                 {me.isAdmin && open.kind !== 'DIRECT' ? (
                   <label className={styles.announceToggle}>
                     <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} />
-                    Announcement
+                    Send as an announcement to everyone
                   </label>
                 ) : null}
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/heic"
-                  hidden
-                  onChange={(e) => sendPhoto(e.target.files?.[0])}
-                />
-                <button
-                  type="button"
-                  className={styles.attach}
-                  onClick={() => fileRef.current?.click()}
-                  disabled={attaching || announce}
-                  aria-label="Send a photo"
-                  title="Send a photo"
-                >
-                  Photo
-                </button>
-                {open.kind === 'DIRECT' ? (
+                <div className={styles.composeRow}>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/heic"
+                    hidden
+                    onChange={(e) => sendPhoto(e.target.files?.[0])}
+                  />
                   <button
                     type="button"
-                    className={styles.attach}
-                    onClick={sendLocation}
-                    disabled={attaching}
-                    aria-label="Share your location"
-                    title="Share your location"
+                    className={styles.iconButton}
+                    onClick={() => fileRef.current?.click()}
+                    disabled={attaching || announce}
+                    aria-label="Send a photo"
+                    title="Send a photo"
                   >
-                    Location
+                    <CameraIcon />
                   </button>
-                ) : null}
-                <textarea
-                  value={text}
-                  onChange={onChange}
-                  onKeyDown={onKeyDown}
-                  rows={1}
-                  maxLength={2000}
-                  placeholder={announce ? 'Announcement to everyone going' : 'Message'}
-                  aria-label="Message"
-                />
-                <button type="submit" disabled={!text.trim()}>
-                  {announce ? 'Announce' : 'Send'}
-                </button>
+                  {open.kind === 'DIRECT' ? (
+                    <button
+                      type="button"
+                      className={styles.iconButton}
+                      onClick={sendLocation}
+                      disabled={attaching}
+                      aria-label="Share your location"
+                      title="Share your location"
+                    >
+                      <PinIcon />
+                    </button>
+                  ) : null}
+                  <textarea
+                    className={styles.input}
+                    value={text}
+                    onChange={onChange}
+                    onKeyDown={onKeyDown}
+                    rows={1}
+                    maxLength={2000}
+                    placeholder={announce ? 'Announcement to everyone going' : `Message ${composerName}`}
+                    aria-label="Message"
+                  />
+                  <button type="submit" className={styles.send} disabled={!text.trim()}>
+                    {announce ? 'Announce' : 'Send'}
+                  </button>
+                </div>
               </form>
             ) : (
               <p className={styles.readOnly}>
                 {open.closed ? (
                   <>
-                    This chat closed 48 hours after the social. Keep talking in the{' '}
+                    This chat closed 48 hours after the night. Keep talking in the{' '}
                     <button type="button" className={styles.linkButton} onClick={() => openRoom({ roomId: 'community' })}>
                       community chat
                     </button>
@@ -650,12 +969,15 @@ export default function ChatApp({ me, initialOpen }) {
           </>
         ) : panel === 'newGroup' || panel === 'newChat' ? null : (
           <div className={styles.placeholder}>
-            <p>Pick a chat, or tap the pen to start a new one.</p>
+            <p>Pick a chat on the left, or start a new one with the pen.</p>
           </div>
         )}
         {error ? (
           <p className={styles.error} role="alert">
-            {error} <button type="button" onClick={() => setError(null)}>Dismiss</button>
+            {error}{' '}
+            <button type="button" onClick={() => setError(null)}>
+              Dismiss
+            </button>
           </p>
         ) : null}
       </section>

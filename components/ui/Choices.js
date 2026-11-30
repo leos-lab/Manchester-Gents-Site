@@ -1,0 +1,45 @@
+import { useId } from 'react';
+import styles from './Choices.module.css';
+
+// One choice from a few, as real radio buttons with gold rings.
+//   legend   the question ("Can other members see your first name?")
+//   hint     a quieter line under the question, optional
+//   name     the radio group name
+//   options  [{ value, label }]
+//   value    the chosen value; onChange(value)
+//   column   stack the options (default: side by side)
+//   id       given to the first option (to move focus to the question)
+//   error    a message under the options
+export default function Choices({ legend, hint, name, options = [], value, onChange, column = false, id, error, className }) {
+  const autoId = useId();
+  const group = name || autoId;
+  const errorId = error ? `${id || autoId}-error` : undefined;
+  return (
+    <fieldset className={[styles.choices, className].filter(Boolean).join(' ')}>
+      {legend ? <legend className={styles.legend}>{legend}</legend> : null}
+      {hint ? <p className={styles.hint}>{hint}</p> : null}
+      <div className={[styles.options, column ? styles.column : null].filter(Boolean).join(' ')}>
+        {options.map((option, index) => (
+          <label key={String(option.value)} className={styles.option}>
+            <input
+              id={index === 0 ? id : undefined}
+              type="radio"
+              name={group}
+              value={String(option.value)}
+              checked={value === option.value}
+              aria-describedby={errorId}
+              onChange={() => onChange?.(option.value)}
+            />
+            <span className={styles.ring} aria-hidden="true" />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+      {error ? (
+        <p id={errorId} className={styles.error}>
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}

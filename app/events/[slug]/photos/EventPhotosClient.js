@@ -6,6 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { FaDownload, FaSyncAlt, FaTimes, FaUpload } from 'react-icons/fa';
 import { useAdminMode } from '@/components/AdminModeProvider';
+import { nightButtonClass } from '@/components/night';
+import Field from '@/components/ui/Field';
+import EmptyState from '@/components/ui/EmptyState';
 import styles from './page.module.css';
 
 const PAGE_LIMIT = 100;
@@ -220,7 +223,9 @@ export default function EventPhotosClient({
   eventDate,
   eventPageHref,
   // The admin-only Event assets gallery: admin tools show without admin mode.
-  assetsMode = false
+  assetsMode = false,
+  // The night's page shows its name on the cover above: no title here.
+  hideTitle = false
 }) {
   const { adminMode } = useAdminMode();
   const { data: session, status: sessionStatus } = useSession();
@@ -229,11 +234,17 @@ export default function EventPhotosClient({
   const [columnCount, setColumnCount] = useState(3);
 
   useEffect(() => {
-    const narrow = window.matchMedia('(max-width: 900px)');
-    const update = () => setColumnCount(narrow.matches ? 2 : 3);
+    // Four across on a wide screen, three on a tablet, two on a phone.
+    const narrow = window.matchMedia('(max-width: 700px)');
+    const medium = window.matchMedia('(max-width: 1100px)');
+    const update = () => setColumnCount(narrow.matches ? 2 : medium.matches ? 3 : 4);
     update();
     narrow.addEventListener('change', update);
-    return () => narrow.removeEventListener('change', update);
+    medium.addEventListener('change', update);
+    return () => {
+      narrow.removeEventListener('change', update);
+      medium.removeEventListener('change', update);
+    };
   }, []);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [error, setError] = useState('');
@@ -389,7 +400,7 @@ export default function EventPhotosClient({
     }
 
     if (!uploaderName.trim()) {
-      showFeedback('error', 'Please add your name and Instagram handle first.');
+      showFeedback('error', 'Add your name and Instagram handle first.');
       setShowUploaderPrompt(true);
       event.target.value = '';
       return;
@@ -397,7 +408,7 @@ export default function EventPhotosClient({
 
     setUploading(true);
     setUploadProgress(15);
-    setFeedback({ type: 'info', message: 'Preparing upload...' });
+    setFeedback({ type: 'info', message: 'Getting ready…' });
 
     try {
       const token = await getUploadToken();
@@ -421,7 +432,7 @@ export default function EventPhotosClient({
       ).then(parseApiJson);
 
       setUploadProgress(100);
-      showFeedback('success', `${files.length} image${files.length === 1 ? '' : 's'} uploaded.`);
+      showFeedback('success', `${files.length} ${files.length === 1 ? 'photo' : 'photos'} added.`);
       await loadPhotos();
     } catch (err) {
       showFeedback('error', err.message || 'Upload failed.');
@@ -434,7 +445,7 @@ export default function EventPhotosClient({
 
   async function handleDownloadSelected() {
     if (!selectedPhotos.length) return;
-    setFeedback({ type: 'info', message: 'Preparing downloads...' });
+    setFeedback({ type: 'info', message: 'Getting your downloads ready…' });
     for (const photo of selectedPhotos) {
       await downloadPhoto(photo);
     }
@@ -538,7 +549,7 @@ export default function EventPhotosClient({
   function confirmUploaderPrompt() {
     const trimmed = pendingUploaderName.trim();
     if (!trimmed) {
-      setUploaderError('Please enter your name and Instagram handle.');
+      setUploaderError('Add your name and Instagram handle.');
       return;
     }
     setUploaderName(trimmed);
@@ -592,13 +603,9 @@ export default function EventPhotosClient({
                 onError={(e) => swapToBackup(e, photo.backupThumbUrl)}
               />
         </button>
-        <div className={styles.photoMeta}>
-          <div className={styles.photoUploader}>{photo.uploaderName || 'Unknown'}</div>
-          <div className={styles.photoDateTime}>
-            <span>{formatDate(photo.dateTaken)}</span>
-            <span>{formatTime(photo.dateTaken)}</span>
-          </div>
-          {showAdminActions && (
+        {showAdminActions && (
+          <div className={styles.photoMeta}>
+            <div className={styles.photoUploader}>{photo.uploaderName || 'Unknown'}</div>
             <div className={styles.adminPhotoActions}>
               <button
                 type="button"
@@ -618,13 +625,13 @@ export default function EventPhotosClient({
                 </button>
               )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </article>
     );
 };
 
-  // Columns for the grid: 3, or 2 on narrow screens.
+  // Columns for the grid: 4, 3 or 2 by screen width.
   const masonryColumns = useMemo(() => {
     const columns = Array.from({ length: columnCount }, () => []);
     const heights = new Array(columnCount).fill(0);
@@ -641,7 +648,7 @@ export default function EventPhotosClient({
       {uploading && (
         <div className={styles.uploadOverlay} aria-live="polite">
           <div className={styles.uploadProgressBox}>
-            <span>Uploading images...</span>
+            <span>Adding your photos…</span>
             <div className={styles.uploadBarWrapper}>
               <div className={styles.uploadBar} style={{ width: `${uploadProgress}%` }} />
             </div>
@@ -650,59 +657,52 @@ export default function EventPhotosClient({
         </div>
       )}
 
-      <header className={`${styles.galleryHero} glass-panel`}>
+      <header className={styles.galleryHero}>
         <div className={styles.heroCopy}>
-          <span className={styles.sectionEyebrow}>Event photos</span>
-          <h1>{eventTitle}</h1>
-          <div className={styles.galleryStats} aria-live="polite">
-            <span>{loading ? 'Loading' : `${total || photos.length} photos`}</span>
+          {hideTitle ? null : <h1 className={styles.title}>{eventTitle}</h1>}
+          <p className={styles.galleryStats} aria-live="polite">
+            <span>{loading ? 'Loading the photos' : `${total || photos.length} ${(total || photos.length) === 1 ? 'photo' : 'photos'}`}</span>
             {selectedIds.size > 0 && <span>{selectedIds.size} selected</span>}
-          </div>
+          </p>
         </div>
         <div className={styles.galleryButtons}>
-          <Link href={eventPageHref} className={styles.backButton}>
-            Back to event
-          </Link>
+          {selectedIds.size > 0 ? (
+            <button type="button" onClick={handleDownloadSelected} className={nightButtonClass({ variant: 'gold', size: 'sm' })}>
+              <FaDownload aria-hidden="true" className={styles.buttonIcon} />
+              Download {selectedIds.size}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={openUploaderPrompt}
+            disabled={uploading}
+            className={nightButtonClass({ variant: 'line', size: 'sm' })}
+          >
+            <FaUpload aria-hidden="true" className={styles.buttonIcon} />
+            Add your photos
+          </button>
           {showAdminActions && (
             <button
               type="button"
               onClick={handleUnsetCover}
               disabled={busyPhotoId === 'cover'}
-              className={styles.standardButton}
+              className={nightButtonClass({ variant: 'line', size: 'sm', className: styles.adminButton })}
             >
               Standard OG
             </button>
           )}
           <button
             type="button"
-            onClick={openUploaderPrompt}
-            disabled={uploading}
-            className={`${styles.iconButton} ${styles.secondaryButton}`}
-            aria-label="Upload images"
-            title="Upload images"
-          >
-            <FaUpload aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadSelected}
-            disabled={!selectedIds.size}
-            className={`${styles.iconButton} ${styles.primaryButton}`}
-            aria-label={`Download selected (${selectedIds.size})`}
-            title={`Download selected (${selectedIds.size})`}
-          >
-            <FaDownload aria-hidden="true" />
-            <span className={styles.downloadCount}>{selectedIds.size}</span>
-          </button>
-          <button
-            type="button"
             onClick={() => loadPhotos()}
-            className={`${styles.iconButton} ${styles.secondaryButton}`}
-            aria-label="Refresh"
-            title="Refresh"
+            className={styles.iconButton}
+            aria-label="Refresh the photos"
+            title="Refresh the photos"
           >
             <FaSyncAlt aria-hidden="true" />
           </button>
+          <Link href={eventPageHref} className={styles.backButton}>
+            Back to the night
+          </Link>
         </div>
       </header>
 
@@ -716,28 +716,28 @@ export default function EventPhotosClient({
       />
 
       {showUploaderPrompt && (
-        <div className={styles.uploaderOverlay} role="dialog" aria-modal="true">
+        <div className={styles.uploaderOverlay} role="dialog" aria-modal="true" aria-labelledby="uploader-title">
           <div className={styles.uploaderModal}>
-            <h2>Who is uploading these photos?</h2>
-            <p>This will show next to the upload time. Format: Name @InstagramHandle.</p>
-            <input
+            <h2 id="uploader-title" className={styles.uploaderTitle}>Who’s adding these photos?</h2>
+            <p>Your name shows next to each photo. Add your Instagram handle too, like this: Alfie @alfie.mcr</p>
+            <Field
               ref={uploaderInputRef}
+              label="Your name and Instagram handle"
               type="text"
-              placeholder="Name @InstagramHandle"
               value={pendingUploaderName}
               onChange={(event) => setPendingUploaderName(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') confirmUploaderPrompt();
                 if (event.key === 'Escape') cancelUploaderPrompt();
               }}
+              error={uploaderError || undefined}
             />
-            {uploaderError && <div className={styles.uploaderError}>{uploaderError}</div>}
             <div className={styles.uploaderActions}>
-              <button type="button" onClick={cancelUploaderPrompt}>
-                Cancel
+              <button type="button" className={nightButtonClass({ variant: 'gold', size: 'sm' })} onClick={confirmUploaderPrompt}>
+                Choose photos
               </button>
-              <button type="button" onClick={confirmUploaderPrompt}>
-                Continue
+              <button type="button" className={nightButtonClass({ variant: 'line', size: 'sm' })} onClick={cancelUploaderPrompt}>
+                Cancel
               </button>
             </div>
           </div>
@@ -753,7 +753,7 @@ export default function EventPhotosClient({
       {error && <div className={`${styles.feedbackMessage} ${styles.feedbackerror}`}>{error}</div>}
 
       {loading ? (
-        <div className={styles.emptyState}>Loading gallery...</div>
+        <EmptyState>Loading the photos…</EmptyState>
       ) : photos.length ? (
         <>
           {/* Staggered columns, filled in order (each photo goes in the shortest
@@ -768,7 +768,7 @@ export default function EventPhotosClient({
           {hasMore && (
             <button
               type="button"
-              className={styles.loadMoreButton}
+              className={nightButtonClass({ variant: 'line', className: styles.loadMoreButton })}
               onClick={() => loadPhotos({ nextPage: page + 1, append: true })}
             >
               Load more
@@ -776,7 +776,15 @@ export default function EventPhotosClient({
           )}
         </>
       ) : (
-        <div className={styles.emptyState}>No photos have been uploaded yet.</div>
+        <EmptyState
+          action={
+            <button type="button" className={nightButtonClass({ variant: 'gold' })} onClick={openUploaderPrompt}>
+              Add your photos
+            </button>
+          }
+        >
+          No photos from this night yet. Took some? Add them here for everyone who was there.
+        </EmptyState>
       )}
 
       {selectedPhoto && (

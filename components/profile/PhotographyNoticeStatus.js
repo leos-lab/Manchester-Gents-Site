@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import ui from './profile.module.css';
+import Section from '@/components/ui/Section';
+import styles from './profile.module.css';
 
 function formatDate(value) {
   if (!value) return null;
@@ -15,17 +16,13 @@ function formatDate(value) {
 export default function PhotographyNoticeStatus({ agreedAt }) {
   const agreedOn = formatDate(agreedAt);
   return (
-    <section className={ui.section} aria-labelledby="photography-notice">
-      <h2 id="photography-notice" className={ui.sectionTitle}>
-        Photography notice
-      </h2>
-      <p className={ui.intro}>We take photos and video at every night. The notice explains how we use them.</p>
-      <div className={ui.agreed}>
+    <Section id="photography-notice" title="Photography notice" intro="We take photos and video at every night. The notice explains how we use them.">
+      <p className={styles.agreed}>
         <span>{agreedOn ? `You agreed on ${agreedOn}.` : 'You haven’t agreed to it yet.'}</span>
-        <Link href="/photo-notice" className={ui.goldLink}>
+        <Link href="/photo-notice" className={styles.goldLink}>
           {agreedOn ? 'Read it again' : 'Read and agree'}
         </Link>
-      </div>
-    </section>
+      </p>
+    </Section>
   );
 }

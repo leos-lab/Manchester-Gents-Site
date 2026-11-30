@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { getBaseUrl } from "@/lib/appUrl";
-import { sendRsvpReminderEmail } from "@/lib/email";
+import { sendRsvpReminderEmail, sendAdminMessageEmail } from "@/lib/email";
 import { pushToUsers, hasPushToken } from "@/lib/expoPush";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +39,9 @@ export async function POST(request) {
 
   const userId = typeof payload?.userId === "string" ? payload.userId : "";
   const eventId = typeof payload?.eventId === "string" ? payload.eventId : "";
+  // "rsvp" (default): ask someone who hasn't replied. "going": remind someone
+  // on the guest list about the night (Admin → a night's guest list).
+  const kind = payload?.kind === "going" ? "going" : "rsvp";
 
   if (!userId || !eventId) {
     return NextResponse.json(
@@ -70,10 +73,15 @@ export async function POST(request) {
           slug: true,
           title: true,
           startTime: true,
+          location: true,
           published: true,
         },
       }),
     ]);
+
+    if (kind === "going") {
+      return remindGoing(member, event);
+    }
 
     if (!member || member.isPlaceholder || member.role !== "MEMBER") {
       return NextResponse.json({ error: "Member not found." }, { status: 404 });
@@ -129,4 +137,48 @@ export async function POST(request) {
       { status: 500 }
     );
   }
+}
+
+// A reminder to a gent who is going: a push if he has the app, else an email.
+async function remindGoing(member, event) {
+  if (!member || member.isPlaceholder) {
+    return NextResponse.json({ error: "Member not found." }, { status: 404 });
+  }
+  if (!event) {
+    return NextResponse.json({ error: "Event not found." }, { status: 404 });
+  }
+  const signup = await prisma.eventSignup.findUnique({
+    where: { eventId_userId: { eventId: event.id, userId: member.id } },
+    select: { status: true },
+  });
+  if (signup?.status !== "CONFIRMED") {
+    return NextResponse.json({ error: "He isn't going to this night." }, { status: 409 });
+  }
+  const name = getFriendlyFirstName(member);
+  const when = format(new Date(event.startTime), "EEEE d MMMM");
+  const venue = event.location ? ` at ${event.location.split(",")[0].trim()}` : "";
+  const title = `See you at ${event.title}`;
+  const body = `Hi ${name}, a reminder that you're going on ${when}${venue}. If you can't make it any more, give your place back so someone on the waiting list can come.`;
+  if (await hasPushToken(member.id)) {
+    const delivered = await pushToUsers([member.id], {
+      title,
+      body,
+      data: { eventId: event.id, path: `/event/${event.id}` },
+    });
+    if (delivered > 0) return NextResponse.json({ ok: true, via: "push" });
+  }
+  if (!member.email) {
+    return NextResponse.json({ error: "He has no email address and isn't on the app." }, { status: 400 });
+  }
+  const result = await sendAdminMessageEmail({
+    to: member.email,
+    name,
+    title,
+    body: `A reminder that you're going on ${when}${venue}.\n\nIf you can't make it any more, give your place back so someone on the waiting list can come.`,
+    action: { label: "See the night", url: `${getBaseUrl()}/events/${event.slug}` },
+  });
+  if (!result.sent) {
+    return NextResponse.json({ error: "Email isn't set up on the website (SMTP settings missing)." }, { status: 503 });
+  }
+  return NextResponse.json({ ok: true, via: "email" });
 }

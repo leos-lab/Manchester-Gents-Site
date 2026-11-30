@@ -1,24 +1,9 @@
-import AdminEventForm from '@/components/AdminEventForm';
-import Link from 'next/link';
-import styles from './page.module.css';
+import NightEditor from '@/components/admin/NightEditor';
+import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 
-export const metadata = {
-  title: 'Create Event | Manchester Gents'
-};
+export const metadata = { title: 'Plan a night | Manchester Gents admin' };
 
-export default async function AdminCreateEventPage() {
-  return (
-    <main className={styles.main}>
-      <header className={styles.header}>
-        <Link href="/admin" className={styles.backLink}>
-          ← Back to admin
-        </Link>
-        <h1>Create a new experience</h1>
-        <p>Set the schedule, copy, and palette for a fresh Manchester Gents gathering.</p>
-      </header>
-      <section className={styles.formSection}>
-        <AdminEventForm />
-      </section>
-    </main>
-  );
+// Plan a new night: the night editor with nothing filled in.
+export default function AdminCreateEventPage() {
+  return <NightEditor apiBase={(process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '')} siteSlug={PINSTRIPE_SITE_SLUG} />;
 }

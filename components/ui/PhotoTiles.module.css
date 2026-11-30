@@ -1,0 +1,74 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--tiles, 6), minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--tile-ratio, 1);
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #141d29;
+  cursor: pointer;
+}
+
+.tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.marked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 2px #ffd460;
+  pointer-events: none;
+}
+
+.dim img {
+  opacity: 0.35;
+}
+
+.selected {
+  box-shadow: 0 0 0 3px #f7f4ed;
+}
+
+.tile:focus-visible {
+  outline: 2px solid #ffd460;
+  outline-offset: 2px;
+}
+
+.badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 2;
+  font-size: 11.5px;
+  line-height: 1.3;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(20, 29, 41, 0.85);
+  color: #f7f4ed;
+}
+
+.marked .badge {
+  color: #ffd460;
+}
+
+@media (max-width: 760px) {
+  .grid {
+    grid-template-columns: repeat(var(--tiles-phone, 3), minmax(0, 1fr));
+  }
+}
