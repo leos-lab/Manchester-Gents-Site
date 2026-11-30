@@ -26,7 +26,7 @@ export const GET = v1(
       }
     });
     if (!event) throw new ApiError('Event not found.', 404);
-    const { attendees, threadId, groupChatLink, ...fields } = event;
+    const { attendees, ...fields } = event;
     return {
       event: fields,
       attendees: attendees.map((a) => ({

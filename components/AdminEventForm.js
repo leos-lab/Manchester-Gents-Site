@@ -11,8 +11,6 @@ const emptyForm = {
   subtitle: '',
   description: '',
   location: '',
-  groupChatLink: '',
-  threadId: '',
   galleryUrl: '',
   startTime: '',
   endTime: '',
@@ -112,19 +110,6 @@ export default function AdminEventForm({ existingEvent }) {
           placeholder="Optional"
         />
       </div>
-      <FormField
-        label="Group chat link"
-        value={formState.groupChatLink}
-        onChange={handleChange('groupChatLink')}
-        type="url"
-        placeholder="https://chat.whatsapp.com/..."
-      />
-      <FormField
-        label="Instagram thread ID"
-        value={formState.threadId}
-        onChange={handleChange('threadId')}
-        placeholder="Copy from the IG group (e.g. 1234567890123456)"
-      />
       <div className="form-grid">
         <FormField
           label="Start time"
@@ -224,8 +209,6 @@ function mapEvent(event) {
     subtitle: event.subtitle || '',
     description: event.description || '',
     location: event.location || '',
-    groupChatLink: event.groupChatLink || '',
-    threadId: event.threadId || '',
     galleryUrl: event.galleryUrl || '',
     startTime: event.startTime ? new Date(event.startTime).toISOString().slice(0, 16) : '',
     endTime: event.endTime ? new Date(event.endTime).toISOString().slice(0, 16) : '',

@@ -205,7 +205,7 @@ The full app checklist is in `mobile/README.md`. Highlights:
   - Pinstripe's public upload token is open to anyone.
   - Pinstripe's gallery list API is public to anyone who knows an event's slug.
   - Consider rate limiting all three.
-- **Legacy database columns:** `groupChatLink`, `threadId`, `groupChatAdded`, `chatValidationCode` and `actionRequiredMessageId` are unused but still in the database. The admin event form still shows the Instagram thread and link fields. Remove them in a later migration.
+- **Legacy database columns (2026-11-30):** the code no longer uses `groupChatLink`, `threadId`, `groupChatAdded` or `chatValidationCode`, and migration `20261130120000_drop_instagram_chat_columns` drops them. Run it on each database only **after** that environment runs the new code. `actionRequiredMessageId`, `/api/event-action-message` and `lib/makeWebhook.js` (Make.com sign-up and RSVP webhooks) are still live; decide whether Make.com is still needed before removing them.
 - **Old pages not redesigned:** the dashboard, profile, login and register pages keep the old design. Only the home, events, event, chat and members pages were redesigned.
 - **Test database shim:** the chat server's tests use a small test shim instead of the real `pg` driver, so run them once with real packages installed.
 - **Web chat window height:** the chat page assumes the nav is about 80px tall. Adjust `components/chat/ChatApp.module.css` if it isn't.
@@ -220,7 +220,7 @@ The full app checklist is in `mobile/README.md`. Highlights:
 - `leos-lab/Manchester-Gents-Site`: the website, `chat-server/` and `mobile/`.
 - `leos-lab/Pinstripe-API`: the photo API.
 
-**Branch rules:** keep phases on separate branches. Fix bugs on the earliest affected branch and merge up the chain: `claude/in-app-chat` → `claude/phase-2-app` → `claude/phase-3` → `claude/phase-4-website`. Start phase 5 from `claude/phase-4-website`.
+**Branch rules (updated 2026-11-30):** the phase branches were merged. Work on `dev`, then promote `dev` → `uat` → `main` (see `documentation/ENVIRONMENTS.md`).
 
 **Map:**
 

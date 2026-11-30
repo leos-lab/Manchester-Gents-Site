@@ -12,6 +12,13 @@ Work through these in order. A ✅ means it's already done. **Tell Claude** mean
 - ✅ dev.manchestergents.com and chat-dev: the same setup for dev.
 - ✅ Branches `dev` → `uat` → `main`.
 - ✅ The UAT app build is set up: it's called "MCR Gents", has a UAT badge, and uses bundle id `com.manchestergents.app.uat`.
+- ✅ Expo / EAS: project `@leos-lab/manchester-gents` (id `b34f34bb-…`). Checked 2026-11-30.
+- ✅ App Store Connect record for the UAT app (`ascAppId` 6829331248 in `eas.json`); UAT iOS builds 4–6 finished on EAS (latest 2 Nov 2026).
+- ✅ Android: Firebase `google-services.json` is stored in EAS (`GOOGLE_SERVICES_JSON`, preview environment); UAT Android builds 2–3 finished (latest 2 Nov 2026).
+- ✅ Members ask to join the beta on /get-the-app and admins approve them in the app.
+- ✅ End-to-end tests for the app's API and chat: `e2e/` (see `e2e/README.md`).
+
+> **Not on this Mac any more (2026-11-30):** the App Store Connect key (`~/.appstoreconnect/private_keys/AuthKey_D4ZX6QGKA9.p8`) and the Play upload key (`~/.google-play/mcr-gents-uat-play-upload.json`) that `eas.json` uses to submit. Restore them (or store them in 1Password) before the next `eas submit`.
 
 ---
 
@@ -28,7 +35,7 @@ Work through these in order. A ✅ means it's already done. **Tell Claude** mean
 
 ---
 
-## 3. Expo / EAS (5 min)
+## 3. Expo / EAS (done ✅, kept for reference)
 
 The cloud service that builds the apps.
 
@@ -42,7 +49,7 @@ The cloud service that builds the apps.
 
 ---
 
-## 4. Apple: TestFlight for iPhone
+## 4. Apple: TestFlight for iPhone (record and builds done ✅; check testers and the public link)
 
 ### What you need
 
@@ -78,7 +85,7 @@ The cloud service that builds the apps.
 
 ---
 
-## 5. Google: testing for Android
+## 5. Google: testing for Android (Firebase and builds done ✅; check the tester list and the 12-tester / 14-day clock)
 
 ### What you need
 

@@ -13,7 +13,6 @@ export default function EventSignupButton({
   deadline,
   existingSignup,
   consentSnapshot,
-  groupChatLink,
   photoNoticeEnabled = true
 }) {
   const router = useRouter();
@@ -54,7 +53,6 @@ export default function EventSignupButton({
   const isLoggedIn = Boolean(session);
   const isLoading = status === 'loading';
   const isRegistered = Boolean(existingSignup);
-  const isGroupChatAdded = Boolean(existingSignup?.groupChatAdded);
   const showReservedState = isRegistered || step === TOTAL_STEPS + 1;
 
   const isClosed = useMemo(() => {
@@ -84,18 +82,6 @@ export default function EventSignupButton({
       return consentSnapshot.consentUpdatedAt;
     }
   }, [consentSnapshot]);
-
-  const chatHostname = useMemo(() => {
-    if (!groupChatLink) {
-      return null;
-    }
-    try {
-      const url = new URL(groupChatLink);
-      return url.hostname.replace(/^www\./, '');
-    } catch (err) {
-      return groupChatLink;
-    }
-  }, [groupChatLink]);
 
   const redirectTarget = useMemo(() => {
     const basePath = pathname || '/';
@@ -191,7 +177,6 @@ export default function EventSignupButton({
 
   const pendingRequests = existingSignup?.specialRequests || (step === TOTAL_STEPS + 1 ? note.trim() : null);
   const canCancel = isRegistered;
-  const showChatLink = Boolean(groupChatLink);
   const primaryCtaLabel = !isLoggedIn && step === 1 ? 'Create Account & RSVP' : 'Continue';
 
   return (
@@ -202,29 +187,7 @@ export default function EventSignupButton({
           {pendingRequests && (
             <p className="reserved-note">Special request: {pendingRequests}</p>
           )}
-          <p className="hint hint-success">
-            You have been added to the attendee&apos;s group chat, please cheked your instgram DMs or under the
-            Request tab.
-          </p>
-          {showChatLink ? (
-            <>
-              <p className="hint">
-                If you haven&apos;t been added, please use this link below to add yourseld to the group chat. (If
-                you are visiting from the instagram browswer, you will need to click the 3 dots on the top right
-                to open in an external browswer)
-              </p>
-              <a
-                href={groupChatLink}
-                className="chat-link"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Use this link to add yourself to the group chat{chatHostname ? ` on ${chatHostname}` : ''}
-              </a>
-            </>
-          ) : (
-            <p className="hint">We will share the attendee chat link soon.</p>
-          )}
+          <p className="hint hint-success">You’re in the event chat with everyone else who’s going.</p>
           {canCancel ? (
             showCancelConfirm ? (
               <div className="cancel-panel">

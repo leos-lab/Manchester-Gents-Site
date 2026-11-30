@@ -103,8 +103,6 @@ model Event {
   location         String?
   startTime        DateTime
   endTime          DateTime?
-  groupChatLink    String?
-  threadId         String?        @map("thread_id")
   galleryUrl       String?        @map("galleryurl")
   primaryColor     String?
   secondaryColor   String?
@@ -141,9 +139,8 @@ model EventSignup {
   status                  SignupStatus @default(CONFIRMED)
   note                    String?
   specialRequests         String?
-  groupChatAdded          Boolean      @default(false)
+  // Still written by the old Make.com scenario (/api/event-action-message).
   actionRequiredMessageId String?
-  chatValidationCode      String?      @unique
   createdAt               DateTime     @default(now())
 
   @@unique([eventId, userId])
