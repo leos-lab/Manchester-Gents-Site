@@ -18,7 +18,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "HYPERDRIVE_ID_DEV",
+      "id": "78c3d0389a424840b4c6839d75996453",
       // Only for `CF_DEV=1 next dev` / `opennextjs-cloudflare preview` on the Mac.
       "localConnectionString": "postgresql://localhost:5432/manchester_gents_dev"
     }
