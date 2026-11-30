@@ -11,6 +11,11 @@ import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+// Photo preferences (the profile page's toggles; admins see them on the
+// member list and attendee pages).
+const PHOTO_CONSENT_KEYS = ['generalPhotoConsent', 'groupFaceConsent', 'otherFaceConsent', 'taggingConsent'];
+const PHOTO_CONSENT_SELECT = Object.fromEntries(PHOTO_CONSENT_KEYS.map((key) => [key, true]));
+
 async function loadMe(userId) {
   const [user, eventsAttended] = await Promise.all([
     prisma.user.findUnique({
@@ -24,7 +29,9 @@ async function loadMe(userId) {
         termsAgreed: true,
         termsSignedAt: true,
         photoNoticeAgreedAt: true,
-        avatarPromptDoneAt: true
+        avatarPromptDoneAt: true,
+        ...PHOTO_CONSENT_SELECT,
+        consentUpdatedAt: true
       }
     }),
     prisma.eventSignup.count({ where: eventsAttendedWhere(userId) })
@@ -44,7 +51,10 @@ async function loadMe(userId) {
     termsAgreed: user.termsAgreed,
     termsSignedAt: user.termsSignedAt,
     photoNoticeAgreedAt: user.photoNoticeAgreedAt,
-    avatarPromptDoneAt: user.avatarPromptDoneAt
+    avatarPromptDoneAt: user.avatarPromptDoneAt,
+    // How they'd like to appear in event photos (null = not answered yet).
+    photoConsents: Object.fromEntries(PHOTO_CONSENT_KEYS.map((key) => [key, user[key] ?? null])),
+    consentUpdatedAt: user.consentUpdatedAt
   };
 }
 
@@ -73,7 +83,11 @@ const updateSchema = z.object({
   acceptTerms: z.literal(true).optional(),
   photoNoticeAgreed: z.literal(true).optional(),
   // The app's one-off "what's new / choose an avatar" prompt is done.
-  avatarPromptDone: z.literal(true).optional()
+  avatarPromptDone: z.literal(true).optional(),
+  generalPhotoConsent: z.boolean().optional(),
+  groupFaceConsent: z.boolean().optional(),
+  otherFaceConsent: z.boolean().optional(),
+  taggingConsent: z.boolean().optional()
 });
 
 export const PATCH = v1(async ({ request, user }) => {
@@ -110,6 +124,7 @@ export const PATCH = v1(async ({ request, user }) => {
       consentUpdatedAt: now
     });
   }
+  if (PHOTO_CONSENT_KEYS.some((key) => key in data)) update.consentUpdatedAt = now;
   if (photoNoticeAgreed) update.photoNoticeAgreedAt = now;
   if (avatarPromptDone) update.avatarPromptDoneAt = now;
 

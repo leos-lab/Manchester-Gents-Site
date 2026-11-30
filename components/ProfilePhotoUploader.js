@@ -258,9 +258,7 @@ export default function ProfilePhotoUploader({
           display: inline-flex;
           flex-direction: column;
           gap: 0.4rem;
-          font-size: 0.78rem;
-          letter-spacing: 0.16em;
-          text-transform: uppercase;
+          font-size: 0.9rem;
           opacity: 0.8;
         }
         .upload-label input[type='file'] {
@@ -303,9 +301,7 @@ export default function ProfilePhotoUploader({
           border: 1px solid rgba(255, 255, 255, 0.18);
           border-radius: 999px;
           padding: 0.3rem 0.8rem;
-          font-size: 0.7rem;
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
+          font-size: 0.82rem;
           color: var(--color-gold);
         }
       `}</style>
@@ -464,9 +460,7 @@ function CropperModal({
           align-items: center;
           justify-content: space-between;
           gap: 1rem;
-          font-size: 0.8rem;
-          text-transform: uppercase;
-          letter-spacing: 0.12em;
+          font-size: 0.9rem;
         }
         .cropper-controls input[type='range'] {
           width: 100%;
@@ -483,9 +477,7 @@ function CropperModal({
           border: 1px solid rgba(255, 255, 255, 0.18);
           background: transparent;
           color: var(--color-gold);
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-          font-size: 0.75rem;
+          font-size: 0.9rem;
         }
         .cropper-buttons button:last-child {
           background: linear-gradient(120deg, var(--color-gold), var(--color-amber));

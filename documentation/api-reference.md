@@ -49,6 +49,14 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
   - `500` server error.
 - **Note:** Also updates first/last/preferred names, phone number, and private profile photo URL.
 
+### `POST /api/profile/password`
+- **Auth:** Signed-in member: website session or app bearer token (`/api/v1` wrapper, `lib/requestUser.js`). Rate limited with `RL_LOGIN` per IP and member.
+- **Payload:** `{ currentPassword, newPassword }` (new password at least 6 characters, as sign-up and reset).
+- **Behaviour:** Checks the current password, saves the new hash, clears outstanding reset links and bumps the member's session version, so every other website and app sign-in (and chat connection) ends. The caller stays signed in:
+  - website: the reply carries `sessionProof` (signed with `NEXTAUTH_SECRET`, valid 5 minutes). The profile page passes it to NextAuth's `update({ sessionProof })`; the `jwt` callback in `lib/auth.js` moves that browser's token to the new version (`lib/sessionVersion.js`). If that fails the page signs out and asks the member to sign in again.
+  - app: the reply carries a fresh `token`.
+- **Responses:** `200 { changed: true, sessionProof | token }`, `400` validation (too short, same as current), `401` not signed in, `403` wrong current password, `429` rate limited.
+
 ### `POST /api/profile/photo`
 - **Auth:** Optional (used by registration and profile flows).
 - **Payload:** `multipart/form-data` with fields:

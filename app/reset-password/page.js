@@ -1,7 +1,10 @@
+import Link from 'next/link';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
+import AuthShell from '@/components/AuthShell';
 import { ResetPasswordForm } from '@/components/AuthForm';
-import styles from '../login/page.module.css';
+import { getAuthCoverPhoto } from '@/lib/authCover';
+import shell from '@/components/AuthShell.module.css';
 
 export const metadata = {
   title: 'Reset password | Manchester Gents'
@@ -10,30 +13,32 @@ export const metadata = {
 export default async function ResetPasswordPage(props) {
   const searchParams = await props.searchParams;
   const token = typeof searchParams?.token === 'string' ? searchParams.token : '';
+  const photo = await getAuthCoverPhoto();
 
   return (
-    <div className={styles.page}>
+    <div className={shell.page}>
       <NavBar />
-      <main className={styles.authMain}>
-        <section className={`${styles.authCard} glass-panel`}>
-          <div className={styles.authContent}>
-            <span className="heading-font">Reset password</span>
-            <h1>Choose a new password</h1>
-            <p>
-              Paste the reset token from your email (if it&apos;s not already filled in) and set a new
-              password to get back into your account.
-            </p>
-            <ResetPasswordForm token={token} />
-          </div>
-          <div className={styles.authSide}>
-            <span className="heading-font">Already sorted?</span>
-            <p>Head back to the login page and grab your spot at the next Lodge evening.</p>
-            <a href="/login" className={styles.authLink}>
-              Back to login →
-            </a>
-          </div>
-        </section>
-      </main>
+      <AuthShell
+        photo={photo}
+        title={
+          <>
+            Choose a new <br />
+            password
+          </>
+        }
+      >
+        <p className={shell.lede}>
+          Set a new password to get back into your account. If the reset token from your email isn&rsquo;t filled
+          in, paste it below.
+        </p>
+        <ResetPasswordForm token={token} />
+        <p className={`${shell.aside} ${shell.asideGap}`}>
+          Already sorted?{' '}
+          <Link href="/login" className={shell.textLink}>
+            Back to log in
+          </Link>
+        </p>
+      </AuthShell>
       <Footer />
     </div>
   );

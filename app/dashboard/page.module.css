@@ -4,59 +4,179 @@
   flex-direction: column;
 }
 
-.dashboardMain {
+.main {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3rem;
-  padding: clamp(2.5rem, 6vw, 3.5rem) clamp(1rem, 5vw, 1.75rem) clamp(4rem, 10vw, 5.5rem);
-  max-width: 1160px;
-  margin: 0 auto;
   width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.25rem, 4vw, 3rem) 6rem;
 }
 
-.dashboardHeader {
-  display: flex;
-  flex-direction: column;
-  gap: 0.8rem;
-  max-width: 620px;
-}
-
-.profileLink {
-  font-size: 0.85rem;
-  opacity: 0.75;
-}
-
-.profileLink a {
+.title {
+  margin: 0;
+  font-size: clamp(3rem, 8vw, 5.5rem);
+  line-height: 0.95;
   color: var(--color-gold);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  font-size: 0.75rem;
 }
 
-.dashboardSection {
+.lede {
+  margin: 1rem 0 0;
+  max-width: 34rem;
+  font-size: clamp(1.05rem, 1.6vw, 1.2rem);
+  line-height: 1.55;
+  color: rgba(247, 244, 237, 0.8);
+}
+
+.actions {
   display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
 }
 
-.dashboardGrid {
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 1.4rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.primary {
+  background: var(--color-gold);
+  color: var(--color-navy);
+}
+
+.primary:hover {
+  background: var(--color-gold-soft);
+}
+
+.secondary {
+  color: var(--color-body);
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.55);
+}
+
+.secondary:hover {
+  color: var(--color-gold);
+  box-shadow: inset 0 0 0 1.5px var(--color-gold);
+}
+
+.primary:focus-visible,
+.secondary:focus-visible,
+.textLink:focus-visible,
+.pastItem:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+}
+
+.section {
+  padding-top: clamp(2.75rem, 6vw, 4.5rem);
+}
+
+.sectionTitle {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.4rem, 2.4vw, 1.85rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-body);
+}
+
+.grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: clamp(1.5rem, 3vw, 2.5rem);
 }
 
-.dashboardEmpty {
-  padding: 2rem;
-  border-radius: 20px;
-  text-align: center;
+.empty {
+  margin: 0;
+  max-width: 38rem;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: rgba(247, 244, 237, 0.75);
 }
 
-@media (max-width: 720px) {
-  .dashboardMain {
-    gap: 2.5rem;
+.textLink {
+  color: var(--color-gold);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+/* Where you've been: a compact list with a small cover photo. */
+.pastList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 46rem;
+}
+
+.pastItem {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: inherit;
+  text-decoration: none;
+}
+
+.pastItem:hover .pastTitle {
+  color: var(--color-gold);
+}
+
+.thumb {
+  flex: none;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 14px, rgba(255, 212, 96, 0.07) 14px 15px),
+    var(--color-steel);
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pastTitle {
+  font-size: 1rem;
+  font-weight: 500;
+  transition: color 0.2s ease;
+  min-width: 0;
+}
+
+.pastDate {
+  margin-left: auto;
+  flex: none;
+  font-size: 0.9rem;
+  color: rgba(247, 244, 237, 0.6);
+}
+
+.more {
+  margin: 1.25rem 0 0;
+}
+
+@media (max-width: 560px) {
+  .thumb {
+    width: 72px;
   }
-  .dashboardEmpty {
-    padding: 1.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .secondary,
+  .pastTitle {
+    transition: none;
   }
 }

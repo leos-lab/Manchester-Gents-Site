@@ -13,6 +13,7 @@ These check what the MCR Gents app does, against a running website and chat serv
 - uploads and admin (`admin-uploads.e2e.test.mjs`): chat image through the site, avatar straight to Pinstripe, and an admin creating, editing and deleting an unpublished event
 - on Cloudflare: noindex on test sites, favicon and manifest, the password-reset rate limit, and each site talking to its own chat server
 - the website's pages (`web-pages.e2e.test.mjs`): signed out, and signed in through the login form (NextAuth credentials): dashboard, profile, members, chat, notifications, events
+- the profile page's account endpoints (`profile.e2e.test.mjs`): photo preferences saved and read back (member A), and changing password (member B): wrong or short passwords refused, other sign-ins end, the new password works, then it's changed back. An `after` hook puts B's original password back if a test stops half way (or run `node e2e/setup.mjs`). Account deletion isn't tested.
 - maintenance mode (`maintenance.e2e.test.mjs`): `/api/health` is 200 on a normal site. With `E2E_MAINTENANCE_URL` pointing at a site started with `MAINTENANCE_MODE=1`, `/api/health` and `/api/v1/*` answer 503 `{ maintenance: true }`, which shows the app's "Back shortly" screen.
 
 They are plain `node:test` files with no extra packages (Node 22+).

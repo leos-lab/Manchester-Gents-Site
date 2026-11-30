@@ -15,7 +15,8 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
 
 ## Me
 - `GET /api/v1/me` → own profile, incl. `eventsAttended`.
-- `PATCH /api/v1/me` `{ bio?, preferredName?, shareFirstName?, instagramHandle? }`
+- `PATCH /api/v1/me` `{ bio?, preferredName?, shareFirstName?, instagramHandle?, acceptTerms?, generalPhotoConsent?, groupFaceConsent?, otherFaceConsent?, taggingConsent? }` (the four photo preferences are booleans and set `consentUpdatedAt`; `GET` returns them as `photoConsents`, `null` = not answered).
+- `POST /api/profile/password` `{ currentPassword, newPassword }` → `{ changed, token }`: other sign-ins end, use the new token (see api-reference.md).
 - `DELETE /api/v1/me` `{ password }` → deletes the account and the member's photos (App Store requirement).
 - Avatar (public profile picture, via Pinstripe):
   1. `POST /api/v1/me/avatar` → `{ upload: { url, token, kind, field } }`

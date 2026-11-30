@@ -1,10 +1,12 @@
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
+import AuthShell from '@/components/AuthShell';
 import { RegisterForm } from '@/components/AuthForm';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { getAuthCoverPhoto } from '@/lib/authCover';
 import { redirect } from 'next/navigation';
-import styles from './page.module.css';
+import shell from '@/components/AuthShell.module.css';
 
 export const metadata = {
   title: 'Join Manchester Gents'
@@ -31,30 +33,22 @@ export default async function RegisterPage(props) {
   }
 
   const redirectQuery = redirectTo && redirectTo !== '/' ? `?redirect=${encodeURIComponent(redirectTo)}` : '';
+  const photo = await getAuthCoverPhoto();
 
   return (
-    <div className={styles.page}>
+    <div className={shell.page}>
       <NavBar />
-      <main className={styles.authMain}>
-        <section className={`${styles.authCard} glass-panel`}>
-          <div className={styles.authContent}>
-            <span className="heading-font">Secure your place</span>
-            <h1>Join Manchester Gents</h1>
-            <p>
-              Share your Instagram username, suited details, and (optionally) a private reference
-              photo so we can welcome you at our relaxed evenings in The Lodge, Manchester.
-            </p>
-            <RegisterForm redirectTo={redirectTo} />
-          </div>
-          <div className={styles.authSide}>
-            <span className="heading-font">Already inside?</span>
-            <p>Sign in to see which socials you’re attending and grab a spot at the next one.</p>
-            <a href={`/login${redirectQuery}`} className={styles.authLink}>
-              Log in →
-            </a>
-          </div>
-        </section>
-      </main>
+      <AuthShell
+        photo={photo}
+        title={
+          <>
+            Join the <br />
+            club
+          </>
+        }
+      >
+        <RegisterForm redirectTo={redirectTo} loginHref={`/login${redirectQuery}`} />
+      </AuthShell>
       <Footer />
     </div>
   );

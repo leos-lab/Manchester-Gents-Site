@@ -28,20 +28,20 @@
 - Admins see a “Manage event →” link above the RSVP block that opens the dedicated event workspace.
 
 ### Dashboard (`app/dashboard/page.js`)
-- Greeting with Instagram handle.
-- Link to profile for managing consents.
-- Sections:
-  - “Your reservations” (current RSVPs).
-  - “Recently announced” (events without a signup from the member).
-- Uses `EventCard` for consistency.
+- "Welcome back, {name}" heading, a lede and quick links (Browse events, Edit profile, Open chats).
+- **Coming up:** the member's upcoming RSVPs as `EventCard`s with a status pill (CONFIRMED → Going, WAITLISTED → Waiting list).
+- **Open for RSVPs:** up to 6 upcoming published events they haven't joined (deadline not passed; a cancelled RSVP counts as not joined).
+- **Where you've been:** up to 6 past events they attended (confirmed), as a compact list with the cover thumbnail and date, linking to the event page; "All past events" goes to `/events#past`. No photo counts (they live in Pinstripe).
+- Empty states are a plain sentence, as on the events page.
 
-### Profile (`app/profile/page.js`)
-- `ProfileOverview` shows member snapshot cards (contact, name privacy, consent statuses, latest suited photo) so the page feels like a personal dashboard.
-- “Edit profile & consents” CTA reveals `ProfileForm`, which still contains:
-  1. **Personal details:** First/last name, optional preferred name (required when hiding first name), share-first-name toggle, phone, and private suited photo upload with an in-app circle cropper.
-  2. **Terms & guidelines:** Interactive cards for each consent item (overview reduces this to a single “Agreed” status badge when everything is confirmed).
-  3. **Photo preferences:** Yes/No pills for all media questions.
-- Saving posts to `/api/profile`, refreshes the page, and collapses back to the overview with the updated timestamp from `consentUpdatedAt`.
+### Profile (`app/profile/page.js`, `components/profile/*`)
+One page, top to bottom (mock-up: `documentation/mockups/v2-old-pages-and-duo.html`):
+1. **Header** (`ProfileHeader`): public avatar as a 4:5 portrait with a gold ring (upload, "Use my reference photo", remove), name, @handle, member since, events attended, and the bio (300 characters, counter, Save).
+2. **Your details** (`ProfileDetails`, only the member and admins): a definition list; "Edit details" opens `ProfileForm` in place (names, share-first-name with the preferred-name rule, phone, preferred contact, private reference photo with the circle cropper). Saves via `PATCH /api/profile`, which needs the community terms agreed first.
+3. **Photo preferences** (`PhotoPreferences`): switches for `generalPhotoConsent`, `groupFaceConsent`, `otherFaceConsent`, `taggingConsent`; each saves straight away via `PATCH /api/v1/me`.
+4. **Community terms** (`CommunityTerms`): gold left-border list with "agreed" and the date; if a review is needed, each term in full with a tick box, then "Agree to the terms" (`PATCH /api/v1/me { acceptTerms: true }`).
+5. **Account** (`AccountSettings`): change password (`POST /api/profile/password`; this browser stays signed in, others are signed out) and delete account (password confirm, `DELETE /api/v1/me`, then sign out to the home page).
+- `?review=1` (after a password reset) shows a notice at the top.
 
 ### Authentication
 - **Login (`app/login/page.js`):** Form for email/Instagram + password; card layout with CTA to register.
