@@ -51,6 +51,19 @@ const nextConfig = {
       allowedOrigins: allowedOriginsEnv
     }
   },
+  // Test copies (dev, UAT, *.workers.dev) must not be indexed by search engines.
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: '(dev|uat)\\..*|.*\\.workers\\.dev' }],
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]
+      }
+    ];
+  },
+  async rewrites() {
+    return [{ source: '/favicon.ico', destination: '/icons/favicon.ico' }];
+  },
   images: {
     // Pinstripe already serves sized images, and Workers has no image optimiser.
     unoptimized: true,

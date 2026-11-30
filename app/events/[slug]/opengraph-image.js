@@ -116,7 +116,9 @@ function renderOgCard({ logo, title, subtitle, detail, coverData }) {
     ),
     {
       width: size.width,
-      height: size.height
+      height: size.height,
+      // Generating one takes 2–3 s of CPU; keep each for an hour.
+      headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=3600' }
     }
   );
 }

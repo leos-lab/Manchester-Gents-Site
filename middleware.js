@@ -139,6 +139,15 @@ async function hasBetaAccess(req) {
 export async function middleware(req) {
   const { pathname, searchParams } = req.nextUrl;
 
+  // manchestergents.com → www.manchestergents.com (sign-in cookies live on www).
+  if (requestHost(req.headers).split(':')[0] === 'manchestergents.com') {
+    const url = req.nextUrl.clone();
+    url.host = 'www.manchestergents.com';
+    url.protocol = 'https:';
+    url.port = '';
+    return NextResponse.redirect(url, 308);
+  }
+
   if (INTERNAL_STATUS_PATH.test(pathname) || STATIC_PUBLIC_PATH.test(pathname)) {
     return NextResponse.next();
   }

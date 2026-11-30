@@ -54,12 +54,17 @@
     },
     "prod": {
       "name": "mg-site",
-      "routes": [],
+      // Cutover only (Leo's go-ahead): deploying prod takes both hostnames.
+      // The middleware redirects the bare domain to www.
+      "routes": [
+        { "pattern": "www.manchestergents.com", "custom_domain": true },
+        { "pattern": "manchestergents.com", "custom_domain": true }
+      ],
       "workers_dev": false,
       "preview_urls": false,
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "HYPERDRIVE_ID_PROD", "localConnectionString": "postgresql://localhost:5432/manchester_gents_prod" }],
       "vars": {
-        "NEXTAUTH_URL": "https://manchestergents.com",
+        "NEXTAUTH_URL": "https://www.manchestergents.com",
         "CHAT_SERVER_URL": "wss://chat.manchestergents.com/ws",
         "EMAIL_FROM": "Manchester Gents <info@manchestergents.com>",
         "SMTP_HOST": "heracles.mxrouting.net",

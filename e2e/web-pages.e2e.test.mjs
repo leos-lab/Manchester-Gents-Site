@@ -76,3 +76,18 @@ test('signed in: a member page does not expose admin tools', { skip }, async () 
   const res = await get('/admin');
   assert.notEqual(res.status, 200, '/admin must not render for a member');
 });
+
+test('favicon and web manifest are served', async () => {
+  const icon = await fetch(`${s.baseUrl}/favicon.ico`);
+  assert.equal(icon.status, 200);
+  const manifest = await fetch(`${s.baseUrl}/manifest.webmanifest`);
+  assert.equal(manifest.status, 200);
+  assert.equal((await manifest.json()).short_name, 'MCR Gents');
+});
+
+test('test copies of the site ask search engines not to index them', async () => {
+  const host = new URL(s.baseUrl).hostname;
+  if (!/^(dev|uat)\.|\.workers\.dev$/.test(host)) return;
+  const res = await fetch(`${s.baseUrl}/`, { redirect: 'manual' });
+  assert.match(res.headers.get('x-robots-tag') || '', /noindex/);
+});
