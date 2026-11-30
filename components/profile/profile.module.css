@@ -120,7 +120,6 @@
 .textButton:focus-visible,
 .input:focus-visible,
 .textarea:focus-visible,
-.switch:focus-visible,
 .choice input:focus-visible + span,
 .check input:focus-visible {
   outline: 2px solid var(--color-gold);
@@ -271,67 +270,30 @@
   box-shadow: none;
 }
 
-/* Photo preferences */
-.toggles {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-width: 44rem;
-}
-
-.toggleRow {
+/* Photography notice: when you agreed, and a link to read it again */
+.agreed {
   display: flex;
-  align-items: flex-start;
-  gap: 0.9rem;
-  padding: 0.85rem 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.85rem;
+  font-size: 1rem;
+  line-height: 1.55;
 }
 
-.toggleText {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.98rem;
+.goldLink {
+  color: var(--color-gold);
+  text-decoration: none;
 }
 
-.switch {
-  flex: none;
-  position: relative;
-  width: 2.6rem;
-  height: 1.5rem;
-  margin-top: 0.05rem;
-  padding: 0;
-  border: none;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.15);
-  cursor: pointer;
-  transition: background-color 0.2s ease;
+.goldLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.switch::after {
-  content: '';
-  position: absolute;
-  top: 0.2rem;
-  left: 0.2rem;
-  width: 1.1rem;
-  height: 1.1rem;
-  border-radius: 50%;
-  background: var(--color-body);
-  transition: transform 0.2s ease, background-color 0.2s ease;
-}
-
-.switch[aria-checked='true'] {
-  background: var(--color-gold);
-}
-
-.switch[aria-checked='true']::after {
-  transform: translateX(1.1rem);
-  background: var(--color-navy);
-}
-
-.switch:disabled {
-  opacity: 0.55;
-  cursor: default;
+.goldLink:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+  border-radius: 2px;
 }
 
 /* Community terms */
@@ -400,9 +362,7 @@
 @media (prefers-reduced-motion: reduce) {
   .primary,
   .secondary,
-  .danger,
-  .switch,
-  .switch::after {
+  .danger {
     transition: none;
   }
 }

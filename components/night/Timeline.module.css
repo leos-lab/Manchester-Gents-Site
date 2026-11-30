@@ -1,0 +1,33 @@
+.tl {
+  composes: tokens from './night.module.css';
+  margin: 0 0 30px;
+  padding: 0;
+  list-style: none;
+  border-left: 1.5px solid var(--night-gold);
+  color: var(--night-cream);
+}
+
+.item {
+  position: relative;
+  padding: 0 0 16px 24px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.item::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--night-navy);
+  box-shadow: 0 0 0 1.5px var(--night-gold);
+}
+
+.time {
+  display: block;
+  font-weight: 600;
+  color: var(--night-gold);
+}

@@ -8,7 +8,7 @@ import { getDisplayName } from '@/lib/displayName';
 import { eventsAttendedWhere } from '@/lib/publicProfile';
 import ProfileHeader from '@/components/profile/ProfileHeader';
 import ProfileDetails from '@/components/profile/ProfileDetails';
-import PhotoPreferences from '@/components/profile/PhotoPreferences';
+import PhotographyNoticeStatus from '@/components/profile/PhotographyNoticeStatus';
 import CommunityTerms from '@/components/profile/CommunityTerms';
 import AccountSettings from '@/components/profile/AccountSettings';
 import styles from './page.module.css';
@@ -53,11 +53,8 @@ export default async function ProfilePage(props) {
         termsGuidelines: true,
         termsAgreed: true,
         termsSignedAt: true,
-        generalPhotoConsent: true,
-        groupFaceConsent: true,
-        otherFaceConsent: true,
-        taggingConsent: true,
-        consentUpdatedAt: true
+        consentUpdatedAt: true,
+        photoNoticeAgreedAt: true
       }
     }),
     prisma.eventSignup.count({ where: eventsAttendedWhere(session.user.id) })
@@ -67,7 +64,7 @@ export default async function ProfilePage(props) {
     redirect('/register');
   }
 
-  const { avatarUrl, bio, createdAt, generalPhotoConsent, groupFaceConsent, otherFaceConsent, taggingConsent, ...details } = user;
+  const { avatarUrl, bio, createdAt, photoNoticeAgreedAt, ...details } = user;
   const detailsForClient = {
     ...details,
     termsSignedAt: iso(user.termsSignedAt),
@@ -96,7 +93,7 @@ export default async function ProfilePage(props) {
           initialBio={bio}
         />
         <ProfileDetails user={detailsForClient} />
-        <PhotoPreferences initial={{ generalPhotoConsent, groupFaceConsent, otherFaceConsent, taggingConsent }} />
+        <PhotographyNoticeStatus agreedAt={iso(photoNoticeAgreedAt)} />
         <CommunityTerms user={detailsForClient} />
         <AccountSettings />
       </main>

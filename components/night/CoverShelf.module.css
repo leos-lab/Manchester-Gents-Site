@@ -1,0 +1,167 @@
+.shelf {
+  composes: tokens from './night.module.css';
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cols2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cols3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cols5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cols6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.item {
+  min-width: 0;
+}
+
+.issue {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--night-deep);
+  color: var(--night-cream);
+  text-decoration: none;
+}
+
+.picture {
+  z-index: -2;
+}
+
+.issue::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.35), transparent 35%, rgba(20, 29, 41, 0.75));
+}
+
+/* A night still to come: a gold outline, over the picture. */
+.soon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--night-gold);
+  pointer-events: none;
+}
+
+.title {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  font-family: var(--night-heading);
+  font-size: 34px;
+  line-height: 0.86;
+  letter-spacing: 0.01em;
+  color: var(--night-gold);
+  overflow-wrap: break-word;
+}
+
+.meta {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--night-cream);
+}
+
+.highlight {
+  color: var(--night-gold);
+}
+
+.small .title {
+  font-size: 24px;
+}
+
+.cols6 .title {
+  font-size: 26px;
+}
+
+.small .meta {
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+}
+
+.linked:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 3px;
+}
+
+.linked:hover::after {
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.2), transparent 35%, rgba(20, 29, 41, 0.7));
+}
+
+@media (max-width: 900px) {
+  .cols5,
+  .cols6 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .shelf,
+  .cols4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  /* Five or six across on a desktop: three on a phone. */
+  .cols3,
+  .cols5,
+  .cols6 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .title,
+  .small .title,
+  .cols6 .title {
+    font-size: 26px;
+  }
+
+  .cols3 .title,
+  .cols5 .title,
+  .cols6 .title {
+    font-size: 20px;
+  }
+
+  .title {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+  }
+
+  .meta {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    font-size: 12px;
+  }
+}

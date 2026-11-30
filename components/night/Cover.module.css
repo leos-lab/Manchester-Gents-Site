@@ -1,0 +1,170 @@
+.cover {
+  composes: tokens from './night.module.css';
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  background: var(--night-navy);
+  color: var(--night-cream);
+}
+
+.hero {
+  min-height: 640px;
+}
+
+.short {
+  min-height: 480px;
+}
+
+.band {
+  min-height: 300px;
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+/* Dark at the top for the nav, clear in the middle, navy at the foot so the
+   cover runs straight into the page. */
+.picture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(20, 29, 41, 0.55) 0%,
+    rgba(20, 29, 41, 0.05) 35%,
+    rgba(20, 29, 41, 0.85) 78%,
+    var(--night-navy) 100%
+  );
+}
+
+.short .picture::after {
+  background: linear-gradient(
+    180deg,
+    rgba(20, 29, 41, 0.55) 0%,
+    rgba(20, 29, 41, 0.05) 35%,
+    rgba(20, 29, 41, 0.85) 80%,
+    var(--night-navy) 100%
+  );
+}
+
+.band .picture::after {
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.55) 0%, rgba(20, 29, 41, 0.15) 40%, var(--night-navy) 100%);
+}
+
+.top {
+  position: relative;
+  z-index: 3;
+}
+
+.credit {
+  position: absolute;
+  z-index: 3;
+  top: 20px;
+  right: var(--night-gutter);
+  max-width: min(26rem, 60%);
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: right;
+  color: rgba(247, 244, 237, 0.65);
+}
+
+.creditUnderTop {
+  top: 84px;
+}
+
+.body {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+  align-items: end;
+  padding: 0 var(--night-gutter) 46px;
+}
+
+.withAside {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+.band .body {
+  padding-bottom: 26px;
+}
+
+.words {
+  min-width: 0;
+}
+
+.aside {
+  font-size: 15px;
+  line-height: 1.7;
+  text-align: right;
+  color: var(--night-mute);
+}
+
+.asideTitle {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--night-cream);
+}
+
+/* A small square: chat rooms, notifications, "what's next". */
+.thumb {
+  --night-bokeh: 0.3px;
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--cover-thumb, 46px);
+  aspect-ratio: var(--cover-thumb-ratio, 1);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .withAside {
+    grid-template-columns: minmax(0, 1fr) 220px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero {
+    min-height: clamp(540px, 86svh, 700px);
+  }
+
+  .short {
+    min-height: 440px;
+  }
+
+  .band {
+    min-height: 250px;
+  }
+
+  .body,
+  .withAside {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding-bottom: 30px;
+  }
+
+  .aside {
+    text-align: left;
+  }
+
+  .credit {
+    top: 14px;
+    font-size: 12px;
+  }
+
+  .creditUnderTop {
+    top: 70px;
+  }
+}

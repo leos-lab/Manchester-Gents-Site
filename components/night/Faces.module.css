@@ -1,0 +1,103 @@
+.faces {
+  composes: tokens from './night.module.css';
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 64px);
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.face {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--night-mute);
+}
+
+.link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.link:hover .name {
+  color: var(--night-cream);
+}
+
+.link:hover .disc {
+  box-shadow: 0 0 0 1.5px var(--night-gold);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 3px;
+}
+
+.disc {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #3c5272;
+  box-shadow: 0 0 0 1.5px var(--night-ring);
+}
+
+.t2 {
+  background: #4f6079;
+}
+
+.t3 {
+  background: #45506a;
+}
+
+.name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgba(247, 244, 237, 0.5);
+}
+
+/* The small overlapping stack. */
+.stack {
+  display: inline-flex;
+  margin-bottom: 8px;
+}
+
+.stackDisc {
+  display: block;
+  width: 34px;
+  height: 34px;
+  margin-left: -10px;
+  border-radius: 50%;
+  border: 2px solid #1c2837;
+  object-fit: cover;
+  background: #3c5272;
+}
+
+.stackDisc:first-child {
+  margin-left: 0;
+}
+
+.stackDisc.t2 {
+  background: #55667f;
+}
+
+.stackDisc.t3 {
+  background: #46506a;
+}
+
+@media (max-width: 640px) {
+  .faces {
+    gap: 14px;
+  }
+}

@@ -1,38 +1,22 @@
-// End-to-end: the profile page's account endpoints, called with the app token
-// (both accept the website session too). Photo preferences on member A;
-// password change on member B, which is always put back to the password in
-// the e2e env file, even if a test fails half way. Account deletion isn't
-// tested: it would remove the shared test member.
+// End-to-end: the profile page's password change, called with the app token
+// (it accepts the website session too), on member B, which is always put back
+// to the password in the e2e env file, even if a test fails half way. Account
+// deletion isn't tested: it would remove the shared test member. (The photo
+// preferences tests went with the switches: the photography notice replaced
+// them.)
 //
 //   npm run test:e2e
-import { test, before, after } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSettings, api, login } from './lib.mjs';
 
 const s = loadSettings();
 const skip = !s.ready && `test members not set in ${s.file}`;
-const ctx = {};
 
-const PREFS = ['generalPhotoConsent', 'groupFaceConsent', 'otherFaceConsent', 'taggingConsent'];
 const TEMP_PASSWORD = `e2e-temp-${Date.now().toString(36)}`;
-
-before(async () => {
-  if (skip) return;
-  ctx.a = await login(s.baseUrl, s.a.email, s.a.password);
-  ctx.A = api(s.baseUrl, ctx.a.token);
-  const { json } = await ctx.A('GET', '/api/v1/me');
-  ctx.originalPrefs = json.me.photoConsents;
-});
 
 after(async () => {
   if (skip) return;
-  // Photo preferences back as they were (a never-answered one stays false).
-  if (ctx.originalPrefs) {
-    const restore = Object.fromEntries(
-      PREFS.filter((k) => typeof ctx.originalPrefs[k] === 'boolean').map((k) => [k, ctx.originalPrefs[k]])
-    );
-    if (Object.keys(restore).length) await ctx.A('PATCH', '/api/v1/me', restore);
-  }
   // B's password: if it's still the temporary one, change it back.
   const original = await api(s.baseUrl)('POST', '/api/v1/auth/login', { identifier: s.b.email, password: s.b.password });
   if (original.status === 200) return;
@@ -46,34 +30,6 @@ after(async () => {
     newPassword: s.b.password
   });
   if (back.status !== 200) console.error(`Restoring B's password failed: ${back.status} ${back.json?.error}. Run node e2e/setup.mjs.`);
-});
-
-test('photo preferences: update and read back', { skip }, async () => {
-  assert.ok(ctx.originalPrefs, '/api/v1/me returns photoConsents');
-  for (const key of PREFS) assert.ok(key in ctx.originalPrefs, `photoConsents.${key}`);
-
-  // Flip each one (never answered counts as off).
-  const next = Object.fromEntries(PREFS.map((k) => [k, ctx.originalPrefs[k] !== true]));
-  const startedAt = Date.now();
-  const patched = await ctx.A('PATCH', '/api/v1/me', next);
-  assert.equal(patched.status, 200, patched.json?.error);
-  assert.deepEqual(patched.json.me.photoConsents, next);
-
-  const again = await ctx.A('GET', '/api/v1/me');
-  assert.deepEqual(again.json.me.photoConsents, next);
-  assert.ok(new Date(again.json.me.consentUpdatedAt).getTime() >= startedAt - 60_000, 'consentUpdatedAt is set');
-
-  // One at a time leaves the others alone.
-  const one = await ctx.A('PATCH', '/api/v1/me', { taggingConsent: !next.taggingConsent });
-  assert.equal(one.status, 200);
-  assert.deepEqual(one.json.me.photoConsents, { ...next, taggingConsent: !next.taggingConsent });
-});
-
-test('photo preferences: only true or false is accepted', { skip }, async () => {
-  const bad = await ctx.A('PATCH', '/api/v1/me', { generalPhotoConsent: 'yes' });
-  assert.equal(bad.status, 400);
-  const anon = await api(s.baseUrl)('PATCH', '/api/v1/me', { generalPhotoConsent: true });
-  assert.equal(anon.status, 401);
 });
 
 test('change password: refused without sign-in, with the wrong password or a short one', { skip }, async () => {

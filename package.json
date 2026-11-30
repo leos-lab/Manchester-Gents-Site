@@ -12,6 +12,7 @@
     "prisma:migrate": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "prisma:seed": "node prisma/seed.js",
+    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"test/**/*.test.mjs\"",
     "test:e2e": "node --test --test-concurrency=1 e2e/*.e2e.test.mjs",
     "test:e2e:setup": "node e2e/setup.mjs",
     "test:e2e:local": "bash e2e/run-local.sh",

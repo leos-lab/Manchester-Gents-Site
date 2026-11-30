@@ -143,6 +143,10 @@ model EventSignup {
   specialRequests         String?
   // Still written by the old Make.com scenario (/api/event-action-message).
   actionRequiredMessageId String?
+  // The door list: when the member was ticked off on arrival, and by which
+  // admin (a User id, kept as plain text so removing the admin keeps the record).
+  checkedInAt             DateTime?
+  checkedInById           String?
   createdAt               DateTime     @default(now())
 
   @@unique([eventId, userId])
