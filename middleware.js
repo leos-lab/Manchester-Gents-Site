@@ -77,7 +77,8 @@ async function getPhotoNoticeState(req) {
 
 // Maintenance (see lib/health.js; middleware can't import Prisma, so the
 // switch is read here too). The app shows its maintenance screen for this reply.
-const MAINTENANCE_SWITCH_ON = ['1', 'true', 'on'].includes(String(process.env.MAINTENANCE_MODE || '').toLowerCase());
+// Read per request: on Cloudflare Workers, env vars aren't set yet when this module loads.
+const maintenanceSwitchOn = () => ['1', 'true', 'on'].includes(String(process.env.MAINTENANCE_MODE || '').toLowerCase());
 
 function maintenanceJson() {
   return NextResponse.json(
@@ -120,7 +121,7 @@ export async function middleware(req) {
   }
 
   const isApi = pathname.startsWith('/api/');
-  if (MAINTENANCE_SWITCH_ON && pathname.startsWith('/api/v1/')) {
+  if (maintenanceSwitchOn() && pathname.startsWith('/api/v1/')) {
     return maintenanceJson();
   }
 

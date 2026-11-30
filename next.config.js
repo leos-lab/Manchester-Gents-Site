@@ -43,6 +43,8 @@ process.env.NEXTAUTH_URL = primaryOrigin;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Only loaded on Cloudflare Workers (lib/email.js); it imports cloudflare:sockets.
+  serverExternalPackages: ['worker-mailer'],
   experimental: {
     serverActions: {
       // Support multiple domains for NextAuth/Server Actions (comma-separated)
@@ -50,6 +52,8 @@ const nextConfig = {
     }
   },
   images: {
+    // Pinstripe already serves sized images, and Workers has no image optimiser.
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'https',
@@ -60,3 +64,8 @@ const nextConfig = {
 };
 
 module.exports = nextConfig;
+
+// `next dev` gets the Cloudflare bindings (Hyperdrive etc.) from wrangler.jsonc.
+if (process.env.CF_DEV === '1') {
+  require('@opennextjs/cloudflare').initOpenNextCloudflareForDev();
+}

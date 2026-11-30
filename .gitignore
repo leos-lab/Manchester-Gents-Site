@@ -21,3 +21,8 @@ public/uploads
 *.p8
 *.p12
 *.mobileprovision
+
+# Cloudflare Workers (OpenNext) build output
+.open-next/
+.wrangler/
+.dev.vars*

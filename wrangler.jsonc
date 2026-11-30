@@ -1,0 +1,67 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Manchester Gents website on Cloudflare Workers (OpenNext). One Worker per
+  // environment: dev (top level), uat, prod. See documentation/HOSTING-PLAN.md.
+  //   npm run cf:deploy:dev | cf:deploy:uat | cf:deploy:prod
+  // Secrets (wrangler secret put NAME [--env uat|prod]): NEXTAUTH_SECRET,
+  // CHAT_TOKEN_SECRET, PINSTRIPE_MANAGEMENT_TOKEN, SMTP_USER, SMTP_PASS,
+  // EXPO_ACCESS_TOKEN (optional).
+  "main": ".open-next/worker.js",
+  "name": "mg-site-dev",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "preview_urls": false,
+  // Postgres on PinstripeHQ DB (db.pinstripehq.com) through Hyperdrive.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "HYPERDRIVE_ID_DEV",
+      // Only for `CF_DEV=1 next dev` / `opennextjs-cloudflare preview` on the Mac.
+      "localConnectionString": "postgresql://localhost:5432/manchester_gents_dev"
+    }
+  ],
+  "vars": {
+    "NEXTAUTH_URL": "https://dev.manchestergents.com",
+    "CHAT_SERVER_URL": "wss://chat-dev.manchestergents.com/ws",
+    "EMAIL_FROM": "Manchester Gents <dev@manchestergents.com>",
+    "SMTP_HOST": "heracles.mxrouting.net",
+    "SMTP_PORT": "465",
+    "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
+    "MAINTENANCE_MODE": "0"
+  },
+  "env": {
+    "uat": {
+      "name": "mg-site-uat",
+      "workers_dev": true,
+      "preview_urls": false,
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "HYPERDRIVE_ID_UAT" }],
+      "vars": {
+        "NEXTAUTH_URL": "https://uat.manchestergents.com",
+        "CHAT_SERVER_URL": "wss://chat-uat.manchestergents.com/ws",
+        "EMAIL_FROM": "Manchester Gents <uat@manchestergents.com>",
+        "SMTP_HOST": "heracles.mxrouting.net",
+        "SMTP_PORT": "465",
+        "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
+        "MAINTENANCE_MODE": "0"
+      }
+    },
+    "prod": {
+      "name": "mg-site",
+      "workers_dev": false,
+      "preview_urls": false,
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "HYPERDRIVE_ID_PROD" }],
+      "vars": {
+        "NEXTAUTH_URL": "https://manchestergents.com",
+        "CHAT_SERVER_URL": "wss://chat.manchestergents.com/ws",
+        "EMAIL_FROM": "Manchester Gents <info@manchestergents.com>",
+        "SMTP_HOST": "heracles.mxrouting.net",
+        "SMTP_PORT": "465",
+        "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
+        "MAINTENANCE_MODE": "0"
+      }
+    }
+  }
+}
