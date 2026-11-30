@@ -53,11 +53,17 @@ Status 2026-11-30: items 1 and 2 committed on `dev` (`7dc37cf`, `b1088a5`) and p
 - ✅ Image optimisation off; `MAINTENANCE_MODE` is read per request.
 - ✅ `npm run cf:e2e:local`: the built Worker in local workerd, on the dev DB → **34/36 pass** (2 maintenance skips).
 - Upload size 3.5 MB gzip: needs **Workers Paid** (free plan limit is 3 MB).
-- [ ] Leo: `npx wrangler login`, then confirm the account is on Workers Paid.
-- [ ] Then:
-  - create Hyperdrive configs (dev/uat/prod) and put Worker secrets
-  - deploy dev to workers.dev and run e2e against it
-  - send a test email through MXroute
+- ✅ Logged in (Leo); Workers Paid.
+- ✅ **Dev Worker live at https://mg-site-dev.leoleung.workers.dev** (dev DB, dev chat).
+  - Hyperdrive `mg-dev` (`78c3d0389a424840b4c6839d75996453`).
+  - Secrets come from the N100 and 1Password; `NEXTAUTH_SECRET` is new.
+  - e2e 34/36 pass (2 maintenance skips), three runs in a row.
+  - Reset email sent through MXroute.
+- Lessons, for the UAT and prod Hyperdrives:
+  - **Turn caching off** (`--caching-disabled true`). Otherwise reads right after a write come back stale.
+  - Point Hyperdrive at the **transaction-mode pool** (`manchester_gents_<env>`, the `DATABASE_URL` database), not `_direct`. The `_direct` pools are session mode with 5 connections, and Hyperdrive filled them (PgBouncer `query_wait_timeout`).
+  - worker-mailer: import `worker-mailer/dist/index.mjs` (its CommonJS build breaks in a Worker), and pass addresses as `{ name, email }`.
+- [ ] UAT and prod: Hyperdrive configs, secrets, Workers.
 - [ ] Cache the middleware's settings lookups (below).
 - [ ] Add the Workers hostnames to Pinstripe `CORS_ALLOWED_ORIGINS` and chat `ALLOWED_ORIGINS`.
 - Website sessions: `NEXTAUTH_SECRET` can't be read back from Vercel, so the Workers sites get new ones. Members are signed out of the **website** once at cutover; app tokens use `CHAT_TOKEN_SECRET` and are unaffected.
