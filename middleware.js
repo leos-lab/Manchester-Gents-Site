@@ -25,6 +25,21 @@ function internalFetch(req, pathname) {
   return fetch(url.toString(), { cache: 'no-store', headers, redirect: 'manual' });
 }
 
+// Site-wide settings (coming soon, photo notice, session version) are the same
+// for every visitor, so each server instance keeps them for a few seconds
+// instead of asking its own API on every request. Failed reads (database
+// down) are never kept. "Log everyone out" can take up to SETTINGS_TTL_MS.
+const SETTINGS_TTL_MS = 10_000;
+const settingsCache = new Map();
+async function cachedSetting(req, name, load) {
+  const key = `${req.nextUrl.host}:${name}`;
+  const hit = settingsCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.value;
+  const value = await load();
+  if (value && !value.unavailable) settingsCache.set(key, { value, expires: Date.now() + SETTINGS_TTL_MS });
+  return value;
+}
+
 // If the settings can't be read on a preview deployment, don't gate: the
 // coming-soon page reads the database directly and would bounce visitors
 // straight back, causing a redirect loop. Production still fails closed.
@@ -33,7 +48,11 @@ const IS_PREVIEW = (process.env.VERCEL_ENV || process.env.NEXT_PUBLIC_VERCEL_ENV
 const FALLBACK_COMING_SOON_ENABLED = process.env.NEXT_PUBLIC_COMING_SOON !== 'false';
 const FALLBACK_DISABLE_AT_MS = parseDateToMs(process.env.NEXT_PUBLIC_COMING_SOON_DISABLE_AT);
 
-async function getComingSoonState(req) {
+function getComingSoonState(req) {
+  return cachedSetting(req, 'coming-soon', () => loadComingSoonState(req));
+}
+
+async function loadComingSoonState(req) {
   const fallback = {
     enabled: IS_PREVIEW ? false : FALLBACK_COMING_SOON_ENABLED,
     disableAtMs: FALLBACK_DISABLE_AT_MS,
@@ -58,8 +77,12 @@ async function getComingSoonState(req) {
   }
 }
 
-async function getPhotoNoticeState(req) {
-  const fallback = { enabled: !IS_PREVIEW, updatedAtMs: null };
+function getPhotoNoticeState(req) {
+  return cachedSetting(req, 'photo-notice', () => loadPhotoNoticeState(req));
+}
+
+async function loadPhotoNoticeState(req) {
+  const fallback = { enabled: !IS_PREVIEW, updatedAtMs: null, unavailable: true };
   try {
     const res = await internalFetch(req, '/api/photo-notice');
     if (!res.ok) {
@@ -143,16 +166,18 @@ export async function middleware(req) {
     pathname.startsWith('/api/coming-soon') ||
     STATIC_PUBLIC_PATH.test(pathname);
 
-  let currentSessionVersion = null;
-  try {
-    const versionRes = await internalFetch(req, '/api/session-version');
-    if (versionRes.ok) {
-      const data = await versionRes.json();
-      currentSessionVersion = data?.version || null;
-    }
-  } catch (error) {
-    currentSessionVersion = null;
-  }
+  const currentSessionVersion = (
+    await cachedSetting(req, 'session-version', async () => {
+      try {
+        const versionRes = await internalFetch(req, '/api/session-version');
+        if (!versionRes.ok) return { version: null, unavailable: true };
+        const data = await versionRes.json();
+        return data?.version ? { version: data.version } : { version: null, unavailable: true };
+      } catch (error) {
+        return { version: null, unavailable: true };
+      }
+    })
+  ).version;
 
   let token = null;
   if (process.env.NEXTAUTH_SECRET) {
