@@ -109,7 +109,7 @@ export function EventDetail({ id, embedded = false }) {
   const closed = Boolean(event.signupDeadline) && new Date(event.signupDeadline) < now;
   const full = event.spotsLeft === 0 && !going;
   const actions = coverActions(event, { now, status, canChat: event.canChat });
-  const aside = coverAside(event, { now, status });
+  const aside = coverAside(event, { now, status, photos: event.photoCount ?? null });
   const guests = event.attendees || [];
   const count = event.attendeeCount || 0;
   const wide = width >= 640;

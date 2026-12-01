@@ -1,65 +1,121 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../src/lib/api';
-import { useAuth } from '../src/context/AuthContext';
-import { loadEvenings } from '../src/lib/evenings';
-import { nightsCount } from '../src/lib/eveningsTally';
-import { memberSince } from '../src/lib/format';
+import { nightName } from '../src/lib/tonight';
+import { Chip } from '../src/components/Chip';
 import { NightSentence, Portrait } from '../src/components/night';
 import { colors, space, MAX_CONTENT_WIDTH } from '../src/theme';
 
 const GAP_X = 14;
-const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 
-// The members wall: portraits of the gents you've met (a gold dot means
-// you've been to a night together), and a search for everyone else. The app
-// API has no members directory yet, so the wall starts from the gents you've
-// met and search finds the rest.
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// The members wall, as on the website: every gent's portrait (a gold dot
+// means you've been to a night together), filtered to everyone, new members,
+// the gents you've met or who's going to the next night, and a search by name
+// or Instagram. GET /api/v1/members, 60 at a time. Open it on a filter with
+// /members?filter=met.
+const FILTERS = ['everyone', 'new', 'met', 'going'];
+
 export default function Members() {
   const router = useRouter();
-  const { user } = useAuth();
+  const params = useLocalSearchParams();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [evenings, setEvenings] = useState(null);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState(null);
-  const [searching, setSearching] = useState(false);
+  const [filter, setFilter] = useState(FILTERS.includes(params.filter) ? params.filter : 'everyone');
+  const [page, setPage] = useState(null); // { members, total, nextCursor, ... } for the current filter + search
+  const [club, setClub] = useState(null); // { total, met, nextNight } from the last unfiltered load
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const ticket = useRef(0);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (user?.id) loadEvenings(user.id).then(setEvenings).catch(() => setEvenings({ nights: [], gentsMet: [] }));
-    }, [user?.id])
+  const q = query.trim().replace(/^@/, '');
+  const search = q.length >= 2 ? q : '';
+
+  const load = useCallback(
+    async ({ cursor = null } = {}) => {
+      const mine = cursor ? ticket.current : ++ticket.current;
+      setLoading(true);
+      try {
+        const reply = await api.members({ filter, q: search, cursor });
+        if (mine !== ticket.current) return;
+        setError(null);
+        setClub((c) => ({
+          total: reply.clubTotal ?? c?.total ?? null,
+          met: reply.metCount,
+          nextNight: reply.nextNight
+        }));
+        setPage((p) => {
+          if (!cursor || !p) return reply;
+          const seen = new Set(p.members.map((m) => m.id));
+          return { ...reply, members: [...p.members, ...reply.members.filter((m) => !seen.has(m.id))] };
+        });
+      } catch (e) {
+        if (mine === ticket.current) setError(e.message);
+      } finally {
+        if (mine === ticket.current) setLoading(false);
+      }
+    },
+    [filter, search]
   );
 
-  // Search as you type (two letters or more), a moment after the last key.
+  // A new filter or search starts again from the top (search a moment after the last key).
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) {
-      setResults(null);
-      return undefined;
-    }
-    setSearching(true);
-    const timer = setTimeout(() => {
-      api
-        .searchMembers(q)
-        .then(({ members }) => setResults(members))
-        .catch(() => setResults([]))
-        .finally(() => setSearching(false));
-    }, 250);
+    const timer = setTimeout(() => load(), search ? 250 : 0);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [load, search]);
 
-  const metById = new Map((evenings?.gentsMet || []).map((g) => [g.member.id, g]));
-  const searchingNow = results !== null;
-  const people = searchingNow
-    ? results.map((m) => ({ member: m, nights: metById.get(m.id)?.nights || 0 }))
-    : (evenings?.gentsMet || []).map((g) => ({ member: g.member, nights: g.nights }));
+  // Back on the wall: refresh what's shown (the reply may come from the 60 s cache).
+  const latestLoad = useRef(load);
+  latestLoad.current = load;
+  const loaded = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (loaded.current) latestLoad.current();
+      loaded.current = true;
+    }, [])
+  );
+
+  const more = () => {
+    if (!loading && page?.nextCursor) load({ cursor: page.nextCursor });
+  };
+
   const inner = Math.min(width - insets.left - insets.right, MAX_CONTENT_WIDTH + 200) - 44;
   const columns = inner >= 900 ? 6 : inner >= 640 ? 5 : inner >= 420 ? 4 : 3;
   const tile = Math.floor((inner - GAP_X * (columns - 1)) / columns);
-  const metCount = evenings?.gentsMet.length || 0;
+  const metCount = club?.met || 0;
+  const next = club?.nextNight || null;
+  const chips = [
+    { key: 'everyone', label: 'Everyone' },
+    { key: 'new', label: 'New' },
+    { key: 'met', label: 'Been to a night with you' },
+    next ? { key: 'going', label: `Going to ${nightName(next.title)}` } : null
+  ].filter(Boolean);
+
+  const sentence = !club
+    ? ' '
+    : club.total
+      ? metCount
+        ? `${club.total} members. You’ve met ${metCount} of them.`
+        : `${club.total} members. You’ll meet them at the nights.`
+      : metCount
+        ? `You’ve met ${plural(metCount, 'gent', 'gents')} so far.`
+        : 'Your first night is where it starts.';
+
+  const empty = search
+    ? `No one matches “${search}”. Try a first name or an Instagram username.`
+    : filter === 'met'
+      ? 'Once you’ve been to a night, the gents you met will be here.'
+      : filter === 'new'
+        ? 'No one has joined in the last month.'
+        : filter === 'going'
+          ? `No one else is going to ${nightName(next?.title)} yet.`
+          : 'No members to show yet.';
+
+  const shown = page?.members || [];
 
   return (
     <>
@@ -84,48 +140,72 @@ export default function Members() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.content, { paddingLeft: 22 + insets.left, paddingRight: 22 + insets.right }]}
-        data={people}
+        data={shown}
         numColumns={columns}
-        keyExtractor={(p) => p.member.id}
+        keyExtractor={(m) => m.id}
         columnWrapperStyle={{ gap: GAP_X }}
+        onEndReached={more}
+        onEndReachedThreshold={0.6}
         ListHeaderComponent={
-          searchingNow ? null : (
-            <View style={styles.header}>
-              <NightSentence size={width >= 600 ? 56 : 40}>
-                {!evenings
-                  ? ' '
-                  : metCount
-                    ? `You’ve met ${NUMBER_WORDS[metCount] || metCount} ${metCount === 1 ? 'gent' : 'gents'} so far.`
-                    : 'Your first night is where it starts.'}
-              </NightSentence>
-              <Text style={styles.sub}>
-                {metCount
-                  ? 'A gold dot means you’ve been to a night together. Search by name to find everyone else.'
-                  : 'Everyone you meet at a night will be here. Search by name to find any member.'}
+          <View style={styles.header}>
+            {search ? null : (
+              <>
+                <NightSentence size={width >= 600 ? 56 : 40}>{sentence}</NightSentence>
+                <Text style={styles.sub}>
+                  {metCount
+                    ? 'A gold dot means you’ve been to a night together.'
+                    : 'Come to a night and the gents you meet get a gold dot here.'}
+                </Text>
+              </>
+            )}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+              {chips.map((chip) => (
+                <Chip
+                  key={chip.key}
+                  label={chip.label}
+                  tone={filter === chip.key ? 'gold' : 'default'}
+                  accessibilityLabel={`${chip.label}${filter === chip.key ? ', selected' : ''}`}
+                  onPress={() => {
+                    if (chip.key === filter) return;
+                    setPage(null);
+                    setFilter(chip.key);
+                  }}
+                />
+              ))}
+            </ScrollView>
+            {search && page && !loading ? (
+              <Text style={styles.sub} accessibilityLiveRegion="polite">
+                {page.total ? `${plural(page.total, 'member matches', 'members match')} “${search}”.` : null}
               </Text>
-            </View>
-          )
+            ) : null}
+          </View>
         }
         renderItem={({ item }) => (
           <Portrait
-            member={item.member}
-            met={item.nights > 0}
-            note={
-              item.nights
-                ? nightsCount(item.nights)
-                : item.member.memberSince
-                  ? `Joined in ${memberSince(item.member.memberSince)}`
-                  : null
-            }
+            member={item}
+            met={item.met}
+            note={item.note}
             width={tile}
-            onPress={() => router.push(`/member/${item.member.id}`)}
+            onPress={() => router.push(`/member/${item.id}`)}
           />
         )}
         ListEmptyComponent={
-          searching || (!evenings && !searchingNow) ? (
+          loading || !page ? (
             <ActivityIndicator color={colors.gold} style={styles.loading} />
-          ) : searchingNow ? (
-            <Text style={styles.empty}>No members match “{query.trim()}”.</Text>
+          ) : error ? (
+            <Text style={styles.empty}>{error}</Text>
+          ) : (
+            <Text style={styles.empty}>{empty}</Text>
+          )
+        }
+        ListFooterComponent={
+          shown.length && page?.nextCursor ? (
+            <View style={styles.footer}>
+              {loading ? <ActivityIndicator color={colors.gold} /> : null}
+              <Text style={styles.count}>
+                {shown.length} of {page.total} shown
+              </Text>
+            </View>
           ) : null
         }
       />
@@ -138,6 +218,9 @@ const styles = StyleSheet.create({
   content: { paddingTop: space.md, paddingBottom: 80, gap: 26, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 244, alignSelf: 'center' },
   header: { gap: space.sm, marginBottom: space.sm },
   sub: { color: colors.textMuted, fontSize: 16, lineHeight: 23 },
+  chips: { gap: space.sm, paddingVertical: space.sm },
   loading: { marginTop: space.xl },
-  empty: { color: colors.textMuted, fontSize: 16, textAlign: 'center', marginTop: space.xl }
+  empty: { color: colors.textMuted, fontSize: 16, textAlign: 'center', marginTop: space.xl },
+  footer: { alignItems: 'center', gap: space.sm, paddingTop: space.md },
+  count: { color: colors.textMuted, fontSize: 14 }
 });

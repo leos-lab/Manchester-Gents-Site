@@ -1,36 +1,75 @@
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
-import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib/publicProfile';
+import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
+import { EVENT_CARD_SELECT, toEventCard } from '@/lib/eventFields';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-// Member profile: name, avatar, bio, member since, events attended, and an
-// Instagram chip. No posts.
+const PAST_SHOWN = 9;
+const UPCOMING_SHOWN = 3;
+
+// Member profile: name, avatar, bio, member since, events attended, an
+// Instagram chip, and (as the website's profile) the nights you've shared:
+//   nightsTogether       event cards: nights you're both going to (soonest
+//                        first, at most 3), then nights you've both been to
+//                        (newest first, at most 9); each has isPast
+//   nightsTogetherCount  every past night you've both been to
+//   bothGoingCount       every upcoming night you're both going to
+// No posts. Three database queries, at once.
 export const GET = v1(async ({ params, user }) => {
-  const member = await prisma.user.findFirst({
-    where: { id: params.userId, isPlaceholder: false },
-    select: PUBLIC_MEMBER_SELECT
-  });
-  if (!member) throw new ApiError('Member not found.', 404);
-  const [eventsAttended, block] = await Promise.all([
-    prisma.eventSignup.count({ where: eventsAttendedWhere(member.id) }),
-    prisma.userBlock.findFirst({
-      where: {
-        OR: [
-          { blockerId: user.id, blockedId: member.id },
-          { blockerId: member.id, blockedId: user.id }
-        ]
-      },
-      select: { blockerId: true }
-    })
+  const id = params.userId;
+  const isMe = id === user.id;
+  const now = new Date();
+  const both = [
+    { attendees: { some: { userId: id, status: 'CONFIRMED' } } },
+    { attendees: { some: { userId: user.id, status: 'CONFIRMED' } } }
+  ];
+  const [member, block, shared] = await Promise.all([
+    prisma.user.findFirst({
+      where: { id, isPlaceholder: false },
+      select: {
+        ...PUBLIC_MEMBER_SELECT,
+        // Events attended, as eventsAttendedWhere (lib/publicProfile.js).
+        _count: { select: { eventsSignedUp: { where: { status: 'CONFIRMED', event: { startTime: { lt: now } } } } } }
+      }
+    }),
+    isMe
+      ? null
+      : prisma.userBlock.findFirst({
+          where: {
+            OR: [
+              { blockerId: user.id, blockedId: id },
+              { blockerId: id, blockedId: user.id }
+            ]
+          },
+          select: { blockerId: true }
+        }),
+    isMe
+      ? []
+      : prisma.event.findMany({
+          where: { published: true, AND: both },
+          orderBy: { startTime: 'desc' },
+          take: 200,
+          select: { ...EVENT_CARD_SELECT, _count: { select: { attendees: { where: { status: 'CONFIRMED' } } } } }
+        })
   ]);
+  if (!member) throw new ApiError('Member not found.', 404);
+
+  const past = shared.filter((e) => e.startTime < now);
+  const upcoming = shared.filter((e) => e.startTime >= now).reverse();
+  const card = (e) => ({ ...toEventCard(e, { myRsvp: 'CONFIRMED' }), isPast: e.startTime < now });
+  const { _count, ...profile } = member;
+
   return {
-    member: toPublicMember(member, {
-      eventsAttended,
-      isMe: member.id === user.id,
+    member: toPublicMember(profile, {
+      eventsAttended: _count.eventsSignedUp,
+      isMe,
       blockedByMe: block?.blockerId === user.id,
-      canMessage: member.id !== user.id && !block
+      canMessage: !isMe && !block,
+      nightsTogether: [...upcoming.slice(0, UPCOMING_SHOWN), ...past.slice(0, PAST_SHOWN)].map(card),
+      nightsTogetherCount: past.length,
+      bothGoingCount: upcoming.length
     })
   };
 });

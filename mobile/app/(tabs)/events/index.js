@@ -10,7 +10,7 @@ import { SplitView } from '../../../src/components/SplitView';
 import { EventDetail } from '../../../src/screens/EventDetail';
 import { useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
 import { CoverShelf, NightBand, NightStrip } from '../../../src/components/night';
-import { nightWhen, nightWhere, rsvpStatus, shelfDate, stripStatus } from '../../../src/lib/nights';
+import { nightWhen, nightWhere, shelfDate, shelfDetail, stripStatus } from '../../../src/lib/nights';
 import { useNights } from '../../../src/lib/useNights';
 
 // What's on: the nights to come as strips, each with its own cover (the next
@@ -88,7 +88,7 @@ export default function Events() {
                   layout="grid"
                   width={width}
                   columns={columns}
-                  items={past.map((e) => ({ event: e, date: shelfDate(e, now), detail: rsvpStatus(e) === 'CONFIRMED' ? 'You were there' : null }))}
+                  items={past.map((e) => ({ event: e, date: shelfDate(e, now), detail: shelfDetail(e) }))}
                   onOpen={(e) => router.push(`/gallery/${e.id}`)}
                 />
               </NightBand>

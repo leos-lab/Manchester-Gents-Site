@@ -3,12 +3,10 @@ import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from '
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { api } from '../../src/lib/api';
-import { useAuth } from '../../src/context/AuthContext';
 import { useChat } from '../../src/context/ChatContext';
 import { memberSince } from '../../src/lib/format';
-import { loadEvenings, nightsTogether } from '../../src/lib/evenings';
 import { shelfDate } from '../../src/lib/nights';
-import { numberWords } from '../../src/lib/tonight';
+import { nightName, numberWords } from '../../src/lib/tonight';
 import { Button } from '../../src/components/Button';
 import { Content } from '../../src/components/Content';
 import { EmptyState } from '../../src/components/EmptyState';
@@ -18,17 +16,27 @@ import { BigPortrait, CoverImage, coverOf } from '../../src/components/night';
 import { colors, fonts, space } from '../../src/theme';
 
 // A member's profile: the gent first (portrait, name, bio, Instagram and a
-// message button), then the nights you've been to together. The band at the
-// top is the cover of the last night you shared.
+// message button), then the nights you've been to together and are both
+// going to (member.nightsTogether, from the server). The band at the top is
+// the cover of the last night you shared.
+const nightsWords = (n) => `${numberWords(n)} ${n === 1 ? 'night' : 'nights'}`;
+
+// The sentence above the nights, as on the website's profile.
+function togetherLine(name, count, upcoming) {
+  const going = upcoming[0] ? `you’re both going to ${nightName(upcoming[0].title)}` : null;
+  if (count && going) return `You and ${name} have been to ${nightsWords(count)} together, and ${going}.`;
+  if (count) return `You and ${name} have been to ${nightsWords(count)} together.`;
+  if (going) return `You haven’t been to a night together yet, but ${going}.`;
+  return `You and ${name} haven’t been to a night together yet.`;
+}
+
 export default function MemberProfile() {
   const { id } = useLocalSearchParams();
   const { client } = useChat();
-  const { user } = useAuth();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const headerHeight = useHeaderHeight();
   const [member, setMember] = useState(null);
-  const [together, setTogether] = useState(null);
   const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
@@ -38,12 +46,7 @@ export default function MemberProfile() {
     } catch (e) {
       setError(e.message);
     }
-    if (user?.id && user.id !== id) {
-      loadEvenings(user.id)
-        .then((ev) => setTogether(nightsTogether(ev, id)))
-        .catch(() => setTogether([]));
-    }
-  }, [id, user?.id]);
+  }, [id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -83,8 +86,11 @@ export default function MemberProfile() {
   ]
     .filter(Boolean)
     .join(', and ');
-  const shared = together || [];
-  const lastShared = shared[0] || null;
+  const shared = member.nightsTogether || [];
+  const pastShared = shared.filter((n) => n.isPast);
+  const bothGoing = shared.filter((n) => !n.isPast);
+  const lastShared = pastShared[0] || null;
+  const together = togetherLine(first, member.nightsTogetherCount ?? pastShared.length, bothGoing);
 
   return (
     <>
@@ -120,31 +126,27 @@ export default function MemberProfile() {
           </View>
         </Content>
 
-        {!member.isMe && together ? (
+        {!member.isMe ? (
           <Content style={[styles.together, wide && styles.wideSides]}>
             <Text style={styles.heading} accessibilityRole="header">
               Nights together
             </Text>
-            <Text style={styles.sub}>
-              {shared.length
-                ? `You and ${first} have been to ${numberWords(shared.length)} ${shared.length === 1 ? 'night' : 'nights'} together.`
-                : `You haven’t been to a night with ${first} yet.`}
-            </Text>
+            <Text style={styles.sub}>{together}</Text>
             {shared.length ? (
               <View style={styles.nights}>
                 {shared.map((n) => (
                   <PressableScale
                     key={n.id}
-                    onPress={() => router.push(`/gallery/${n.id}`)}
+                    onPress={() => router.push(n.isPast ? `/gallery/${n.id}` : `/event/${n.id}`)}
                     style={styles.night}
                     accessibilityRole="button"
-                    accessibilityLabel={`${n.title}, ${shelfDate(n)}. Open its photos`}
+                    accessibilityLabel={`${n.title}, ${shelfDate(n)}. ${n.isPast ? 'Open its photos' : 'You’re both going'}`}
                   >
                     <View style={styles.thumb}>
                       <CoverImage cover={coverOf(n)} seed={n.id} tone="none" scale={0.25} />
                     </View>
                     <Text style={styles.nightName} numberOfLines={1}>{n.title}</Text>
-                    <Text style={styles.nightDate}>{shelfDate(n)}</Text>
+                    <Text style={[styles.nightDate, !n.isPast && styles.bothGoing]}>{n.isPast ? shelfDate(n) : `${shelfDate(n)} · Both going`}</Text>
                   </PressableScale>
                 ))}
               </View>
@@ -193,6 +195,7 @@ const styles = StyleSheet.create({
   thumb: { width: 46, height: 46, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.navyDeep },
   nightName: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '600' },
   nightDate: { color: colors.textMuted, fontSize: 14 },
+  bothGoing: { color: colors.gold },
   blockRow: { paddingHorizontal: 22, paddingTop: 36, paddingBottom: 80 },
   block: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   wideSides: { paddingHorizontal: 40 }

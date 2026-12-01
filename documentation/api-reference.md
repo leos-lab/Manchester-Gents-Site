@@ -130,6 +130,14 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 ### Chat, app and push APIs
 See `documentation/app-api.md` (the Instagram attendee sync route was removed when chats moved in-app).
 
+### App API additions for the website/app gaps (2026-12-01)
+Full shapes in `documentation/app-api.md`. All need a signed-in member (app token or website session).
+- `GET /api/v1/members?filter=everyone|new|met|going&q=&cursor=&limit=` – the members wall, paginated (60, max 100), public fields plus `met`, `nightsTogether`, `nightsCount`, `joined`, `newThisWeek`, `note`. `Cache-Control: private, max-age=60`.
+- `GET /api/v1/members/{userId}` – adds `nightsTogether` (cards, both going then both been), `nightsTogetherCount`, `bothGoingCount`.
+- `GET /api/v1/me/evenings` – `{ gentsMet, gentsMetCount, nightsAttended, nightsAttendedCount }`. `Cache-Control: private, max-age=60`.
+- Event cards (`GET /api/v1/events`, `GET /api/v1/events/{eventId}`) add `createdAt`; past nights add `photoCount` (latest 12 in the list, 2.5 s limit, cached 5 minutes).
+- Shared code: `lib/memberWall.js` (wall note, filters, order; also used by `/members`), `lib/memberNights.js` (`gentsMetCounts` is now one query, `pastNightsCount` for `_count` selects), `lib/eventFields.js` (`toEventCard`), `lib/nightPhotos.js` (photo counts with a time limit), `lib/apiV1.js` (`v1(handler, { cacheSeconds })`).
+
 ## Event Signup
 
 ### `POST /api/events/{eventId}/signup`

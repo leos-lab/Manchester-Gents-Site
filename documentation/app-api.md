@@ -23,10 +23,25 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   2. POST the image to `upload.url` as multipart (`file`, `kind=avatar`) with `Authorization: Bearer <upload.token>` — straight to Pinstripe
   3. `PUT /api/v1/me/avatar` `{ photoId }` → sets it; `DELETE` removes it
 - `POST /api/v1/push-tokens` `{ token, platform: "ios"|"android" }` / `DELETE` `{ token }`
+- `GET /api/v1/me/evenings` → "Your evenings", as the website's dashboard (2026-12-01):
+  `{ gentsMet: [{ member, nights }], gentsMetCount, nightsAttended: [card + photoCount?], nightsAttendedCount }`.
+  `gentsMet`: everyone at one of your past nights (public member shape), most nights
+  together first, then by name, at most 24 (`filter=met` on the members wall has them all).
+  `nightsAttended`: past published nights you had a confirmed place at, newest first, as
+  event cards (below); the latest 12 carry `photoCount` when the gallery answers
+  (`nightPhotoCount`: 2.5 s timeout, cached 5 min per night). 3 DB queries.
+  `Cache-Control: private, max-age=60`.
 
 ## Events
-- `GET /api/v1/events?scope=upcoming|past` → cards with `attendeeCount`, `spotsLeft`, `myRsvp`.
-- `GET /api/v1/events/:id` → detail; `attendees` only shown to confirmed attendees and admins; `canChat`.
+- `GET /api/v1/events?scope=upcoming|past` → event cards (`lib/eventFields.js` `toEventCard`):
+  `id, slug, title, subtitle, location, startTime, endTime, signupDeadline, capacity,
+  coverImageUrl, coverFocus, colours, createdAt, attendeeCount, spotsLeft, myRsvp`.
+  `createdAt` (when the night was announced) feeds `currentNight()`'s rule: the
+  morning after leads until a new night is announced. Past cards: the latest 12
+  carry `photoCount` when the gallery answers within 2.5 s (the same cached
+  count as the website’s What’s on shelf); missing means unknown. 2 DB queries (Prisma loads your RSVP separately).
+- `GET /api/v1/events/:id` → detail; `attendees` only shown to confirmed attendees and admins; `canChat`;
+  `createdAt`; past nights add `photoCount` as above. 3 DB queries (was 4: your RSVP now comes with the guest list).
 - `POST /api/v1/events/:id/rsvp` `{ specialRequests? }` / `DELETE` → RSVP / cancel.
   Same rules as the website (`lib/rsvp.js`). Confirming joins the event chat.
 - `GET /api/v1/events/:id/gallery` → Pinstripe details (`apiBase`, `siteSlug`,
@@ -34,10 +49,29 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   with the Pinstripe API, as the website does.
 
 ## Members
-- `GET /api/v1/members?q=` → search (for starting DMs).
+- `GET /api/v1/members?filter=everyone|new|met|going&q=&cursor=&limit=60` → the members wall,
+  as the website's `/members` (2026-12-01). Everyone but you, no placeholders, by name
+  (`new`: joined in the last 30 days, newest first; `met`: been to a night with you;
+  `going`: going to the next night, falls back to `everyone` when there's none).
+  `q` (2+ characters) searches first/preferred name, shared surnames and Instagram, and
+  combines with the filter (the DM search still sends only `q`). `limit` 1–100.
+  Reply: `{ members, filter, total, clubTotal, metCount, nextNight: { id, title, startTime } | null, nextCursor }`.
+  Each member: the public shape plus `met`, `nightsTogether` (past nights with you),
+  `nightsCount` (past nights), `joined` ("November 2026", London time), `newThisWeek`,
+  `note` (the wall's line: "New this week", "Joined in November", "4 nights", "On the
+  team", "No nights yet"). `clubTotal` (everyone, you included) only on the unfiltered
+  wall. `cursor` is opaque: pass back `nextCursor` (null on the last page).
+  3 DB queries (met counts + next night together, then members with their night
+  counts). `Cache-Control: private, max-age=60`.
 - `GET /api/v1/members/:id` → profile: name, `avatarUrl`, bio, `memberSince`,
-  `eventsAttended`, `instagram { handle, url }`, `canMessage`. No posts.
-  Never exposes email, phone, consents or the private reference photo.
+  `eventsAttended`, `instagram { handle, url }`, `canMessage`, `blockedByMe`, `isMe`, and
+  the nights you share, as the website profile: `nightsTogether` (event cards with
+  `isPast`: nights you're both going to, soonest first, at most 3, then nights you've both
+  been to, newest first, at most 9), `nightsTogetherCount` (all past ones) and
+  `bothGoingCount`. Empty on your own profile. No posts. 3 DB queries, run together.
+  No cache (block/unblock reloads it).
+- Never exposes email, phone, consents or the private reference photo (`lib/publicProfile.js`);
+  `e2e/app-gaps.e2e.test.mjs` checks.
 
 ## Chat (WebSocket, `chat-server/`)
 Connect to `wss://<chat host>/ws`, then send `{ "type": "auth", "token": "…" }`

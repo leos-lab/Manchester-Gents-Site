@@ -13,9 +13,8 @@ import { openInstagram } from '../../../src/components/ProfileBits';
 import { NotificationToolbar } from '../../../src/components/NotificationBell';
 import { CoverAside, CoverShelf, Faces, NightActions, NightBand, NightCover, NightSentence, NightSub, sentenceSize } from '../../../src/components/night';
 import { nightSentence, nightPhase } from '../../../src/lib/tonight';
-import { nightWhere, placesLine, rsvpStatus, shelfDate } from '../../../src/lib/nights';
+import { nightsCount, nightWhere, photosLine, placesLine, rsvpStatus, shelfDate } from '../../../src/lib/nights';
 import { loadEvenings } from '../../../src/lib/evenings';
-import { nightsCount } from '../../../src/lib/eveningsTally';
 import { useNights } from '../../../src/lib/useNights';
 import { useNightActions } from '../../../src/lib/useNightActions';
 import { useGutter } from '../../../src/lib/layout';
@@ -163,7 +162,9 @@ export default function Profile() {
   }
 
   const met = evenings?.gentsMet || [];
+  const metCount = evenings?.gentsMetCount ?? met.length;
   const been = evenings?.nights || [];
+  const beenCount = evenings?.nightsCount ?? been.length;
   const wide = win.width >= 640;
 
   return (
@@ -216,14 +217,15 @@ export default function Profile() {
                   : 'Once you’ve been to a night, the gents you met there will be here.'
             }
             action={met.length ? 'See all' : 'Find a member'}
-            onAction={() => router.push('/members')}
+            onAction={() => router.push(met.length ? '/members?filter=met' : '/members')}
           >
             {met.length ? (
               <Faces
                 people={met.map((g) => ({ ...g.member, note: nightsCount(g.nights) }))}
+                total={metCount}
                 max={wide ? 12 : 8}
                 onPress={(p) => router.push(`/member/${p.id}`)}
-                onMore={() => router.push('/members')}
+                onMore={() => router.push('/members?filter=met')}
               />
             ) : null}
           </NightBand>
@@ -231,12 +233,12 @@ export default function Profile() {
           {been.length ? (
             <NightBand
               title="Nights you’ve been to"
-              sub={`${inWords(been.length)} since you joined. Open one for its photos.`}
+              sub={`${inWords(beenCount)} since you joined. Open one for its photos.`}
             >
               <CoverShelf
                 gutter={gutter}
                 width={wide ? 160 : 132}
-                items={been.map((e) => ({ event: e, date: shelfDate(e, now) }))}
+                items={been.map((e) => ({ event: e, date: shelfDate(e, now), detail: photosLine(e.photoCount) }))}
                 onOpen={(e) => router.push(`/gallery/${e.id}`)}
               />
             </NightBand>

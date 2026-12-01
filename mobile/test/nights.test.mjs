@@ -1,5 +1,5 @@
-// src/lib/nights.js and src/lib/eveningsTally.js: which night leads, the
-// cover's buttons and aside, strips, "Last time here", gents you've met.
+// src/lib/nights.js: which night leads (including the createdAt rule), the
+// cover's buttons and aside, strips, "Last time here", shelf corners.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -8,14 +8,15 @@ import {
   directionsUrl,
   lastTimeHere,
   mergeNights,
+  nightsCount,
   nightsOverview,
   nightWhere,
   placesLine,
   rsvpStatus,
+  shelfDetail,
   stripStatus,
   whoYoullSee
 } from '../src/lib/nights.js';
-import { nightsBeenTo, nightsCount, tallyGentsMet } from '../src/lib/eveningsTally.js';
 import { BOKEH, bokehBackground, bokehVariant } from '../src/lib/bokeh.js';
 
 const at = (iso) => new Date(iso);
@@ -84,22 +85,12 @@ test('directions open the phone’s maps app', () => {
   assert.equal(directionsUrl(null), null);
 });
 
-test('gents you’ve met: counted across your nights, most first', () => {
-  const nights = nightsBeenTo([
-    { id: 'a', startTime: '2026-10-01T19:00:00Z', myRsvp: 'CONFIRMED' },
-    { id: 'b', startTime: '2026-12-01T19:00:00Z', myRsvp: 'CONFIRMED' },
-    { id: 'c', startTime: '2026-11-01T19:00:00Z', myRsvp: null }
-  ]);
-  assert.deepEqual(nights.map((n) => n.id), ['b', 'a']);
-  const details = new Map([
-    ['a', { attendees: [{ id: 'me', name: 'Alfie' }, { id: 'bertie', name: 'Bertie' }, { id: 'sam', name: 'Sam' }] }],
-    ['b', { attendees: [{ id: 'me', name: 'Alfie' }, { id: 'bertie', name: 'Bertie' }] }]
-  ]);
-  const met = tallyGentsMet(nights, details, 'me');
-  assert.deepEqual(met.map((g) => [g.member.id, g.nights]), [['bertie', 2], ['sam', 1]]);
-  assert.deepEqual(met[0].eventIds, ['b', 'a']);
+test('nights and shelf corners', () => {
   assert.equal(nightsCount(1), '1 night');
   assert.equal(nightsCount(4), '4 nights');
+  assert.equal(shelfDetail({ photoCount: 112, myRsvp: 'CONFIRMED' }), '112 photos');
+  assert.equal(shelfDetail({ photoCount: 0, myRsvp: 'CONFIRMED' }), 'You were there');
+  assert.equal(shelfDetail({ myRsvp: null }), null);
 });
 
 test('the night-time placeholder: eight variants, stable per night', () => {
@@ -108,4 +99,12 @@ test('the night-time placeholder: eight variants, stable per night', () => {
   const bg = bokehBackground('jan', 0.5);
   assert.match(bg, /^radial-gradient\(\d+(\.\d)?px \d+(\.\d)?px at \d+% \d+%, rgba\(/);
   assert.match(bg, /radial-gradient\(80% 70% at \d+% \d+%,#[0-9a-f]{6} 0%/);
+});
+
+test('the morning after leads until the next night is announced (createdAt from the API)', () => {
+  const now = at('2026-12-11T12:00:00Z');
+  const before = { ...january, createdAt: '2026-11-01T10:00:00Z' };
+  const since = { ...january, createdAt: '2026-12-11T09:00:00Z' };
+  assert.equal(nightsOverview([before], [december], now).lead.event.id, 'dec');
+  assert.equal(nightsOverview([since], [december], now).lead.event.id, 'jan');
 });

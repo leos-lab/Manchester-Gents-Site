@@ -73,6 +73,16 @@ export const api = {
 
   member: (id) => request(`/api/v1/members/${enc(id)}`),
   searchMembers: (q) => request(`/api/v1/members?q=${enc(q)}`),
+  // The members wall: { members, filter, total, clubTotal, metCount, nextNight, nextCursor }.
+  // filter: everyone | new | met | going (to the next night); q: 2+ letters.
+  members: ({ filter = 'everyone', q = '', cursor = null, limit = 60 } = {}) => {
+    const params = new URLSearchParams({ filter, limit: String(limit) });
+    if (q) params.set('q', q);
+    if (cursor) params.set('cursor', cursor);
+    return request(`/api/v1/members?${params}`);
+  },
+  // Your evenings: { gentsMet: [{ member, nights }], gentsMetCount, nightsAttended, nightsAttendedCount }.
+  evenings: () => request('/api/v1/me/evenings'),
 
   registerPushToken: (token, platform) =>
     request('/api/v1/push-tokens', { method: 'POST', body: { token, platform } }),

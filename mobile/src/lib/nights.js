@@ -47,6 +47,16 @@ export function photosLine(total) {
   return `${total} ${total === 1 ? 'photo' : 'photos'}`;
 }
 
+// "4 nights" / "1 night".
+export function nightsCount(n) {
+  return `${n} ${n === 1 ? 'night' : 'nights'}`;
+}
+
+// A shelf cover's corner: its photo count, else "You were there".
+export function shelfDetail(event) {
+  return photosLine(event?.photoCount) || (rsvpStatus(event) === 'CONFIRMED' ? 'You were there' : null);
+}
+
 // "34 going" / "One gent going".
 export function goingLine(count) {
   if (!count) return null;

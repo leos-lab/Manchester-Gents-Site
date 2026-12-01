@@ -2,39 +2,44 @@ import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { EVENT_CARD_SELECT } from '@/lib/eventFields';
+import { shelfPhotoCounts } from '@/lib/nightPhotos';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+// Three database queries (the night, its signups, their members): the
+// caller's own RSVP comes with the guest list. Past nights add photoCount
+// when the gallery answers within 2.5 seconds (the same cached count as the
+// What's on shelf).
 export const GET = v1(async ({ params, user }) => {
-  // Both at once: the event and this member's RSVP.
-  const [event, myRsvp] = await Promise.all([
-    prisma.event.findFirst({
-      where: { id: params.eventId, published: true },
-      select: {
-        ...EVENT_CARD_SELECT,
-        description: true,
-        chatEnabled: true,
-        galleryUrl: true,
-        attendees: {
-          where: { status: 'CONFIRMED', user: { isPlaceholder: false } },
-          orderBy: { createdAt: 'asc' },
-          select: { userId: true, user: { select: PUBLIC_MEMBER_SELECT } }
-        }
+  const event = await prisma.event.findFirst({
+    where: { id: params.eventId, published: true },
+    select: {
+      ...EVENT_CARD_SELECT,
+      description: true,
+      chatEnabled: true,
+      galleryUrl: true,
+      featuredPhotoIds: true,
+      attendees: {
+        where: { OR: [{ status: 'CONFIRMED', user: { isPlaceholder: false } }, { userId: user.id }] },
+        orderBy: { createdAt: 'asc' },
+        select: { userId: true, status: true, specialRequests: true, user: { select: { ...PUBLIC_MEMBER_SELECT, isPlaceholder: true } } }
       }
-    }),
-    prisma.eventSignup.findUnique({
-      where: { eventId_userId: { eventId: params.eventId, userId: user.id } },
-      select: { status: true, specialRequests: true }
-    })
-  ]);
+    }
+  });
   if (!event) throw new ApiError('Event not found.', 404);
-  const { attendees, galleryUrl, ...rest } = event;
-  const isPast = event.startTime < new Date();
+  const { attendees: signups, galleryUrl, featuredPhotoIds, ...rest } = event;
+  const mine = signups.find((a) => a.userId === user.id);
+  const myRsvp = mine ? { status: mine.status, specialRequests: mine.specialRequests } : null;
+  const attendees = signups.filter((a) => a.status === 'CONFIRMED' && !a.user.isPlaceholder);
+  const now = new Date();
+  const isPast = event.startTime < now;
+  const photoCount = isPast ? (await shelfPhotoCounts([event], now)).get(event.id) : null;
   return {
     event: {
       ...rest,
       isPast,
+      ...(Number.isInteger(photoCount) ? { photoCount } : {}),
       attendeeCount: attendees.length,
       spotsLeft: event.capacity ? Math.max(0, event.capacity - attendees.length) : null,
       // Who's going is visible to people who are going (and admins), matching the chat.

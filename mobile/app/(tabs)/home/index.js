@@ -4,7 +4,6 @@ import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Image } from 'expo-image';
 import { api } from '../../../src/lib/api';
-import { loadPhotos } from '../../../src/lib/gallery';
 import { useGutter } from '../../../src/lib/layout';
 import { useAuth } from '../../../src/context/AuthContext';
 import { useChat } from '../../../src/context/ChatContext';
@@ -27,7 +26,7 @@ import {
   sentenceSize
 } from '../../../src/components/night';
 import { nightSentence } from '../../../src/lib/tonight';
-import { coverActions, coverAside, nightWhere, placesLine, rsvpStatus, shelfDate, stripStatus, whoYoullSee } from '../../../src/lib/nights';
+import { coverActions, coverAside, nightWhere, placesLine, rsvpStatus, shelfDate, shelfDetail, stripStatus, whoYoullSee } from '../../../src/lib/nights';
 import { coverHeight, useNights } from '../../../src/lib/useNights';
 import { useNightActions } from '../../../src/lib/useNightActions';
 import { colors, radius, space, MAX_CONTENT_WIDTH } from '../../../src/theme';
@@ -47,7 +46,6 @@ export default function Home() {
   const runAction = useNightActions();
   const { overview, reload } = useNights();
   const [detail, setDetail] = useState(null); // the lead night's detail (guest list, chat)
-  const [photoCount, setPhotoCount] = useState(null);
   const [admin, setAdmin] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -55,22 +53,16 @@ export default function Home() {
   const event = lead?.event || null;
   const leadId = event?.id;
 
-  // The lead night's guest list and chat access; its photo count the morning after.
+  // The lead night's guest list and chat access (and, once it's past, its
+  // photo count: photoCount on the card and the detail).
   useEffect(() => {
     if (!leadId) return undefined;
     let cancelled = false;
     api.event(leadId).then(({ event: e }) => !cancelled && setDetail(e)).catch(() => {});
-    if (lead.phase === 'after') {
-      api
-        .gallery(leadId)
-        .then(({ gallery }) => loadPhotos(gallery, 1))
-        .then((r) => !cancelled && setPhotoCount(r.total))
-        .catch(() => {});
-    }
     return () => {
       cancelled = true;
     };
-  }, [leadId, lead?.phase]);
+  }, [leadId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -89,6 +81,7 @@ export default function Home() {
   const leadDetail = detail && leadId && detail.id === leadId ? detail : null;
   const info = leadDetail ? { ...event, ...leadDetail } : event;
   const status = rsvpStatus(info);
+  const photoCount = Number.isInteger(info?.photoCount) ? info.photoCount : null;
   const canChat = Boolean(leadDetail?.canChat);
   const words = event
     ? nightSentence(event, now, {
@@ -269,7 +262,7 @@ export default function Home() {
               <CoverShelf
                 gutter={gutter}
                 width={wide ? 168 : 138}
-                items={past.map((e) => ({ event: e, date: shelfDate(e, now), detail: rsvpStatus(e) === 'CONFIRMED' ? 'You were there' : null }))}
+                items={past.map((e) => ({ event: e, date: shelfDate(e, now), detail: shelfDetail(e) }))}
                 onOpen={(e) => router.push(`/gallery/${e.id}`)}
               />
             </NightBand>

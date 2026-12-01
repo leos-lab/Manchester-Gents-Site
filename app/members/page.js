@@ -13,6 +13,7 @@ import { authOptions } from '@/lib/auth';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, nightsAttendedCounts } from '@/lib/memberNights';
 import { nightName } from '@/lib/tonight';
+import { DAY, NEW_WINDOW_DAYS, sortWall, wallNote } from '@/lib/memberWall';
 import styles from './members.module.css';
 import Button from '@/components/ui/Button';
 import PageShell from '@/components/ui/PageShell';
@@ -22,20 +23,8 @@ export const metadata = { title: 'Members | Manchester Gents' };
 
 const PAGE = 60;
 const MAX = 600;
-const DAY = 86_400_000;
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-
-// The line under a member's name on the wall.
-function wallNote(member, nights, now) {
-  const joined = new Date(member.memberSince);
-  const age = now - joined;
-  if (age < 7 * DAY) return 'New this week';
-  if (age < 31 * DAY) return `Joined in ${MONTHS[joined.getMonth()]}`;
-  if (nights) return plural(nights, 'night', 'nights');
-  return member.isAdmin ? 'On the team' : 'No nights yet';
-}
 
 function href(params) {
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v));
@@ -80,19 +69,16 @@ export default async function MembersPage(props) {
       ]
     });
   }
-  if (show === 'new') and.push({ createdAt: { gte: new Date(now.getTime() - 30 * DAY) } });
+  if (show === 'new') and.push({ createdAt: { gte: new Date(now.getTime() - NEW_WINDOW_DAYS * DAY) } });
   if (show === 'met') and.push({ id: { in: [...met.keys()] } });
   if (show === 'next') and.push({ eventsSignedUp: { some: { eventId: next.id, status: 'CONFIRMED' } } });
   if (and.length) where.AND = and;
 
   const found = await prisma.user.findMany({ where, take: MAX, select: PUBLIC_MEMBER_SELECT });
-  const members = found
-    .map((user) => toPublicMember(user))
-    .sort((a, b) =>
-      show === 'new'
-        ? new Date(b.memberSince) - new Date(a.memberSince)
-        : a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' })
-    );
+  const members = sortWall(
+    found.map((user) => toPublicMember(user)),
+    show
+  );
   const shown = members.slice(0, requested);
   const nights = await nightsAttendedCounts(shown.map((m) => m.id), { now });
 
