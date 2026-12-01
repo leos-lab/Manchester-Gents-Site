@@ -106,6 +106,10 @@ model Event {
   id               String         @id @default(cuid())
   slug             String         @unique
   title            String
+  // A test night (e2e, dev trials): members and admins still see it in lists,
+  // but it never leads the site (the night sentence, covers, suggestions,
+  // sitemap), so the test copies look like the live site.
+  isTest           Boolean        @default(false)
   subtitle         String?
   description      String?
   location         String?

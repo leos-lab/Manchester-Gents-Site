@@ -53,7 +53,7 @@ const admin = s.adminReady ? await member(s.admin, 'Archie', 'ADMIN') : null;
 
 const event = await prisma.event.upsert({
   where: { slug: s.eventSlug },
-  update: { published: true, chatEnabled: true, chatLockedAt: null },
+  update: { published: true, chatEnabled: true, chatLockedAt: null, isTest: true },
   create: {
     slug: s.eventSlug,
     title: 'E2E test event (ignore)',
@@ -62,7 +62,8 @@ const event = await prisma.event.upsert({
     location: 'Nowhere',
     startTime: new Date('2030-01-01T19:00:00Z'),
     published: true,
-    chatEnabled: true
+    chatEnabled: true,
+    isTest: true
   }
 });
 
