@@ -5,6 +5,7 @@ import NightThumb from '@/components/admin/NightThumb';
 import { currentNight, nightSentence, venueShortName } from '@/lib/tonight';
 import { coverForEvent, coversForEvents } from '@/lib/covers';
 import { realNights } from '@/lib/testNights';
+import { newMembersWhere } from '@/lib/memberCounts';
 import { NIGHT_SELECT, signupCounts, personFor, PERSON_SELECT } from '@/lib/adminData';
 import { londonDateLabel, countWords, shortDate } from '@/lib/adminTime';
 import Button from '@/components/ui/Button';
@@ -55,7 +56,6 @@ function nightLine(event, phase, counts, lastReminder, now) {
 
 export default async function AdminOverviewPage() {
   const now = new Date();
-  const weekAgo = new Date(now.getTime() - 7 * DAY);
   const [events, reports, betaRequests, newMembers] = await Promise.all([
     prisma.event.findMany({
       where: { startTime: { gte: new Date(now.getTime() - 5 * DAY) } },
@@ -79,7 +79,7 @@ export default async function AdminOverviewPage() {
       select: { platform: true, instagramHandle: true, user: { select: PERSON_SELECT } }
     }),
     prisma.user.findMany({
-      where: { createdAt: { gte: weekAgo }, isPlaceholder: false },
+      where: newMembersWhere(now),
       select: { id: true, profilePhotoUrl: true }
     })
   ]);

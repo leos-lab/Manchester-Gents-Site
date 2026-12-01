@@ -8,6 +8,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import PlaceholderForm from '@/components/admin/PlaceholderForm';
 import { personFor, PERSON_SELECT, agreedToLatest } from '@/lib/adminData';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
+import { isNewMember } from '@/lib/memberCounts';
 import { shortDate, fullDate, countWords } from '@/lib/adminTime';
 import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
@@ -15,13 +16,12 @@ import styles from './page.module.css';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Members | Manchester Gents admin' };
 
-const WEEK = 7 * 86_400_000;
 const SHOWS = [
   ['everyone', 'Everyone'],
   ['new', 'New this week'],
   ['app', 'Waiting for app access'],
   ['notice', 'Hasn’t agreed to the latest notice'],
-  ['placeholders', 'Placeholders'],
+  ['placeholders', 'Not signed up yet'],
   ['banned', 'Banned from chat'],
   ['admins', 'Admins']
 ];
@@ -65,7 +65,7 @@ export default async function AdminMembersPage(props) {
     return {
       ...person,
       user: u,
-      isNew: !u.isPlaceholder && now - u.createdAt < WEEK,
+      isNew: isNewMember(u, now),
       agreed,
       pending,
       nights: u._count.eventsSignedUp

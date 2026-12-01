@@ -1198,6 +1198,22 @@ a.convWho:focus-visible {
   }
 }
 
+/* Touch screens have no hover: always show the message menu, as a 44px target. */
+@media (hover: none) {
+  .menu {
+    opacity: 1;
+  }
+
+  .menu summary {
+    width: 44px;
+    height: 44px;
+  }
+
+  .menu button {
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .composeButton,
   .menu {

@@ -875,7 +875,7 @@ export default function ChatApp({ me, initialOpen }) {
                                         )
                                       }
                                     >
-                                      Report
+                                      Report this message
                                     </button>
                                     <button type="button" onClick={() => act('block', { userId: m.sender.id }, `Block ${m.sender.name}?`)}>
                                       Block {m.sender.name}

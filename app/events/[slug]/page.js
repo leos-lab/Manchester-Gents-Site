@@ -8,6 +8,7 @@ import { Cover, CoverAside, FaceStack, Faces, NightPanel, NightSentence, Timelin
 import GalleryGrid from '@/components/ui/GalleryGrid';
 import prisma from '@/lib/prisma';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
+import { agreedToLatest } from '@/lib/adminData';
 import { coverForEvent } from '@/lib/covers';
 import { CLUB_LINE } from '@/lib/og';
 import { clockTime, londonParts, nightDateLabel, nightPhase, venueShortName } from '@/lib/tonight';
@@ -120,7 +121,8 @@ export default async function EventDetailPage(props) {
             termsSafeSpace: true,
             termsNoHate: true,
             termsPrivacy: true,
-            termsGuidelines: true
+            termsGuidelines: true,
+            photoNoticeAgreedAt: true
           }
         })
       : null,
@@ -206,9 +208,16 @@ export default async function EventDetailPage(props) {
       ]
     : [];
 
-  const consentSnapshot = consentRecord
-    ? { ...consentRecord, consentUpdatedAt: consentRecord.consentUpdatedAt ? consentRecord.consentUpdatedAt.toISOString() : null }
-    : null;
+  let consentSnapshot = null;
+  if (consentRecord) {
+    const { photoNoticeAgreedAt, consentUpdatedAt, ...terms } = consentRecord;
+    consentSnapshot = {
+      ...terms,
+      consentUpdatedAt: consentUpdatedAt ? consentUpdatedAt.toISOString() : null,
+      // Agreed to the current photography notice (not an older version).
+      photoNoticeAgreed: agreedToLatest(photoNoticeAgreedAt, photoNoticeConfig.updatedAt)
+    };
+  }
 
   return (
     <PageShell>

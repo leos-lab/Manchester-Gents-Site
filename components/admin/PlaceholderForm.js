@@ -64,7 +64,7 @@ export default function PlaceholderForm() {
       <Field
         as="textarea"
         label="Gents to add"
-        hint="One a line: his name, then his Instagram handle. Placeholder profiles are for gents from Instagram who haven’t joined yet; they can be put on guest lists, and become full members when they sign up with that handle."
+        hint="One a line: his name, then his Instagram handle. These profiles are for gents from Instagram who haven’t signed up yet; they can be put on guest lists, and become full members when they sign up with that handle."
         rows={5}
         value={text}
         onChange={(e) => setText(e.target.value)}

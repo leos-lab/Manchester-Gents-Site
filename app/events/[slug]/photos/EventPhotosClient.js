@@ -65,21 +65,12 @@ function normalisePhoto(photo) {
   };
 }
 
-function formatDate(date) {
-  if (!date) return '';
-  return date.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric'
-  });
-}
-
-function formatTime(date) {
-  if (!date) return '';
-  return date.toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+// The night's date, as "24 October 2026". The photo's own timestamp is when
+// it was uploaded or what the camera's clock said, so it can be days out.
+function nightDate(iso) {
+  const date = iso ? new Date(iso) : null;
+  if (!date || Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
 }
 
 function filenameForPhoto(photo) {
@@ -127,6 +118,10 @@ async function downloadPhoto(photo) {
 
 function PhotoModal({
   photo,
+  // "Photo 3 of 79", for screen readers (not the file's name).
+  photoLabel,
+  // The night's date, "24 October 2026".
+  dateLabel,
   eventId,
   onClose,
   onNext,
@@ -177,7 +172,7 @@ function PhotoModal({
         >
           <span aria-hidden="true">&lsaquo;</span>
         </button>
-        <img src={photo.previewUrl || photo.fullUrl} alt={photo.originalFilename} className={styles.modalImage} onError={(e) => swapToBackup(e, photo.backupFullUrl)} />
+        <img src={photo.previewUrl || photo.fullUrl} alt={photoLabel} className={styles.modalImage} onError={(e) => swapToBackup(e, photo.backupFullUrl)} />
         <button
           type="button"
           className={`${styles.modalNavButton} ${styles.modalNextButton}`}
@@ -190,9 +185,7 @@ function PhotoModal({
 
         <div className={styles.modalMeta}>
           <p>{photo.uploaderName || 'Unknown uploader'}</p>
-          <span>
-            {[formatDate(photo.dateTaken), formatTime(photo.dateTaken)].filter(Boolean).join(' at ')}
-          </span>
+          {dateLabel ? <span>{dateLabel}</span> : null}
         </div>
 
         <div className={styles.modalActions}>
@@ -583,6 +576,11 @@ export default function EventPhotosClient({
     if (canGoPrev) setSelectedPhoto(photos[selectedIndex - 1]);
   }
 
+  // "Photo 3 of 79": each photo's place, for screen readers.
+  const photoCount = total || photos.length;
+  const photoNumber = useMemo(() => new Map(photos.map((photo, i) => [photo.id, i + 1])), [photos]);
+  const photoLabel = (photo) => `Photo ${photoNumber.get(photo.id)} of ${Math.max(photoCount, photos.length)}`;
+
   // One photo card in the grid.
   const renderCard = (photo) => {
     const isSelected = selectedIds.has(photo.id);
@@ -594,14 +592,15 @@ export default function EventPhotosClient({
             className={styles.photoCheckbox}
             checked={isSelected}
             onChange={() => toggleSelect(photo.id)}
-            aria-label={`Select ${photo.originalFilename}`}
+            title="Select to save several"
+            aria-label={`Select to save several: ${photoLabel(photo)}`}
           />
         </label>
         <button
           type="button"
           className={`${styles.photoImageButton} ${isSelected ? styles.photoSelected : ''}`}
           onClick={() => (selectedIds.size ? toggleSelect(photo.id) : setSelectedPhoto(photo))}
-          aria-label={`Open ${photo.originalFilename}`}
+          aria-label={photoLabel(photo)}
         >
           <img
                 src={photo.thumbUrl}
@@ -798,6 +797,8 @@ export default function EventPhotosClient({
       {selectedPhoto && (
         <PhotoModal
           photo={selectedPhoto}
+          photoLabel={photoLabel(selectedPhoto)}
+          dateLabel={nightDate(eventDate)}
           eventId={eventId}
           onClose={() => setSelectedPhoto(null)}
           onNext={handleNextPhoto}

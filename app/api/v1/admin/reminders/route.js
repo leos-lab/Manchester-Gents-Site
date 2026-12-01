@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
 import { getDisplayName } from '@/lib/displayName';
 import { photoSrc } from '@/lib/memberPhotoRef';
+import { notRepliedWhere } from '@/lib/memberCounts';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -18,11 +19,8 @@ export const GET = v1(
     });
     if (!event) return { event: null, members: [] };
     const members = await prisma.user.findMany({
-      where: {
-        isPlaceholder: false,
-        role: 'MEMBER',
-        eventsSignedUp: { none: { eventId: event.id, status: { in: ['CONFIRMED', 'WAITLISTED'] } } }
-      },
+      // Haven't replied (lib/memberCounts.js), as on the website.
+      where: notRepliedWhere(event.id),
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,

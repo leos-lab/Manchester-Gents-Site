@@ -233,8 +233,10 @@ function DeleteAccount({ onCancel }) {
 }
 
 // "Emails about nights and club news": saved straight away with
-// PATCH /api/v1/me { emailNews }. Account emails and the nights you've booked
-// always arrive.
+// PATCH /api/v1/me { emailNews }. Off stops announcements and "haven't
+// replied" reminders (app/api/v1/admin/announcements, app/api/admin/
+// rsvp-reminders/send); "you're going" reminders and account emails (password
+// reset, welcome, app access) always arrive.
 function EmailNewsRow({ initial }) {
   const [on, setOn] = useState(Boolean(initial));
   const [saving, setSaving] = useState(false);
@@ -264,9 +266,9 @@ function EmailNewsRow({ initial }) {
           {error}
         </span>
       ) : on ? (
-        'New nights, reminders and news. Emails about your account and the nights you’re going to always arrive.'
+        'New nights and club news. Reminders for nights you’re going to and account emails always arrive.'
       ) : (
-        'Off. You’ll still get emails about your account and the nights you’re going to.'
+        'Off. Reminders for nights you’re going to and account emails still arrive.'
       )}
     </SettingRow>
   );

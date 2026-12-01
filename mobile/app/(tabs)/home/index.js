@@ -369,7 +369,7 @@ function AdminTodo({ admin, onOpen }) {
         }
       : null,
     admin.newMembers?.length
-      ? { key: 'members', symbol: 'person.badge.plus', text: `${plural(admin.newMembers.length, 'new member', 'new members')} in the last two weeks`, path: '/admin/members' }
+      ? { key: 'members', symbol: 'person.badge.plus', text: `${plural(admin.newMembers.length, 'new member', 'new members')} this week`, path: '/admin/members' }
       : null,
     next
       ? {

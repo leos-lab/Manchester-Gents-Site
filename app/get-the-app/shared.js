@@ -91,10 +91,6 @@ export function TestingNotice() {
       <p>Thanks for helping us try it before it reaches the App Store and Google Play. A few things to expect:</p>
       <ul>
         <li>
-          <strong>It’s a test copy.</strong> Messages, places at nights and photos in it stay in the test and never reach the real Manchester
-          Gents site or other members.
-        </li>
-        <li>
           <strong>Things may break</strong> or change between versions, and new versions arrive regularly.
         </li>
         <li>
@@ -102,8 +98,8 @@ export function TestingNotice() {
           when that launches.
         </li>
         <li>
-          <strong>Sign in with your Manchester Gents email and password.</strong> If you joined very recently and it doesn’t work,
-          create an account in the app.
+          <strong>Sign in with your Manchester Gents email and password.</strong> If you can’t sign in, tell us in the community
+          chat.
         </li>
       </ul>
     </section>

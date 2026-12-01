@@ -9,12 +9,11 @@ import 'react-easy-crop/react-easy-crop.css';
 import { getCroppedImage } from '@/lib/cropImage';
 import Image from 'next/image';
 import { photoSrc } from '@/lib/memberPhotoRef';
+import { REFERENCE_PHOTO_NOTE } from '@/lib/consentContent';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-const REFERENCE_NOTE =
-  'Upload a clear photo that shows your face, or something that makes you easy to recognise (suit or no suit). The team uses it to recognise you if there’s a question about a photo or a review. Only the team can see it.';
 
 export default function ProfilePhotoUploader({
   value,
@@ -22,7 +21,7 @@ export default function ProfilePhotoUploader({
   disabled = false,
   required = false,
   label = 'Private reference photo',
-  note = REFERENCE_NOTE
+  note = REFERENCE_PHOTO_NOTE
 }) {
   const [isOriginalUploading, setIsOriginalUploading] = useState(false);
   const [isCroppedUploading, setIsCroppedUploading] = useState(false);

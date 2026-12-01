@@ -8,7 +8,7 @@ export default function ToggleAdminModeButton() {
 
   return (
     <button type="button" className={styles.toggle} onClick={toggleAdminMode}>
-      Admin mode: <span>{adminMode ? 'On' : 'Off'}</span>
+      Organiser tools: <span>{adminMode ? 'on' : 'off'}</span>
     </button>
   );
 }

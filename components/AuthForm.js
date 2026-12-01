@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import {
   passwordResetSchema,
   registerSchema as registerValidation
 } from '@/lib/validators';
-import { photographyNotice, termsChecklist } from '@/lib/consentContent';
+import { photographyNotice, REFERENCE_PHOTO_NOTE, termsChecklist } from '@/lib/consentContent';
 import ProfilePhotoUploader from './ProfilePhotoUploader';
 import Field from './ui/Field';
 import PasswordField from './ui/PasswordField';
@@ -25,9 +25,6 @@ import { safeNext } from '@/lib/safeNext';
 
 const goldButton = buttonClass({ variant: 'gold', block: true });
 const lineButton = buttonClass({ variant: 'line', block: true });
-
-const REFERENCE_NOTE =
-  'A clear photo that shows your face, or something that makes you easy to recognise. Suit or no suit, either is fine. The team uses it to recognise you if there’s ever a question about a photo or a review. Only the team sees it.';
 
 const loginSchema = z.object({
   identifier: z.string().min(2),
@@ -84,9 +81,9 @@ const STEPS = [
       'preferredName',
       'instagramHandle',
       'hasInstagram',
-      'preferredContactMethod',
       'email',
       'phoneNumber',
+      'preferredContactMethod',
       'password'
     ]
   },
@@ -245,12 +242,34 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
     return fieldId(field);
   };
 
-  const showErrors = (errors, targetStep) => {
+  // Errors the server sent (an email already in use): the form can't check
+  // those itself, so they stay until the field changes.
+  const serverErrorFields = useRef(new Set());
+
+  const showErrors = (errors, targetStep, { fromServer = false } = {}) => {
+    serverErrorFields.current = fromServer ? new Set(Object.keys(errors)) : new Set();
     setFieldErrors(errors);
     const first = STEPS[targetStep].fields.find((field) => errors[field]);
     if (targetStep !== step) setStep(targetStep);
     if (first) focus(focusTargetFor(first));
   };
+
+  // Once errors are showing, drop each one as soon as its field is valid
+  // (also ones whose field has gone, like a preferred name after "Show my
+  // full name" is switched back on), so the summary goes with the last one.
+  useEffect(() => {
+    if (!Object.keys(fieldErrors).length) return;
+    const { errors } = checkRegisterSteps(formState, step);
+    setFieldErrors((prev) => {
+      const fixed = Object.keys(prev).filter((field) => !errors[field] && !serverErrorFields.current.has(field));
+      if (!fixed.length) return prev;
+      const next = { ...prev };
+      fixed.forEach((field) => delete next[field]);
+      return next;
+    });
+    // fieldErrors is left out on purpose: this runs when the answers change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formState, step]);
 
   const handleContinue = () => {
     setFormError(null);
@@ -280,15 +299,15 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
       return;
     }
     if (status === 409 && /instagram/i.test(message || '')) {
-      showErrors({ instagramHandle: 'That Instagram username already has an account. Log in instead, or check the spelling.' }, 0);
+      showErrors({ instagramHandle: 'That Instagram username already has an account. Log in instead, or check the spelling.' }, 0, { fromServer: true });
       return;
     }
     if (status === 409 && /email/i.test(message || '')) {
-      showErrors({ email: 'That email already has an account. Log in instead, or use a different email.' }, 0);
+      showErrors({ email: 'That email already has an account. Log in instead, or use a different email.' }, 0, { fromServer: true });
       return;
     }
     if (status === 400 && /photo/i.test(message || '')) {
-      showErrors({ profilePhotoUrl: message }, 1);
+      showErrors({ profilePhotoUrl: message }, 1, { fromServer: true });
       return;
     }
     setFormError(message || 'Unable to create account.');
@@ -434,19 +453,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
             error={errorFor('instagramHandle')}
             required
           />
-        ) : (
-          <FormField
-            id={fieldId('preferredContactMethod')}
-            label="Other way to reach you"
-            hint="For example WhatsApp. Without Instagram, this is how the team gets in touch."
-            type="text"
-            placeholder="WhatsApp, a call or a text"
-            value={formState.preferredContactMethod}
-            onChange={handleChange('preferredContactMethod')}
-            error={errorFor('preferredContactMethod')}
-            required
-          />
-        )}
+        ) : null}
         <TextLink tone="inline" className={styles.textButton}
           onClick={() => {
             setFormState((prev) => ({ ...prev, hasInstagram: !prev.hasInstagram }));
@@ -477,13 +484,25 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
             error={errorFor('phoneNumber')}
           />
         </div>
+        {/* No Instagram: email is enough, so this is optional (as in the app). */}
+        {formState.hasInstagram ? null : (
+          <FormField
+            id={fieldId('preferredContactMethod')}
+            label="Other way to reach you (optional)"
+            hint="For example WhatsApp."
+            type="text"
+            value={formState.preferredContactMethod}
+            onChange={handleChange('preferredContactMethod')}
+            error={errorFor('preferredContactMethod')}
+          />
+        )}
         <p className={styles.note}>We’ll email you about your nights and club news. Turn it off any time in your profile.</p>
         <FormField
           id={fieldId('password')}
           label="Password"
+          hint="Use at least 8 characters."
           type="password"
           autoComplete="new-password"
-          placeholder="At least 8 characters"
           value={formState.password}
           onChange={handleChange('password')}
           error={errorFor('password')}
@@ -501,7 +520,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           <ProfilePhotoUploader
             required
             label="Reference photo"
-            note={REFERENCE_NOTE}
+            note={REFERENCE_PHOTO_NOTE}
             value={{
               originalUrl: formState.profilePhotoOriginalUrl,
               croppedUrl: formState.profilePhotoUrl

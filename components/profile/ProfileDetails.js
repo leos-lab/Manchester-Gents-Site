@@ -6,6 +6,7 @@ import KeyValue from '@/components/ui/KeyValue';
 import TextLink from '@/components/ui/TextLink';
 import FormMessage from '@/components/ui/FormMessage';
 import { getDisplayName } from '@/lib/displayName';
+import { REFERENCE_PHOTO_NOTE } from '@/lib/consentContent';
 import ProfileForm from '../ProfileForm';
 
 // "Private details": what only the member and the organisers see, read as a
@@ -66,10 +67,8 @@ export default function ProfileDetails({ user }) {
           {
             key: 'photo',
             label: 'Reference photo',
-            value: user.profilePhotoUrl
-              ? 'A clear photo that shows your face, or something that makes you easy to recognise. Only the team sees it.'
-              : null,
-            note: user.profilePhotoUrl ? null : 'A clear photo that shows your face, or something that makes you easy to recognise. Suit optional. Only the team sees it.',
+            value: user.profilePhotoUrl ? REFERENCE_PHOTO_NOTE : null,
+            note: user.profilePhotoUrl ? null : REFERENCE_PHOTO_NOTE,
             action: change('photo', user.profilePhotoUrl ? 'Replace' : 'Add'),
             open: form('photo')
           }

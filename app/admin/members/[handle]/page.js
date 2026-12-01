@@ -100,11 +100,11 @@ export default async function MemberDetailPage(props) {
           <img className={styles.ref} src={reference} alt={`Reference photo of ${person.name}`} />
         ) : (
           <div className={`${styles.ref} ${styles.refNone}`}>
-            <span>{member.isPlaceholder ? 'Placeholders don’t have a reference photo.' : 'No reference photo yet.'}</span>
+            <span>{member.isPlaceholder ? 'He hasn’t signed up yet, so there’s no reference photo.' : 'No reference photo yet.'}</span>
           </div>
         )}
         <p className={styles.refNote}>
-          Private reference photo: a clear photo that shows {n}’s face, or something that makes him easy to recognise. Only admins and {n} can see it; it’s how we find him in the photos.
+          Private reference photo: a clear photo that shows {n}’s face, or something that makes him easy to recognise. Only the team and {n} see it. It helps us recognise him if there’s ever a problem with a photo, for example if he asks us to take one down.
         </p>
         {reference ? (
           <TextLink href={referenceFull} target="_blank" rel="noreferrer">

@@ -56,7 +56,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
     try {
       await call(`/api/events/${event.id}/og`, { method: 'PATCH', body: form });
       setCacheKey(Date.now());
-      setCardStatus({ ok: 'Saved. The preview shows the new card.' });
+      setCardStatus({ ok: 'Saved. The new link preview is showing.' });
     } catch (e) {
       setCardStatus({ error: e.message });
     } finally {
@@ -121,12 +121,12 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
     <div className={styles.wrap}>
       <div className={styles.share}>
         <section>
-          <SectionHeading sub="This card appears in WhatsApp, iMessage and Instagram messages when someone shares the night’s page. It’s the club’s share card; change it in Settings.">
+          <SectionHeading sub="This link preview appears in WhatsApp, iMessage and Instagram messages when someone shares the night’s page. It’s the club’s link preview; change it in Settings.">
             When someone shares the night
           </SectionHeading>
           <div className={styles.bubble}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className={styles.og} src={`/opengraph-image?v=${cacheKey}`} alt="The club’s share card" />
+            <img className={styles.og} src={`/opengraph-image?v=${cacheKey}`} alt="The club’s link preview" />
             <p>
               <b>{event.title} | Manchester Gents</b>
               <br />
@@ -139,21 +139,21 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
             When someone shares the photos
           </SectionHeading>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className={styles.og} src={`/events/${event.slug}/opengraph-image?v=${cacheKey}`} alt="The photos share card" />
+          <img className={styles.og} src={`/events/${event.slug}/opengraph-image?v=${cacheKey}`} alt="The photos link preview" />
           <div className={styles.fields}>
             <Field label="Title" maxLength={90} value={form.photosOgTitle} onChange={set('photosOgTitle')} placeholder={event.title} />
             <Field label="Line under it" maxLength={160} value={form.photosOgSubtitle} onChange={set('photosOgSubtitle')} placeholder={event.subtitle || 'Relaxed nights out at The Lodge'} />
             <Field label="Detail" maxLength={120} value={form.photosOgDetail} onChange={set('photosOgDetail')} placeholder={defaultDetail} />
           </div>
           <Button size="sm" onClick={saveCard} disabled={saving}>
-            {saving ? 'Saving…' : 'Save the photos card'}
+            {saving ? 'Saving…' : 'Save the photos link preview'}
           </Button>
           {cardStatus ? <p className={cardStatus.error ? a.error : a.status}>{cardStatus.error || cardStatus.ok}</p> : null}
         </section>
       </div>
 
       <section className={styles.promo}>
-        <SectionHeading sub="Only admins see these. Use them for the cover, the share cards and Instagram; they never appear in the members’ gallery.">
+        <SectionHeading sub="Only admins see these. Use them for the cover, the link previews and Instagram; they never appear in the members’ gallery.">
           Promo photos
         </SectionHeading>
         {photos === null ? <p className={a.status}>Loading the promo photos…</p> : null}

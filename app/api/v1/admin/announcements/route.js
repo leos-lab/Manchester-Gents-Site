@@ -6,6 +6,7 @@ import { notifyChat } from '@/lib/chatNotify';
 import { getDisplayName } from '@/lib/displayName';
 import { getBaseUrl } from '@/lib/appUrl';
 import { sendMessageEmails } from '@/lib/adminMessages';
+import { MEMBER_WHERE, notRepliedWhere } from '@/lib/memberCounts';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -30,7 +31,7 @@ const schema = z
   });
 
 async function audienceIds(audience, eventId) {
-  const members = { isPlaceholder: false };
+  const members = MEMBER_WHERE;
   if (audience === 'GOING') {
     const going = await prisma.eventSignup.findMany({
       where: { eventId, status: 'CONFIRMED', user: members },
@@ -39,10 +40,7 @@ async function audienceIds(audience, eventId) {
     return going.map((s) => s.userId);
   }
   const users = await prisma.user.findMany({
-    where:
-      audience === 'NOT_RSVPED'
-        ? { ...members, eventsSignedUp: { none: { eventId, status: { in: ['CONFIRMED', 'WAITLISTED'] } } } }
-        : members,
+    where: audience === 'NOT_RSVPED' ? notRepliedWhere(eventId) : members,
     select: { id: true }
   });
   return users.map((u) => u.id);

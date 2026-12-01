@@ -9,26 +9,26 @@ import { NightPanel } from '@/components/night';
 import ConfirmButtons from '@/components/ui/ConfirmButtons';
 import Field from '@/components/ui/Field';
 import Note from '@/components/ui/Note';
-import StepProgress from '@/components/ui/StepProgress';
 import styles from './EventSignupButton.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import SectionHeading from '@/components/ui/SectionHeading';
-
-const TOTAL_STEPS = 2;
-const STEP_TITLES = ['Before you come', 'Anything we should know?'];
+import TextLink from '@/components/ui/TextLink';
 
 // Saying you're coming, on a night's page (the panel at #rsvp under the
 // cover). One name all the way through, as in the app: "Count me in" on the
 // cover, "Before you come", "Count me in", then "You're going".
 //   signed out          sign in (or join) first
 //   open                hidden until the cover's "Count me in" (#rsvp) opens
-//                       it, so the button isn't on the page twice; then two
-//                       steps: the club's promises and the photography
-//                       notice, then a note for the team and "Count me in"
+//                       it, so the button isn't on the page twice; then one
+//                       step, as in the app (mobile/app/rsvp.js): the club's
+//                       promises and the photography notice (one line when
+//                       already agreed), a note for the team, "Count me in"
 //   going               "You're going", the chat, give your place back
 //   waiting list        leave the waiting list
 //   full / closed       says so
 // existingSignup: { status: 'CONFIRMED' | 'WAITLISTED', specialRequests } or null.
+// consentSnapshot: the five promises (true when agreed), consentUpdatedAt and
+// photoNoticeAgreed (agreed to the current photography notice).
 export default function EventSignupButton({
   eventId,
   deadline,
@@ -49,17 +49,16 @@ export default function EventSignupButton({
   const [isCancelling, setIsCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [error, setError] = useState(null);
-  const [step, setStep] = useState(existingSignup ? TOTAL_STEPS + 1 : 1);
+  // Booked in this visit (before the page refreshes with the signup).
+  const [justBooked, setJustBooked] = useState(false);
+  // "Show them": the promises and notice, when they're folded into one line.
+  const [showTerms, setShowTerms] = useState(false);
   // The open panel stays folded away until "Count me in" (a link to #rsvp)
   // or a return from signing in (?rsvpStep=) opens it.
   const [expanded, setExpanded] = useState(false);
 
-  const redirectStep = useMemo(() => {
-    const rawStep = searchParams?.get('rsvpStep');
-    const parsed = rawStep ? Number.parseInt(rawStep, 10) : null;
-    if (!Number.isFinite(parsed)) return null;
-    return Math.min(TOTAL_STEPS, Math.max(1, parsed));
-  }, [searchParams]);
+  // Back from signing in (?rsvpStep=1): open the panel.
+  const redirectStep = Boolean(searchParams?.get('rsvpStep'));
 
   useEffect(() => {
     const check = () => {
@@ -94,7 +93,7 @@ export default function EventSignupButton({
 
   const fold = () => {
     setExpanded(false);
-    setStep(1);
+    setShowTerms(false);
     setError(null);
     if (window.location.hash === '#rsvp') {
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
@@ -105,17 +104,13 @@ export default function EventSignupButton({
     setNote(existingSignup?.specialRequests || '');
     setShowCancelConfirm(false);
     setError(null);
-    if (existingSignup) {
-      setStep(TOTAL_STEPS + 1);
-      return;
-    }
-    setStep(redirectStep || 1);
-  }, [existingSignup, redirectStep]);
+    if (!existingSignup) setJustBooked(false);
+  }, [existingSignup]);
 
   const isLoggedIn = Boolean(session);
   const isWaitlisted = existingSignup?.status === 'WAITLISTED';
   const isRegistered = Boolean(existingSignup) && !isWaitlisted;
-  const showReservedState = isRegistered || (!existingSignup && step === TOTAL_STEPS + 1);
+  const showReservedState = isRegistered || (!existingSignup && justBooked);
 
   const isClosed = useMemo(() => {
     if (closed) return true;
@@ -128,6 +123,10 @@ export default function EventSignupButton({
     return termsChecklist.some((term) => consentSnapshot[term.key] !== true);
   }, [consentSnapshot]);
 
+  // The photography notice still to agree to (this version of it): shown in
+  // full, and agreed to by saying you're coming, as in the app.
+  const noticeNeeded = photoNoticeEnabled && consentSnapshot?.photoNoticeAgreed !== true;
+
   const consentUpdatedAtText = useMemo(() => {
     if (!consentSnapshot?.consentUpdatedAt) return null;
     try {
@@ -139,7 +138,7 @@ export default function EventSignupButton({
     }
   }, [consentSnapshot]);
 
-  // Back to this panel, at the first step, after signing in.
+  // Back to this panel after signing in.
   const redirectTarget = useMemo(() => {
     const query = new URLSearchParams();
     searchParams?.forEach((value, key) => query.append(key, value));
@@ -150,16 +149,6 @@ export default function EventSignupButton({
   const loginUrl = `/login?redirect=${encodeURIComponent(redirectTarget)}`;
   const registerUrl = `/register?redirect=${encodeURIComponent(redirectTarget)}`;
 
-  const handleNext = () => {
-    if (!isLoggedIn) {
-      router.push(loginUrl);
-      return;
-    }
-    setStep((prev) => Math.min(TOTAL_STEPS, prev + 1));
-  };
-
-  const handleBack = () => setStep((prev) => Math.max(1, prev - 1));
-
   const handleReserve = async () => {
     if (!isLoggedIn) {
       router.push(loginUrl);
@@ -169,6 +158,10 @@ export default function EventSignupButton({
     setIsSubmitting(true);
     setError(null);
     try {
+      if (noticeNeeded) {
+        const agreed = await fetch('/api/photo-notice/acknowledge', { method: 'POST' });
+        if (!agreed.ok) throw new Error('We couldn’t save your place just now. Try again in a minute.');
+      }
       const payload = note.trim().length ? { specialRequests: note.trim() } : {};
       const response = await fetch(`/api/events/${eventId}/signup`, {
         method: 'POST',
@@ -179,7 +172,7 @@ export default function EventSignupButton({
         const data = await response.json().catch(() => null);
         throw new Error(data?.error || 'We couldn’t add you to the guest list just now. Try again in a minute.');
       }
-      setStep(TOTAL_STEPS + 1);
+      setJustBooked(true);
       router.refresh();
     } catch (err) {
       setError(err.message);
@@ -340,106 +333,124 @@ export default function EventSignupButton({
     );
   }
 
+  const termsList = (
+    <ul className={styles.terms}>
+      {termsChecklist.map((term) => {
+        const accepted = consentSnapshot?.[term.key] === true;
+        return (
+          <li key={term.key} className={accepted ? styles.agreed : styles.missing}>
+            <span className={styles.tick} aria-hidden="true">
+              {accepted ? (
+                <svg viewBox="0 0 16 16" width="14" height="14" focusable="false">
+                  <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : null}
+            </span>
+            <span>
+              <b>{term.title}</b>
+              {accepted ? <span className={styles.srOnly}> (agreed)</span> : <span className={styles.termState}>Not agreed yet</span>}
+              <span className={styles.termText}>{term.description}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const noticeBlock = (
+    <Note title="Photography notice" className={styles.block}>
+      <p>{photographyNotice.paragraphs[2]}</p>
+      <p>{photographyNotice.paragraphs[3]}</p>
+      <p>
+        <Link href="/photo-notice">Read the photography notice</Link>
+      </p>
+    </Note>
+  );
+
+  // Everything already agreed: one line, with the full text a tap away.
+  const allAgreed = !consentNeedsAttention && !noticeNeeded;
+
   return (
     <NightPanel as="div" className={styles.panel}>
-      <SectionHeading>{STEP_TITLES[step - 1]}</SectionHeading>
-      <StepProgress step={step} total={TOTAL_STEPS} className={styles.steps} />
+      <SectionHeading>Before you come</SectionHeading>
 
-      {step === 1 && (
+      {allAgreed ? (
         <>
           <p className={styles.copy}>
-            What every member agrees to, from the <Link href="/guidelines">community guidelines</Link>.
+            {photoNoticeEnabled
+              ? 'You’ve agreed to the community guidelines and the photography notice.'
+              : 'You’ve agreed to the community guidelines.'}{' '}
+            <TextLink tone="inline" aria-expanded={showTerms} onClick={() => setShowTerms((shown) => !shown)}>
+              {showTerms ? 'Hide them' : 'Show them'}
+            </TextLink>
           </p>
-          <ul className={styles.terms}>
-            {termsChecklist.map((term) => {
-              const accepted = consentSnapshot?.[term.key] === true;
-              return (
-                <li key={term.key} className={accepted ? styles.agreed : styles.missing}>
-                  <span className={styles.tick} aria-hidden="true">
-                    {accepted ? (
-                      <svg viewBox="0 0 16 16" width="14" height="14" focusable="false">
-                        <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    ) : null}
-                  </span>
-                  <span>
-                    <b>{term.title}</b>
-                    {accepted ? <span className={styles.srOnly}> (agreed)</span> : <span className={styles.termState}>Not agreed yet</span>}
-                    <span className={styles.termText}>{term.description}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          {photoNoticeEnabled ? (
-            <Note title="Photography notice" className={styles.block}>
-              <p>{photographyNotice.paragraphs[2]}</p>
-              <p>{photographyNotice.paragraphs[3]}</p>
-              <p>
-                <Link href="/photo-notice">Read the photography notice</Link>
+          {showTerms ? (
+            <>
+              {termsList}
+              {photoNoticeEnabled ? noticeBlock : null}
+              {consentUpdatedAtText ? <p className={styles.hint}>You agreed on {consentUpdatedAtText}.</p> : null}
+              <p className={styles.hint}>
+                <Link href="/guidelines">Read the full community guidelines</Link>
               </p>
-            </Note>
+            </>
           ) : null}
-          {consentUpdatedAtText && !consentNeedsAttention ? <p className={styles.hint}>You agreed on {consentUpdatedAtText}.</p> : null}
+        </>
+      ) : (
+        <>
           {consentNeedsAttention ? (
-            <Note tone="gold" className={styles.block}>
-              <p>A few of these still need your agreement. Agree to them on your profile, then come back here.</p>
-              <p>
-                <Link href="/profile">Review them on your profile</Link>
+            <>
+              <p className={styles.copy}>
+                What every member agrees to, from the <Link href="/guidelines">community guidelines</Link>.
               </p>
-            </Note>
+              {termsList}
+              <Note tone="gold" className={styles.block}>
+                <p>A few of these still need your agreement. Agree to them on your profile, then come back here.</p>
+                <p>
+                  <Link href="/profile">Review them on your profile</Link>
+                </p>
+              </Note>
+            </>
+          ) : (
+            <p className={styles.copy}>
+              You’ve agreed to the community guidelines.{' '}
+              <TextLink tone="inline" href="/guidelines">
+                Read them again
+              </TextLink>
+            </p>
+          )}
+          {noticeNeeded ? (
+            <>
+              <p className={styles.copy}>Saying you’re coming means you agree to the photography notice.</p>
+              {noticeBlock}
+            </>
           ) : null}
         </>
       )}
 
-      {step === 2 && (
-        <>
-          <Field
-            as="textarea"
-            label="A note for the team (optional)"
-            hint="Access needs, or anything else we should prepare. Please don’t include health details."
-            rows={3}
-            maxLength={500}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-          <p className={styles.copy}>
-            Once you’re going, you’ll join the night’s chat in the Manchester Gents app and under Chat on the website,
-            where you can say hello to everyone else who’s going.
-          </p>
-          {consentNeedsAttention ? (
-            <Note tone="gold" className={styles.block}>
-              <p>
-                Agree to the community guidelines on <Link href="/profile">your profile</Link> first, then you can
-                count yourself in.
-              </p>
-            </Note>
-          ) : null}
-        </>
-      )}
+      <Field
+        as="textarea"
+        label="A note for the team (optional)"
+        hint="Anything we should know? For example, you need step-free access, or it’s your first night. Please don’t share medical details."
+        rows={3}
+        maxLength={500}
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+      />
+      <p className={styles.copy}>
+        Once you’re going, you’ll join the night’s chat in the Manchester Gents app and under Chat on the website, where
+        you can say hello to everyone else who’s going.
+      </p>
 
       <div className={styles.actions}>
-        {step < TOTAL_STEPS ? (
-          <button type="button" className={buttonClass({ variant: 'gold' })} onClick={handleNext}>
-            Continue
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={buttonClass({ variant: 'gold' })}
-            onClick={handleReserve}
-            disabled={isSubmitting || consentNeedsAttention}
-          >
-            {isSubmitting ? 'Counting you in…' : 'Count me in'}
-          </button>
-        )}
-        {step > 1 ? (
-          <button type="button" className={buttonClass({ variant: 'line' })} onClick={handleBack}>
-            Back
-          </button>
-        ) : (
-          notNow
-        )}
+        <button
+          type="button"
+          className={buttonClass({ variant: 'gold' })}
+          onClick={handleReserve}
+          disabled={isSubmitting || consentNeedsAttention}
+        >
+          {isSubmitting ? 'Counting you in…' : 'Count me in'}
+        </button>
+        {notNow}
       </div>
       {errorLine}
     </NightPanel>

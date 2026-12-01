@@ -133,7 +133,7 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
       ? ''
       : venueCover
         ? ` It doesn’t have a cover yet, so the home page would use the cover from ${venueCover.title}.`
-        : ' It doesn’t have a cover yet, so the home page would show the night-time placeholder.';
+        : ' It doesn’t have a cover yet, so the home page would show a plain night-time picture instead.';
     return `${state}${coverLine}`;
   })();
 

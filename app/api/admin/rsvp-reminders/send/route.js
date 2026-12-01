@@ -85,7 +85,9 @@ export async function POST(request) {
       return remindGoing(member, event);
     }
 
-    if (!member || member.isPlaceholder || member.role !== "MEMBER") {
+    // Anyone who hasn't replied can be reminded, organisers included
+    // (lib/memberCounts.js notRepliedWhere): the same people as the lists.
+    if (!member || member.isPlaceholder) {
       return NextResponse.json({ error: "Member not found." }, { status: 404 });
     }
 
@@ -102,8 +104,8 @@ export async function POST(request) {
     if (await hasPushToken(member.id)) {
       const dateLabel = format(new Date(event.startTime), "EEE d MMM");
       const delivered = await pushToUsers([member.id], {
-        title: `RSVP for ${event.title}`,
-        body: `Hi ${memberName}, are you joining us on ${dateLabel}? Tap to reserve your spot.`,
+        title: `Are you coming to ${event.title}?`,
+        body: `Hi ${memberName}, are you joining us on ${dateLabel}? Tap to count yourself in.`,
         data: { eventId: event.id, url: `mcrgents://event/${event.id}` },
       });
       if (delivered > 0) {

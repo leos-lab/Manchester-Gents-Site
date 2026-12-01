@@ -221,16 +221,16 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
 
       <SettingRow
         id="share-card"
-        title="The club’s share card"
+        title="The club’s link preview"
         stack
         control={
-          <a href="/opengraph-image" target="_blank" rel="noreferrer" className={styles.og} aria-label="Open the club’s share card">
+          <a href="/opengraph-image" target="_blank" rel="noreferrer" className={styles.og} aria-label="Open the club’s link preview">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/opengraph-image" alt="" />
           </a>
         }
       >
-        Used when someone shares a page that isn’t a night’s photos, such as the home page or a night’s page. Each night’s photos card is on the night’s Sharing tab.
+        Used when someone shares a page that isn’t a night’s photos, such as the home page or a night’s page. Each night’s photos link preview is on the night’s Sharing tab.
       </SettingRow>
 
       <DangerZone
