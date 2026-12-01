@@ -3,7 +3,7 @@ import { Alert, FlatList as RNFlatList, Pressable, Share, StyleSheet, Text, View
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FlatList, GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture-handler';
+import { FlatList, GestureDetector, GestureHandlerRootView, ScrollView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Image } from 'expo-image';
@@ -181,16 +181,18 @@ export default function PhotoViewer() {
   const bottomBar = IOS ? 52 : 56; // the toolbar (iOS) or the Share / Save / Report bar
   const stripPad = width / 2 - THUMB_W / 2;
 
+  // A native modal sits outside the app's gesture root, so it has its own.
   return (
-    <View style={styles.screen}>
+    <GestureHandlerRootView style={styles.screen}>
       <StatusBar hidden={!chrome} animated />
       <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]} pointerEvents="none" />
       {/* Centre of the top bar: which photo, and who shared it. */}
       <Stack.Screen
         options={{
-          title: counter,
-          headerShown: chrome,
-          headerTitle: () => (
+          title: chrome ? counter : '',
+          // The header stays (so nothing moves); its title hides with the bars.
+          headerTitle: () =>
+            chrome ? (
             <Glass style={styles.title}>
               <Text style={styles.count}>{counter}</Text>
               {photo?.uploaderName ? (
@@ -199,29 +201,30 @@ export default function PhotoViewer() {
                 </Text>
               ) : null}
             </Glass>
-          )
+            ) : null
         }}
       />
-      {IOS && chrome ? (
+      {IOS ? (
         <>
+          {/* Hidden with the bars (tap the photo); unmounting a toolbar leaves its items behind. */}
           {/* Top right: the secondary toolbar (on the folded iPhone Duo's rail). */}
           <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button onPress={() => router.back()} variant="prominent" tintColor={colors.headerTint}>
+            <Stack.Toolbar.Button hidden={!chrome} onPress={() => router.back()} variant="prominent" tintColor={colors.headerTint}>
               Done
             </Stack.Toolbar.Button>
           </Stack.Toolbar>
           {/* Words, not bare icons: which one saves is the question people had. */}
           <Stack.Toolbar placement="bottom">
-            <Stack.Toolbar.Button onPress={share} variant="prominent" tintColor={colors.headerTint}>
+            <Stack.Toolbar.Button hidden={!chrome} onPress={share} variant="prominent" tintColor={colors.headerTint}>
               <Stack.Toolbar.Icon sf="square.and.arrow.up" />
               <Stack.Toolbar.Label>Share</Stack.Toolbar.Label>
             </Stack.Toolbar.Button>
-            <Stack.Toolbar.Spacer />
-            <Stack.Toolbar.Button onPress={save} disabled={saving} variant="prominent" tintColor={colors.headerTint}>
+            <Stack.Toolbar.Spacer hidden={!chrome} />
+            <Stack.Toolbar.Button hidden={!chrome} onPress={save} disabled={saving} variant="prominent" tintColor={colors.headerTint}>
               <Stack.Toolbar.Label>{saving ? 'Saving…' : 'Save photo'}</Stack.Toolbar.Label>
             </Stack.Toolbar.Button>
-            <Stack.Toolbar.Spacer />
-            <Stack.Toolbar.Button onPress={report} variant="prominent" tintColor={colors.headerTint}>
+            <Stack.Toolbar.Spacer hidden={!chrome} />
+            <Stack.Toolbar.Button hidden={!chrome} onPress={report} variant="prominent" tintColor={colors.headerTint}>
               <Stack.Toolbar.Label>Report</Stack.Toolbar.Label>
             </Stack.Toolbar.Button>
           </Stack.Toolbar>
@@ -249,6 +252,7 @@ export default function PhotoViewer() {
             contentInsetAdjustmentBehavior="never"
             scrollEventThrottle={16}
             onScroll={onPagesScroll}
+            onMomentumScrollEnd={(e) => select(Math.round(e.nativeEvent.contentOffset.x / width))}
             onEndReached={loadMore}
             onEndReachedThreshold={2}
             windowSize={3}
@@ -281,7 +285,9 @@ export default function PhotoViewer() {
             horizontal
             data={photos}
             keyExtractor={(p) => p.id}
-            initialScrollIndex={currentRef.current}
+            // Starts with the photo being viewed in the middle (offset i * STEP
+            // centres thumbnail i, given the half-screen padding either side).
+            contentOffset={{ x: currentRef.current * STEP, y: 0 }}
             getItemLayout={(_, i) => ({ length: STEP, offset: stripPad + STEP * i, index: i })}
             contentContainerStyle={{ paddingHorizontal: stripPad }}
             showsHorizontalScrollIndicator={false}
@@ -298,7 +304,7 @@ export default function PhotoViewer() {
             onMomentumScrollEnd={stopScrubbing}
             onEndReached={loadMore}
             onEndReachedThreshold={3}
-            initialNumToRender={Math.ceil(width / STEP) + 4}
+            initialNumToRender={Math.max(currentRef.current + Math.ceil(width / STEP), 30)}
             renderItem={({ item, index }) => (
               <Pressable
                 onPress={() => jumpTo(index)}
@@ -339,7 +345,7 @@ export default function PhotoViewer() {
           </Pressable>
         </View>
       ) : null}
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
@@ -410,7 +416,7 @@ const styles = StyleSheet.create({
   pages: { flex: 1 },
   strip: { position: 'absolute', left: 0, right: 0, height: THUMB_H },
   thumbSlot: { width: STEP, height: THUMB_H, paddingRight: THUMB_GAP },
-  thumb: { width: THUMB_W, height: THUMB_H, opacity: 0.55 },
+  thumb: { width: THUMB_W, height: THUMB_H, opacity: 0.45 },
   thumbCurrent: { opacity: 1 },
   title: { alignItems: 'center', maxWidth: 260, paddingHorizontal: space.lg, paddingVertical: 6, borderRadius: radius.pill, overflow: 'hidden' },
   count: { ...type.headline, color: colors.text, fontVariant: ['tabular-nums'] },
