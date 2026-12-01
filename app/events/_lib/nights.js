@@ -2,6 +2,7 @@
 // its photos (the "Tonight + the cover" pages). Plain functions: the pages
 // decide what to load; these keep the counting and wording in one place.
 import prisma from '@/lib/prisma';
+import { cachedGalleryJson } from '@/lib/pinstripeFetch';
 import { getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { photoForHome } from '@/lib/homeContent';
 import { clockTime, londonParts, nightDateLabel, venueShortName } from '@/lib/tonight';
@@ -167,12 +168,11 @@ export async function galleryPhotos(event, limit = 8) {
   const featured = event.featuredPhotoIds || [];
   const params = new URLSearchParams({ status: 'uploaded', page: '1', limit: String(featured.length ? 100 : Math.max(limit, 1)) });
   try {
-    const res = await fetch(
+    const json = await cachedGalleryJson(
       `${apiBase}/api/sites/${encodeURIComponent(PINSTRIPE_SITE_SLUG)}/events/${encodeURIComponent(getPinstripeEventSlug(event))}/photos?${params}`,
-      { next: { revalidate: 300 } }
+      { timeoutMs: 6000 }
     );
-    const json = await res.json().catch(() => null);
-    if (!res.ok || !json?.success) return { photos: [], total: null };
+    if (!json) return { photos: [], total: null };
     const all = (json.data?.photos || []).map(photoForHome).filter((p) => p.src);
     const rank = (p) => {
       const i = featured.indexOf(p.id);

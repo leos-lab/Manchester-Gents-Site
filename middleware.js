@@ -116,7 +116,7 @@ async function getPhotoNoticeState(req) {
 // Cross-site request forgery: a browser request that changes something and
 // carries the sign-in cookie must come from this site. The app (bearer token)
 // and server-to-server callers (no Origin or Sec-Fetch-Site) aren't affected.
-const SESSION_COOKIE = /(^|;\s*)(__Secure-)?next-auth\.session-token=/;
+const SESSION_COOKIE = /(^|;\s*)(__Secure-)?next-auth\.session-token(\.\d+)?=/;
 function isCrossSiteWrite(req) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return false;
   if (req.headers.get('authorization')) return false;
@@ -162,17 +162,22 @@ function maintenanceResponse(isApi) {
 const STATIC_PUBLIC_PATH =
   /(^\/_next|^\/icons|^\/images|^\/fonts|^\/favicon\.ico$|^\/manifest\.json$|^\/site\.webmanifest$|^\/robots\.txt$|^\/sitemap\.xml$|\/opengraph-image$|\.[^/]+$)/;
 
-// Paths middleware fetches internally (getComingSoonState/getPhotoNoticeState/session-version),
+// Paths middleware fetches internally (/api/gate, /api/beta-access),
 // plus /api/health, which must answer even when the database (and so every gate) is down.
 // These must bail out before any network call, or a request to one of them re-enters
 // middleware, which fetches them again, recursing exponentially.
 const INTERNAL_STATUS_PATH =
-  /^\/api\/(auth|gate|session-version|coming-soon|photo-notice|beta-access|health)(\/|$)/;
+  /^\/api\/(auth|gate|beta-access|health)(\/|$)/;
 
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
 const BETA_PUBLIC_PATH =
-  /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|coming-soon|photo-notice|api\/)/;
+  /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|coming-soon|photo-notice)/;
+// The API calls those pages make (their own account, asking for access). Every
+// other API answers 403 to them, so the test copies' real member data stays
+// behind the beta (the app's own sign-in already refuses non-beta members).
+const BETA_PUBLIC_API =
+  /^\/api\/(auth|gate|health|beta-access|beta-requests|register|email|photo-notice|profile|member-photos|v1\/auth|v1\/me(\/avatar.*)?$)/;
 
 async function hasBetaAccess(req) {
   try {
@@ -230,8 +235,7 @@ async function gateRequest(req) {
   const isComingSoonPublicPath =
     pathname.startsWith('/coming-soon') ||
     pathname.startsWith('/api/auth') ||
-    pathname.startsWith('/api/session-version') ||
-    pathname.startsWith('/api/coming-soon') ||
+    pathname.startsWith('/api/gate') ||
     STATIC_PUBLIC_PATH.test(pathname);
 
   const currentSessionVersion = (await getGate(req))?.sessionVersion || null;
@@ -277,9 +281,12 @@ async function gateRequest(req) {
     !isAdmin &&
     !validToken.betaApprovedAt &&
     stageFromHost(requestHost(req.headers)) !== 'prod' &&
-    !BETA_PUBLIC_PATH.test(pathname) &&
+    !(isApi ? BETA_PUBLIC_API.test(pathname) : BETA_PUBLIC_PATH.test(pathname)) &&
     !(await hasBetaAccess(req))
   ) {
+    if (isApi) {
+      return NextResponse.json({ error: 'This test site is for beta testers. Ask to join on Get the app.' }, { status: 403 });
+    }
     const redirectUrl = req.nextUrl.clone();
     redirectUrl.pathname = '/get-the-app';
     redirectUrl.search = '';

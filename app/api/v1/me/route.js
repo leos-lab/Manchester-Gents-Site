@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { notifyChat } from '@/lib/chatNotify';
 import { v1, ApiError } from '@/lib/apiV1';
 import { verifyPassword } from '@/lib/password';
 import { deleteAllMemberPhotos } from '@/lib/pinstripeMedia';
@@ -167,5 +168,7 @@ export const DELETE = v1(async ({ request, user }) => {
     throw new ApiError('Could not delete your photos just now. Please try again.', 503);
   });
   await prisma.user.delete({ where: { id: user.id } });
+  // Their open chat connections close (the chat server finds no such member).
+  await notifyChat({ type: 'user_changed', userId: user.id }).catch(() => {});
   return { deleted: true };
 });

@@ -8,7 +8,7 @@ const ChatContext = createContext(null);
 
 // One chat connection for the signed-in member, shared by every screen.
 export function ChatProvider({ children }) {
-  const { token, chatUrl, signOut } = useAuth();
+  const { token, chatUrl } = useAuth();
   const clientRef = useRef(null);
   const [client, setClient] = useState(null);
   const [status, setStatus] = useState('idle');
@@ -29,6 +29,7 @@ export function ChatProvider({ children }) {
     if (!token || !chatUrl) return undefined;
     // Chat tokens last an hour; fetch a fresh one when this one is nearly up.
     let cached = null;
+    let lastRetry = 0;
     const getToken = async () => {
       if (cached && cached.until > Date.now()) return cached.token;
       try {
@@ -49,7 +50,16 @@ export function ChatProvider({ children }) {
       c.on('ready', refreshRooms),
       c.on('rooms_changed', refreshRooms),
       c.on('message', refreshRooms),
-      c.on('unauthorized', () => signOut())
+      // The chat server refused the chat token (expired, or the member's
+      // sessions changed, e.g. a new password). Get a fresh one and try once
+      // more; if the website itself says we're signed out, the API client
+      // signs the member out (a 401 from /api/v1/chat/token).
+      c.on('unauthorized', () => {
+        cached = null;
+        if (Date.now() - lastRetry < 60_000) return;
+        lastRetry = Date.now();
+        c.restart();
+      })
     ];
     c.connect();
     const appState = AppState.addEventListener('change', (next) => {
@@ -66,7 +76,7 @@ export function ChatProvider({ children }) {
       setClient(null);
       setRooms([]);
     };
-  }, [token, chatUrl, refreshRooms, signOut]);
+  }, [token, chatUrl, refreshRooms]);
 
   const unreadTotal = rooms.reduce((sum, r) => sum + (r.muted ? 0 : r.unread || 0), 0);
 

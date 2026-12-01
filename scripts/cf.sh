@@ -16,6 +16,9 @@ ENV_FILE="cloudflare/$STAGE.build.env"
 if [ "$STAGE" = prod ] && grep -q '"HYPERDRIVE_ID_PROD"' wrangler.jsonc; then
   echo "wrangler.jsonc still has the HYPERDRIVE_ID_PROD placeholder: create the prod Hyperdrive config first." >&2; exit 1
 fi
+if [ "$STAGE" = prod ] && [ "$ACTION" = deploy ] && ! npx wrangler secret list --env prod 2>/dev/null | grep -q '"APP_TOKEN_SECRET"'; then
+  echo "The prod Worker has no APP_TOKEN_SECRET: set it first (app sign-in is off without it)." >&2; exit 1
+fi
 if [ -n "$(git status --porcelain)" ] && [ "${CF_ALLOW_DIRTY:-}" != 1 ]; then
   echo "Uncommitted changes: commit them first (or CF_ALLOW_DIRTY=1 for a local test build)." >&2
   git status --short >&2; exit 1

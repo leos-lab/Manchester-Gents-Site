@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { notifyChat } from '@/lib/chatNotify';
 import { requireAuth } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -87,6 +88,7 @@ export async function DELETE(request, props) {
   }
   try {
     await prisma.user.delete({ where: { id: userId } });
+    await notifyChat({ type: 'user_changed', userId }).catch(() => {});
     return Response.json({ success: true });
   } catch (error) {
     console.error('Admin delete member error:', error);

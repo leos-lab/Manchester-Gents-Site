@@ -115,6 +115,14 @@ export class ChatClient {
     this.retryTimer = this.setTimer(() => this.connect(), delay);
   }
 
+  // After an 'unauthorized' close: start again with a fresh token.
+  restart() {
+    if (this.status !== 'unauthorized') return;
+    this.attempt = 0;
+    this.status = 'idle';
+    this.connect();
+  }
+
   close(reason = 'closed') {
     this.setStatus(reason);
     this.clearTimer(this.retryTimer);

@@ -8,7 +8,8 @@ export const runtime = 'nodejs';
 
 // Everything the middleware needs to gate a request, in one call (it used to
 // make three): coming soon, the photography notice and the session version.
-// `unavailable` means the database couldn't be read.
+// `unavailable` means the database couldn't be read. Nothing secret: the same
+// settings the pages act on. The middleware keeps the reply for 10 s per colo.
 export async function GET() {
   const [comingSoon, photoNotice, sessionVersion] = await Promise.all([
     getComingSoonConfig(),
