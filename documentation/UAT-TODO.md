@@ -38,6 +38,12 @@ The 7 Nov database move switched prod but not the Vercel `mg-dev` and `mg-uat` p
 - ✅ Prod confirmed on PinstripeHQ DB, so nothing live uses Neon any more.
 - [ ] Delete the Neon project `polished-queen-68642608` in the Neon console. Nothing uses it now.
 
+## ⚠️ UAT database note (2026-12-01)
+
+Migrations `20261130120000_drop_instagram_chat_columns` and `20261201090000_door_check_in` were applied to `manchester_gents_uat` while uat.manchestergents.com still ran the old `uat` code (Vercel). The old code reads the dropped columns, so they were **re-added by hand straight away** (`Event.groupChatLink`, `Event.thread_id`, `EventSignup.groupChatAdded`, `EventSignup.chatValidationCode` + unique index), empty. Prisma still records the drop as applied.
+
+**When UAT moves to the new code:** add a new migration that drops those four columns again, and run it after the switch. Lesson: always check `prisma migrate status` for the pending list before `migrate deploy` on a database that older code still uses.
+
 ## 2. Check the UAT website (15 min)
 
 1. Open https://uat.manchestergents.com and sign in with your normal email and password.
