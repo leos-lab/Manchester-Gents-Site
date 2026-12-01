@@ -1,10 +1,10 @@
-/* The booking panel on a night's page (sits inside components/night's NightPanel). */
+/* Saying you're coming, on a night's page (sits inside components/night's NightPanel). */
 
 .panel {
   scroll-margin-top: 20px;
 }
 
-/* "You're on the guest list": a panel heading, in Thelorin like the mock-up's. */
+/* "You're going.": the panel's sentence, in Thelorin like the mock-up's. */
 .title {
   margin: 0 0 10px;
   font-family: var(--font-heading), 'Thelorin', serif;
@@ -41,7 +41,7 @@
 
 .panel .hint {
   font-size: 14px;
-  color: rgba(247, 244, 237, 0.55);
+  color: rgba(247, 244, 237, 0.68);
 }
 
 .panel .error {
@@ -82,25 +82,38 @@
 }
 
 .tick {
+  display: grid;
+  place-items: center;
   width: 22px;
   height: 22px;
   margin-top: 1px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.35);
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.45);
 }
 
+/* Agreed: a gold check badge, as in the app. */
 .agreed .tick {
   background: #ffd460;
+  color: #1c2837;
   box-shadow: none;
 }
 
 .termState {
   font-size: 13.5px;
-  color: rgba(247, 244, 237, 0.55);
+  color: #ffd460;
 }
 
-.missing .termState {
-  color: #ffd460;
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.steps {
+  margin-bottom: 10px;
 }
 
 .termText {

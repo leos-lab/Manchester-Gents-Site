@@ -48,7 +48,7 @@ export function PhoneDevice({ night }) {
             <CoverImage cover={night?.cover ?? null} seed={night?.id ?? 'get-the-app'} crop="tall" />
           </span>
           <div className={styles.screenTop}>
-            <span>MCR Gents</span>
+            <span>Manchester Gents</span>
           </div>
           <div className={styles.screenBottom}>
             <p className={styles.screenSay}>{night?.sentence || 'Your next night will be here.'}</p>
@@ -57,7 +57,7 @@ export function PhoneDevice({ night }) {
           </div>
           <div className={styles.tabs}>
             <span className={styles.tabOn}>Home</span>
-            <span>Events</span>
+            <span>What’s on</span>
             <span>Chats</span>
             <span>Profile</span>
           </div>
@@ -98,8 +98,8 @@ export function TestingNotice() {
           <strong>Things may break</strong> or change between versions, and new versions arrive regularly.
         </li>
         <li>
-          <strong>The icon has a badge</strong> so you can tell it apart, and it’s called MCR Gents. It will sit alongside the real
-          app when that launches.
+          <strong>The icon has a badge</strong> so you can tell it apart from the real app, which will sit alongside it
+          when that launches.
         </li>
         <li>
           <strong>Sign in with your Manchester Gents email and password.</strong> If you joined very recently and it doesn’t work,
@@ -115,7 +115,7 @@ export function FeedbackNote() {
     <section className={styles.notice}>
       <h2>Tell us what you think</h2>
       <p>
-        Leave feedback in the <strong>community chat</strong>: open the app, go to Chats, then Community. Tell us what you were
+        Leave feedback in the <strong>community chat</strong>: open the app, go to Chats, then Community chat. Tell us what you were
         doing, what happened, and which phone you have. A screenshot helps.
       </p>
       <p>

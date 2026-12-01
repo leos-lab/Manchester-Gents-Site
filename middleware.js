@@ -172,7 +172,7 @@ const INTERNAL_STATUS_PATH =
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
 const BETA_PUBLIC_PATH =
-  /^\/($|get-the-app|privacy|guidelines|login|register|forgot-password|reset-password|coming-soon|photo-notice|api\/)/;
+  /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|coming-soon|photo-notice|api\/)/;
 
 async function hasBetaAccess(req) {
   try {

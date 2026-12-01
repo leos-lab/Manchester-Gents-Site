@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 
 import Field from '@/components/ui/Field';
-import Choices from '@/components/ui/Choices';
+import SettingRow from '@/components/ui/SettingRow';
+import Switch from '@/components/ui/Switch';
 import FormMessage from '@/components/ui/FormMessage';
 import { termsChecklist } from '@/lib/consentContent';
 import { profileUpdateSchema } from '@/lib/validators';
@@ -106,21 +107,17 @@ export default function ProfileForm({ user, onDone, only }) {
             <Field id="pf-first" label="First name" value={formState.firstName} onChange={handleChange('firstName')} required autoComplete="given-name" />
             <Field id="pf-last" label="Last name" value={formState.lastName} onChange={handleChange('lastName')} required autoComplete="family-name" />
           </div>
-          <Choices
-            legend="Can other members see your first name?"
-            name="shareFirstName"
-            value={formState.shareFirstName}
-            onChange={(value) => set('shareFirstName', value)}
-            options={[
-              { value: true, label: 'Yes, show it' },
-              { value: false, label: 'No, use another name' }
-            ]}
-          />
+          <SettingRow
+            title="Show my full name to members"
+            control={<Switch checked={formState.shareFirstName} onChange={(value) => set('shareFirstName', value)} label="Show my full name to members" />}
+          >
+            Off: members see only your preferred name.
+          </SettingRow>
           {formState.shareFirstName === false ? (
             <Field
               id="pf-preferred"
-              label="The name members see"
-              hint="Shown to members instead of your first name."
+              label="Preferred name"
+              hint="Members see this instead of your full name."
               value={formState.preferredName}
               onChange={handleChange('preferredName')}
               placeholder="How should we address you?"
@@ -137,10 +134,11 @@ export default function ProfileForm({ user, onDone, only }) {
       {shows('contact') ? (
         <Field
           id="pf-contact"
-          label="Best way to reach you (optional)"
+          label="Other way to reach you (optional)"
+          hint="For example WhatsApp."
           value={formState.preferredContactMethod}
           onChange={handleChange('preferredContactMethod')}
-          placeholder="WhatsApp, a call, email"
+          placeholder="WhatsApp, a call or a text"
         />
       ) : null}
 

@@ -2,7 +2,7 @@
 // note, filters and order, shared by /members and GET /api/v1/members.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isNewThisWeek, joinedLabel, sortWall, wallFilter, wallNote } from '../lib/memberWall.js';
+import { isNewThisWeek, joinedLabel, sortWall, wallFilter, wallNames, wallNote } from '../lib/memberWall.js';
 
 const now = new Date('2026-12-01T12:00:00Z');
 const daysAgo = (n) => new Date(now.getTime() - n * 86_400_000).toISOString();
@@ -41,4 +41,33 @@ test('sortWall: by name, or newest first for New', () => {
   ];
   assert.deepEqual(sortWall(people, 'everyone').map((p) => p.name), ['Alfie', 'bertie', 'charlie']);
   assert.deepEqual(sortWall(people, 'new').map((p) => p.name), ['charlie', 'bertie', 'Alfie']);
+});
+
+test('sortWall: members with a photo come first, in each order', () => {
+  const people = [
+    { name: 'Alfie', memberSince: daysAgo(9), avatarUrl: null },
+    { name: 'charlie', memberSince: daysAgo(1), avatarUrl: 'c.jpg' },
+    { name: 'bertie', memberSince: daysAgo(3), avatarUrl: null },
+    { name: 'Dev', memberSince: daysAgo(5), avatarUrl: 'd.jpg' }
+  ];
+  assert.deepEqual(sortWall(people, 'everyone').map((p) => p.name), ['charlie', 'Dev', 'Alfie', 'bertie']);
+  assert.deepEqual(sortWall(people, 'new').map((p) => p.name), ['charlie', 'Dev', 'bertie', 'Alfie']);
+});
+
+test('wallNames: handles for clashing or punctuation names, else the name', () => {
+  const ig = (handle) => ({ handle });
+  const names = wallNames([
+    { id: '1', name: 'Alex', instagram: ig('alex_m') },
+    { id: '2', name: 'alex', instagram: ig('alexj') },
+    { id: '3', name: 'Alex', instagram: ig('noinsta_123') },
+    { id: '4', name: '…', instagram: ig('dots') },
+    { id: '5', name: '…', instagram: null },
+    { id: '6', name: 'Bertie', instagram: ig('bertie') }
+  ]);
+  assert.equal(names.get('1'), '@alex_m');
+  assert.equal(names.get('2'), '@alexj');
+  assert.equal(names.get('3'), 'Alex');
+  assert.equal(names.get('4'), '@dots');
+  assert.equal(names.get('5'), 'A member');
+  assert.equal(names.get('6'), 'Bertie');
 });

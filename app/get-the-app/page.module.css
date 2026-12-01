@@ -151,7 +151,7 @@
 
 .form input::placeholder,
 .form textarea::placeholder {
-  color: rgba(247, 244, 237, 0.4);
+  color: rgba(247, 244, 237, 0.66);
 }
 
 .form input:focus-visible,

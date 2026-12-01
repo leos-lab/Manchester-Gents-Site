@@ -81,7 +81,7 @@ export default async function MemberDetailPage(props) {
   const contact = [member.instagramHandle ? `@${member.instagramHandle}` : null, member.isPlaceholder ? null : member.email].filter(Boolean).join(', ');
   const lead = [
     contact ? `${contact}.` : null,
-    member.isPlaceholder ? 'A placeholder profile, added from Instagram.' : `Joined in ${joinedText}.`,
+    member.isPlaceholder ? 'A profile we added for someone not signed up yet, from Instagram.' : `Joined in ${joinedText}.`,
     past.length ? `${countWords(past.length, { capital: true })} ${past.length === 1 ? 'night' : 'nights'} with us, most recently ${past[0].event.title}.` : 'No nights with us yet.',
     next ? `${n} is going to ${next.event.title}.` : null
   ]

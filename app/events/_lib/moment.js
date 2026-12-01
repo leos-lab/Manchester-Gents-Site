@@ -96,7 +96,7 @@ export function nightMoment({
           text: placesLeft === null ? null : placesLeft > 0 ? `${plural(placesLeft, 'place', 'places')} left` : 'No places left'
         };
       } else if (placesLeft !== null) {
-        aside = { title: `${plural(placesLeft, 'place', 'places')}`, text: 'Be the first to book' };
+        aside = { title: `${plural(placesLeft, 'place', 'places')}`, text: 'Be the first to say you’re coming' };
       }
     }
   } else if (phase === 'tonight') {

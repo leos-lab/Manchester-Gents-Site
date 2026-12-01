@@ -21,7 +21,7 @@ async function json(res) {
 // "Your photo and bio": what other members see. The public photo is separate
 // from the private reference photo. Reads as it appears until you choose to
 // edit it; the photo changes save straight away, the bio with Save.
-export default function ProfileHeader({ userId, handle, initialAvatarUrl, hasReferencePhoto, initialBio }) {
+export default function ProfileHeader({ userId, name, handle, initialAvatarUrl, hasReferencePhoto, initialBio }) {
   const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl || null);
   const [canUseReference, setCanUseReference] = useState(Boolean(hasReferencePhoto));
   const [bio, setBio] = useState(initialBio || '');
@@ -116,7 +116,7 @@ export default function ProfileHeader({ userId, handle, initialAvatarUrl, hasRef
     <Section id="photo-and-bio" title="Your photo and bio" intro="Members see these on your profile and next to your messages.">
       <div className={styles.meCard}>
         <div>
-          <Avatar shape="portrait" src={avatarUrl} seed={userId} alt={avatarUrl ? 'Your profile photo' : ''} />
+          <Avatar shape="portrait" src={avatarUrl} name={name || handle} alt={avatarUrl ? 'Your profile photo' : ''} />
         </div>
         <div className={styles.meWords}>
           {editing ? (

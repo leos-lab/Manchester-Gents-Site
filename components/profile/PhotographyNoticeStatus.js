@@ -19,7 +19,7 @@ export default function PhotographyNoticeStatus({ agreedAt }) {
     <Section id="photography-notice" title="Photography notice" intro="We take photos and video at every night. The notice explains how we use them.">
       <p className={styles.agreed}>
         <span>{agreedOn ? `You agreed on ${agreedOn}.` : 'You haven’t agreed to it yet.'}</span>
-        <TextLink tone="inline" href="/photo-notice">
+        <TextLink tone="gold" href="/photo-notice">
           {agreedOn ? 'Read it again' : 'Read and agree'}
         </TextLink>
       </p>

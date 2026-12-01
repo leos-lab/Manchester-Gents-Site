@@ -112,15 +112,12 @@ a.row:focus-visible {
   text-wrap: pretty;
 }
 
-/* New on this visit: a gold dot in the gutter. */
-.dot {
-  position: absolute;
-  top: 0.6em;
-  left: -18px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ffd460;
+/* New on this visit: the word "New" in gold before the line. */
+.newTag {
+  margin-right: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffd460;
 }
 
 .title {

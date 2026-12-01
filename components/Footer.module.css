@@ -3,7 +3,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 34px;
+  gap: 16px 30px;
   padding: 30px var(--footer-gutter) 36px;
   border-top: 1px solid rgba(247, 244, 237, 0.14);
   color: rgba(247, 244, 237, 0.7);
@@ -34,7 +34,7 @@
 .links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 22px;
+  gap: 8px 18px;
   flex: 1;
 }
 
@@ -55,7 +55,7 @@
 
 .copy {
   margin: 0;
-  color: rgba(247, 244, 237, 0.5);
+  color: rgba(247, 244, 237, 0.66);
 }
 
 @media (max-width: 760px) {

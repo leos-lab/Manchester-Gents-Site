@@ -2,7 +2,7 @@ import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, pastNightsCount } from '@/lib/memberNights';
-import { DAY, NEW_WINDOW_DAYS, isNewThisWeek, joinedLabel, sortWall, wallFilter, wallNote } from '@/lib/memberWall';
+import { DAY, NEW_WINDOW_DAYS, isNewThisWeek, joinedLabel, sortWall, wallFilter, wallNames, wallNote } from '@/lib/memberWall';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -68,6 +68,9 @@ export const GET = v1(
       filter
     );
     const page = all.slice(offset, offset + limit);
+    // The name under each portrait: the handle when names clash or are only
+    // punctuation (worked out over the whole wall, not just this page).
+    const names = wallNames(all);
     const nextOffset = offset + page.length;
 
     return {
@@ -76,6 +79,7 @@ export const GET = v1(
         const nightsCount = nights.get(member.id) || 0;
         return {
           ...member,
+          wallName: names.get(member.id) || member.name,
           met: together > 0,
           nightsTogether: together,
           nightsCount,

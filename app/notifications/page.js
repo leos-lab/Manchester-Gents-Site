@@ -117,7 +117,7 @@ export default async function NotificationsPage() {
     const text = (
       <>
         <span className={styles.text}>
-          {!n.readAt ? <span className={styles.dot} aria-label="New" role="img" /> : null}
+          {!n.readAt ? <span className={styles.newTag}>New</span> : null}
           {showTitle ? <b className={styles.title}>{n.title}</b> : null}
           {showTitle && n.body ? ' ' : null}
           {n.body}
@@ -146,7 +146,7 @@ export default async function NotificationsPage() {
       <main className={styles.main}>
         <PageHeader
           title={all.length ? headline(unread, now) : 'Nothing here yet.'}
-          lead={all.length ? (unread.length ? 'Newest first. A gold dot marks the ones you hadn’t seen.' : 'Newest first. You’re up to date.') : null}
+          lead={all.length ? (unread.length ? 'Newest first. The ones you hadn’t seen yet say New.' : 'Newest first. You’re up to date.') : null}
         />
 
         {!all.length ? (

@@ -67,6 +67,18 @@
   color: var(--mute);
 }
 
+.moreDone summary {
+  padding: 8px 0;
+  font-size: 14px;
+  color: var(--cream);
+  cursor: pointer;
+}
+
+.moreDone summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 .name {
   color: var(--cream);
   text-decoration: none;

@@ -9,12 +9,15 @@ import { londonDateLabel, shortDate } from '@/lib/adminTime';
 import { venueShortName } from '@/lib/tonight';
 import MessageComposer from './MessageComposer';
 import NotRepliedList from './NotRepliedList';
+import TestSiteWarning from './TestSiteWarning';
+import { sendsToRealMembersFromTest } from './testSite';
 import styles from './MessageComposer.module.css';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const AUDIENCES = new Set(['ALL', 'GOING', 'NOT_RSVPED']);
 
-// Admin → Messages: one composer for announcements and RSVP reminders
+// Admin → Messages: one composer for announcements and reminders to people
+// who haven't replied
 // (/admin/messages, /admin/announcements, /admin/rsvp-reminders).
 // preset { nightId, audience } chooses where it starts.
 export default async function MessagesPage({ preset = {} }) {
@@ -95,6 +98,7 @@ export default async function MessagesPage({ preset = {} }) {
     lastReminder = reminder?.createdAt || null;
   }
 
+  const testSite = await sendsToRealMembersFromTest();
   const from = parseAddress(process.env.EMAIL_FROM || 'Manchester Gents <no-reply@manchestergents.com>');
   const audienceWords = { ALL: 'every member', GOING: 'everyone going to', NOT_RSVPED: 'those who hadn’t replied to' };
 
@@ -117,6 +121,7 @@ export default async function MessagesPage({ preset = {} }) {
         totals={{ all, allApp }}
         emailFrom={typeof from === 'string' ? from : from.email}
         emailRedirected={Boolean(process.env.EMAIL_REDIRECT_TO)}
+        testSite={testSite}
       />
 
       <div className={styles.lower}>
@@ -127,6 +132,7 @@ export default async function MessagesPage({ preset = {} }) {
             >
               Haven’t replied to {night.title}
             </SectionHeading>
+            <TestSiteWarning show={testSite} />
             <NotRepliedList eventId={night.id} people={notReplied} />
           </section>
         ) : (

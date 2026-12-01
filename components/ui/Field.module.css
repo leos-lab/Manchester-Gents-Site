@@ -39,7 +39,7 @@ textarea.control {
 }
 
 .control::placeholder {
-  color: rgba(247, 244, 237, 0.4);
+  color: rgba(247, 244, 237, 0.66);
 }
 
 .control:focus {
@@ -74,7 +74,7 @@ textarea.control {
   left: 16px;
   top: 50%;
   transform: translateY(-50%);
-  color: rgba(247, 244, 237, 0.5);
+  color: rgba(247, 244, 237, 0.66);
   pointer-events: none;
 }
 

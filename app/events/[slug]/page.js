@@ -129,14 +129,16 @@ export default async function EventDetailPage(props) {
   // Cancelled signups count as none: the member can book again.
   const status = signup && signup.status !== 'CANCELLED' ? signup.status : null;
   const isGoing = status === 'CONFIRMED';
-  const allowed = Boolean(user) && canSeeGuests(status, user.role);
+  // Who's coming is for guests and admins; who came to a night that has
+  // happened is for every signed-in member (as "nights together" is).
+  const allowed = Boolean(user) && (canSeeGuests(status, user.role) || started);
   const going = goingCount(event);
 
   const [guests, waiting, gallery, previousGallery] = await Promise.all([
     allowed ? guestList(event.id).catch(() => []) : null,
     isGoing ? waitlistCount(event.id).catch(() => 0) : 0,
     // Gallery photos are for signed-in members only; the count is for everyone.
-    started ? galleryPhotos(event, user ? 6 : 0) : { photos: [], total: null },
+    started ? galleryPhotos(event, user ? 9 : 0) : { photos: [], total: null },
     previous ? galleryPhotos(previous, 0) : { photos: [], total: null }
   ]);
   const photos = user ? gallery.photos : [];
@@ -188,11 +190,11 @@ export default async function EventDetailPage(props) {
   } else if (going) {
     aside = (
       <CoverAside faces={stack} title={`${going} going`}>
-        {closed ? 'Booking has closed' : placesLine(event)}
+        {closed ? 'The guest list has closed' : placesLine(event)}
       </CoverAside>
     );
   } else if (placesLine(event)) {
-    aside = <CoverAside title={placesLine(event)}>{closed ? 'Booking has closed' : 'Be the first to book'}</CoverAside>;
+    aside = <CoverAside title={placesLine(event)}>{closed ? 'The guest list has closed' : 'Be the first to say you’re coming'}</CoverAside>;
   }
 
   // The evening, when the night has its times.
@@ -276,7 +278,7 @@ export default async function EventDetailPage(props) {
                 {user ? (
                   photos.length ? (
                     <>
-                      <GalleryGrid photos={photos} href={photosHref(event)} label={`${event.title} photos`} />
+                      <GalleryGrid photos={photos} columns={4} href={photosHref(event)} label={`${event.title} photos`} />
                       <p className={styles.more}>
                         <TextLink tone="inline" href={photosHref(event)}>
                           {gallery.total ? `See all ${photosLine(gallery.total)}` : 'See all the photos'}
@@ -311,7 +313,7 @@ export default async function EventDetailPage(props) {
                   <Faces people={guests} max={6} label={started ? 'Who came' : 'Who’s coming'} />
                   {guests.length > 6 ? (
                     <details className={styles.everyone}>
-                      <summary>{`Everyone on the guest list (${guests.length})`}</summary>
+                      <summary>{`All ${guests.length} on the guest list`}</summary>
                       <ul>
                         {guests.map((guest) => (
                           <li key={guest.id}>
@@ -327,7 +329,7 @@ export default async function EventDetailPage(props) {
                   {going === 0
                     ? started
                       ? 'No one was on the guest list.'
-                      : 'No one has booked yet.'
+                      : 'No one has said they’re coming yet.'
                     : `${going === 1 ? 'One gent' : `${going} gents`} ${started ? (going === 1 ? 'was' : 'were') : going === 1 ? 'is' : 'are'} on the guest list.${
                         started || allowed ? '' : ' You’ll see who once you’re on it too.'
                       }`}
@@ -353,8 +355,8 @@ export default async function EventDetailPage(props) {
               ) : null}
               {event.signupDeadline && !closed ? (
                 <>
-                  <h4>Booking</h4>
-                  <p>{`Booking closes ${nightDateLabel({ startTime: event.signupDeadline }, { time: false })} at ${clockTime(event.signupDeadline)}.`}</p>
+                  <h4>The guest list</h4>
+                  <p>{`It closes ${nightDateLabel({ startTime: event.signupDeadline }, { time: false })} at ${clockTime(event.signupDeadline)}.`}</p>
                 </>
               ) : null}
               {previous ? (

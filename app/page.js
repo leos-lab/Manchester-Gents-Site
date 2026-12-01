@@ -7,7 +7,7 @@ import { galleryEvents } from '@/lib/adminGallery';
 import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { AdminModeOnly, AdminModeProvider, EditButton } from '@/components/home/HomeAdmin';
 import prisma from '@/lib/prisma';
-import { coversForEvents } from '@/lib/covers';
+import { clubCoverFrom, coversForEvents } from '@/lib/covers';
 import { londonParts, nightDateLabel } from '@/lib/tonight';
 import MomentCover from './events/_components/MomentCover';
 import Facts from '@/components/ui/Facts';
@@ -91,12 +91,11 @@ export default async function HomePage() {
   const coverMap = await coversForEvents(event ? [event] : [], {
     photosByEvent: signedIn && event && phase === 'after' ? { [event.id]: data.photos } : undefined
   });
-  // No cover of its own (or from the venue): the photo admins chose for the
-  // home page, which is public by their choice.
-  const heroCover = home.heroPhoto?.src
-    ? { url: home.heroPhoto.src, srcSet: home.heroPhoto.srcSet || null, focus: home.heroPhoto.focus || { x: 50, y: 50 }, mobileFocus: null, credit: home.heroCaption || null }
-    : null;
-  const cover = (event && coverMap.get(event.id)) || heroCover;
+  // The night's cover, exactly as every other page shows it (lib/covers.js,
+  // which falls back to the club's own cover for a night still to come).
+  // With no night, the club's own cover, which admins chose and is public.
+  const heroCover = clubCoverFrom(home);
+  const cover = event ? coverMap.get(event.id) || null : heroCover;
   const moment = event ? momentFor(data, cover, now) : null;
 
   // Admins edit sections in place (admin mode); they pick photos from galleries.
@@ -229,14 +228,14 @@ export default async function HomePage() {
                   See every photo
                 </TextLink>
               </div>
-              <GalleryGrid photos={lastNightPhotos.slice(0, lastNightPhotos.length >= 9 ? 9 : 5)} href={lastNightHref} label={`${lastEvent.title} photos`} />
+              <GalleryGrid photos={lastNightPhotos} href={lastNightHref} label={`${lastEvent.title} photos`} />
             </NightBand>
           ) : null}
 
           {/* Visitors: photos admins chose to show everyone, and what a night is like. */}
           {showcase.length > 0 && !signedIn ? (
             <NightBand title="From recent nights" className={styles.tight}>
-              <GalleryGrid photos={showcase.slice(0, showcase.length >= 9 ? 9 : 6)} href="/register" label="Photos from recent nights" />
+              <GalleryGrid photos={showcase} href="/register" label="Photos from recent nights" />
             </NightBand>
           ) : null}
           {signedIn ? (
@@ -245,7 +244,7 @@ export default async function HomePage() {
                 <div className={styles.bandHead}>
                   <EditButton section="showcase" label={showcase.length ? 'Edit these photos' : 'Add photos'} />
                 </div>
-                <GalleryGrid photos={showcase.slice(0, 9)} href="/register" label="Photos from recent nights" />
+                <GalleryGrid photos={showcase} href="/register" label="Photos from recent nights" />
               </NightBand>
             </AdminModeOnly>
           ) : null}

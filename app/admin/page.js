@@ -36,9 +36,14 @@ function nightLine(event, phase, counts, lastReminder, now) {
   }
   if (phase === 'after') {
     const came = arrived || going;
-    return `${came} ${arrived ? 'came' : 'were going'}. Choose the best photos for the gallery and the next cover.`;
+    return `${came} came. Choose the best photos for the gallery and the next cover.`;
   }
-  const taken = event.capacity ? `${going} of ${event.capacity} places are taken` : `${going} ${going === 1 ? 'gent is' : 'gents are'} going`;
+  const taken =
+    going === 0
+      ? `No one has said they’re coming yet${event.capacity ? `, and there are ${event.capacity} places` : ''}`
+      : event.capacity
+        ? `${going} of ${event.capacity} places are taken`
+        : `${going} ${going === 1 ? 'gent is' : 'gents are'} going`;
   const waitingText = waiting ? ` and ${countWords(waiting)} ${waiting === 1 ? 'gent is' : 'gents are'} on the waiting list` : '';
   const gave = gaveBack ? ` ${countWords(gaveBack, { capital: true })} gave ${gaveBack === 1 ? 'his place' : 'their places'} back.` : '';
   const reminders = lastReminder
@@ -145,7 +150,12 @@ export default async function AdminOverviewPage() {
 
   for (const e of published.filter((e) => new Date(e.startTime) > now && !e.coverImageUrl).slice(0, 2)) {
     const fallback = covers.get(e.id);
-    const from = fallback?.source === 'venue' ? ` Until you choose one, it uses the cover from ${fallback.from.title}.` : '';
+    const from =
+      fallback?.source === 'venue'
+        ? ` Until you choose one, it uses the cover from ${fallback.from.title}.`
+        : fallback?.source === 'club'
+          ? ' Until you choose one, it uses the home page photo.'
+          : '';
     todo.push({ text: `${e.title} doesn’t have a cover yet.${from}`, action: 'Choose a cover', href: `/events/${e.slug}/admin?tab=details` });
   }
 
@@ -170,14 +180,19 @@ export default async function AdminOverviewPage() {
   }
 
   const phase = current?.phase;
+  const guestListHref = night ? `/events/${night.slug}/admin` : null;
+  // Reminders only make sense in the last week before the night.
+  const finalWeek = night && new Date(night.startTime).getTime() - now.getTime() <= 7 * DAY;
   const primary =
     phase === 'tonight'
       ? { label: 'Open the door list', href: `/events/${night.slug}/admin/door` }
       : phase === 'after'
         ? { label: 'Choose the photos', href: `/admin/photos?night=${night.id}` }
-        : night
+        : night && finalWeek
           ? { label: 'Send reminders', href: `/admin/messages?night=${night.id}&to=NOT_RSVPED` }
-          : null;
+          : night
+            ? { label: 'Open the guest list', href: guestListHref }
+            : null;
 
   return (
     <div className={styles.page}>
@@ -191,9 +206,11 @@ export default async function AdminOverviewPage() {
           aside={
             <div className={styles.act}>
               {primary ? <Button href={primary.href}>{primary.label}</Button> : null}
-              <TextLink href={`/events/${night.slug}/admin`} tone="gold">
-                Open the guest list
-              </TextLink>
+              {primary?.href !== guestListHref ? (
+                <TextLink href={guestListHref} tone="gold">
+                  Open the guest list
+                </TextLink>
+              ) : null}
             </div>
           }
         >

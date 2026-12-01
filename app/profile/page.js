@@ -6,6 +6,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import Note from '@/components/ui/Note';
 import TextLink from '@/components/ui/TextLink';
 import prisma from '@/lib/prisma';
+import { getDisplayName } from '@/lib/displayName';
 import ProfileHeader from '@/components/profile/ProfileHeader';
 import ProfileDetails from '@/components/profile/ProfileDetails';
 import PhotographyNoticeStatus from '@/components/profile/PhotographyNoticeStatus';
@@ -55,7 +56,8 @@ export default async function ProfilePage(props) {
       termsAgreed: true,
       termsSignedAt: true,
       consentUpdatedAt: true,
-      photoNoticeAgreedAt: true
+      photoNoticeAgreedAt: true,
+      emailNews: true
     }
   });
 
@@ -63,7 +65,7 @@ export default async function ProfilePage(props) {
     redirect('/register');
   }
 
-  const { id, avatarUrl, bio, photoNoticeAgreedAt, ...details } = user;
+  const { id, avatarUrl, bio, photoNoticeAgreedAt, emailNews, ...details } = user;
   const detailsForClient = {
     ...details,
     termsSignedAt: iso(user.termsSignedAt),
@@ -92,11 +94,11 @@ export default async function ProfilePage(props) {
           }
           className={styles.header}
         />
-        <ProfileHeader userId={id} handle={handle} initialAvatarUrl={avatarUrl} hasReferencePhoto={Boolean(user.profilePhotoUrl)} initialBio={bio} />
+        <ProfileHeader userId={id} name={getDisplayName(user)} handle={handle} initialAvatarUrl={avatarUrl} hasReferencePhoto={Boolean(user.profilePhotoUrl)} initialBio={bio} />
         <ProfileDetails user={detailsForClient} />
         <PhotographyNoticeStatus agreedAt={iso(photoNoticeAgreedAt)} />
         <CommunityTerms user={detailsForClient} />
-        <AccountSettings email={user.email} />
+        <AccountSettings email={user.email} emailNews={emailNews !== false} />
       </main>
       <Footer />
     </PageShell>

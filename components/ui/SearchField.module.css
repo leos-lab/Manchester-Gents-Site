@@ -17,7 +17,7 @@
 }
 
 .input::placeholder {
-  color: rgba(247, 244, 237, 0.45);
+  color: rgba(247, 244, 237, 0.66);
 }
 
 .input:focus {

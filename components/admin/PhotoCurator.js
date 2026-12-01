@@ -153,9 +153,9 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
           label="Show"
           current={filter}
           items={[
-            { key: 'all', label: `All (${total})`, onClick: () => setFilter('all') },
-            { key: 'featured', label: `Featured (${ids.length})`, onClick: () => setFilter('featured') },
-            ...(hidden.size ? [{ key: 'hidden', label: `Hidden just now (${hidden.size})`, onClick: () => setFilter('hidden') }] : [])
+            { key: 'all', label: 'All', count: total, onClick: () => setFilter('all') },
+            { key: 'featured', label: 'Featured', count: ids.length, onClick: () => setFilter('featured') },
+            ...(hidden.size ? [{ key: 'hidden', label: 'Hidden just now', count: hidden.size, onClick: () => setFilter('hidden') }] : [])
           ]}
         />
       ) : null}
@@ -250,7 +250,10 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
                 <NightThumb cover={n.cover} seed={n.id} width={64} />
                 <span>
                   <b className={a.nn}>{n.title}</b>
-                  <span>{upcoming ? `On ${londonDateLabel(n.startTime, now)}` : nf ? `${nf} featured` : londonDateLabel(n.startTime, now)}</span>
+                  <span>
+                    {upcoming ? `On ${londonDateLabel(n.startTime, now)}` : londonDateLabel(n.startTime, now)}
+                    {nf ? `. ${nf} featured.` : ''}
+                  </span>
                 </span>
               </button>
             </li>

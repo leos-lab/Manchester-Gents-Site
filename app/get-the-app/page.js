@@ -40,14 +40,14 @@ export default async function GetTheAppPage(props) {
         ) : null
       }
       sentence="Your nights, chats and photos, on your phone."
-      sub="Every night’s chat lives in the app now, along with your place on the list and the photos the morning after. It’s called MCR Gents."
+      sub="Every night’s chat lives in the app now, along with your place on the list and the photos the morning after."
       actions={
         <>
           <Button href={iosHref} {...external(iosHref)}>
-            Get it for iPhone
+            Get the app for iPhone
           </Button>
           <Button href={androidHref} variant="line" {...external(androidHref)}>
-            Get it for Android
+            Get the app for Android
           </Button>
         </>
       }
@@ -66,7 +66,7 @@ export default async function GetTheAppPage(props) {
               <b>Install it from the invite</b>: through TestFlight on iPhone, or Google Play testing on Android.
             </li>
             <li>
-              <b>Open MCR Gents</b>, sign in, and allow notifications so you hear about new messages and nights.
+              <b>Open the Manchester Gents app</b>, sign in, and allow notifications so you hear about new messages and nights.
             </li>
           </AppSteps>
           <TestSiteNote />

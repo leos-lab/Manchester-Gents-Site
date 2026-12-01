@@ -146,13 +146,14 @@
   color: rgba(247, 244, 237, 0.7);
 }
 
-/* Your account */
-.leaving {
-  max-width: 38rem;
-  margin: 28px 0 0;
-  font-size: 15px;
-  line-height: 1.55;
-  color: rgba(247, 244, 237, 0.7);
+/* Your account: emails and deleting the account, as setting rows. */
+.rows {
+  max-width: 44rem;
+  margin-top: 26px;
+}
+
+.rowError {
+  color: #f2b8a8;
 }
 
 .panel {

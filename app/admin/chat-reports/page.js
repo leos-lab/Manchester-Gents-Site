@@ -5,6 +5,7 @@ import SectionHeading from '@/components/ui/SectionHeading';
 import Avatar from '@/components/ui/Avatar';
 import EmptyState from '@/components/ui/EmptyState';
 import { ReportActions, LiftBan } from '@/components/admin/ReportActions';
+import ContentReports from '@/components/admin/ContentReports';
 import { personFor, PERSON_SELECT } from '@/lib/adminData';
 import { ago, shortDate, londonDateLabel, countWords } from '@/lib/adminTime';
 import { clockTime } from '@/lib/tonight';
@@ -92,20 +93,44 @@ export default async function ChatReportsPage(props) {
     context = [current.message];
   }
 
-  // Dealt with: one line per message.
+  // Dealt with: one line per message, and the same outcome for the same
+  // member on the same day as one line ("Dismissed three reports about Kit").
   const done = [];
   const seen = new Set();
+  const byLine = new Map();
   for (const r of resolved) {
     if (seen.has(r.message.id)) continue;
     seen.add(r.message.id);
-    done.push(r);
-    if (done.length >= 12) break;
+    const author = person(r.message.user);
+    const when = r.resolvedAt ? shortDate(r.resolvedAt, now) : '';
+    const key = [r.status === 'ACTIONED' ? 'removed' : 'dismissed', author?.id || 'gone', r.status === 'ACTIONED' ? where(r.message.room) : '', when].join('|');
+    const line = byLine.get(key);
+    if (line) {
+      line.count += 1;
+      continue;
+    }
+    const entry = { key, r, author, when, count: 1 };
+    byLine.set(key, entry);
+    done.push(entry);
   }
+  const DONE_SHOWN = 5;
+  const doneLine = ({ r, author, when, count }) => {
+    const name = author?.firstName || 'a removed member';
+    const text =
+      r.status === 'ACTIONED'
+        ? count === 1
+          ? `Removed ${name}’s message in ${where(r.message.room)}.`
+          : `Removed ${countWords(count)} of ${name}’s messages in ${where(r.message.room)}.`
+        : count === 1
+          ? `Dismissed a report about ${name}.`
+          : `Dismissed ${countWords(count)} reports about ${name}.`;
+    return `${text}${when ? ` ${when}.` : ''}`;
+  };
   const bannedIds = new Set(banned.map((b) => b.id));
 
   const lead = items.length
     ? `${countWords(items.length, { capital: true })} to look at. Removing a message deletes it for everyone.`
-    : 'Nothing to look at. Reported messages from the site and the app show here.';
+    : 'No reported messages to look at. Reports about messages, members and photos show here.';
 
   return (
     <div className={styles.page}>
@@ -136,27 +161,34 @@ export default async function ChatReportsPage(props) {
               })}
             </ul>
           ) : (
-            <EmptyState>No reports waiting.</EmptyState>
+            <EmptyState>No reported messages waiting.</EmptyState>
           )}
+
+          <ContentReports />
 
           {done.length ? (
             <section className={styles.done}>
               <SectionHeading size="small">Dealt with</SectionHeading>
               <ul>
-                {done.map((r) => {
-                  const author = person(r.message.user);
-                  const name = author?.firstName || 'a removed member';
-                  const when = r.resolvedAt ? shortDate(r.resolvedAt, now) : '';
-                  return (
-                    <li key={r.message.id}>
-                      <span>
-                        {r.status === 'ACTIONED' ? `Removed ${name}’s message in ${where(r.message.room)}.` : `Dismissed a report about ${name}.`} {when}.
-                      </span>
-                      {author && bannedIds.has(author.id) ? <LiftBan userId={author.id} firstName={author.firstName} /> : null}
-                    </li>
-                  );
-                })}
+                {done.slice(0, DONE_SHOWN).map((entry) => (
+                  <li key={entry.key}>
+                    <span>{doneLine(entry)}</span>
+                    {entry.author && bannedIds.has(entry.author.id) ? <LiftBan userId={entry.author.id} firstName={entry.author.firstName} /> : null}
+                  </li>
+                ))}
               </ul>
+              {done.length > DONE_SHOWN ? (
+                <details className={styles.moreDone}>
+                  <summary>Show {countWords(done.length - DONE_SHOWN)} more</summary>
+                  <ul>
+                    {done.slice(DONE_SHOWN).map((entry) => (
+                      <li key={entry.key}>
+                        <span>{doneLine(entry)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
             </section>
           ) : null}
 
@@ -196,7 +228,7 @@ export default async function ChatReportsPage(props) {
                 const reported = m.id === current.message.id;
                 return (
                   <li key={m.id} className={reported ? `${styles.msg} ${styles.rep}` : styles.msg}>
-                    <Avatar src={author?.face} seed={author?.id || m.id} size={28} />
+                    <Avatar src={author?.face} name={author?.name} size={28} />
                     <div>
                       <b>
                         {author ? (

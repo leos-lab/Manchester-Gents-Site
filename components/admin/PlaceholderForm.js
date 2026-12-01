@@ -40,7 +40,7 @@ export default function PlaceholderForm() {
     setStatus(null);
     try {
       const { created, skipped } = await call('/api/admin/placeholders', { method: 'POST', body: { users } });
-      const parts = [`Made ${created.length} placeholder ${created.length === 1 ? 'profile' : 'profiles'}.`];
+      const parts = [`Added ${created.length} ${created.length === 1 ? 'profile' : 'profiles'} for people not signed up yet.`];
       if (skipped.length) parts.push(`Skipped ${skipped.map((s) => `@${s.instagramHandle} (${s.reason.toLowerCase()})`).join(', ')}.`);
       setStatus({ ok: parts.join(' ') });
       setText('');
@@ -55,7 +55,7 @@ export default function PlaceholderForm() {
   if (!open) {
     return (
       <Button variant="ghost" onClick={() => setOpen(true)} aria-expanded={false}>
-        Add placeholder profiles
+        Add profiles for people not signed up yet
       </Button>
     );
   }

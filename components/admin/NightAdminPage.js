@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import AdminShell from './AdminShell';
 import NightHeader from './NightHeader';
 import GuestList from './GuestList';
+import { sendsToRealMembersFromTest } from './testSite';
 import NightEditor from './NightEditor';
 import SharingPanel from './SharingPanel';
 import PhotoCurator from './PhotoCurator';
@@ -51,7 +52,9 @@ export default async function NightAdminPage({ slug, tab = 'guests', show, sessi
       />
     );
   } else {
-    body = <GuestList event={serialiseNight(event)} rows={rows} members={await addableMembers()} show={show} />;
+    body = (
+      <GuestList event={serialiseNight(event)} rows={rows} members={await addableMembers()} show={show} testSite={await sendsToRealMembersFromTest()} />
+    );
   }
 
   const actions =

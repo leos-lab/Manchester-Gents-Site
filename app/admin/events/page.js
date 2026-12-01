@@ -40,7 +40,7 @@ function Row({ event, cover, now }) {
   let state;
   if (!event.published) state = 'A draft. Only admins can see it.';
   else if (past) {
-    state = counts.arrived ? `${counts.arrived} came.` : `${counts.going} ${counts.going === 1 ? 'was' : 'were'} going.`;
+    state = `${counts.arrived || counts.going} came.`;
   } else {
     const deadline = event.signupDeadline ? ` Sign-ups close ${londonDateLabel(event.signupDeadline, now)}.` : '';
     state = `${event.capacity ? `${counts.going} of ${event.capacity} going` : `${counts.going} going`}${counts.waiting ? `, ${counts.waiting} waiting` : ''}.${event.coverImageUrl ? '' : ' No cover yet.'}${deadline}`;
@@ -58,20 +58,18 @@ function Row({ event, cover, now }) {
         {event.published && !past && event.capacity ? <Meter value={counts.going} max={event.capacity} size="small" className={styles.meter} /> : null}
         <span>{state}</span>
       </div>
+      {/* Each action keeps one style on every row: the guest list (or
+          publishing a draft) in gold, the rest quiet. */}
       <div className={`${styles.na} ${a.links}`}>
         {!event.published ? (
           <PublishButton eventId={event.id} title={event.title} />
-        ) : past ? (
-          <TextLink href={`/admin/photos?night=${event.id}`} tone="gold">
-            Photos
-          </TextLink>
         ) : (
           <TextLink href={`/events/${event.slug}/admin`} tone="gold">
             Guest list
           </TextLink>
         )}
         {past ? (
-          <TextLink href={`/events/${event.slug}/admin`}>Guest list</TextLink>
+          <TextLink href={`/admin/photos?night=${event.id}`}>Photos</TextLink>
         ) : (
           <TextLink href={`/events/${event.slug}/admin?tab=details`}>Edit</TextLink>
         )}
@@ -96,7 +94,7 @@ export default async function AdminNightsPage(props) {
   if (show === 'drafts') groups = [['Drafts', list.filter((e) => !e.published)]];
   else if (show === 'past') groups = [['Past nights', past]];
   else if (show === 'all') groups = [['Coming up', future], ['Past nights', past]];
-  else groups = [['Coming up', future], ['Past nights', past.slice(0, 3)]];
+  else groups = [['Coming up', future]];
 
   const shown = groups.flatMap(([, events]) => events);
   const covers = await coversForEvents(shown);

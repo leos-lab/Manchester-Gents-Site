@@ -104,7 +104,7 @@ export default async function AdminMembersPage(props) {
     return `/admin/members${s ? `?${s}` : ''}`;
   };
 
-  const lead = `${counts.members} members and ${counts.placeholders} placeholder ${counts.placeholders === 1 ? 'profile' : 'profiles'} from before the site.${
+  const lead = `${counts.members} members, and ${counts.placeholders} ${counts.placeholders === 1 ? 'profile' : 'profiles'} we added for people not signed up yet.${
     counts.newThisWeek || counts.waiting
       ? ` ${[
           counts.newThisWeek ? `${countWords(counts.newThisWeek, { capital: true })} joined this week` : null,

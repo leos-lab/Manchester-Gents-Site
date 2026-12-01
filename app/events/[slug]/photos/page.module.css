@@ -66,30 +66,11 @@
   box-shadow: inset 0 0 0 1.5px #ff4d4d;
 }
 
-.iconButton {
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.4);
-  color: #f7f4ed;
-  cursor: pointer;
-}
-
-.iconButton:hover {
-  box-shadow: inset 0 0 0 1.5px #ffd460;
-  color: #ffd460;
-}
-
 .back {
   margin-left: 6px;
   font-size: 15px;
 }
 
-.iconButton:focus-visible,
 .photoImageButton:focus-visible,
 .modalCloseButton:focus-visible,
 .modalNavButton:focus-visible,
@@ -411,6 +392,31 @@
 .modalMeta span {
   font-size: 13.5px;
   color: rgba(247, 244, 237, 0.6);
+}
+
+.modalPill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(20, 29, 41, 0.85);
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.4);
+  color: #f7f4ed;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.modalPill:hover {
+  box-shadow: inset 0 0 0 1.5px #ffd460;
+  color: #ffd460;
+}
+
+.modalPill:focus-visible {
+  outline: 2px solid #ffd460;
+  outline-offset: 3px;
 }
 
 .modalActions {

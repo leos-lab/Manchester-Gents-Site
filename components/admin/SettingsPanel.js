@@ -169,7 +169,7 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
       ) : null}
       {line('gate')}
 
-      <SettingRow id="app-access" title="App access" control={<TextLink href="/admin/members?show=app">See who’s waiting</TextLink>}>
+      <SettingRow id="app-access" title="App access" control={<TextLink href="/admin/members?show=app">{pending.length ? 'See who’s waiting' : 'See everyone'}</TextLink>}>
         While the app is in testing, members need your approval to use it. {approvedCount} approved so far.
         {pending.length ? ` ${pending.length} waiting for an answer.` : ' Nobody is waiting.'}
       </SettingRow>

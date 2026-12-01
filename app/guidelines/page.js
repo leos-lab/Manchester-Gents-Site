@@ -17,8 +17,8 @@ const SECTIONS = [
   },
   {
     id: 'consent',
-    title: 'Consent comes first',
-    text: 'Full consent is needed before acting on shared interests. That includes anything intimate and any explicit messages or photos. If you’re not sure, ask. If the answer isn’t a clear yes, it’s a no.'
+    title: 'Respect and consent',
+    text: 'Treat every member with respect and take no for an answer. Keep the chats and galleries free of sexual or explicit content. If you’re not sure, ask. If the answer isn’t a clear yes, it’s a no.'
   },
   {
     id: 'welcoming',
@@ -32,13 +32,13 @@ const SECTIONS = [
   },
   {
     id: 'photos',
-    title: 'Photos of other people',
-    text: 'Don’t share photos or video of other members without asking them first, and if someone asks you not to post one, don’t. Photos taken by our photographers are covered by the photography notice.'
+    title: 'Respect for privacy',
+    text: 'Don’t share photos or video of other members without asking them first, and take one down if you’re asked. Photos taken by our photographers are covered by the photography notice. Ask us to take down any photo of you and we will.'
   },
   {
     id: 'chats',
     title: 'In the chats',
-    text: 'The same rules apply in every chat and message. If someone crosses a line, report the message from the chat and an organiser will look at it.'
+    text: 'The same rules apply in every chat, profile and photo. No sexual or explicit content, no harassment, no hate. If something crosses a line, choose Report on the message, profile or photo. The team gets an alert straight away and reviews every report within 24 hours. We remove anything that breaks these rules, and anyone who breaks them can lose chat access or their membership. You can also block a member at any time.'
   }
 ];
 

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { FaDownload, FaSyncAlt, FaTimes, FaUpload } from 'react-icons/fa';
+import ReportButton from '@/components/ui/ReportButton';
 import { useAdminMode } from '@/components/AdminModeProvider';
 
 import Field from '@/components/ui/Field';
@@ -126,6 +127,7 @@ async function downloadPhoto(photo) {
 
 function PhotoModal({
   photo,
+  eventId,
   onClose,
   onNext,
   onPrev,
@@ -142,6 +144,8 @@ function PhotoModal({
     document.body.style.overflow = 'hidden';
 
     function handleKeyDown(event) {
+      // The report dialog handles its own keys.
+      if (document.querySelector('dialog[open]')) return;
       if (event.key === 'Escape') onClose();
       if (event.key === 'ArrowRight' && canGoNext) onNext();
       if (event.key === 'ArrowLeft' && canGoPrev) onPrev();
@@ -187,21 +191,23 @@ function PhotoModal({
         <div className={styles.modalMeta}>
           <p>{photo.uploaderName || 'Unknown uploader'}</p>
           <span>
-            {[formatDate(photo.dateTaken), formatTime(photo.dateTaken)].filter(Boolean).join(' | ')}
+            {[formatDate(photo.dateTaken), formatTime(photo.dateTaken)].filter(Boolean).join(' at ')}
           </span>
         </div>
 
         <div className={styles.modalActions}>
-          <button type="button" className={styles.circleButton} onClick={() => downloadPhoto(photo)} aria-label="Download image">
-            <FaDownload aria-hidden="true" />
+          <button type="button" className={styles.modalPill} onClick={() => downloadPhoto(photo)}>
+            <FaDownload aria-hidden="true" className={styles.buttonIcon} />
+            Save photo
           </button>
+          <ReportButton kind="photo" targetId={String(photo.id)} eventId={eventId} what="this photo" className={styles.modalPill} />
           {showAdminActions && (
             <div className={styles.modalAdminActions}>
               <button type="button" onClick={() => onSetCover(photo)} disabled={busy}>
-                Set cover
+                Use as cover
               </button>
               <button type="button" onClick={onUnsetCover} disabled={busy}>
-                Unset cover
+                Clear the cover
               </button>
               {/* Photos from the live site show on dev/UAT but can't be deleted there. */}
               {photo.inherited ? null : (
@@ -695,17 +701,12 @@ export default function EventPhotosClient({
               disabled={busyPhotoId === 'cover'}
               className={buttonClass({ variant: 'line', size: 'sm', className: styles.adminButton })}
             >
-              Standard OG
+              Clear the cover
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => loadPhotos()}
-            className={styles.iconButton}
-            aria-label="Refresh the photos"
-            title="Refresh the photos"
-          >
-            <FaSyncAlt aria-hidden="true" />
+          <button type="button" onClick={() => loadPhotos()} className={buttonClass({ variant: 'line', size: 'sm' })}>
+            <FaSyncAlt aria-hidden="true" className={styles.buttonIcon} />
+            Check for new photos
           </button>
           <TextLink tone="inline" href={eventPageHref} className={styles.back}>
             Back to the night
@@ -797,6 +798,7 @@ export default function EventPhotosClient({
       {selectedPhoto && (
         <PhotoModal
           photo={selectedPhoto}
+          eventId={eventId}
           onClose={() => setSelectedPhoto(null)}
           onNext={handleNextPhoto}
           onPrev={handlePrevPhoto}

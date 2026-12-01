@@ -14,6 +14,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { shortDate } from '@/lib/adminTime';
 import { call } from './request';
+import TestSiteWarning from './TestSiteWarning';
 import a from './admin.module.css';
 import styles from './GuestList.module.css';
 
@@ -32,7 +33,7 @@ const csvCell = (value) => {
 // A night's guest list: one table grouped into going, the waiting list and
 // those who gave their place back. Remind, remove, move across, add one gent
 // or several, and export.
-export default function GuestList({ event, rows: initialRows, members, show }) {
+export default function GuestList({ event, rows: initialRows, members, show, testSite = false }) {
   const router = useRouter();
   const [rows, setRows] = useState(initialRows);
   const [filter, setFilter] = useState(show === 'requests' ? 'requests' : show === 'first' ? 'first' : 'all');
@@ -133,23 +134,25 @@ export default function GuestList({ event, rows: initialRows, members, show }) {
             current={filter}
             items={[
               { key: 'all', label: 'Everyone', onClick: () => setFilter('all') },
-              { key: 'requests', label: `Special requests (${requests})`, onClick: () => setFilter('requests') },
-              { key: 'first', label: `First night (${firsts})`, onClick: () => setFilter('first') }
+              { key: 'requests', label: 'Special requests', count: requests, onClick: () => setFilter('requests') },
+              { key: 'first', label: 'First night', count: firsts, onClick: () => setFilter('first') }
             ]}
           />
         </div>
+        {/* One button style: the main thing in gold, the rest outlined. */}
         <div className={a.links}>
-          <Button variant="ghost" size="sm" onClick={exportCsv} disabled={!rows.length}>
-            Export the list
-          </Button>
           <Button size="sm" onClick={() => setPanel(panel === 'one' ? null : 'one')} aria-expanded={panel === 'one'}>
             Add a gent
           </Button>
-          <TextLink onClick={() => setPanel(panel === 'several' ? null : 'several')} aria-expanded={panel === 'several'}>
+          <Button variant="line" size="sm" onClick={() => setPanel(panel === 'several' ? null : 'several')} aria-expanded={panel === 'several'}>
             Add several from a list
-          </TextLink>
+          </Button>
+          <Button variant="line" size="sm" onClick={exportCsv} disabled={!rows.length}>
+            Export the list
+          </Button>
         </div>
       </div>
+      {rows.some((r) => r.status === 'CONFIRMED' && !r.isPlaceholder) ? <TestSiteWarning show={testSite} /> : null}
 
       {notice ? (
         <p className={a.status} role="status">
@@ -192,7 +195,7 @@ export default function GuestList({ event, rows: initialRows, members, show }) {
                   <td>
                     <PersonLine
                       name={r.name}
-                      line={r.isPlaceholder ? 'Placeholder profile' : r.handle ? `@${r.handle}` : null}
+                      line={r.isPlaceholder ? 'Added by us, not signed up yet' : r.handle ? `@${r.handle}` : null}
                       src={r.face}
                       seed={r.userId}
                       href={r.href}
@@ -269,7 +272,7 @@ function AddOne({ event, members, onList, onDone, onCancel }) {
     <div className={styles.panel}>
       <Field label="Who are you adding?" hint="Search by name or Instagram handle." value={query} onChange={(e) => setQuery(e.target.value)} autoFocus placeholder="Bertie or @bertie_h" />
       {q && matches.length === 0 ? (
-        <p className={a.hint}>Nobody matches. To add someone who hasn’t joined yet, use Add several from a list: it makes a placeholder profile.</p>
+        <p className={a.hint}>Nobody matches. To add someone who hasn’t joined yet, use Add several from a list: it makes a profile for him until he signs up.</p>
       ) : null}
       <ul className={styles.matches}>
         {matches.map((m) => (
@@ -304,7 +307,7 @@ function AddSeveral({ event, onDone, onCancel }) {
     try {
       const { stats } = await call(`/api/admin/events/${event.id}/attendees`, { method: 'POST', body: { placeholderTable: text } });
       const parts = [`Added ${stats.added.length} to the guest list.`];
-      if (stats.createdPlaceholders.length) parts.push(`${stats.createdPlaceholders.length} new placeholder ${stats.createdPlaceholders.length === 1 ? 'profile' : 'profiles'} made.`);
+      if (stats.createdPlaceholders.length) parts.push(`${stats.createdPlaceholders.length} new ${stats.createdPlaceholders.length === 1 ? 'profile' : 'profiles'} added for people not signed up yet.`);
       if (stats.already.length) parts.push(`${stats.already.length} ${stats.already.length === 1 ? 'was' : 'were'} already on it.`);
       if (stats.skipped.length) parts.push(`${stats.skipped.length} ${stats.skipped.length === 1 ? 'line was' : 'lines were'} skipped (no handle).`);
       onDone(parts.join(' '));
@@ -319,7 +322,7 @@ function AddSeveral({ event, onDone, onCancel }) {
       <Field
         as="textarea"
         label="Paste the list"
-        hint="One gent a line: his name, a comma, then his Instagram handle. Anyone without an account gets a placeholder profile."
+        hint="One gent a line: his name, a comma, then his Instagram handle. Anyone without an account gets a profile we add for him until he signs up."
         rows={6}
         value={text}
         onChange={(e) => setText(e.target.value)}

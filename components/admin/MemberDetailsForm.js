@@ -61,11 +61,10 @@ export default function MemberDetailsForm({ member }) {
         <Field label="Goes by" value={form.preferredName} onChange={set('preferredName')} placeholder="Optional" />
       </div>
       <SettingRow
-        title={`Members can see ${member.firstName || 'his'} first name`}
-        control={<Switch checked={form.shareFirstName} onChange={set('shareFirstName')} label="Members can see his first name" />}
+        title={member.firstName ? `Show ${member.firstName}’s full name to members` : 'Show his full name to members'}
+        control={<Switch checked={form.shareFirstName} onChange={set('shareFirstName')} label="Show his full name to members" />}
       >
-        {member.instagramHandle ? `Otherwise they only see @${member.instagramHandle}` : 'Otherwise they only see the name he goes by'}
-        {form.preferredName ? ` or ${form.preferredName}` : ''}.
+        {`Off: members see only ${form.preferredName ? form.preferredName : member.instagramHandle && !member.instagramHandle.startsWith('noinsta_') ? `@${member.instagramHandle}` : 'the name he goes by'}.`}
       </SettingRow>
       {member.isPlaceholder ? null : (
         <div className={a.row2} style={{ marginTop: 14 }}>

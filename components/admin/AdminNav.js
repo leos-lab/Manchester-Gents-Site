@@ -59,7 +59,8 @@ export function AdminSideNav({ counts }) {
   return <NavList pathname={pathname} counts={counts} />;
 }
 
-// The phone's bottom bar: Tonight, Door, Chat, and More (every admin page).
+// The phone's bottom bar, with the sidebar's names: Overview, On the door,
+// Chat, and More (every admin page).
 export function AdminTabBar({ counts }) {
   const pathname = usePathname() || '';
   const [open, setOpen] = useState(false);
@@ -80,8 +81,8 @@ export function AdminTabBar({ counts }) {
       <BottomBar
         label="Admin"
         items={[
-          { key: 'tonight', label: 'Tonight', href: '/admin', current: onTonight && !open },
-          { key: 'door', label: 'Door', href: '/admin/door', current: onDoor && !open },
+          { key: 'overview', label: 'Overview', href: '/admin', current: onTonight && !open },
+          { key: 'door', label: 'On the door', href: '/admin/door', current: onDoor && !open },
           { key: 'chat', label: 'Chat', href: '/chat' },
           { key: 'more', label: 'More', onClick: () => setOpen((v) => !v), expanded: open, controls: 'admin-more' }
         ]}

@@ -191,7 +191,8 @@ export default function CoverPicker({ eventId, title, location, startTime, cover
         current={tab}
         items={tabs.map(([key, label]) => ({
           key,
-          label: `${label} (${photos[key] ? photos[key].length : '…'})`,
+          label,
+          count: photos[key] ? photos[key].length : '…',
           onClick: () => {
             setTab(key);
             setShowAll(false);

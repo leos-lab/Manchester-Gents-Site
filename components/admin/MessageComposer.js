@@ -10,14 +10,15 @@ import Button from '@/components/ui/Button';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { londonParts } from '@/lib/tonight';
 import { call } from './request';
+import TestSiteWarning from './TestSiteWarning';
 import a from './admin.module.css';
 import styles from './MessageComposer.module.css';
 
-// One composer for announcements and RSVP reminders: choose the night and
+// One composer for announcements and reminders to people who haven't replied: choose the night and
 // who it's for, write it, see it as it arrives, send. Every message goes to
 // the app (and its inbox); email to those without the app is optional and off
 // by default, because dev and UAT send real emails.
-export default function MessageComposer({ nights, initialNightId, initialAudience, totals, emailFrom, emailRedirected }) {
+export default function MessageComposer({ nights, initialNightId, initialAudience, totals, emailFrom, emailRedirected, testSite = false }) {
   const router = useRouter();
   const pathname = usePathname();
   const [nightId, setNightId] = useState(initialNightId);
@@ -98,17 +99,17 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
   }
 
   const options = [
-    { value: 'ALL', label: `Every member (${totals.all})`, text: 'Also posted in the community chat.' },
+    { value: 'ALL', label: 'Every member', text: `${totals.all} members. Also posted in the community chat.` },
     {
       value: 'GOING',
-      label: night ? `Everyone going to ${night.title} (${night.going})` : 'Everyone going to a night',
-      text: night ? 'Also posted in the night’s chat.' : 'Choose a night first.',
+      label: night ? `Everyone going to ${night.title}` : 'Everyone going to a night',
+      text: night ? `${night.going} going. Also posted in the night’s chat.` : 'Choose a night first.',
       disabled: !night
     },
     {
       value: 'NOT_RSVPED',
-      label: night ? `Members who haven’t replied to ${night.title} (${night.notReplied})` : 'Members who haven’t replied',
-      text: night ? 'A notification with a link to the night. This is the RSVP reminder.' : 'Choose a night first.',
+      label: night ? `Members who haven’t replied to ${night.title}` : 'Members who haven’t replied',
+      text: night ? `${night.notReplied} haven’t replied. They get a notification with a link to the night.` : 'Choose a night first.',
       disabled: !night
     }
   ];
@@ -127,7 +128,7 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
         <Choices cards legend="Who it’s for" name="audience" value={audience} onChange={chooseAudience} options={options} />
 
         <p className={styles.pl}>How it gets there</p>
-        <SettingRow title="Notification on their phone">
+        <SettingRow title="Send to phones">
           {counts.app} of the {counts.total} {counts.app === 1 ? 'has' : 'have'} the app. It also lands in their notifications on the site and in the app.
         </SettingRow>
         <SettingRow
@@ -141,6 +142,7 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
           <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Doors open at 7pm" />
           <Field as="textarea" label="Message" value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} rows={4} />
         </div>
+        <TestSiteWarning show={testSite} />
         <Button onClick={send} disabled={busy || counts.total === 0}>
           {busy ? 'Sending…' : `Send to ${counts.total} ${counts.total === 1 ? 'gent' : 'gents'}`}
         </Button>
@@ -188,7 +190,7 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
   );
 }
 
-// A starting point for an RSVP reminder; other messages start empty.
+// A starting point for a reminder to people who haven't replied; other messages start empty.
 function suggestion(audience, night) {
   if (audience !== 'NOT_RSVPED' || !night) return { title: '', body: '' };
   const p = londonParts(night.startTime);

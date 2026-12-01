@@ -1,17 +1,24 @@
 import Link from 'next/link';
+import { galleryLayout } from './galleryLayout';
 import styles from './GalleryGrid.module.css';
 
-// Photos as a tight grid: six across on a wide screen (three on a phone),
-// with the first and sixth photo twice the size.
-// photos  [{ id, src, srcSet?, alt? }]
-// href    where every photo leads (a gallery), optional
-// label   accessible name for the list
-export default function GalleryGrid({ photos = [], href, label, className }) {
-  if (!photos.length) return null;
+// Photos as a tight grid: six (or four) across on a wide screen and three on
+// a phone, with one or two photos twice the size. It shows as many of the
+// photos as fill whole rows at both widths (components/ui/galleryLayout.js),
+// so there are never holes.
+// photos   [{ id, src, srcSet?, alt? }]
+// columns  6 (default, a full-width section) or 4 (a narrower column)
+// href     where every photo leads (a gallery), optional
+// label    accessible name for the list
+export default function GalleryGrid({ photos = [], columns = 6, href, label, className }) {
+  const cols = columns === 4 ? 4 : 6;
+  const layout = galleryLayout(photos.length, cols);
+  if (!layout.count) return null;
+  const style = { '--grid-cols': layout.columns || cols, '--grid-cols-phone': layout.phoneColumns || 3 };
   return (
-    <ul className={[styles.grid, className].filter(Boolean).join(' ')} aria-label={label}>
-      {photos.map((photo, i) => {
-        const big = i === 0 || i === 5;
+    <ul className={[styles.grid, className].filter(Boolean).join(' ')} style={style} aria-label={label}>
+      {photos.slice(0, layout.count).map((photo, i) => {
+        const big = layout.big.has(i);
         const img = (
           // eslint-disable-next-line @next/next/no-img-element
           <img

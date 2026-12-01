@@ -230,21 +230,21 @@ export default function MemberActions({ member }) {
           disabled={Boolean(busy) || member.isSelf}
           onClick={() =>
             run('placeholder', () => call(`/api/admin/members/${member.id}`, { method: 'PATCH', body: { isPlaceholder: !member.isPlaceholder } }), {
-              title: member.isPlaceholder ? `Make ${n} a full member?` : `Mark ${n} as a placeholder?`,
+              title: member.isPlaceholder ? `Make ${n} a full member?` : `Mark ${n} as not signed up yet?`,
               body: member.isPlaceholder
-                ? `Only do this if ${n} really has an account. Normally a placeholder becomes a full member when he signs up with the same handle.`
-                : `Placeholders can’t sign in, and don’t get emails or reminders.`,
-              action: member.isPlaceholder ? `Make ${n} a full member` : `Mark ${n} as a placeholder`
+                ? `Only do this if ${n} really has an account. Normally a profile we added becomes a full member when he signs up with the same handle.`
+                : `Profiles we added for people not signed up yet can’t sign in, and don’t get emails or reminders.`,
+              action: member.isPlaceholder ? `Make ${n} a full member` : `Mark ${n} as not signed up yet`
             })
           }
         >
-          {member.isPlaceholder ? `Make ${n} a full member` : `Mark ${n} as a placeholder`}
+          {member.isPlaceholder ? `Make ${n} a full member` : `Mark ${n} as not signed up yet`}
         </Button>
       }
     >
       {member.isPlaceholder
-        ? `${n} is a placeholder profile, added from Instagram before he joined. He becomes a full member when he signs up with the same handle.`
-        : `${n} signed up himself. Placeholder profiles are for gents added from Instagram before they join.`}
+        ? `We added ${n}’s profile from Instagram before he signed up. He becomes a full member when he signs up with the same handle.`
+        : `${n} signed up himself. Profiles we add are for people not signed up yet.`}
     </SettingRow>
   );
 

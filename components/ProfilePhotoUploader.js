@@ -1,5 +1,7 @@
 'use client';
 
+import { buttonClass } from '@/components/ui/Button';
+
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Cropper from 'react-easy-crop';
@@ -193,20 +195,23 @@ export default function ProfilePhotoUploader({
   return (
     <>
       <div className="uploader">
-        <label className="upload-label">
-          <span>
-            {label}
-            {required ? ' (required)' : ''}
-          </span>
+        <p className="upload-title">
+          {label}
+          {required ? '' : ' (optional)'}
+        </p>
+        {note ? <p className="upload-note">{note}</p> : null}
+        {/* The browser's file input, as one of the site's buttons. */}
+        <label className={`${buttonClass({ variant: 'line', size: 'sm' })} upload-button`}>
+          {value?.croppedUrl ? 'Choose a different photo' : 'Choose a photo'}
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp"
             onChange={handleFileSelection}
             disabled={disabled || isOriginalUploading || isCroppedUploading}
             aria-required={required}
+            aria-label={`${label}: ${value?.croppedUrl ? 'choose a different photo' : 'choose a photo'}`}
           />
         </label>
-        {note ? <p className="upload-note">{note}</p> : null}
         {(isOriginalUploading || isCroppedUploading) && <p className="upload-status">Uploading…</p>}
         {error && <p className="upload-error">{error}</p>}
         {value?.croppedUrl ? (
@@ -221,7 +226,7 @@ export default function ProfilePhotoUploader({
             />
             <div className="preview-actions">
               <button type="button" onClick={handleReCrop} disabled={disabled}>
-                Re-crop
+                Adjust the crop
               </button>
               <button type="button" onClick={handleRemovePhoto} disabled={disabled}>
                 Remove
@@ -254,25 +259,39 @@ export default function ProfilePhotoUploader({
           flex-direction: column;
           gap: 0.6rem;
         }
-        .upload-label {
-          display: inline-flex;
-          flex-direction: column;
-          gap: 0.4rem;
-          font-size: 0.9rem;
-          opacity: 0.8;
-        }
-        .upload-label input[type='file'] {
-          color: inherit;
+        .upload-title {
+          margin: 0;
+          font-size: 15px;
+          font-weight: 600;
+          color: #f7f4ed;
         }
         .upload-note {
           margin: 0;
-          font-size: 0.75rem;
-          opacity: 0.65;
+          max-width: 36rem;
+          font-size: 14px;
+          line-height: 1.5;
+          color: rgba(247, 244, 237, 0.75);
+        }
+        .upload-button {
+          position: relative;
+          align-self: flex-start;
+          cursor: pointer;
+        }
+        .upload-button input[type='file'] {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          opacity: 0;
+          pointer-events: none;
+        }
+        .upload-button:focus-within {
+          outline: 2px solid #ffd460;
+          outline-offset: 3px;
         }
         .upload-status {
           margin: 0;
-          font-size: 0.78rem;
-          opacity: 0.7;
+          font-size: 14px;
+          color: rgba(247, 244, 237, 0.75);
         }
         .upload-error {
           margin: 0;
@@ -300,9 +319,11 @@ export default function ProfilePhotoUploader({
           background: transparent;
           border: 1px solid rgba(255, 255, 255, 0.18);
           border-radius: 999px;
-          padding: 0.3rem 0.8rem;
-          font-size: 0.82rem;
-          color: var(--color-gold);
+          min-height: 36px;
+          padding: 0.3rem 0.9rem;
+          font-size: 0.85rem;
+          color: #ffd460;
+          cursor: pointer;
         }
       `}</style>
     </>

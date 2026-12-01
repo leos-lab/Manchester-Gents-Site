@@ -14,6 +14,8 @@ import ProfilePhotoUploader from './ProfilePhotoUploader';
 import Field from './ui/Field';
 import PasswordField from './ui/PasswordField';
 import Choices from './ui/Choices';
+import SettingRow from './ui/SettingRow';
+import Switch from './ui/Switch';
 import StepProgress from './ui/StepProgress';
 
 import styles from './AuthForm.module.css';
@@ -89,7 +91,7 @@ const STEPS = [
     ]
   },
   { title: 'Photos', fields: ['profilePhotoUrl', 'profilePhotoOriginalUrl', 'avatarChoice', 'avatarPhotoUrl'] },
-  { title: 'Community terms', fields: termsChecklist.map((term) => term.key) },
+  { title: 'Community terms', fields: ['ageConfirmed', ...termsChecklist.map((term) => term.key)] },
   { title: 'Photography notice', fields: ['photoNoticeAgreed'] }
 ];
 const LAST_STEP = STEPS.length - 1;
@@ -102,7 +104,7 @@ const STEP_OF_FIELD = Object.fromEntries(STEPS.flatMap((step, index) => step.fie
 const LATER_STEP_STAND_INS = [
   {},
   { profilePhotoUrl: 'pending', profilePhotoOriginalUrl: 'pending', avatarChoice: 'none', avatarPhotoUrl: null },
-  Object.fromEntries(termsChecklist.map((term) => [term.key, true])),
+  { ageConfirmed: true, ...Object.fromEntries(termsChecklist.map((term) => [term.key, true])) },
   { photoNoticeAgreed: true }
 ];
 
@@ -127,6 +129,7 @@ const INITIAL_REGISTER_STATE = {
   termsNoHate: false,
   termsPrivacy: false,
   termsGuidelines: false,
+  ageConfirmed: false,
   photoNoticeAgreed: false
 };
 
@@ -140,7 +143,8 @@ function buildRegisterPayload(formState) {
     password: formState.password,
     firstName: formState.firstName.trim(),
     lastName: formState.lastName.trim(),
-    preferredName: formState.preferredName.trim() || null,
+    // Only asked for when the first name is hidden.
+    preferredName: formState.shareFirstName ? null : formState.preferredName.trim() || null,
     shareFirstName: formState.shareFirstName,
     phoneNumber: formState.phoneNumber.trim(),
     profilePhotoUrl: formState.profilePhotoUrl,
@@ -152,6 +156,7 @@ function buildRegisterPayload(formState) {
     termsNoHate: formState.termsNoHate,
     termsPrivacy: formState.termsPrivacy,
     termsGuidelines: formState.termsGuidelines,
+    ageConfirmed: formState.ageConfirmed,
     photoNoticeAgreed: formState.photoNoticeAgreed
   };
 }
@@ -303,7 +308,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
       const res = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
+        body: JSON.stringify({ ...data, ageConfirmed: formState.ageConfirmed === true })
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
@@ -334,7 +339,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
 
   const errorFor = (field) => fieldErrors[field];
   const hasFieldErrors = Object.keys(fieldErrors).length > 0;
-  const termsMissing = termsChecklist.some((term) => fieldErrors[term.key]);
+  const termsMissing = fieldErrors.ageConfirmed || termsChecklist.some((term) => fieldErrors[term.key]);
   const photoError = errorFor('profilePhotoUrl') || errorFor('profilePhotoOriginalUrl');
   const nextStep = STEPS[step + 1] || null;
 
@@ -386,30 +391,34 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           />
         </div>
 
-        <Choices
-          legend="Can other members see your first name?"
-          name={`${uid}-share-first-name`}
-          id={fieldId('shareFirstName')}
-          value={formState.shareFirstName}
-          onChange={(value) => update('shareFirstName', value)}
-          options={[
-            { value: true, label: 'Yes, show it' },
-            { value: false, label: 'No, use another name' }
-          ]}
-        />
+        <SettingRow
+          title="Show my full name to members"
+          control={
+            <Switch
+              id={fieldId('shareFirstName')}
+              checked={formState.shareFirstName}
+              onChange={(value) => update('shareFirstName', value)}
+              label="Show my full name to members"
+            />
+          }
+        >
+          Off: members see only your preferred name.
+        </SettingRow>
 
-        <FormField
-          id={fieldId('preferredName')}
-          label={formState.shareFirstName ? 'Preferred name (optional)' : 'Preferred name'}
-          type="text"
-          autoComplete="nickname"
-          placeholder="How should we address you?"
-          hint={formState.shareFirstName ? null : 'Members see this instead of your first name.'}
-          value={formState.preferredName}
-          onChange={handleChange('preferredName')}
-          error={errorFor('preferredName')}
-          required={!formState.shareFirstName}
-        />
+        {formState.shareFirstName ? null : (
+          <FormField
+            id={fieldId('preferredName')}
+            label="Preferred name"
+            type="text"
+            autoComplete="nickname"
+            placeholder="How should we address you?"
+            hint="Members see this instead of your full name."
+            value={formState.preferredName}
+            onChange={handleChange('preferredName')}
+            error={errorFor('preferredName')}
+            required
+          />
+        )}
 
         {formState.hasInstagram ? (
           <FormField
@@ -428,9 +437,10 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
         ) : (
           <FormField
             id={fieldId('preferredContactMethod')}
-            label="Best way to reach you"
+            label="Other way to reach you"
+            hint="For example WhatsApp. Without Instagram, this is how the team gets in touch."
             type="text"
-            placeholder="A phone number, email or another way"
+            placeholder="WhatsApp, a call or a text"
             value={formState.preferredContactMethod}
             onChange={handleChange('preferredContactMethod')}
             error={errorFor('preferredContactMethod')}
@@ -467,6 +477,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
             error={errorFor('phoneNumber')}
           />
         </div>
+        <p className={styles.note}>We’ll email you about your nights and club news. Turn it off any time in your profile.</p>
         <FormField
           id={fieldId('password')}
           label="Password"
@@ -555,9 +566,24 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
 
       <div className={styles.panel} hidden={step !== 2}>
         <p className={styles.copy}>
-          Every member agrees to these five things. Read each one and tick it to agree.
+          Every member agrees to these. Read each one and tick it to agree.
         </p>
         <div className={styles.terms}>
+          <button
+            id={fieldId('ageConfirmed')}
+            type="button"
+            className={`${styles.termCard} ${fieldErrors.ageConfirmed ? styles.missing : ''}`}
+            aria-pressed={formState.ageConfirmed}
+            onClick={handleToggle('ageConfirmed')}
+          >
+            <span className={styles.tick} aria-hidden="true" />
+            <span className={styles.termWords}>
+              <span className={styles.termTitle}>18 or over</span>
+              <span className={styles.termText}>
+                I’m 18 or over. Manchester Gents nights, this website and the app are for adults only.
+              </span>
+            </span>
+          </button>
           {termsChecklist.map((term) => {
             const agreed = formState[term.key];
             return (
@@ -618,7 +644,9 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
         <p role="alert" className={styles.alert}>
           {formError ||
             (termsMissing
-              ? 'Please agree to every term to continue.'
+              ? fieldErrors.ageConfirmed && !termsChecklist.some((term) => fieldErrors[term.key])
+                ? fieldErrors.ageConfirmed
+                : 'Please agree to every term to continue.'
               : fieldErrors.photoNoticeAgreed || 'Please check the highlighted fields.')}
         </p>
       ) : null}

@@ -14,14 +14,18 @@ import styles from './EventSignupButton.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import SectionHeading from '@/components/ui/SectionHeading';
 
-const TOTAL_STEPS = 3;
-const STEP_TITLES = ['Before you book', 'Anything we should know?', 'Book your place'];
+const TOTAL_STEPS = 2;
+const STEP_TITLES = ['Before you come', 'Anything we should know?'];
 
-// Booking a place on a night's page (the panel at #rsvp under the cover):
-//   signed out          sign in (or join) to book
-//   open                three steps: the club's promises and the photography
-//                       notice, special requests, then "Count me in"
-//   on the guest list   "You're on the guest list", the chat, give your place back
+// Saying you're coming, on a night's page (the panel at #rsvp under the
+// cover). One name all the way through, as in the app: "Count me in" on the
+// cover, "Before you come", "Count me in", then "You're going".
+//   signed out          sign in (or join) first
+//   open                hidden until the cover's "Count me in" (#rsvp) opens
+//                       it, so the button isn't on the page twice; then two
+//                       steps: the club's promises and the photography
+//                       notice, then a note for the team and "Count me in"
+//   going               "You're going", the chat, give your place back
 //   waiting list        leave the waiting list
 //   full / closed       says so
 // existingSignup: { status: 'CONFIRMED' | 'WAITLISTED', specialRequests } or null.
@@ -46,6 +50,9 @@ export default function EventSignupButton({
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [error, setError] = useState(null);
   const [step, setStep] = useState(existingSignup ? TOTAL_STEPS + 1 : 1);
+  // The open panel stays folded away until "Count me in" (a link to #rsvp)
+  // or a return from signing in (?rsvpStep=) opens it.
+  const [expanded, setExpanded] = useState(false);
 
   const redirectStep = useMemo(() => {
     const rawStep = searchParams?.get('rsvpStep');
@@ -53,6 +60,34 @@ export default function EventSignupButton({
     if (!Number.isFinite(parsed)) return null;
     return Math.min(TOTAL_STEPS, Math.max(1, parsed));
   }, [searchParams]);
+
+  useEffect(() => {
+    const check = () => {
+      if (window.location.hash === '#rsvp') setExpanded(true);
+    };
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, []);
+
+  useEffect(() => {
+    if (redirectStep) setExpanded(true);
+  }, [redirectStep]);
+
+  // Once it opens, bring the panel into view (the cover's link already
+  // scrolled there when the panel was empty).
+  useEffect(() => {
+    if (expanded) document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
+  }, [expanded]);
+
+  const fold = () => {
+    setExpanded(false);
+    setStep(1);
+    setError(null);
+    if (window.location.hash === '#rsvp') {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  };
 
   useEffect(() => {
     setNote(existingSignup?.specialRequests || '');
@@ -84,7 +119,7 @@ export default function EventSignupButton({
   const consentUpdatedAtText = useMemo(() => {
     if (!consentSnapshot?.consentUpdatedAt) return null;
     try {
-      return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short' }).format(
+      return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Europe/London' }).format(
         new Date(consentSnapshot.consentUpdatedAt)
       );
     } catch {
@@ -130,7 +165,7 @@ export default function EventSignupButton({
       });
       if (!response.ok) {
         const data = await response.json().catch(() => null);
-        throw new Error(data?.error || 'We couldn’t book your place just now. Try again in a minute.');
+        throw new Error(data?.error || 'We couldn’t add you to the guest list just now. Try again in a minute.');
       }
       setStep(TOTAL_STEPS + 1);
       router.refresh();
@@ -172,12 +207,12 @@ export default function EventSignupButton({
     </p>
   ) : null;
 
-  // On the guest list.
+  // Going.
   if (showReservedState) {
     const request = existingSignup?.specialRequests || note.trim() || null;
     return (
       <NightPanel as="div" className={styles.panel}>
-        <h2 className={styles.title}>You’re on the guest list</h2>
+        <h2 className={styles.title}>You’re going.</h2>
         <p className={styles.copy}>
           {whenLine ? `${whenLine}. ` : ''}
           {chatHref
@@ -189,7 +224,7 @@ export default function EventSignupButton({
           showCancelConfirm ? (
             <ConfirmButtons
               className={styles.confirm}
-              question="Give your place back? Someone on the waiting list can have it."
+              question="Give your place back? Someone on the waiting list can have it, and you’ll also leave the night’s chat."
               keepLabel="Keep my place"
               confirmLabel="Give it back"
               busyLabel="Giving it back…"
@@ -215,7 +250,7 @@ export default function EventSignupButton({
           )
         ) : (
           <p className={styles.hint} aria-live="polite">
-            Confirming your place…
+            Adding you to the guest list…
           </p>
         )}
         {errorLine}
@@ -249,8 +284,8 @@ export default function EventSignupButton({
   if (isClosed) {
     return closed ? null : (
       <NightPanel as="div" className={styles.panel}>
-        <SectionHeading>Booking has closed</SectionHeading>
-        <p className={styles.copy}>Bookings for this night are closed. See you at the next one.</p>
+        <SectionHeading>The guest list has closed</SectionHeading>
+        <p className={styles.copy}>The guest list for this night has closed. See you at the next one.</p>
       </NightPanel>
     );
   }
@@ -266,15 +301,24 @@ export default function EventSignupButton({
     );
   }
 
+  // Folded away until "Count me in" on the cover opens it.
+  if (!expanded) return null;
+
+  const notNow = (
+    <button type="button" className={buttonClass({ variant: 'line' })} onClick={fold}>
+      Not now
+    </button>
+  );
+
   // Signed out: sign in (or join) first.
   if (!isLoggedIn) {
     return (
       <NightPanel as="div" className={styles.panel}>
-        <SectionHeading>Count me in</SectionHeading>
-        <p className={styles.copy}>Sign in to book your place. New to the club? Join first, then book.</p>
+        <SectionHeading>Before you come</SectionHeading>
+        <p className={styles.copy}>Sign in to say you’re coming. New to the club? Join first, and you’ll come straight back here.</p>
         <div className={styles.actions}>
           <Link href={loginUrl} className={buttonClass({ variant: 'gold' })}>
-            Sign in to book
+            Sign in
           </Link>
           <Link href={registerUrl} className={buttonClass({ variant: 'line' })}>
             Join the club
@@ -286,23 +330,29 @@ export default function EventSignupButton({
 
   return (
     <NightPanel as="div" className={styles.panel}>
-      <SectionHeading>Count me in</SectionHeading>
-      <StepProgress step={step} total={TOTAL_STEPS} title={STEP_TITLES[step - 1]} />
+      <SectionHeading>{STEP_TITLES[step - 1]}</SectionHeading>
+      <StepProgress step={step} total={TOTAL_STEPS} className={styles.steps} />
 
       {step === 1 && (
         <>
           <p className={styles.copy}>
-            A reminder of the promises every member makes. You can change them on your profile.
+            The promises every member makes. You can read them again on your profile.
           </p>
           <ul className={styles.terms}>
             {termsChecklist.map((term) => {
               const accepted = consentSnapshot?.[term.key] === true;
               return (
                 <li key={term.key} className={accepted ? styles.agreed : styles.missing}>
-                  <span className={styles.tick} aria-hidden="true" />
+                  <span className={styles.tick} aria-hidden="true">
+                    {accepted ? (
+                      <svg viewBox="0 0 16 16" width="14" height="14" focusable="false">
+                        <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    ) : null}
+                  </span>
                   <span>
                     <b>{term.title}</b>
-                    <span className={styles.termState}>{accepted ? 'Agreed' : 'Not agreed yet'}</span>
+                    {accepted ? <span className={styles.srOnly}> (agreed)</span> : <span className={styles.termState}>Not agreed yet</span>}
                     <span className={styles.termText}>{term.description}</span>
                   </span>
                 </li>
@@ -318,10 +368,10 @@ export default function EventSignupButton({
               </p>
             </Note>
           ) : null}
-          {consentUpdatedAtText ? <p className={styles.hint}>Last updated {consentUpdatedAtText}.</p> : null}
+          {consentUpdatedAtText && !consentNeedsAttention ? <p className={styles.hint}>You agreed on {consentUpdatedAtText}.</p> : null}
           {consentNeedsAttention ? (
             <Note tone="gold" className={styles.block}>
-              <p>A few of these still need your agreement. Agree to them on your profile, then come back to book.</p>
+              <p>A few of these still need your agreement. Agree to them on your profile, then come back here.</p>
               <p>
                 <Link href="/profile">Review them on your profile</Link>
               </p>
@@ -334,27 +384,22 @@ export default function EventSignupButton({
         <>
           <Field
             as="textarea"
-            label="Special requests (optional)"
-            hint="Dietary needs, access, or anything else we should prepare."
-            rows={4}
+            label="A note for the team (optional)"
+            hint="Access needs, or anything else we should prepare. Please don’t include health details."
+            rows={3}
+            maxLength={500}
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
-        </>
-      )}
-
-      {step === 3 && (
-        <>
           <p className={styles.copy}>
-            Once you’re on the guest list, you’ll join the night’s chat in the MCR Gents app and under Chats on the
-            website, where you can say hello to everyone else who’s going.
+            Once you’re going, you’ll join the night’s chat in the Manchester Gents app and under Chat on the website,
+            where you can say hello to everyone else who’s going.
           </p>
-          {note.trim() ? <p className={styles.request}>Your note for the team: {note.trim()}</p> : null}
           {consentNeedsAttention ? (
             <Note tone="gold" className={styles.block}>
               <p>
-                Agree to the club’s promises on <Link href="/profile">your profile</Link> first. Booking opens once
-                everything is agreed.
+                Agree to the club’s promises on <Link href="/profile">your profile</Link> first, then you can count
+                yourself in.
               </p>
             </Note>
           ) : null}
@@ -373,14 +418,16 @@ export default function EventSignupButton({
             onClick={handleReserve}
             disabled={isSubmitting || consentNeedsAttention}
           >
-            {isSubmitting ? 'Booking…' : 'Count me in'}
+            {isSubmitting ? 'Counting you in…' : 'Count me in'}
           </button>
         )}
         {step > 1 ? (
           <button type="button" className={buttonClass({ variant: 'line' })} onClick={handleBack}>
             Back
           </button>
-        ) : null}
+        ) : (
+          notNow
+        )}
       </div>
       {errorLine}
     </NightPanel>

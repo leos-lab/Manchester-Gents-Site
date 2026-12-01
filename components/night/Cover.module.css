@@ -27,35 +27,46 @@
   overflow: hidden;
 }
 
-/* Dark at the top for the nav, clear in the middle, navy at the foot so the
-   cover runs straight into the page. */
+/* Toned navy (CoverImage tones the photo itself): darker at the top for
+   the nav, navy behind the words on the left, clear on the right, and navy at
+   the foot so the cover runs straight into the page. */
 .picture::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    rgba(20, 29, 41, 0.55) 0%,
-    rgba(20, 29, 41, 0.05) 35%,
-    rgba(20, 29, 41, 0.85) 78%,
-    var(--night-navy) 100%
-  );
-}
-
-.short .picture::after {
-  background: linear-gradient(
-    180deg,
-    rgba(20, 29, 41, 0.55) 0%,
-    rgba(20, 29, 41, 0.05) 35%,
-    rgba(20, 29, 41, 0.85) 80%,
-    var(--night-navy) 100%
-  );
+  background:
+    linear-gradient(90deg, rgba(20, 29, 41, 0.8) 0%, rgba(20, 29, 41, 0.5) 38%, rgba(20, 29, 41, 0.12) 68%, rgba(20, 29, 41, 0) 100%),
+    linear-gradient(
+      180deg,
+      rgba(20, 29, 41, 0.7) 0%,
+      rgba(20, 29, 41, 0.1) 30%,
+      rgba(20, 29, 41, 0.2) 55%,
+      rgba(20, 29, 41, 0.88) 82%,
+      var(--night-navy) 100%
+    ),
+    rgba(28, 40, 55, 0.25);
 }
 
 .band .picture::after {
-  background: linear-gradient(180deg, rgba(20, 29, 41, 0.55) 0%, rgba(20, 29, 41, 0.15) 40%, var(--night-navy) 100%);
+  background:
+    linear-gradient(90deg, rgba(20, 29, 41, 0.6) 0%, rgba(20, 29, 41, 0.15) 60%, rgba(20, 29, 41, 0) 100%),
+    linear-gradient(180deg, rgba(20, 29, 41, 0.65) 0%, rgba(20, 29, 41, 0.25) 40%, var(--night-navy) 100%);
+}
+
+/* On a phone the words run the full width: an even wash instead. */
+@media (max-width: 640px) {
+  .picture::after {
+    background: linear-gradient(
+      180deg,
+      rgba(20, 29, 41, 0.72) 0%,
+      rgba(20, 29, 41, 0.35) 28%,
+      rgba(20, 29, 41, 0.55) 50%,
+      rgba(20, 29, 41, 0.92) 78%,
+      var(--night-navy) 100%
+    );
+  }
 }
 
 .top {

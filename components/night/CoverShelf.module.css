@@ -51,7 +51,9 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg, rgba(20, 29, 41, 0.35), transparent 35%, rgba(20, 29, 41, 0.75));
+  /* Navy behind the name and, more strongly, behind the facts at the foot,
+     so they stay clear of anything printed on the photo (a watermark). */
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.45), transparent 34%, transparent 52%, rgba(20, 29, 41, 0.82) 80%, rgba(20, 29, 41, 0.95));
 }
 
 /* A night still to come: a gold outline, over the picture. */
@@ -115,7 +117,7 @@
 }
 
 .linked:hover::after {
-  background: linear-gradient(180deg, rgba(20, 29, 41, 0.2), transparent 35%, rgba(20, 29, 41, 0.7));
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.3), transparent 34%, transparent 56%, rgba(20, 29, 41, 0.78) 82%, rgba(20, 29, 41, 0.92));
 }
 
 @media (max-width: 900px) {

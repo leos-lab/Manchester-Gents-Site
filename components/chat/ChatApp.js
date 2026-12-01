@@ -63,7 +63,7 @@ function initials(name = '') {
 // A member's face (components/ui/Avatar): the photo, or a disc in a tone
 // that stays the same for the same person.
 function Avatar({ name, src, size = 40 }) {
-  return <UiAvatar src={src} seed={name} size={size} />;
+  return <UiAvatar src={src} name={name} size={size} />;
 }
 
 // A night chat wears its cover, the club-wide chat the logo, a group its

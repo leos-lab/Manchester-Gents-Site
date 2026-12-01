@@ -12,7 +12,8 @@ export default function NightHeader({ event, cover, counts, tab, actions = null 
   const when = `${londonDateLabel(event.startTime)}, ${clockTime(event.startTime)}${short ? `, at ${short}` : ''}`;
   const past = new Date(event.startTime) < new Date();
   const parts = [];
-  if (past) parts.push(counts.arrived ? `${counts.arrived} came` : `${counts.going} ${counts.going === 1 ? 'was' : 'were'} going`);
+  if (past) parts.push(`${counts.arrived || counts.going} came`);
+  else if (!counts.going) parts.push('No one has said they’re coming yet');
   else parts.push(event.capacity ? `${counts.going} of ${event.capacity} places taken` : `${counts.going} going`);
   if (counts.waiting && !past) parts.push(`${countWords(counts.waiting)} waiting`);
   if (counts.gaveBack) parts.push(`${countWords(counts.gaveBack)} gave ${counts.gaveBack === 1 ? 'his place' : 'their places'} back`);

@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 // of the site are noindex anyway (next.config.js).
 export default async function sitemap() {
   const base = getBaseUrl().replace(/\/$/, '');
-  const pages = ['/', '/events', '/get-the-app', '/privacy', '/guidelines', '/register', '/login'].map((path) => ({
+  const pages = ['/', '/events', '/get-the-app', '/privacy', '/delete-account', '/guidelines', '/register', '/login'].map((path) => ({
     url: `${base}${path}`,
     changeFrequency: path === '/' || path === '/events' ? 'daily' : 'monthly',
     priority: path === '/' ? 1 : 0.6

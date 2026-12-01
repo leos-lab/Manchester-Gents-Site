@@ -54,9 +54,9 @@ async function getNights(session, now) {
 function stripStatus(event, status, now) {
   if (status === 'CONFIRMED') return { title: 'You’re going', text: placesLine(event), highlight: true };
   if (status === 'WAITLISTED') return { title: 'You’re on the waiting list', text: event.subtitle };
-  if (bookingClosed(event, now)) return { title: 'Booking has closed', text: event.subtitle };
+  if (bookingClosed(event, now)) return { title: 'The guest list has closed', text: event.subtitle };
   if (!event.location) return { title: 'Save the date', text: event.subtitle };
-  return { title: placesLine(event) || 'Booking open', text: event.subtitle };
+  return { title: placesLine(event) || 'Say you’re coming', text: event.subtitle };
 }
 
 export default async function EventsPage() {
@@ -78,14 +78,15 @@ export default async function EventsPage() {
   const moment = event ? momentFor(data, cover, now) : null;
   const thisYear = londonParts(now)?.year;
 
+  // Every date with its year once any night on the shelf is from another year.
+  const years = past.some((e) => londonParts(e.startTime)?.year !== thisYear);
   const shelf = past.map((e) => {
-    const year = londonParts(e.startTime)?.year;
     return {
       id: e.id,
       title: e.title,
       cover: covers.get(e.id) || null,
       href: signedIn ? photosHref(e) : nightHref(e),
-      left: nightShortDate(e, { year: year !== thisYear }),
+      left: nightShortDate(e, { year: years }),
       right: photosLine(totals.get(e.id)) || ''
     };
   });

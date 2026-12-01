@@ -23,7 +23,7 @@
 .count {
   font-weight: 400;
   margin-left: 6px;
-  color: rgba(247, 244, 237, 0.55);
+  color: rgba(247, 244, 237, 0.66);
 }
 
 @media (max-width: 640px) {

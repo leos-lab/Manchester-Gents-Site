@@ -57,7 +57,7 @@ export default function CommunityTerms({ user }) {
       <Section id="community-terms" title="Community terms" intro={intro}>
         <p className={styles.agreed}>
           <span>{signedOn ? `You agreed to them on ${signedOn}.` : 'You’ve agreed to them.'}</span>
-          <TextLink tone="inline" href="/guidelines">
+          <TextLink tone="gold" href="/guidelines">
             Read them again
           </TextLink>
         </p>

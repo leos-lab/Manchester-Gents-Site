@@ -75,22 +75,16 @@
   overflow-wrap: anywhere;
 }
 
-/* You've been to a night together. */
-.metDot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 8px;
-  border-radius: 50%;
-  background: var(--night-gold);
-  vertical-align: 2px;
-}
-
 .memberNote {
   display: block;
   margin-top: 2px;
   font-size: 13.5px;
   color: var(--night-mute);
+}
+
+/* You've been to a night together. */
+.metNote {
+  color: var(--night-gold);
 }
 
 .more {
@@ -181,6 +175,11 @@
   color: var(--night-mute);
 }
 
+.report {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+
 .together {
   margin-top: 42px;
 }
@@ -238,13 +237,22 @@
   }
 }
 
-@media (max-width: 440px) {
+/* A phone keeps three across, so the wall stays a wall of faces. */
+@media (max-width: 480px) {
   .wall {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 10px;
+  }
+
+  .memberPortrait {
+    margin-bottom: 7px;
   }
 
   .memberName {
-    font-size: 15px;
+    font-size: 14px;
+  }
+
+  .memberNote {
+    font-size: 12.5px;
   }
 }
 

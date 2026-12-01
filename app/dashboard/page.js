@@ -143,7 +143,7 @@ async function getEvenings(userId) {
 }
 
 // The lead: your next night (its cover, the sentence counting down, who's
-// going), or the morning after your last one, or what's open to book.
+// going), or the morning after your last one, or what's open.
 function Lead({ data }) {
   const { now, firstName, next, after, open, going, met, covers, photoCounts } = data;
   const top = <NavBar />;
@@ -206,13 +206,13 @@ function Lead({ data }) {
     const name = capitalise(nightName(open.title));
     const sub =
       places === null
-        ? `${name} is on ${nightDateLabel(open)}.`
+        ? `${name} is on ${nightDateLabel(open, { year: londonParts(open.startTime)?.year !== londonParts(now)?.year })}.`
         : places > 0
           ? `${name} has ${plural(places, 'place', 'places')} left.`
           : `${name} is full, but the waiting list is open.`;
     return (
       <Cover cover={covers.get(open.id)} seed={open.id} top={top} style={{ minHeight: 560 }}>
-        <NightSentence sub={sub}>Nothing booked yet.</NightSentence>
+        <NightSentence sub={sub}>No nights on your list yet.</NightSentence>
         <ButtonRow>
           <Button href={`/events/${open.slug}`}>See the night</Button>
           <Button href="/events" variant="ghost">
@@ -225,7 +225,7 @@ function Lead({ data }) {
 
   return (
     <Cover cover={null} seed="evenings" top={top} style={{ minHeight: 480 }}>
-      <NightSentence sub="The next night will be announced here first, and members hear about it before anyone else.">Nothing booked yet.</NightSentence>
+      <NightSentence sub="The next night will be announced here first, and members hear about it before anyone else.">No nights on your list yet.</NightSentence>
       <ButtonRow>
         <Button href="/events">See what’s on</Button>
       </ButtonRow>
@@ -245,6 +245,8 @@ export default async function DashboardPage() {
   const { later, met, metPeople, pastCount, pastNights, photoCounts, covers } = data;
   const thisYear = londonParts(data.now)?.year;
 
+  // Every date with its year once any night on the shelf is from another year.
+  const years = pastNights.some((event) => londonParts(event.startTime)?.year !== thisYear);
   const shelf = pastNights.map((event) => {
     const photos = photoCounts.get(event.id);
     return {
@@ -252,7 +254,7 @@ export default async function DashboardPage() {
       href: photos ? `/events/${event.slug}/photos` : `/events/${event.slug}`,
       title: event.title,
       cover: covers.get(event.id),
-      left: nightShortDate(event, { year: londonParts(event.startTime)?.year !== thisYear }),
+      left: nightShortDate(event, { year: years }),
       right: photos ? plural(photos, 'photo', 'photos') : venueShortName(event.location)
     };
   });
@@ -263,7 +265,7 @@ export default async function DashboardPage() {
         <Lead data={data} />
 
         {later.length ? (
-          <NightBand title="Also on your list" sub="The other nights you’ve booked.">
+          <NightBand title="Also on your list" sub="The other nights you’re going to.">
             <NightStrips>
               {later.map(({ id, status, event }) => (
                 <NightStrip
@@ -306,13 +308,7 @@ export default async function DashboardPage() {
           }
           className={styles.lastBand}
         >
-          {shelf.length ? (
-            <CoverShelf nights={shelf} columns={6} label="Nights you’ve been to" />
-          ) : (
-            <Button href="/events" variant="line" size="sm">
-              See what’s on
-            </Button>
-          )}
+          {shelf.length ? <CoverShelf nights={shelf} columns={6} label="Nights you’ve been to" /> : null}
           {pastCount ? (
             <p className={styles.more}>
               <TextLink tone="inline" href="/events#past">

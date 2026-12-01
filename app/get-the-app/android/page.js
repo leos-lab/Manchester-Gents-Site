@@ -38,7 +38,7 @@ export default async function AndroidPage() {
       <AppLayout
         night={night}
         sentence="Your nights, chats and photos, on your Android phone."
-        sub="Download MCR Gents from Google Play, then sign in with your Manchester Gents email and password."
+        sub="Download the Manchester Gents app from Google Play, then sign in with your Manchester Gents email and password."
         actions={
           <Button href={androidAppUrl} target="_blank" rel="noreferrer">
             Get it on Google Play
@@ -72,10 +72,10 @@ export default async function AndroidPage() {
           ) : (
             <b>Become a tester</b>
           )}{' '}
-          with the links in the email, and install MCR Gents from Google Play.
+          with the links in the email, and install the Manchester Gents app from Google Play.
         </li>
         <li>
-          <b>Open MCR Gents</b>, sign in, and allow notifications so you hear about new messages and nights.
+          <b>Open the Manchester Gents app</b>, sign in, and allow notifications so you hear about new messages and nights.
         </li>
       </AppSteps>
       <TestSiteNote />

@@ -28,7 +28,7 @@ export default function ProfileDetails({ user }) {
         setStatus(null);
         setEditing(group);
       }}
-      aria-label={`${label} ${group === 'photo' ? 'your reference photo' : `your ${group === 'contact' ? 'best way to reach you' : group}`}`}
+      aria-label={`${label} ${group === 'photo' ? 'your reference photo' : `your ${group === 'contact' ? 'other way to reach you' : group}`}`}
     >
       {label}
     </TextLink>
@@ -58,7 +58,7 @@ export default function ProfileDetails({ user }) {
           { key: 'phone', label: 'Phone', value: user.phoneNumber?.trim(), action: change('phone', user.phoneNumber?.trim() ? 'Change' : 'Add'), open: form('phone') },
           {
             key: 'contact',
-            label: 'Best way to reach you',
+            label: 'Other way to reach you',
             value: user.preferredContactMethod?.trim(),
             action: change('contact', user.preferredContactMethod?.trim() ? 'Change' : 'Add'),
             open: form('contact')

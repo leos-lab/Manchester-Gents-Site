@@ -12,7 +12,7 @@ import prisma from '@/lib/prisma';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, nightsAttendedCounts } from '@/lib/memberNights';
 import { nightName } from '@/lib/tonight';
-import { DAY, NEW_WINDOW_DAYS, sortWall, wallNote } from '@/lib/memberWall';
+import { DAY, NEW_WINDOW_DAYS, sortWall, wallNames, wallNote } from '@/lib/memberWall';
 import styles from './members.module.css';
 import Button from '@/components/ui/Button';
 import PageShell from '@/components/ui/PageShell';
@@ -31,8 +31,8 @@ function href(params) {
   return text ? `/members?${text}` : '/members';
 }
 
-// The members wall: every gent's portrait, with a gold dot on the ones you've
-// been to a night with. Search by name or Instagram; filter by new members,
+// The members wall: every gent's portrait, and under the ones you've been to
+// a night with, how many nights you've shared. Search by name or Instagram; filter by new members,
 // gents you've met, or who's going to the next night.
 export default async function MembersPage(props) {
   const searchParams = await props.searchParams;
@@ -79,6 +79,7 @@ export default async function MembersPage(props) {
     show
   );
   const shown = members.slice(0, requested);
+  const names = wallNames(members);
   const nights = await nightsAttendedCounts(shown.map((m) => m.id), { now });
 
   const metCount = met.size;
@@ -109,7 +110,7 @@ export default async function MembersPage(props) {
     <PageShell>
       <NavBar />
       <main className={styles.wallPage}>
-        <NightSentence size="page" sub={metCount ? 'A gold dot means you’ve been to a night together.' : 'Come to a night and the gents you meet get a gold dot here.'}>
+        <NightSentence size="page" sub={metCount ? 'Under each name: how many nights you’ve been to together.' : 'Come to a night, and the gents you meet will say so here.'}>
           {sentence}
         </NightSentence>
 
@@ -128,19 +129,15 @@ export default async function MembersPage(props) {
           <ul className={styles.wall}>
             {shown.map((member) => {
               const shared = met.get(member.id);
+              const name = names.get(member.id) || member.name;
               return (
                 <li key={member.id}>
                   <Link href={`/members/${member.id}`} className={styles.member}>
-                    <Avatar shape="portrait" src={member.avatarUrl} seed={member.id} className={styles.memberPortrait} />
-                    <b className={styles.memberName}>
-                      {member.name}
-                      {shared ? (
-                        <span className={styles.metDot}>
-                          <span className={styles.srOnly}>, you’ve been to {plural(shared, 'night', 'nights')} together</span>
-                        </span>
-                      ) : null}
-                    </b>
-                    <span className={styles.memberNote}>{wallNote(member, nights.get(member.id) || 0, now)}</span>
+                    <Avatar shape="portrait" src={member.avatarUrl} name={name} className={styles.memberPortrait} />
+                    <b className={styles.memberName}>{name}</b>
+                    <span className={shared ? `${styles.memberNote} ${styles.metNote}` : styles.memberNote}>
+                      {shared ? `${plural(shared, 'night', 'nights')} together` : wallNote(member, nights.get(member.id) || 0, now)}
+                    </span>
                   </Link>
                 </li>
               );

@@ -224,7 +224,7 @@
 
 .muted {
   font-size: 12px;
-  color: rgba(247, 244, 237, 0.5);
+  color: rgba(247, 244, 237, 0.66);
 }
 
 .archiveNote {
@@ -457,7 +457,7 @@ a.convWho:focus-visible {
   margin: 8px auto;
   font-size: 13px;
   text-align: center;
-  color: rgba(247, 244, 237, 0.5);
+  color: rgba(247, 244, 237, 0.66);
 }
 
 .announcement {
@@ -673,10 +673,15 @@ a.convWho:focus-visible {
   cursor: pointer;
 }
 
-.menu button:hover,
+.menu button:hover {
+  background: rgba(247, 244, 237, 0.07);
+}
+
+/* The gold focus ring used everywhere else. */
 .menu button:focus-visible {
   background: rgba(247, 244, 237, 0.07);
-  outline: none;
+  outline: 2px solid var(--night-gold);
+  outline-offset: -2px;
 }
 
 .typing {
@@ -756,7 +761,7 @@ a.convWho:focus-visible {
 }
 
 .input::placeholder {
-  color: rgba(247, 244, 237, 0.45);
+  color: rgba(247, 244, 237, 0.66);
 }
 
 .input:focus {

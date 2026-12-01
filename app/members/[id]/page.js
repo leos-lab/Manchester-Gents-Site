@@ -13,6 +13,7 @@ import Button from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import SectionHeading from '@/components/ui/SectionHeading';
 import PageShell from '@/components/ui/PageShell';
+import ReportButton from '@/components/ui/ReportButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -115,13 +116,15 @@ export default async function MemberPage(props) {
   const credit = last ? `Cover: ${nightName(last.title)}, the last night you were both at` : false;
   const thisYear = londonParts(now)?.year;
 
+  // Every date with its year once any night on the shelf is from another year.
+  const years = [...upcoming, ...shared].some((event) => londonParts(event.startTime)?.year !== thisYear);
   const shelf = [
     ...upcoming.map((event) => ({
       id: event.id,
       href: `/events/${event.slug}`,
       title: event.title,
       cover: covers.get(event.id),
-      left: nightShortDate(event),
+      left: nightShortDate(event, { year: years }),
       right: 'Both going',
       highlight: true,
       soon: true
@@ -131,7 +134,7 @@ export default async function MemberPage(props) {
       href: `/events/${event.slug}`,
       title: event.title,
       cover: covers.get(event.id),
-      left: nightShortDate(event, { year: londonParts(event.startTime)?.year !== thisYear }),
+      left: nightShortDate(event, { year: years }),
       right: venueShortName(event.location)
     }))
   ].slice(0, 10);
@@ -141,7 +144,7 @@ export default async function MemberPage(props) {
       <Cover size="band" cover={bandCover} seed={last?.id ?? member.id} top={<NavBar />} credit={credit} as="div" className={styles.band} />
       <main className={styles.profile}>
         <div className={styles.portraitColumn}>
-          <Avatar shape="portrait" src={member.avatarUrl} seed={member.id} alt={`${member.name}’s photo`} priority />
+          <Avatar shape="portrait" src={member.avatarUrl} name={member.name} alt={`${member.name}’s photo`} priority />
         </div>
         <div className={styles.details}>
           <h1 className={styles.name}>{member.name}</h1>
@@ -164,6 +167,11 @@ export default async function MemberPage(props) {
             </Button>
           ) : null}
           {block?.blockerId === me ? <p className={styles.blocked}>You’ve blocked {member.name}. You can unblock them in the app.</p> : null}
+          {!isMe ? (
+            <p className={styles.report}>
+              <ReportButton kind="member" targetId={member.id} what={member.name} />
+            </p>
+          ) : null}
 
           {!isMe ? (
             <section className={styles.together} aria-labelledby="nights-together">

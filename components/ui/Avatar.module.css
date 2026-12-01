@@ -9,16 +9,19 @@
   box-shadow: 0 0 0 1.5px rgba(255, 212, 96, 0.3);
 }
 
-.t2 {
-  background: #4f6079;
-}
-
-.t3 {
-  background: #45506a;
-}
-
-.t4 {
-  background: #5a6a84;
+/* No photo: the first letter in Thelorin, cream on steel. */
+.initial {
+  display: grid;
+  place-items: center;
+  background: #2d4059;
+  color: #f7f4ed;
+  font-family: var(--font-heading), 'Thelorin', serif;
+  font-style: normal;
+  font-size: calc(var(--avatar-size, 34px) * 0.5);
+  line-height: 1;
+  /* Thelorin sits a little high in its box. */
+  padding-top: calc(var(--avatar-size, 34px) * 0.06);
+  user-select: none;
 }
 
 .noRing {
@@ -44,34 +47,21 @@
   object-fit: cover;
 }
 
-.p1 {
+/* No photo: steel, a little lamplight from above, and the first letter. */
+.blank {
+  container-type: inline-size;
+  display: grid;
+  place-items: center;
   background:
-    radial-gradient(26% 22% at 50% 38%, rgba(214, 196, 176, 0.34), transparent 72%),
-    radial-gradient(75% 42% at 50% 104%, rgba(118, 134, 162, 0.5), transparent 72%),
-    radial-gradient(55% 45% at 22% 12%, rgba(255, 205, 110, 0.2), transparent 70%),
-    linear-gradient(170deg, #3f506b, #1b2535);
+    radial-gradient(70% 45% at 50% 0%, rgba(255, 212, 96, 0.1), transparent 70%),
+    linear-gradient(175deg, #34496a, #2d4059 55%, #253650);
 }
 
-.p2 {
-  background:
-    radial-gradient(26% 22% at 46% 37%, rgba(200, 180, 170, 0.3), transparent 72%),
-    radial-gradient(75% 42% at 46% 104%, rgba(104, 112, 134, 0.55), transparent 72%),
-    radial-gradient(50% 40% at 82% 18%, rgba(255, 190, 110, 0.2), transparent 70%),
-    linear-gradient(190deg, #4a5064, #1d2433);
-}
-
-.p3 {
-  background:
-    radial-gradient(26% 22% at 54% 40%, rgba(190, 196, 210, 0.3), transparent 72%),
-    radial-gradient(75% 42% at 54% 104%, rgba(92, 110, 140, 0.5), transparent 72%),
-    radial-gradient(50% 40% at 12% 70%, rgba(200, 215, 255, 0.14), transparent 70%),
-    linear-gradient(150deg, #384a64, #182131);
-}
-
-.p4 {
-  background:
-    radial-gradient(26% 22% at 50% 39%, rgba(220, 200, 170, 0.32), transparent 72%),
-    radial-gradient(75% 42% at 50% 104%, rgba(120, 126, 146, 0.5), transparent 72%),
-    radial-gradient(60% 45% at 72% 8%, rgba(255, 212, 96, 0.2), transparent 70%),
-    linear-gradient(175deg, #465269, #1c2433);
+.letter {
+  padding-top: 6cqw;
+  font-family: var(--font-heading), 'Thelorin', serif;
+  font-size: 46cqw;
+  line-height: 1;
+  color: #f7f4ed;
+  user-select: none;
 }

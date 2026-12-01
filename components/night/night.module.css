@@ -35,7 +35,8 @@
   text-wrap: pretty;
 }
 
-/* A quiet side panel (dress code, getting there). Headings in Thelorin. */
+/* A quiet side panel (getting there, booking). Headings in Inter, sentence
+   case: Thelorin is for night names and the big sentences only. */
 .panel {
   composes: tokens;
   align-self: start;
@@ -47,13 +48,11 @@
 }
 
 .panel h4 {
-  margin: 0 0 8px;
-  font-family: var(--night-heading);
-  font-weight: 400;
-  font-size: 30px;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  color: var(--night-gold);
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--night-cream);
 }
 
 .panel p {

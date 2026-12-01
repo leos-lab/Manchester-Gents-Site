@@ -2,8 +2,8 @@ import Link from 'next/link';
 import Avatar from '@/components/ui/Avatar';
 import styles from './Faces.module.css';
 
-function Face({ person, index }) {
-  const disc = <Avatar src={person.avatarUrl} seed={person.id ?? `${person.name}-${index}`} size={64} className={styles.disc} />;
+function Face({ person }) {
+  const disc = <Avatar src={person.avatarUrl} name={person.more ? null : person.name} size={64} className={styles.disc} />;
   const body = (
     <>
       {disc}
@@ -40,10 +40,10 @@ export default function Faces({ people = [], total, max = 8, moreHref, label, cl
   return (
     <ul className={[styles.faces, className].filter(Boolean).join(' ')} aria-label={label}>
       {shown.map((person, i) => (
-        <Face key={person.id ?? `${person.name}-${i}`} person={person} index={i} />
+        <Face key={person.id ?? `${person.name}-${i}`} person={person} />
       ))}
       {overflow && more > 0 ? (
-        <Face person={{ name: `and ${more} more`, href: moreHref }} index={shown.length} />
+        <Face person={{ name: `and ${more} more`, href: moreHref, more: true }} />
       ) : null}
     </ul>
   );
@@ -55,7 +55,7 @@ export function FaceStack({ people = [], max = 4, className }) {
   return (
     <span className={[styles.stack, className].filter(Boolean).join(' ')} aria-hidden="true">
       {people.slice(0, max).map((person, i) => (
-        <Avatar key={person.id ?? i} src={person.avatarUrl} seed={person.id ?? i} ring={false} className={styles.stackDisc} />
+        <Avatar key={person.id ?? i} src={person.avatarUrl} name={person.name} ring={false} className={styles.stackDisc} />
       ))}
     </span>
   );

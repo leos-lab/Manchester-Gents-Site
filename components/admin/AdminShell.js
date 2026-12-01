@@ -6,7 +6,7 @@ import styles from './AdminShell.module.css';
 
 // The admin frame: the sidebar on a computer (Overview, Nights, On the door,
 // Members, Photos, Messages, Chat reports, Settings, with what's waiting), and
-// a bottom bar on a phone (Tonight, Door, Chat, More). Callers check the
+// a bottom bar on a phone (Overview, On the door, Chat, More). Callers check the
 // visitor is an admin first.
 export default async function AdminShell({ children }) {
   const [session, counts] = await Promise.all([getSession(), navCounts()]);

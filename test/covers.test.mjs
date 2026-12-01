@@ -64,7 +64,7 @@ test('own cover first, no database query', async () => {
   assert.equal(cover.url, 'https://photos.example/dec.jpg');
   assert.deepEqual(cover.focus, { x: 40, y: 30 });
   assert.deepEqual(cover.mobileFocus, { x: 55, y: 20 });
-  assert.equal(cover.credit, null);
+  assert.equal(cover.credit, 'Cover: December Social');
   assert.equal(prisma.calls.length, 0);
 });
 
@@ -108,4 +108,30 @@ test('many at once: one query', async () => {
   assert.equal(covers.get('dec').source, 'own');
   assert.equal(covers.get('nov').from.id, 'oct');
   assert.equal(covers.get('x'), null);
+});
+
+test('credits: own, venue', async () => {
+  const covers = await coversForEvents([december, january], { prisma: fakePrisma([december, october]) });
+  assert.equal(covers.get('dec').credit, 'Cover: December Social');
+  assert.equal(covers.get('jan').credit, 'Cover: December Social at The Lodge');
+});
+
+test('the club cover for a night still to come, the same from either function', async () => {
+  const home = { heroCaption: 'From our last social', heroPhoto: { src: 'https://photos.example/club.jpg', focus: { x: 30, y: 40 } } };
+  const withClub = (rows) => ({
+    ...fakePrisma(rows),
+    globalSetting: { async findUnique() { return { value: JSON.stringify(home) }; } }
+  });
+  const now = new Date('2026-12-01T12:00:00Z');
+  const somewhereNew = { ...january, id: 'new', location: 'Somewhere new' };
+  const one = await coverForEvent(somewhereNew, { prisma: withClub([december]), now });
+  const many = await coversForEvents([somewhereNew], { prisma: withClub([december]), now });
+  assert.equal(one.source, 'club');
+  assert.deepEqual(many.get('new'), one);
+  assert.equal(one.credit, 'Cover: From our last social');
+  assert.deepEqual(one.focus, { x: 30, y: 40 });
+  // A night that has happened keeps the placeholder.
+  const past = { ...somewhereNew, startTime: new Date('2026-11-01T19:00:00Z') };
+  assert.equal(await coverForEvent(past, { prisma: withClub([]), now }), null);
+  assert.equal((await coversForEvents([past], { prisma: withClub([]), now })).get('new'), null);
 });

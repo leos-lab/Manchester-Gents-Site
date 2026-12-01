@@ -109,7 +109,7 @@ export default function DoorList({ eventId, eventTitle, rows: initialRows, membe
                 onClick={() => tick(r, !inside)}
               >
                 <span className={styles.who}>
-                  <Avatar src={r.face} seed={r.userId} size={30} />
+                  <Avatar src={r.face} name={r.name} size={30} />
                   <span>
                     {r.name}
                     {r.specialRequests ? <small>{r.specialRequests}</small> : null}

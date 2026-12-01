@@ -5,13 +5,14 @@ import { getCsrfToken, signOut, useSession } from 'next-auth/react';
 
 import Section from '@/components/ui/Section';
 import Field from '@/components/ui/Field';
-import TextLink from '@/components/ui/TextLink';
+import SettingRow from '@/components/ui/SettingRow';
+import Switch from '@/components/ui/Switch';
 import FormMessage from '@/components/ui/FormMessage';
 import ConfirmButtons from '@/components/ui/ConfirmButtons';
 import styles from './profile.module.css';
 import { buttonClass } from '@/components/ui/Button';
 
-const MIN_PASSWORD = 6; // as sign-up and password reset (lib/validators.js)
+const MIN_PASSWORD = 8; // as sign-up and POST /api/profile/password
 
 async function send(url, method, body) {
   const res = await fetch(url, {
@@ -45,9 +46,13 @@ async function keepSignedIn(update, sessionProof) {
   }
 }
 
+const DELETE_COPY =
+  'This removes your profile, RSVPs and photos. Messages you’ve sent stay in chats without your name. It can’t be undone.';
+
 // Your account: who you're signed in as, change password (keeps this browser
-// signed in, ends the others), sign out, and a quiet way to delete it.
-export default function AccountSettings({ email }) {
+// signed in, ends the others), sign out, emails about nights and club news,
+// and deleting the account.
+export default function AccountSettings({ email, emailNews = true }) {
   const [open, setOpen] = useState(null); // 'password' | 'delete' | null
   const [status, setStatus] = useState(null);
   const passwordButton = useRef(null);
@@ -81,22 +86,30 @@ export default function AccountSettings({ email }) {
       </div>
       <FormMessage>{status}</FormMessage>
       {open === 'password' ? <ChangePassword onDone={(message) => close('password', message)} /> : null}
-      <p className={styles.leaving}>
-        Leaving the club?{' '}
-        <TextLink
-          tone="danger"
-          ref={deleteButton}
-          aria-expanded={open === 'delete'}
-          aria-controls="delete-account"
-          onClick={() => {
-            setStatus(null);
-            setOpen(open === 'delete' ? null : 'delete');
-          }}
+      <div className={styles.rows}>
+        <EmailNewsRow initial={emailNews} />
+        <SettingRow
+          title="Delete your account"
+          stack
+          control={
+            <button
+              type="button"
+              ref={deleteButton}
+              className={buttonClass({ variant: 'danger', size: 'sm' })}
+              aria-expanded={open === 'delete'}
+              aria-controls="delete-account"
+              onClick={() => {
+                setStatus(null);
+                setOpen(open === 'delete' ? null : 'delete');
+              }}
+            >
+              Delete your account
+            </button>
+          }
         >
-          Delete your account
-        </TextLink>
-        . This removes your profile and your messages, and it can’t be undone.
-      </p>
+          {DELETE_COPY}
+        </SettingRow>
+      </div>
       {open === 'delete' ? <DeleteAccount onCancel={() => close('delete')} /> : null}
     </Section>
   );
@@ -192,9 +205,7 @@ function DeleteAccount({ onCancel }) {
       <h3 id="delete-account-title" className={styles.panelTitle}>
         Delete your account
       </h3>
-      <p className={styles.panelText}>
-        This removes your profile, your places on the list, your photos and your chats for good. Messages you’ve sent stay in the chats without your name.
-      </p>
+      <p className={styles.panelText}>{DELETE_COPY} Enter your password to confirm.</p>
       <Field
         id="delete-password"
         label="Your password"
@@ -218,5 +229,45 @@ function DeleteAccount({ onCancel }) {
         onConfirm={() => submit()}
       />
     </form>
+  );
+}
+
+// "Emails about nights and club news": saved straight away with
+// PATCH /api/v1/me { emailNews }. Account emails and the nights you've booked
+// always arrive.
+function EmailNewsRow({ initial }) {
+  const [on, setOn] = useState(Boolean(initial));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const change = async (next) => {
+    setOn(next);
+    setSaving(true);
+    setError(null);
+    try {
+      await send('/api/v1/me', 'PATCH', { emailNews: next });
+    } catch (err) {
+      setOn(!next);
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <SettingRow
+      title="Emails about nights and club news"
+      control={<Switch checked={on} onChange={change} disabled={saving} label="Emails about nights and club news" />}
+    >
+      {error ? (
+        <span role="alert" className={styles.rowError}>
+          {error}
+        </span>
+      ) : on ? (
+        'New nights, reminders and news. Emails about your account and the nights you’re going to always arrive.'
+      ) : (
+        'Off. You’ll still get emails about your account and the nights you’re going to.'
+      )}
+    </SettingRow>
   );
 }

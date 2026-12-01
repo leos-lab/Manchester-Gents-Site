@@ -19,6 +19,7 @@ export default function Footer() {
         <Link href="/guidelines">Community guidelines</Link>
         <Link href="/photo-notice">Photography notice</Link>
         <Link href="/privacy">Privacy</Link>
+        <Link href="/delete-account">Delete account</Link>
         <a href="https://www.instagram.com/manchestergents/" rel="noopener noreferrer" target="_blank">
           Instagram
         </a>

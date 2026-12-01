@@ -59,6 +59,8 @@ function isActive(pathname, key) {
 
 function NavBarContent() {
   const pathname = usePathname();
+  const onLogin = Boolean(pathname?.startsWith("/login"));
+  const onRegister = Boolean(pathname?.startsWith("/register"));
   const searchParams = useSearchParams();
   const { data: session, status } = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -169,12 +171,17 @@ function NavBarContent() {
         </div>
       ) : (
         <div className={styles.end}>
-          <Link href={loginHref} className={cx(styles.link, styles.signIn)}>
-            Sign in
-          </Link>
-          <Link href={registerHref} className={styles.join}>
-            Join the club
-          </Link>
+          {/* Not the page you're already on. */}
+          {onLogin ? null : (
+            <Link href={loginHref} className={cx(styles.link, styles.signIn)}>
+              Sign in
+            </Link>
+          )}
+          {onRegister ? null : (
+            <Link href={registerHref} className={styles.join}>
+              Join the club
+            </Link>
+          )}
           <button
             ref={buttonRef}
             type="button"
@@ -219,7 +226,7 @@ function NavBarContent() {
                 </li>
                 <li>
                   <button type="button" className={styles.menuLink} onClick={() => signOut({ callbackUrl: "/" })}>
-                    Log out
+                    Sign out
                   </button>
                 </li>
               </ul>

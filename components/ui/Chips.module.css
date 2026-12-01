@@ -27,6 +27,12 @@
   outline-offset: 3px;
 }
 
+.count {
+  margin-left: 6px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
 .on,
 .on:hover {
   background: #ffd460;
