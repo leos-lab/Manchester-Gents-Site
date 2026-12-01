@@ -1,27 +1,35 @@
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { api } from '../../../src/lib/api';
+import { api, request } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
-import { messageTime } from '../../../src/lib/format';
+import { clockTime } from '../../../src/lib/tonight';
 import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
+import { Heading } from '../../../src/components/admin/AdminUI';
+import { chatPlace, dayLabel, reportSubject } from '../../../src/components/admin/overview';
 import { colors, radius, space } from '../../../src/theme';
 
-// Reported chat messages (several reports on one message are handled
-// together), and members currently banned from chat.
+const capitalised = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const KIND = { member: 'A member', photo: 'A photo', room: 'A group chat' };
+
+// Reports: chat messages (several reports on one message are handled
+// together), then member, photo and group-chat reports, and members banned
+// from chat.
 export default function AdminReports() {
   const router = useRouter();
   const { data, refreshing, refresh, reload } = useLoader(() => api.admin.reports());
+  const [busy, setBusy] = useState(null);
 
   const act = (item, action) => {
     const labels = {
-      dismiss: ['Dismiss report?', 'The message stays up.', 'Dismiss'],
-      remove: ['Remove message?', 'It disappears for everyone, live.', 'Remove'],
+      dismiss: ['Dismiss this report?', 'The message stays up.', 'Dismiss'],
+      remove: ['Remove the message?', 'It disappears for everyone, straight away.', 'Remove'],
       remove_and_ban: [
-        `Remove and ban ${item.message.author?.name || 'the author'}?`,
-        'The message disappears and they can no longer post in any chat until unbanned.',
+        `Remove it and ban ${item.message.author?.name || 'the author'}?`,
+        'The message disappears and he can’t post in any chat until he’s unbanned.',
         'Remove and ban'
       ]
     }[action];
@@ -46,6 +54,29 @@ export default function AdminReports() {
     ]);
   };
 
+  // Member, photo and group reports: "Dealt with" or "Dismiss".
+  const settle = async (report, action) => {
+    setBusy(`${report.id}:${action}`);
+    try {
+      await request(`/api/v1/admin/content-reports/${encodeURIComponent(report.id)}`, { method: 'POST', body: { action } });
+      await reload();
+    } catch (e) {
+      Alert.alert('Couldn’t update the report', e.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Where a report leads: the member's admin page, or the night's photos.
+  const openTarget = (report) => {
+    if (report.kind === 'member' && report.targetId) return () => router.push(`/admin/member/${report.targetId}`);
+    if (report.kind === 'photo' && report.eventId) return () => router.push(`/admin/photos?eventId=${report.eventId}`);
+    return null;
+  };
+
+  const items = data?.items || [];
+  const others = (data?.contentReports || []).filter((r) => !r.status || r.status === 'OPEN');
+
   return (
     <ScrollView
       style={styles.screen}
@@ -53,14 +84,19 @@ export default function AdminReports() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
       <Content style={styles.content}>
-        {data && !data.items.length ? <EmptyState symbol="checkmark.seal" title="All clear" message="No reported messages." /> : null}
-        {data?.items.map((item) => (
+        {data && !items.length && !others.length ? <EmptyState symbol="checkmark.seal" title="All clear" message="Nothing has been reported." /> : null}
+
+        {items.length ? <Heading>Messages</Heading> : null}
+        {items.map((item) => (
           <View key={item.message.id} style={styles.card}>
             <Text style={styles.where}>
-              {item.message.where} · {messageTime(item.message.sentAt)}
+              {capitalised(chatPlace(item.message.where))}, {dayLabel(item.message.sentAt)} at{' '}
+              {clockTime(item.message.sentAt)}
             </Text>
             <Text style={styles.author}>{item.message.author?.name || 'Deleted account'}</Text>
-            <Text style={[styles.body, !item.message.body && styles.removed]}>{item.message.body ?? 'Message already removed'}</Text>
+            <Text style={[styles.body, !item.message.body && styles.removed]} selectable>
+              {item.message.body ?? 'Message already removed'}
+            </Text>
             {item.reports.map((r) => (
               <Text key={r.id} style={styles.report}>
                 Reported by {r.reporter?.name || 'a member'}
@@ -77,10 +113,46 @@ export default function AdminReports() {
           </View>
         ))}
 
+        {others.length ? <Heading>Other reports</Heading> : null}
+        {others.map((r) => {
+          const open = openTarget(r);
+          const head = (
+            <>
+              <Text style={styles.where}>
+                {KIND[r.kind] || 'A report'}, {dayLabel(r.createdAt)} at {clockTime(r.createdAt)}
+              </Text>
+              <Text style={styles.body}>
+                {r.reporter?.name || 'A member'} reported {reportSubject(r)}.
+              </Text>
+              {r.reason ? (
+                <Text style={styles.report} selectable>
+                  “{r.reason}”
+                </Text>
+              ) : null}
+              {open ? <Text style={styles.link}>{r.kind === 'member' ? 'See his details' : 'See the night’s photos'}</Text> : null}
+            </>
+          );
+          return (
+            <View key={r.id} style={styles.card}>
+              {open ? (
+                <Pressable onPress={open} accessibilityRole="button" style={({ pressed }) => [styles.headPress, pressed && styles.pressed]}>
+                  {head}
+                </Pressable>
+              ) : (
+                head
+              )}
+              <View style={styles.actions}>
+                <Button title="Dismiss" variant="secondary" style={styles.flex} onPress={() => settle(r, 'dismiss')} loading={busy === `${r.id}:dismiss`} disabled={Boolean(busy)} />
+                <Button title="Dealt with" style={styles.flex} onPress={() => settle(r, 'resolve')} loading={busy === `${r.id}:resolve`} disabled={Boolean(busy)} />
+              </View>
+            </View>
+          );
+        })}
+
         {data?.banned.length ? (
           <ListGroup title="Banned from chat">
             {data.banned.map((m) => (
-              <ListRow key={m.id} title={m.name} subtitle="Tap to view and unban" onPress={() => router.push(`/admin/member/${m.id}`)} />
+              <ListRow key={m.id} title={m.name} subtitle="Tap to see his details and unban him." onPress={() => router.push(`/admin/member/${m.id}`)} />
             ))}
           </ListGroup>
         ) : null}
@@ -92,12 +164,15 @@ export default function AdminReports() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.lg, gap: space.lg, paddingBottom: 140 },
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: space.lg, gap: space.sm },
-  where: { color: colors.textFaint, fontSize: 13 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.lg, gap: space.sm },
+  headPress: { gap: space.sm, borderRadius: radius.sm },
+  pressed: { opacity: 0.7 },
+  where: { color: colors.textMuted, fontSize: 13 },
   author: { color: colors.gold, fontSize: 15, fontWeight: '700' },
   body: { color: colors.text, fontSize: 16, lineHeight: 22 },
   removed: { color: colors.textFaint, fontStyle: 'italic' },
   report: { color: colors.textMuted, fontSize: 14 },
+  link: { color: colors.gold, fontSize: 14, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: space.md, marginTop: space.sm },
   flex: { flex: 1 }
 });

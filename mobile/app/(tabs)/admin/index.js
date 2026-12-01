@@ -1,25 +1,80 @@
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
-import { eventWhen, memberSince } from '../../../src/lib/format';
 import { doorEvent } from '../../../src/lib/door';
-import { MemberAvatar } from '../../../src/components/MemberAvatar';
 import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
-import { ListGroup, ListRow, StatTile } from '../../../src/components/ListGroup';
-import { colors, space } from '../../../src/theme';
+import { ListGroup, ListRow } from '../../../src/components/ListGroup';
+import { CoverImage, coverOf } from '../../../src/components/night/CoverImage';
+import { NightSentence } from '../../../src/components/night/NightCover';
+import { NightRow, TaskRow, TextAction } from '../../../src/components/admin/AdminUI';
+import {
+  adminNight,
+  adminSentence,
+  comingUp,
+  comingUpLine,
+  countWords,
+  needsYou,
+  needsYouSub,
+  nightActions,
+  nightLine
+} from '../../../src/components/admin/overview';
+import { colors, radius, space } from '../../../src/theme';
 
-// The admin control room: what needs doing, then every admin workspace.
+// The admin overview, as on the website (app/admin/page.js): the next night's
+// cover and sentence with where it stands, then "Needs you" (the jobs from
+// every admin page, as sentences) and "Coming up". Every other admin tool
+// is under Tools.
 export default function AdminHome() {
   const router = useRouter();
-  // The night's door list goes first while an event is on (the overview only
-  // lists events that haven't started, so the full list is checked too).
+  const { width } = useWindowDimensions();
   const { data, error, refreshing, refresh } = useLoader(async () => {
-    const [overview, all] = await Promise.all([api.admin.overview(), api.admin.events().catch(() => null)]);
-    return { ...overview, tonight: doorEvent(all?.events || overview.upcoming) };
+    const [overview, all, reports, beta, sent] = await Promise.all([
+      api.admin.overview(),
+      api.admin
+        .events()
+        .then((r) => r.events)
+        .catch(() => null),
+      api.admin.reports().catch(() => null),
+      api.admin
+        .betaRequests()
+        .then((r) => r.pending)
+        .catch(() => []),
+      api.admin
+        .announcements()
+        .then((r) => r.announcements)
+        .catch(() => [])
+    ]);
+    const now = new Date();
+    const events = all || overview.upcoming;
+    const night = adminNight(events, now);
+    const counts = night ? { going: night.event.confirmed ?? 0, waiting: night.event.waitlisted ?? 0, arrived: 0 } : null;
+    // On the night and after it, say how many came (from the door list).
+    if (night && (night.phase === 'tonight' || night.phase === 'after')) {
+      const detail = await api.admin.event(night.event.id).catch(() => null);
+      if (detail) counts.arrived = detail.attendees.filter((a) => a.status === 'CONFIRMED' && a.checkedInAt).length;
+    }
+    const lastReminder = night ? sent.find((a) => a.audience === 'NOT_RSVPED' && a.event?.id === night.event.id)?.createdAt || null : null;
+    return {
+      overview,
+      events,
+      night,
+      counts,
+      lastReminder,
+      door: doorEvent(events) || (night?.phase === 'tonight' ? night.event : null),
+      todo: needsYou({ reports, beta, events, night, newMembers: overview.newMembers, now }),
+      upcoming: comingUp(events, night, now),
+      reportCount: (reports?.items?.length ?? overview.openReports) + (reports?.contentReports?.length || 0),
+      betaCount: beta.length || overview.betaRequests || 0
+    };
   });
+
+  const go = (href) => router.push(href);
+  const night = data?.night;
+  const actions = night ? nightActions(night.event, night.phase) : [];
+  const nextDoor = data?.door || data?.upcoming.find((e) => e.published) || night?.event;
 
   return (
     <ScrollView
@@ -29,74 +84,101 @@ export default function AdminHome() {
     >
       <Content style={styles.content}>
         {error && !data ? (
-          <EmptyState symbol="exclamationmark.triangle" title="Can’t load the dashboard" message={error}>
+          <EmptyState symbol="exclamationmark.triangle" title="Can’t load the overview" message={error}>
             <Button title="Try again" variant="secondary" onPress={refresh} />
           </EmptyState>
         ) : null}
 
         {data ? (
           <>
-            {data.tonight ? (
-              <ListGroup title="On the night">
+            {night ? (
+              <View style={styles.card}>
+                <CoverImage cover={coverOf(night.event)} seed={night.event.id} tone="cover" />
+                <View style={styles.cardBody}>
+                  <NightSentence size={width >= 600 ? 44 : 34} gold={night.phase === 'tonight'} maxFontSizeMultiplier={1.4}>
+                    {adminSentence(night)}
+                  </NightSentence>
+                  <Text style={styles.sub}>{nightLine(night.event, night.phase, data.counts, { lastReminder: data.lastReminder })}</Text>
+                  {night.event.capacity && night.phase !== 'after' ? (
+                    <View
+                      style={styles.meter}
+                      accessibilityRole="progressbar"
+                      accessibilityLabel={`${data.counts.going} of ${night.event.capacity} places taken`}
+                      accessibilityValue={{ min: 0, max: night.event.capacity, now: data.counts.going }}
+                    >
+                      <View style={[styles.meterFill, { width: `${Math.min(100, (data.counts.going / night.event.capacity) * 100)}%` }]} />
+                    </View>
+                  ) : null}
+                  <View style={styles.actions}>
+                    {actions[0] ? <Button title={actions[0].label} onPress={() => go(actions[0].href)} style={styles.primary} /> : null}
+                    {actions[1] ? <TextAction title={actions[1].label} onPress={() => go(actions[1].href)} /> : null}
+                  </View>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.empty}>
+                <Text style={styles.emptyTitle}>No nights coming up.</Text>
+                <Text style={styles.sub}>Plan the next one and it will lead this page, with its cover and the sentence members see.</Text>
+                <Button title="Plan a night" onPress={() => go('/admin/event-form')} style={styles.primary} />
+              </View>
+            )}
+
+            <ListGroup title={night?.phase === 'tonight' ? 'Needs you tonight' : 'Needs you'} sub={needsYouSub(data.todo.length)}>
+              {data.todo.length ? data.todo.map((t) => <TaskRow key={t.key} text={t.text} action={t.action} onPress={() => go(t.href)} />) : null}
+            </ListGroup>
+
+            <ListGroup title="Coming up" sub={night ? `After ${night.event.title}.` : 'Drafts and nights still to come.'}>
+              {data.upcoming.length ? (
+                data.upcoming.map((e) => <NightRow key={e.id} event={e} line={comingUpLine(e)} onPress={() => go(`/admin/event/${e.id}`)} />)
+              ) : (
+                <ListRow title="Nothing else is planned yet." />
+              )}
+              <ListRow symbol="plus.circle" title="Plan a night" onPress={() => go('/admin/event-form')} />
+            </ListGroup>
+
+            <ListGroup title="Tools">
+              <ListRow symbol="calendar" title="Nights" subtitle="Every night, drafts and past nights included." onPress={() => go('/admin/events')} />
+              {nextDoor ? (
                 <ListRow
                   symbol="checkmark.circle"
-                  title={`Door list: ${data.tonight.title}`}
-                  subtitle="Tick people off as they arrive"
-                  onPress={() => router.push(`/admin/door?eventId=${data.tonight.id}`)}
+                  title="On the door"
+                  subtitle={`The door list for ${nextDoor.title}.`}
+                  onPress={() => go(`/admin/door?eventId=${nextDoor.id}`)}
                 />
-              </ListGroup>
-            ) : null}
-            <View style={styles.tiles}>
-              <StatTile value={data.openReports} label="Reports to review" tone="alert" onPress={() => router.push('/admin/reports')} />
-              <StatTile value={data.newMembers.length} label="New members (2 weeks)" onPress={() => router.push('/admin/members')} />
-              <StatTile value={data.memberCount} label="Members" onPress={() => router.push('/admin/members')} />
-            </View>
-
-            {data.upcoming.length ? (
-              <ListGroup title="Upcoming events">
-                {data.upcoming.map((e) => (
-                  <ListRow
-                    key={e.id}
-                    title={e.title}
-                    subtitle={`${eventWhen(e.startTime).date}${e.published ? '' : ' · Draft'}`}
-                    right={`${e.confirmed}${e.capacity ? `/${e.capacity}` : ''}${e.waitlisted ? ` +${e.waitlisted}` : ''}`}
-                    onPress={() => router.push(`/admin/event/${e.id}`)}
-                  />
-                ))}
-              </ListGroup>
-            ) : null}
-
-            {data.newMembers.length ? (
-              <ListGroup title="New members">
-                {data.newMembers.slice(0, 5).map((m) => (
-                  <ListRow
-                    key={m.id}
-                    left={<MemberAvatar member={m} size={36} />}
-                    title={m.name}
-                    subtitle={`${m.instagramHandle ? `@${m.instagramHandle} · ` : ''}joined ${memberSince(m.memberSince)}`}
-                    onPress={() => router.push(`/admin/member/${m.id}`)}
-                  />
-                ))}
-              </ListGroup>
-            ) : null}
+              ) : null}
+              <ListRow
+                symbol="person.2"
+                title="Members"
+                subtitle={`${data.overview.memberCount} members. Details, admins, and profiles we added for people not signed up yet.`}
+                onPress={() => go('/admin/members')}
+              />
+              <ListRow symbol="megaphone" title="Messages" subtitle="Tell members something: sent to phones, and by email if you like." onPress={() => go('/admin/announce')} />
+              <ListRow
+                symbol="bell.badge"
+                title="Reminder to people who haven’t replied"
+                subtitle="About the next night, sent to phones or by email."
+                onPress={() => go('/admin/reminders')}
+              />
+              <ListRow
+                symbol="flag"
+                title="Reports"
+                subtitle={data.reportCount ? `${countWords(data.reportCount, { capital: true })} waiting.` : 'Messages, members, photos and group chats that were reported.'}
+                onPress={() => go('/admin/reports')}
+              />
+              <ListRow
+                symbol="person.badge.plus"
+                title="App access"
+                subtitle={
+                  data.betaCount
+                    ? `${countWords(data.betaCount, { capital: true })} ${data.betaCount === 1 ? 'gent is' : 'gents are'} waiting for the app.`
+                    : 'Requests to test the app.'
+                }
+                onPress={() => go('/admin/beta')}
+              />
+              <ListRow symbol="lock.shield" title="Settings" subtitle="The photography notice, the coming-soon page and sign-ins." onPress={() => go('/admin/settings')} />
+            </ListGroup>
           </>
         ) : null}
-
-        <ListGroup title="Workspaces">
-          <ListRow symbol="megaphone" title="Make an announcement" subtitle="Push to all members, those going, or those yet to RSVP" onPress={() => router.push('/admin/announce')} />
-          <ListRow symbol="calendar" title="Events" subtitle="Drafts, published events, guest lists" onPress={() => router.push('/admin/events')} />
-          <ListRow symbol="plus.circle" title="Create event" onPress={() => router.push('/admin/event-form')} />
-          <ListRow symbol="person.2" title="Members" subtitle="Directory, details, placeholders" onPress={() => router.push('/admin/members')} />
-          <ListRow symbol="bell.badge" title="RSVP reminders" subtitle="Who hasn’t RSVPed for the next event" onPress={() => router.push('/admin/reminders')} />
-          <ListRow symbol="flag" title="Chat reports" subtitle="Remove messages, ban or dismiss" onPress={() => router.push('/admin/reports')} />
-          <ListRow
-            symbol="person.badge.plus"
-            title="Beta testers"
-            subtitle={data?.betaRequests ? `${data.betaRequests} waiting for approval` : 'Approve requests to test the app'}
-            onPress={() => router.push('/admin/beta')}
-          />
-          <ListRow symbol="lock.shield" title="Security" subtitle="Log everyone out, coming soon, photography notice" onPress={() => router.push('/admin/settings')} />
-        </ListGroup>
       </Content>
     </ScrollView>
   );
@@ -105,5 +187,13 @@ export default function AdminHome() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.lg, gap: space.xl, paddingBottom: 140 },
-  tiles: { flexDirection: 'row', gap: space.md }
+  card: { minHeight: 300, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.navyDeep, justifyContent: 'flex-end' },
+  cardBody: { padding: space.xl, paddingTop: 96, gap: space.md },
+  sub: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
+  meter: { height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden', maxWidth: 320 },
+  meterFill: { height: 4, backgroundColor: colors.gold },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.lg, marginTop: space.xs },
+  primary: { alignSelf: 'flex-start' },
+  empty: { gap: space.md, paddingVertical: space.md },
+  emptyTitle: { color: colors.text, fontSize: 22, fontWeight: '600' }
 });

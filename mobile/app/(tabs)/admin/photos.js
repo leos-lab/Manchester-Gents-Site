@@ -19,6 +19,7 @@ import { api } from '../../../src/lib/api';
 import { loadPhotos, openViewerSession } from '../../../src/lib/gallery';
 import { MAX_FEATURED, featuredPhotos, featuredRank, toggleFeatured } from '../../../src/lib/curation';
 import { BackupImage } from '../../../src/components/BackupImage';
+import { lines } from '../../../src/components/admin/overview';
 import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
@@ -193,9 +194,7 @@ export default function AdminPhotos() {
               />
             </Pressable>
             <Text style={styles.meta}>
-              {[open.uploaderName ? `Shared by ${open.uploaderName}` : null, rank ? `Featured ${rank} of ${featured.length}` : null, isCover(open) ? 'The cover' : null]
-                .filter(Boolean)
-                .join(' · ')}
+              {lines(open.uploaderName ? `Shared by ${open.uploaderName}.` : null, rank ? `Featured ${rank} of ${featured.length}.` : null, isCover(open) ? 'This is the cover.' : null)}
             </Text>
             <Button title={rank ? 'Stop featuring' : 'Feature this photo'} onPress={() => toggle(open)} variant={rank ? 'secondary' : 'primary'} />
             <Button title="Use as cover" variant="secondary" onPress={() => chooseAsCover(open)} />
@@ -240,7 +239,7 @@ export default function AdminPhotos() {
             <View style={styles.header}>
               <Text style={styles.intro}>
                 {featured.length
-                  ? `${featured.length} featured: members see these first, in this order, on the home page and the event page.`
+                  ? `${featured.length} featured: members see these first, in this order, on the home page and the night’s page.`
                   : 'None featured: members see the latest uploads first. Tap ☆ on a photo to feature it.'}
               </Text>
               {strip.length ? (

@@ -10,22 +10,22 @@ export default function AdminStack() {
   return (
     <Stack screenOptions={stackScreenOptions}>
       <Stack.Screen name="index" options={{ title: 'Admin', headerLargeTitle: true }} />
-      <Stack.Screen name="events" options={{ title: 'Events' }} />
+      <Stack.Screen name="events" options={{ title: 'Nights' }} />
       <Stack.Screen name="event/[id]" options={{ title: '' }} />
-      <Stack.Screen name="event-form" options={{ ...sheetOptions, title: 'Event' }} />
+      <Stack.Screen name="event-form" options={{ ...sheetOptions, title: 'Plan a night' }} />
       <Stack.Screen name="members" options={{ title: 'Members' }} />
       <Stack.Screen name="member/[id]" options={{ title: '' }} />
-      <Stack.Screen name="add-guests" options={{ ...sheetOptions, title: 'Add guests' }} />
-      <Stack.Screen name="cover" options={{ ...sheetOptions, title: 'Cover photo' }} />
-      <Stack.Screen name="door" options={{ title: 'Door list' }} />
+      <Stack.Screen name="add-guests" options={{ ...sheetOptions, title: 'Add a gent' }} />
+      <Stack.Screen name="cover" options={{ ...sheetOptions, title: 'The cover' }} />
+      <Stack.Screen name="door" options={{ title: 'On the door' }} />
       <Stack.Screen name="photos" options={{ title: 'Photos' }} />
-      <Stack.Screen name="share-card" options={{ ...sheetOptions, title: 'Share card' }} />
-      <Stack.Screen name="add-to-event" options={{ ...sheetOptions, title: 'Add to an event' }} />
-      <Stack.Screen name="announce" options={{ title: 'Announcement' }} />
-      <Stack.Screen name="reports" options={{ title: 'Chat reports' }} />
-      <Stack.Screen name="beta" options={{ title: 'Beta testers' }} />
-      <Stack.Screen name="reminders" options={{ title: 'RSVP reminders' }} />
-      <Stack.Screen name="settings" options={{ title: 'Security' }} />
+      <Stack.Screen name="share-card" options={{ ...sheetOptions, title: 'Sharing' }} />
+      <Stack.Screen name="add-to-event" options={{ ...sheetOptions, title: 'Add to a night' }} />
+      <Stack.Screen name="announce" options={{ title: 'Messages' }} />
+      <Stack.Screen name="reports" options={{ title: 'Reports' }} />
+      <Stack.Screen name="beta" options={{ title: 'App access' }} />
+      <Stack.Screen name="reminders" options={{ title: 'Reminders' }} />
+      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
     </Stack>
   );
 }

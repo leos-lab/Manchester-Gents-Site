@@ -6,7 +6,9 @@ import * as Haptics from 'expo-haptics';
 import { api, privateImage } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { Gutter } from '../../../src/lib/layout';
-import { clockTime, firstName } from '../../../src/lib/format';
+import { firstName } from '../../../src/lib/format';
+import { clockTime } from '../../../src/lib/tonight';
+import { lines } from '../../../src/components/admin/overview';
 import {
   applyArrival,
   doorCount,
@@ -23,7 +25,7 @@ import { Chip } from '../../../src/components/Chip';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Icon } from '../../../src/components/Icon';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
-import { colors, fonts, radius, space } from '../../../src/theme';
+import { colors, radius, space } from '../../../src/theme';
 
 // Other admins may be on the door too.
 const REFRESH_MS = 20000;
@@ -78,7 +80,7 @@ export default function DoorList() {
   if (!guests) {
     return (
       <View style={styles.screen}>
-        <Stack.Screen options={{ title: 'Door list' }} />
+        <Stack.Screen options={{ title: 'On the door' }} />
         {error ? (
           <EmptyState symbol="exclamationmark.triangle" title="Can’t load the door list" message={error}>
             <Button title="Try again" variant="secondary" onPress={refresh} />
@@ -90,7 +92,7 @@ export default function DoorList() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Door list' }} />
+      <Stack.Screen options={{ title: 'On the door' }} />
       <Gutter base={space.lg}>
         {(gutter) => (
           <FlatList
@@ -127,7 +129,7 @@ export default function DoorList() {
                   <Chip label={`To come ${count.total - count.here}`} tone={show === 'waiting' ? 'gold' : 'default'} onPress={() => setShow('waiting')} />
                   <Chip label={`Here ${count.here}`} tone={show === 'here' ? 'gold' : 'default'} onPress={() => setShow('here')} />
                 </View>
-                <Button title="Add someone at the door" variant="secondary" onPress={() => router.push(`/admin/add-guests?eventId=${eventId}&door=1`)} />
+                <Button title="Add a gent at the door" variant="secondary" onPress={() => router.push(`/admin/add-guests?eventId=${eventId}&door=1`)} />
               </View>
             }
             ListEmptyComponent={
@@ -161,15 +163,12 @@ export default function DoorList() {
                     <Text style={[styles.name, here && styles.nameHere]} numberOfLines={1}>
                       {g.name}
                     </Text>
-                    <Text style={styles.subtitle} numberOfLines={2}>
-                      {[
+                    <Text style={styles.subtitle} numberOfLines={3}>
+                      {lines(
                         g.instagramHandle ? `@${g.instagramHandle}` : null,
-                        g.eventsAttended <= 1 ? 'First social' : null,
-                        g.isPlaceholder ? 'Not a member yet' : null,
+                        g.isPlaceholder ? 'Not signed up yet' : g.eventsAttended <= 1 ? 'First night' : null,
                         g.specialRequests ? `Note: ${g.specialRequests}` : null
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || ' '}
+                      ) || ' '}
                     </Text>
                   </View>
                   {here ? (
@@ -198,7 +197,7 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 140 },
   header: { gap: space.md, paddingVertical: space.lg },
   event: { color: colors.textMuted, fontSize: 15 },
-  count: { color: colors.gold, fontFamily: fonts.heading, fontSize: 34 },
+  count: { color: colors.text, fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
   search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   empty: { color: colors.textMuted, fontSize: 15, textAlign: 'center', paddingVertical: space.xl },

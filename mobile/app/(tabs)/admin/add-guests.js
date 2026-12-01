@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { api } from '../../../src/lib/api';
+import { api, request } from '../../../src/lib/api';
+import { lines } from '../../../src/components/admin/overview';
 import { useSheetPadding } from '../../../src/lib/layout';
 import { MemberAvatar } from '../../../src/components/MemberAvatar';
 import { Button } from '../../../src/components/Button';
@@ -11,13 +12,16 @@ import { ListRow } from '../../../src/components/ListGroup';
 import { colors, radius, space } from '../../../src/theme';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
 
-// Search members (placeholders included) and add them to an event's guest list.
-// From the door list (?door=1) they're also marked as here, and someone who
-// isn't a member yet can be added by Instagram handle (as a placeholder).
+// Add a gent: search members (and people not signed up yet) and add them to
+// a night's guest list. From the door list (?door=1) they're also marked as
+// here. Someone not signed up yet can be added by Instagram handle (we add a
+// profile for him), and ?several=1 opens "Add several from a list", as on
+// the website.
 export default function AddGuests() {
   const keyboard = useKeyboardDone();
-  const { eventId, door: doorParam } = useLocalSearchParams();
+  const { eventId, door: doorParam, several: severalParam } = useLocalSearchParams();
   const door = doorParam === '1';
+  const [several, setSeveral] = useState(severalParam === '1' ? '' : null); // the pasted list
   const [newGuest, setNewGuest] = useState(null); // { firstName, instagramHandle }
   const router = useRouter();
   const gutter = useSheetPadding(space.lg);
@@ -75,7 +79,7 @@ export default function AddGuests() {
       if (door) await markHere(ids);
       router.back();
     } catch (e) {
-      Alert.alert('Couldn’t add guests', e.message);
+      Alert.alert('Couldn’t add them', e.message);
       setBusy(false);
     }
   };
@@ -97,11 +101,51 @@ export default function AddGuests() {
     }
   };
 
+  // Add several from a pasted list: one gent a line, "Name, @handle".
+  const addSeveral = async () => {
+    setBusy(true);
+    try {
+      const { stats } = await request(`/api/admin/events/${encodeURIComponent(eventId)}/attendees`, { method: 'POST', body: { placeholderTable: several } });
+      const parts = [`Added ${stats.added.length} to the guest list.`];
+      if (stats.createdPlaceholders?.length) {
+        parts.push(`${stats.createdPlaceholders.length} ${stats.createdPlaceholders.length === 1 ? 'wasn’t' : 'weren’t'} signed up yet, so we added a profile for ${stats.createdPlaceholders.length === 1 ? 'him' : 'them'}.`);
+      }
+      if (stats.already?.length) parts.push(`${stats.already.length} ${stats.already.length === 1 ? 'was' : 'were'} already on it.`);
+      if (stats.skipped?.length) parts.push(`${stats.skipped.length} ${stats.skipped.length === 1 ? 'line was' : 'lines were'} skipped (no handle).`);
+      Alert.alert('Done', parts.join(' '));
+      router.back();
+    } catch (e) {
+      Alert.alert('Couldn’t add them', e.message);
+      setBusy(false);
+    }
+  };
+
+  if (several !== null) {
+    return (
+      <View style={[styles.screen, gutter]}>
+        <Stack.Screen options={{ title: 'Add several from a list' }} />
+        <Field
+          label="Paste the list"
+          hint="One gent a line: his name, a comma, then his Instagram handle. Anyone not signed up yet gets a profile we add for him."
+          value={several}
+          onChangeText={setSeveral}
+          multiline
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder={'Hugo Marsh, @hugo.marsh\nKit Nolan, @kitnolan'}
+          inputStyle={styles.paste}
+        />
+        <Button title="Add them" onPress={addSeveral} loading={busy} disabled={!several.trim()} />
+        <Button title="Add one gent instead" variant="ghost" onPress={() => setSeveral(null)} disabled={busy} />
+      </View>
+    );
+  }
+
   if (newGuest) {
     return (
       <View style={[styles.screen, gutter]}>
-        <Stack.Screen options={{ title: 'Not a member yet' }} />
-        <Text style={styles.hint}>They’re added to the guest list as a placeholder, matched to their Instagram handle if they join later.</Text>
+        <Stack.Screen options={{ title: 'Not signed up yet' }} />
+        <Text style={styles.hint}>We add a profile for him and put him on the guest list. It’s matched to his Instagram handle if he joins later.</Text>
         <Field label="First name" value={newGuest.firstName} onChangeText={(firstName) => setNewGuest((g) => ({ ...g, firstName }))} />
         <Field
           label="Instagram handle"
@@ -123,7 +167,7 @@ export default function AddGuests() {
 
   return (
     <View style={[styles.screen, gutter]}>
-      <Stack.Screen options={{ title: door ? 'Add at the door' : 'Add guests' }} />
+      <Stack.Screen options={{ title: door ? 'Add at the door' : 'Add a gent' }} />
       <TextInput
           {...keyboard.inputProps}
         style={styles.search}
@@ -145,7 +189,7 @@ export default function AddGuests() {
           <ListRow
             left={<MemberAvatar member={m} size={36} />}
             title={m.name}
-            subtitle={[m.instagramHandle ? `@${m.instagramHandle}` : null, m.isPlaceholder ? 'Placeholder' : null].filter(Boolean).join(' · ')}
+            subtitle={lines(m.instagramHandle ? `@${m.instagramHandle}` : null, m.isPlaceholder ? 'Not signed up yet' : null)}
             right={picked.has(m.id) ? <Icon name="checkmark.circle.fill" size={22} color={colors.gold} /> : <Text style={styles.add}>Add</Text>}
             chevron={false}
             onPress={() => toggle(m)}
@@ -153,7 +197,7 @@ export default function AddGuests() {
         )}
       />
       <Button
-        title="Not a member yet? Add by Instagram handle"
+        title="Not signed up yet? Add him by Instagram handle"
         variant="ghost"
         onPress={() => {
           const typed = q.trim();
@@ -163,8 +207,8 @@ export default function AddGuests() {
       <Button
         title={
           picked.size
-            ? `Add ${picked.size} ${picked.size === 1 ? 'guest' : 'guests'}${door ? ' and mark as here' : ''}`
-            : 'Select guests'
+            ? `Add ${picked.size} ${picked.size === 1 ? 'gent' : 'gents'}${door ? ' and mark as here' : ''}`
+            : 'Choose who to add'
         }
         onPress={add}
         disabled={!picked.size}
@@ -181,5 +225,6 @@ const styles = StyleSheet.create({
   list: { flex: 1, backgroundColor: colors.card, borderRadius: radius.lg },
   add: { color: colors.gold, fontWeight: '600' },
   hint: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
-  button: { marginBottom: space.xl }
+  button: { marginBottom: space.xl },
+  paste: { minHeight: 160 }
 });

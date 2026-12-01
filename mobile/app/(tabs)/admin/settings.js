@@ -1,13 +1,15 @@
 import { Alert, RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { Content } from '../../../src/components/Content';
-import { ToggleRow } from '../../../src/components/Form';
+import { SwitchRow } from '../../../src/components/admin/AdminUI';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { colors, space } from '../../../src/theme';
 
-// Site-wide switches from the website's Admin → Security page.
+// Site-wide settings, as on the website's admin Settings page.
 export default function AdminSettings() {
+  const router = useRouter();
   const { data, refreshing, refresh, reload } = useLoader(() => api.admin.settings());
 
   const change = async (fn) => {
@@ -42,29 +44,36 @@ export default function AdminSettings() {
               title="Photography notice"
               footer="When on, members accept the photography notice before they can RSVP, on the website and in the app."
             >
-              <ToggleRow
+              <SwitchRow
                 title="Ask members to accept it"
                 value={data.photoNotice.enabled}
                 onValueChange={(v) => change(() => api.admin.setPhotoNotice(v))}
               />
             </ListGroup>
             <ListGroup
-              title="Coming soon page"
+              title="Coming-soon page"
               footer={
                 data.comingSoon.disableAt
                   ? `Switches off automatically on ${new Date(data.comingSoon.disableAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.`
                   : 'Shows the coming-soon page to visitors of the website. Admins still see the full site.'
               }
             >
-              <ToggleRow
-                title="Show coming soon page"
+              <SwitchRow
+                title="Show the coming-soon page"
                 value={data.comingSoon.enabled}
                 onValueChange={(v) => change(() => api.admin.setComingSoon(v, data.comingSoon.disableAt))}
               />
             </ListGroup>
           </>
         ) : null}
-        <ListGroup title="Sessions">
+        <ListGroup title="App access">
+          <ListRow
+            title="Requests to test the app"
+            subtitle="Approve or decline gents who asked for the app."
+            onPress={() => router.push('/admin/beta')}
+          />
+        </ListGroup>
+        <ListGroup title="Sign-ins" footer="Signs every member out of the website and the app, you included. Use it if an account may have been taken over.">
           <ListRow title="Log everyone out" destructive chevron={false} onPress={signEveryoneOut} />
         </ListGroup>
       </Content>

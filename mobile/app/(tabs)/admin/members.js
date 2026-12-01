@@ -6,8 +6,11 @@ import { Gutter } from '../../../src/lib/layout';
 import { memberSince } from '../../../src/lib/format';
 import { MemberAvatar } from '../../../src/components/MemberAvatar';
 import { Button } from '../../../src/components/Button';
-import { Field, ToggleRow } from '../../../src/components/Form';
-import { ListRow } from '../../../src/components/ListGroup';
+import { Field } from '../../../src/components/Form';
+import { ListGroup, ListRow } from '../../../src/components/ListGroup';
+import { SwitchRow } from '../../../src/components/admin/AdminUI';
+import { lines } from '../../../src/components/admin/overview';
+import { adminColors } from '../../../src/components/admin/tokens';
 import { colors, radius, space } from '../../../src/theme';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
 import { EmptyState } from '../../../src/components/EmptyState';
@@ -15,8 +18,8 @@ import { SplitView } from '../../../src/components/SplitView';
 import { AdminMember } from '../../../src/screens/AdminMember';
 import { useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
 
-// Member directory with search, placeholders, and adding a placeholder
-// (someone who came along before joining, recorded by Instagram handle).
+// Member directory with search, and profiles we added for people not signed
+// up yet (someone who came along before joining, recorded by Instagram handle).
 // With room (iPhone Duo unfolded), the chosen member opens beside the list;
 // folding pushes them, unfolding brings them back (src/lib/duo.js).
 export default function AdminMembers() {
@@ -58,7 +61,7 @@ export default function AdminMembers() {
       setPlaceholders(true);
       setQ(handle);
     } catch (e) {
-      Alert.alert('Couldn’t add placeholder', e.message);
+      Alert.alert('Couldn’t add him', e.message);
     }
   };
 
@@ -97,15 +100,17 @@ export default function AdminMembers() {
                 clearButtonMode="while-editing"
               />
                 {keyboard.bar}
-              <ToggleRow title="Include placeholders" value={placeholders} onValueChange={setPlaceholders} />
+              <ListGroup>
+                <SwitchRow title="Include people not signed up yet" description="Profiles we added for gents who came before joining." value={placeholders} onValueChange={setPlaceholders} />
+              </ListGroup>
               {adding ? (
                 <View style={styles.addForm}>
                   <Field label="First name" value={draft.firstName} onChangeText={(firstName) => setDraft((d) => ({ ...d, firstName }))} />
                   <Field label="Instagram handle" value={draft.instagramHandle} onChangeText={(instagramHandle) => setDraft((d) => ({ ...d, instagramHandle }))} autoCapitalize="none" autoCorrect={false} />
-                  <Button title="Add placeholder" onPress={addPlaceholder} disabled={!draft.firstName.trim() || draft.instagramHandle.trim().length < 2} />
+                  <Button title="Add him" onPress={addPlaceholder} disabled={!draft.firstName.trim() || draft.instagramHandle.trim().length < 2} />
                 </View>
               ) : (
-                <Button title="Add a placeholder" variant="ghost" onPress={() => setAdding(true)} />
+                <Button title="Add someone not signed up yet" variant="ghost" onPress={() => setAdding(true)} />
               )}
               {members ? <Text style={styles.count}>{members.length === 200 ? 'First 200 matches' : `${members.length} members`}</Text> : null}
             </View>
@@ -123,13 +128,11 @@ export default function AdminMembers() {
               <ListRow
                 left={<MemberAvatar member={m} size={40} />}
                 title={m.name}
-                subtitle={[
+                subtitle={lines(
                   m.instagramHandle ? `@${m.instagramHandle}` : m.email,
-                  m.isPlaceholder ? 'Placeholder' : `joined ${memberSince(m.memberSince)}`,
+                  m.isPlaceholder ? 'Not signed up yet' : `Joined in ${memberSince(m.memberSince)}`,
                   m.chatBanned ? 'Banned from chat' : null
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                )}
                 onPress={() => openMember(m.id)}
               />
             </View>
@@ -175,6 +178,6 @@ const styles = StyleSheet.create({
   first: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   last: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
   // The member open beside the list.
-  selected: { backgroundColor: 'rgba(255, 212, 96, 0.12)', borderLeftWidth: 3, borderLeftColor: colors.gold },
+  selected: { backgroundColor: adminColors.goldWash, borderLeftWidth: 3, borderLeftColor: colors.gold },
   noMember: { flex: 1, justifyContent: 'center', backgroundColor: colors.navy }
 });

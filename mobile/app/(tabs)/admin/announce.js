@@ -2,22 +2,26 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
-import { eventWhen, messageTime } from '../../../src/lib/format';
 import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
-import { Field, SectionTitle } from '../../../src/components/Form';
+import { Field } from '../../../src/components/Form';
+import { Heading, SwitchRow } from '../../../src/components/admin/AdminUI';
+import { dayLabel, lines } from '../../../src/components/admin/overview';
+import { TestSiteNote } from '../../../src/components/admin/testSite';
+import { adminColors } from '../../../src/components/admin/tokens';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { colors, radius, space } from '../../../src/theme';
 
 const AUDIENCES = [
   { key: 'ALL', label: 'All members', needsEvent: false },
-  { key: 'GOING', label: 'Going to the event', needsEvent: true },
-  { key: 'NOT_RSVPED', label: 'Haven’t RSVPed yet', needsEvent: true }
+  { key: 'GOING', label: 'Everyone going', needsEvent: true },
+  { key: 'NOT_RSVPED', label: 'Everyone who hasn’t replied', needsEvent: true }
 ];
-const AUDIENCE_LABEL = { ALL: 'All members', GOING: 'Going', NOT_RSVPED: 'Not RSVPed' };
+const AUDIENCE_LABEL = { ALL: 'To all members', GOING: 'To everyone going', NOT_RSVPED: 'To everyone who hadn’t replied' };
 
-// Push an announcement to members. It's also posted in the community chat
-// (all members) or the event chat (those going).
+// Messages, as on the website: send something to members' phones (and, if
+// asked, by email to members without the app). It's also posted in the
+// community chat (all members) or the night's chat (those going).
 export default function Announce() {
   const { data, refreshing, refresh, reload } = useLoader(async () => {
     const [{ events }, { announcements }] = await Promise.all([api.admin.events(), api.admin.announcements()]);
@@ -28,6 +32,7 @@ export default function Announce() {
   const [body, setBody] = useState('');
   const [eventId, setEventId] = useState(null); // null = general
   const [audience, setAudience] = useState('ALL');
+  const [email, setEmail] = useState(false);
   const [busy, setBusy] = useState(false);
   const event = data?.events.find((e) => e.id === eventId);
 
@@ -38,16 +43,17 @@ export default function Announce() {
 
   const send = () => {
     const who =
-      audience === 'ALL' ? 'every member' : audience === 'GOING' ? `everyone going to ${event.title}` : `members who haven’t RSVPed to ${event.title}`;
-    Alert.alert('Send announcement?', `A notification goes to ${who}.`, [
+      audience === 'ALL' ? 'every member' : audience === 'GOING' ? `everyone going to ${event.title}` : `everyone who hasn’t replied about ${event.title}`;
+    Alert.alert('Send this message?', `It goes to the phones of ${who}${email ? ', and by email to those without the app' : ''}.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Send',
         onPress: async () => {
           setBusy(true);
           try {
-            const result = await api.admin.announce({ title: title.trim(), body: body.trim(), eventId, audience });
-            Alert.alert('Announcement sent', `${result.recipients} ${result.recipients === 1 ? 'member' : 'members'}, ${result.delivered} with the app.`);
+            const result = await api.admin.announce({ title: title.trim(), body: body.trim(), eventId, audience, email });
+            const emailed = result.email ? ` ${result.email.sent + (result.email.queued || 0)} emailed.` : '';
+            Alert.alert('Message sent', `To ${result.recipients} ${result.recipients === 1 ? 'member' : 'members'}. ${result.delivered} got it on their phone.${emailed}`);
             setTitle('');
             setBody('');
             await reload();
@@ -73,21 +79,21 @@ export default function Announce() {
           <Field label="Title" value={title} onChangeText={setTitle} maxLength={80} placeholder="Doors open at 7pm" />
           <Field label="Message" value={body} onChangeText={setBody} maxLength={1000} multiline placeholder="What do members need to know?" />
 
-          <SectionTitle>Regarding</SectionTitle>
+          <Heading>What it’s about</Heading>
           <View style={styles.options}>
-            <Option label="General" selected={!eventId} onPress={() => regarding(null)} />
+            <Option label="The club in general" selected={!eventId} onPress={() => regarding(null)} />
             {data?.events.map((e) => (
-              <Option key={e.id} label={e.title} detail={eventWhen(e.startTime).date} selected={eventId === e.id} onPress={() => regarding(e.id)} />
+              <Option key={e.id} label={e.title} detail={dayLabel(e.startTime)} selected={eventId === e.id} onPress={() => regarding(e.id)} />
             ))}
           </View>
 
-          <SectionTitle>Send to</SectionTitle>
+          <Heading>Send to</Heading>
           <View style={styles.options}>
             {AUDIENCES.map((a) => (
               <Option
                 key={a.key}
                 label={a.label}
-                detail={a.needsEvent && !eventId ? 'Choose an event above' : undefined}
+                detail={a.needsEvent && !eventId ? 'Choose a night above' : undefined}
                 selected={audience === a.key}
                 disabled={a.needsEvent && !eventId}
                 onPress={() => setAudience(a.key)}
@@ -98,19 +104,32 @@ export default function Announce() {
             {audience === 'ALL'
               ? 'Also posted in the community chat.'
               : audience === 'GOING'
-                ? 'Also posted in the event chat.'
-                : 'Notification only, with a link to the event.'}
+                ? 'Also posted in the night’s chat.'
+                : 'Sent to phones only, with a link to the night.'}
           </Text>
 
-          <Button title="Send announcement" onPress={send} loading={busy} disabled={title.trim().length < 2 || body.trim().length < 2} />
+          <ListGroup>
+            <SwitchRow
+              title="Email members without the app"
+              description="Members who haven’t got the app get it by email instead."
+              value={email}
+              onValueChange={setEmail}
+            />
+          </ListGroup>
+
+          <TestSiteNote />
+          <Button title="Send to phones" onPress={send} loading={busy} disabled={title.trim().length < 2 || body.trim().length < 2} />
 
           {data?.announcements.length ? (
-            <ListGroup title="Sent">
+            <ListGroup title="Sent before">
               {data.announcements.map((a) => (
                 <ListRow
                   key={a.id}
                   title={a.title}
-                  subtitle={`${AUDIENCE_LABEL[a.audience] || a.audience}${a.event ? ` · ${a.event.title}` : ''} · ${a.recipients} members · ${messageTime(a.createdAt)}${a.createdBy ? ` · ${a.createdBy}` : ''}`}
+                  subtitle={lines(
+                    `${AUDIENCE_LABEL[a.audience] || a.audience}${a.event ? ` about ${a.event.title}` : ''}: ${a.recipients} ${a.recipients === 1 ? 'member' : 'members'}.`,
+                    `Sent ${dayLabel(a.createdAt)}${a.createdBy ? ` by ${a.createdBy}` : ''}.`
+                  )}
                 />
               ))}
             </ListGroup>
@@ -140,8 +159,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.lg, gap: space.lg, paddingBottom: 140 },
   options: { gap: space.sm },
-  option: { backgroundColor: colors.card, borderRadius: radius.md, paddingHorizontal: space.lg, paddingVertical: space.md, borderWidth: 1, borderColor: 'transparent' },
-  optionSelected: { backgroundColor: 'rgba(255, 212, 96, 0.16)', borderColor: colors.gold },
+  option: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: space.lg, paddingVertical: space.md, borderWidth: 1, borderColor: 'transparent' },
+  optionSelected: { backgroundColor: adminColors.goldWash, borderColor: colors.gold },
   optionDisabled: { opacity: 0.45 },
   optionLabel: { color: colors.text, fontSize: 16, fontWeight: '600' },
   optionLabelSelected: { color: colors.gold },

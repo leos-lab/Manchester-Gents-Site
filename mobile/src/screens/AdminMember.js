@@ -4,21 +4,23 @@ import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api, privateImage } from '../lib/api';
 import { useLoader } from '../lib/useLoader';
-import { eventWhen, firstName, memberSince } from '../lib/format';
+import { firstName, memberSince } from '../lib/format';
+import { lines, nightWhenLine } from '../components/admin/overview';
+import { SwitchRow } from '../components/admin/AdminUI';
 import { useAuth } from '../context/AuthContext';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { Content } from '../components/Content';
-import { Field, ToggleRow } from '../components/Form';
+import { Field } from '../components/Form';
 import { ListGroup, ListRow } from '../components/ListGroup';
 import { PhotoViewer } from '../components/PhotoViewer';
-import { colors, fonts, radius, space } from '../theme';
+import { colors, radius, space } from '../theme';
 
-const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'Waitlist', CANCELLED: 'Cancelled' };
+const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLED: 'Gave his place back' };
 
-// One member for admins: reference photo, contact details, events (and adding
-// them to one), agreements, chat ban, admin role, and editing their details
+// One member for admins: reference photo, contact details, nights (and adding
+// him to one), agreements, chat ban, admin role, and editing his details
 // (as on the website's member editor). Pushed as
 // app/(tabs)/admin/member/[id].js, or `embedded` beside the Members list when
 // the iPhone Duo is unfolded; there `onRemoved` replaces going back.
@@ -88,7 +90,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
   };
 
   const remove = () =>
-    Alert.alert(`Remove ${member.name}?`, 'This deletes their account, RSVPs and chat memberships. It can’t be undone.', [
+    Alert.alert(`Remove ${member.name}?`, 'This deletes his account, his places on guest lists and his chats. It can’t be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove member',
@@ -108,14 +110,14 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
   const first = firstName(member.name);
   const isMe = member.id === me?.id;
 
-  // Admins manage events, members and chat reports on the website and here.
+  // Admins manage nights, members and reports on the website and here.
   // You can't remove yourself (another admin can).
   const setRole = (role) => {
     const making = role === 'ADMIN';
     Alert.alert(
       making ? `Make ${first} an admin?` : `Remove ${first} as an admin?`,
       making
-        ? `${first} will be able to manage events, guest lists, members and chat reports, on the website and in the app.`
+        ? `${first} will be able to manage nights, guest lists, members and reports, on the website and in the app.`
         : `${first} stays a member but loses the admin tools.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -157,7 +159,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
                 accessibilityLabel="Reference photo. Open full size"
               >
                 <Image source={privateImage(member.referencePhotoUrl)} style={styles.reference} contentFit="cover" />
-                <Text style={styles.caption}>Reference (private)</Text>
+                <Text style={styles.caption}>Reference photo (team only)</Text>
               </Pressable>
             ) : null}
             <Pressable
@@ -177,7 +179,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             <Text style={styles.name}>{member.name}</Text>
             <View style={styles.chips}>
               {member.isAdmin ? <Chip label="Admin" tone="gold" /> : null}
-              {member.isPlaceholder ? <Chip label="Placeholder" /> : <Chip label={`Joined ${memberSince(member.memberSince)}`} />}
+              {member.isPlaceholder ? <Chip label="Not signed up yet" /> : <Chip label={`Joined in ${memberSince(member.memberSince)}`} />}
             </View>
             {member.bio ? <Text style={styles.bio}>{member.bio}</Text> : null}
           </View>
@@ -189,7 +191,14 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
                 <Field style={styles.flex} label="Last name" value={editing.lastName} onChangeText={set('lastName')} />
               </View>
               <Field label="Preferred name" value={editing.preferredName} onChangeText={set('preferredName')} />
-              <ToggleRow title="Show real name" value={editing.shareFirstName} onValueChange={set('shareFirstName')} />
+              <View style={styles.switchGroup}>
+                <SwitchRow
+                  title="Show his first name"
+                  description={`Members can see ${editing.firstName.trim() || 'his first name'}${editing.firstName.trim() ? '’s first name' : ''}.`}
+                  value={editing.shareFirstName}
+                  onValueChange={set('shareFirstName')}
+                />
+              </View>
               {!member.isPlaceholder ? <Field label="Email" value={editing.email} onChangeText={set('email')} autoCapitalize="none" keyboardType="email-address" /> : null}
               <Field label="Phone" value={editing.phoneNumber} onChangeText={set('phoneNumber')} keyboardType="phone-pad" />
               <View style={styles.row}>
@@ -212,10 +221,10 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             </ListGroup>
           )}
 
-          <ListGroup title={`Events · ${events.length}`}>
+          <ListGroup title={events.length === 1 ? 'One night' : `${events.length} nights`}>
             <ListRow
               symbol="plus.circle"
-              title={`Add ${first} to an event`}
+              title={`Add ${first} to a night`}
               onPress={() =>
                 router.push({
                   pathname: '/admin/add-to-event',
@@ -228,12 +237,12 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
                 <ListRow
                   key={e.id}
                   title={e.title}
-                  subtitle={`${eventWhen(e.startTime).date} · ${STATUS[e.status] || e.status}${e.specialRequests ? ` · Note: ${e.specialRequests}` : ''}`}
+                  subtitle={lines(nightWhenLine(e), STATUS[e.status] || e.status, e.specialRequests ? `Note: ${e.specialRequests}` : null)}
                   onPress={() => router.push(`/admin/event/${e.id}`)}
                 />
               ))
             ) : (
-              <ListRow title="No events yet" />
+              <ListRow title="No nights yet" />
             )}
           </ListGroup>
 
@@ -267,7 +276,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
           {!member.isPlaceholder && !(member.isAdmin && isMe) ? (
             <ListGroup
               title="Admin"
-              footer={member.isAdmin ? undefined : 'Admins manage events, guest lists, members and chat reports.'}
+              footer={member.isAdmin ? undefined : 'Admins manage nights, guest lists, members and reports.'}
             >
               {member.isAdmin ? (
                 <ListRow symbol="lock.shield" title={`Remove ${first} as an admin`} destructive chevron={false} onPress={() => setRole('MEMBER')} />
@@ -296,10 +305,11 @@ const styles = StyleSheet.create({
   reference: { width: 96, height: 96, borderRadius: radius.md },
   caption: { color: colors.textFaint, fontSize: 12 },
   header: { alignItems: 'center', gap: space.sm },
-  name: { color: colors.gold, fontFamily: fonts.heading, fontSize: 32, textAlign: 'center' },
+  name: { color: colors.text, fontSize: 26, fontWeight: '600', textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm },
   bio: { color: colors.text, fontSize: 15, textAlign: 'center', lineHeight: 21 },
   form: { gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, padding: space.lg },
   row: { flexDirection: 'row', gap: space.md },
-  flex: { flex: 1 }
+  flex: { flex: 1 },
+  switchGroup: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden' }
 });

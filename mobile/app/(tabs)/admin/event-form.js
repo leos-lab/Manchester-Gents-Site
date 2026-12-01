@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { api } from '../../../src/lib/api';
 import { useSheetPadding } from '../../../src/lib/layout';
 import { Button } from '../../../src/components/Button';
-import { Field, SectionTitle, ToggleRow } from '../../../src/components/Form';
-import { colors, radius, space } from '../../../src/theme';
+import { Field } from '../../../src/components/Form';
+import { ListGroup } from '../../../src/components/ListGroup';
+import { DateRow, Heading, SwitchRow } from '../../../src/components/admin/AdminUI';
+import { colors, space } from '../../../src/theme';
 
 const slugify = (text) =>
   text
@@ -23,8 +24,9 @@ function nextSocial() {
   return d;
 }
 
-// Create (no id) or edit (?id=) an event: same fields as the website's form.
-// New published events notify every member with the app.
+// Plan a night (no id) or change its details (?id=): the same fields, in the
+// same words, as the website's night editor. A new published night notifies
+// every member with the app. Switches and date pickers are @expo/ui's.
 export default function EventForm() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
@@ -68,7 +70,7 @@ export default function EventForm() {
           published: event.published
         })
       )
-      .catch((e) => Alert.alert('Couldn’t load the event', e.message))
+      .catch((e) => Alert.alert('Couldn’t load the night', e.message))
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -76,12 +78,12 @@ export default function EventForm() {
 
   const save = async () => {
     const capacity = form.capacity.trim() ? Number.parseInt(form.capacity, 10) : undefined;
-    if (form.title.trim().length < 3) return Alert.alert('Add a title', 'At least 3 characters.');
+    if (form.title.trim().length < 3) return Alert.alert('Add a name', 'At least 3 characters.');
     if (!/^[a-z0-9-]{3,}$/i.test(form.slug)) return Alert.alert('Check the web address', 'Use letters, numbers and dashes.');
-    if (capacity !== undefined && !(capacity > 0)) return Alert.alert('Check the capacity', 'Use a whole number, or leave it blank.');
+    if (capacity !== undefined && !(capacity > 0)) return Alert.alert('Check how many can come', 'Use a whole number, or leave it empty.');
     if (form.endTime && form.endTime <= form.startTime) return Alert.alert('Check the times', 'The end must be after the start.');
     if (form.galleryUrl.trim() && !/^https?:\/\/\S+$/i.test(form.galleryUrl.trim())) {
-      return Alert.alert('Check the gallery link', 'Use a full link starting with https://, or leave it blank.');
+      return Alert.alert('Check the gallery link', 'Use a full link starting with https://, or leave it empty.');
     }
     setBusy(true);
     try {
@@ -107,7 +109,7 @@ export default function EventForm() {
         router.replace(`/admin/event/${event.id}`);
       }
     } catch (e) {
-      Alert.alert('Couldn’t save the event', e.message);
+      Alert.alert('Couldn’t save the night', e.message);
     } finally {
       setBusy(false);
     }
@@ -125,7 +127,7 @@ export default function EventForm() {
     // In a form sheet, KeyboardAvoidingView mis-measures and leaves the sheet
     // blank; the scroll view makes room for the keyboard itself.
     <>
-      <Stack.Screen options={{ title: id ? 'Edit event' : 'New event' }} />
+      <Stack.Screen options={{ title: id ? 'Details' : 'Plan a night' }} />
       <ScrollView
         style={styles.screen}
         contentContainerStyle={[styles.content, gutter]}
@@ -133,7 +135,55 @@ export default function EventForm() {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
-        <Field label="Title" value={form.title} onChangeText={setTitle} placeholder="Lodge Social: January" />
+        <Heading>The night</Heading>
+        <Field label="Name" value={form.title} onChangeText={setTitle} placeholder="The January Social" />
+        <Field label="A line under the name" value={form.subtitle} onChangeText={set('subtitle')} />
+        <Field
+          label="Venue"
+          hint="The venue’s name, then a comma and the address. The home page’s sentence uses the name."
+          value={form.location}
+          onChangeText={set('location')}
+          placeholder="The Lodge, 3 Hardman Square"
+        />
+        <Field label="What’s the night like?" value={form.description} onChangeText={set('description')} multiline />
+
+        <ListGroup title="When">
+          <DateRow label="Starts" value={form.startTime} onChange={(d) => d && set('startTime')(d)} />
+          <DateRow label="Ends" value={form.endTime} onChange={set('endTime')} optional fallback={() => new Date(form.startTime.getTime() + 4 * 3600 * 1000)} />
+        </ListGroup>
+
+        <ListGroup title="Places" footer="When it’s full, new sign-ups join the waiting list. Without a close date, sign-ups stay open until the night.">
+          <DateRow label="Sign-ups close" value={form.signupDeadline} onChange={set('signupDeadline')} optional fallback={() => form.startTime} />
+        </ListGroup>
+        <Field
+          label="How many can come"
+          hint={id && form.capacity ? 'Change it if you need to; it can’t be removed once set.' : 'Leave it empty for no limit.'}
+          value={form.capacity}
+          onChangeText={set('capacity')}
+          keyboardType="number-pad"
+          placeholder="No limit"
+        />
+
+        <ListGroup title="Who can see it">
+          <SwitchRow
+            title="Published"
+            description={
+              id
+                ? 'Members can see it and sign up. Turn off to hide it again as a draft.'
+                : 'Members can see it and sign up, and everyone with the app gets a notification on their phone.'
+            }
+            value={form.published}
+            onValueChange={set('published')}
+          />
+          <SwitchRow
+            title="Chat for the night"
+            description="Everyone going can talk before the night. Off hides it for everyone."
+            value={form.chatEnabled}
+            onValueChange={set('chatEnabled')}
+          />
+        </ListGroup>
+
+        <Heading>More options</Heading>
         <Field
           label="Web address"
           hint={`manchestergents.com/events/${form.slug || '…'}`}
@@ -145,115 +195,25 @@ export default function EventForm() {
           autoCapitalize="none"
           autoCorrect={false}
         />
-        <Field label="Subtitle" value={form.subtitle} onChangeText={set('subtitle')} />
-        <Field label="Location" value={form.location} onChangeText={set('location')} />
-        <Field label="Description" value={form.description} onChangeText={set('description')} multiline />
-
-        <SectionTitle>When</SectionTitle>
-        <DateField label="Starts" value={form.startTime} onChange={set('startTime')} />
-        <DateField label="Ends" value={form.endTime} onChange={set('endTime')} optional fallback={() => new Date(form.startTime.getTime() + 4 * 3600 * 1000)} />
-        <DateField label="RSVPs close" value={form.signupDeadline} onChange={set('signupDeadline')} optional fallback={() => form.startTime} />
-
-        <SectionTitle>Guests</SectionTitle>
         <Field
-          label="Capacity"
-          hint={id && form.capacity ? 'Leave as is or change it; it can’t be removed once set.' : 'Leave blank for no limit.'}
-          value={form.capacity}
-          onChangeText={set('capacity')}
-          keyboardType="number-pad"
-        />
-        <SectionTitle>Photos</SectionTitle>
-        <Field
-          label="Gallery link"
-          hint="Only to use another event’s photo gallery. Leave blank for this event’s own."
+          label="Link to an outside gallery, if there is one"
+          hint="Only to use another night’s photo gallery. Leave it empty for this night’s own."
           value={form.galleryUrl}
           onChangeText={set('galleryUrl')}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
+          placeholder="Optional"
         />
 
-        <SectionTitle>Visibility</SectionTitle>
-        <ToggleRow
-          title="Night chat"
-          description="The chat for everyone going. Off hides it for everyone."
-          value={form.chatEnabled}
-          onValueChange={set('chatEnabled')}
-        />
-        <ToggleRow
-          title="Published"
-          description={id ? 'Members can see and RSVP.' : 'Members can see and RSVP, and everyone with the app gets a notification.'}
-          value={form.published}
-          onValueChange={set('published')}
-        />
-
-        <Button title={id ? 'Save changes' : 'Create event'} onPress={save} loading={busy} />
+        <Button title={id ? 'Save changes' : form.published ? 'Publish the night' : 'Save as a draft'} onPress={save} loading={busy} />
       </ScrollView>
     </>
-  );
-}
-
-// Date and time row: iOS shows compact native pickers inline; Android opens
-// the date then the time dialog. Optional fields can be cleared.
-function DateField({ label, value, onChange, optional, fallback }) {
-  const shown = value || null;
-  const openAndroid = () => {
-    const start = shown || fallback?.() || new Date();
-    DateTimePickerAndroid.open({
-      value: start,
-      mode: 'date',
-      onChange: (event, date) => {
-        if (event.type !== 'set' || !date) return;
-        DateTimePickerAndroid.open({
-          value: date,
-          mode: 'time',
-          is24Hour: true,
-          onChange: (e2, time) => e2.type === 'set' && time && onChange(time)
-        });
-      }
-    });
-  };
-
-  return (
-    <View style={styles.dateRow}>
-      <Text style={styles.dateLabel}>{label}</Text>
-      {shown ? (
-        Platform.OS === 'ios' ? (
-          <DateTimePicker value={shown} mode="datetime" display="compact" onChange={(_, d) => d && onChange(d)} themeVariant="dark" accentColor={colors.gold} minuteInterval={5} />
-        ) : (
-          <Pressable onPress={openAndroid}>
-            <Text style={styles.dateValue}>{shown.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</Text>
-          </Pressable>
-        )
-      ) : (
-        <Pressable onPress={() => (Platform.OS === 'ios' ? onChange(fallback?.() || new Date()) : openAndroid())} accessibilityRole="button">
-          <Text style={styles.dateAdd}>Add</Text>
-        </Pressable>
-      )}
-      {optional && shown ? (
-        <Pressable onPress={() => onChange(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Clear ${label}`}>
-          <Text style={styles.dateClear}>Clear</Text>
-        </Pressable>
-      ) : null}
-    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   center: { alignItems: 'center', justifyContent: 'center' },
-  content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    paddingHorizontal: space.lg,
-    minHeight: 52
-  },
-  dateLabel: { color: colors.text, fontSize: 16, flex: 1 },
-  dateValue: { color: colors.gold, fontSize: 16 },
-  dateAdd: { color: colors.gold, fontSize: 16, fontWeight: '600' },
-  dateClear: { color: colors.textMuted, fontSize: 14 }
+  content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl }
 });

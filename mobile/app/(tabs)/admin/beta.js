@@ -3,7 +3,8 @@ import { useRouter } from 'expo-router';
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
-import { messageTime } from '../../../src/lib/format';
+import { dayLabel, lines } from '../../../src/components/admin/overview';
+import { TestSiteNote } from '../../../src/components/admin/testSite';
 import { Button } from '../../../src/components/Button';
 import { Chip } from '../../../src/components/Chip';
 import { Content } from '../../../src/components/Content';
@@ -13,7 +14,7 @@ import { colors, radius, space } from '../../../src/theme';
 
 const PHONE = { IOS: 'iPhone', ANDROID: 'Android' };
 
-// Requests to join the app beta, from the website's Get the app pages.
+// App access: requests to test the app, from the website's Get the app pages.
 // Approving lets the member into the dev/UAT site and app, and emails the
 // install steps for their phone.
 export default function AdminBeta() {
@@ -59,7 +60,7 @@ export default function AdminBeta() {
     >
       <Content style={styles.content}>
         {data && !data.pending.length ? (
-          <EmptyState symbol="checkmark.seal" title="All caught up" message="No one is waiting to join the beta." />
+          <EmptyState symbol="checkmark.seal" title="All caught up" message="No one is waiting for the app." />
         ) : null}
         {data?.pending.map((item) => (
           <View key={item.id} style={styles.card}>
@@ -73,12 +74,13 @@ export default function AdminBeta() {
             {item.user ? (
               <Pressable onPress={() => router.push(`/admin/member/${item.user.id}`)} accessibilityRole="link">
                 <Text style={styles.account}>
-                  {item.user.instagramHandle !== item.instagramHandle ? `Account: @${item.user.instagramHandle} · ` : ''}View member
+                  {item.user.instagramHandle !== item.instagramHandle ? `See his details (signed up as @${item.user.instagramHandle})` : 'See his details'}
                 </Text>
               </Pressable>
             ) : null}
             {item.message ? <Text style={styles.message}>“{item.message}”</Text> : null}
-            <Text style={styles.when}>Asked {messageTime(item.createdAt)}</Text>
+            <Text style={styles.when}>Asked on {dayLabel(item.createdAt)}</Text>
+            <TestSiteNote />
             <View style={styles.actions}>
               <Button title="Decline" variant="secondary" style={styles.flex} disabled={busy === item.id} onPress={() => act(item, 'decline')} />
               <Button title="Approve" style={styles.flex} loading={busy === item.id} onPress={() => act(item, 'approve')} />
@@ -91,8 +93,8 @@ export default function AdminBeta() {
             {data.decided.map((item) => (
               <ListRow
                 key={item.id}
-                title={`@${item.instagramHandle} · ${PHONE[item.platform]}`}
-                subtitle={`${item.status === 'APPROVED' ? 'Approved' : 'Declined'} ${messageTime(item.decidedAt)} · ${item.email}`}
+                title={`@${item.instagramHandle}`}
+                subtitle={lines(`${item.status === 'APPROVED' ? 'Approved' : 'Declined'} on ${dayLabel(item.decidedAt)}, for ${PHONE[item.platform]}.`, item.email)}
                 onPress={
                   item.status === 'APPROVED'
                     ? () =>

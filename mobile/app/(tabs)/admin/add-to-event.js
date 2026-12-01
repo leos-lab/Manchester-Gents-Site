@@ -5,12 +5,13 @@ import * as Haptics from 'expo-haptics';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { useSheetPadding } from '../../../src/lib/layout';
-import { eventWhen, firstName } from '../../../src/lib/format';
+import { firstName } from '../../../src/lib/format';
+import { lines, nightWhenLine } from '../../../src/components/admin/overview';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { colors, space } from '../../../src/theme';
 
-// From a member's page: put them on an event's guest list (as the website's
-// "Add to event" on the member page). `joined` lists events they're already on.
+// From a member's page: put him on a night's guest list (as the website's
+// "Add to a night" on the member page). `joined` lists nights he's already on.
 export default function AddToEvent() {
   const { userId, name = '', joined = '' } = useLocalSearchParams();
   const router = useRouter();
@@ -26,7 +27,7 @@ export default function AddToEvent() {
   const past = events.filter((e) => new Date(e.startTime) < now).slice(0, 10);
 
   const add = (event) =>
-    Alert.alert(`Add ${first} to ${event.title}?`, 'They go on the guest list as going.', [
+    Alert.alert(`Add ${first} to ${event.title}?`, 'He goes on the guest list as going.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Add',
@@ -48,7 +49,7 @@ export default function AddToEvent() {
     <ListRow
       key={e.id}
       title={e.title}
-      subtitle={`${eventWhen(e.startTime).date}${e.published ? '' : ' · Draft'}`}
+      subtitle={lines(nightWhenLine(e), e.published ? null : 'A draft, so only admins can see it.')}
       right={busy === e.id ? <ActivityIndicator color={colors.gold} /> : undefined}
       onPress={busy ? undefined : () => add(e)}
     />
@@ -56,12 +57,12 @@ export default function AddToEvent() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, padding]} contentInsetAdjustmentBehavior="never">
-      <Stack.Screen options={{ title: first ? `Add ${first} to an event` : 'Add to an event' }} />
+      <Stack.Screen options={{ title: first ? `Add ${first} to a night` : 'Add to a night' }} />
       {!data ? <ActivityIndicator color={colors.gold} style={styles.loading} /> : null}
-      {data && !upcoming.length && !past.length ? <Text style={styles.hint}>{first} is already on every event’s guest list.</Text> : null}
-      {upcoming.length ? <ListGroup title="Upcoming">{upcoming.map(row)}</ListGroup> : null}
+      {data && !upcoming.length && !past.length ? <Text style={styles.hint}>{first} is already on every night’s guest list.</Text> : null}
+      {upcoming.length ? <ListGroup title="Coming up">{upcoming.map(row)}</ListGroup> : null}
       {past.length ? (
-        <ListGroup title="Past" footer="For someone who came but wasn’t on the list.">
+        <ListGroup title="Past nights" footer="For someone who came but wasn’t on the list.">
           {past.map(row)}
         </ListGroup>
       ) : null}

@@ -8,6 +8,7 @@ import { SHARE_CARD_LIMITS, shareCardPayload } from '../../../src/lib/curation';
 import { useSheetPadding } from '../../../src/lib/layout';
 import { Button } from '../../../src/components/Button';
 import { Field } from '../../../src/components/Form';
+import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { colors, radius, space } from '../../../src/theme';
 
 const FIELDS = [
@@ -36,14 +37,15 @@ export default function ShareCard() {
         setEvent(e);
         setForm({ photosOgTitle: e.photosOgTitle || '', photosOgSubtitle: e.photosOgSubtitle || '', photosOgDetail: e.photosOgDetail || '' });
       })
-      .catch((e) => Alert.alert('Couldn’t load the event', e.message));
+      .catch((e) => Alert.alert('Couldn’t load the night', e.message));
   }, [eventId]);
 
   const defaults = event
     ? {
         photosOgTitle: event.title,
         photosOgSubtitle: event.subtitle || 'Club socials for well-dressed gents',
-        photosOgDetail: `${new Date(event.startTime).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })} • ${event.location || 'The Lodge, Manchester'}`
+        // As the share image itself writes it when this is left empty.
+        photosOgDetail: `${new Date(event.startTime).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} at ${event.location || 'The Lodge, Manchester'}`
       }
     : {};
 
@@ -80,7 +82,7 @@ export default function ShareCard() {
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.hint}>What a link to {event.title} shows when it’s shared. It uses the cover photo; change that from the night’s page.</Text>
+      <Text style={styles.hint}>What a link to {event.title} shows when it’s shared on WhatsApp, Instagram and the like. It uses the night’s cover.</Text>
       <View style={styles.preview}>
         {previewFailed ? (
           <View style={styles.previewError}>
@@ -119,7 +121,10 @@ export default function ShareCard() {
           multiline={key === 'photosOgSubtitle'}
         />
       ))}
-      <Button title="Save share card" onPress={save} loading={busy} disabled={!changed} />
+      <Button title="Save the share card" onPress={save} loading={busy} disabled={!changed} />
+      <ListGroup title="Promo photos" footer="Photos for posters and posts about the night. Only admins see them, and one can be the cover.">
+        <ListRow symbol="photo.on.rectangle" title="Open the promo photos" onPress={() => router.push(`/gallery/${event.id}?assets=1`)} />
+      </ListGroup>
       <Button title="Done" variant="ghost" onPress={() => router.back()} disabled={busy} />
     </ScrollView>
   );
