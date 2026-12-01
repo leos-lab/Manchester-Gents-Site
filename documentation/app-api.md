@@ -7,14 +7,29 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
 ## Auth
 - `POST /api/v1/auth/login` `{ identifier, password }` → `{ token, user, chatUrl }`.
   Same credentials as the website (email or Instagram handle). The token is an
-  HS256 JWT (`lib/chatToken.js`) signed with `CHAT_TOKEN_SECRET`, valid 60 days,
-  and dies when an admin bumps the session version ("log everyone out").
+  HS256 JWT (`lib/appToken.js`) signed with `APP_TOKEN_SECRET` (falls back to
+  `CHAT_TOKEN_SECRET` until that's set; only the Worker should hold it), valid
+  60 days, and dies when an admin bumps the session version ("log everyone out").
+  Wrong email, handle or password all give the same 401 (2026-12-01). Rate
+  limits: 10/min per IP and account, 40/min per IP.
 - Send it as `Authorization: Bearer <token>`. Website routes still accept the
   NextAuth cookie (`lib/requestUser.js`).
-- `GET /api/v1/chat/token` → short-lived chat token for the website's chat page.
+- `GET /api/v1/chat/token` → `{ token, chatUrl }`: a 1-hour chat token. The app and
+  the website's chat page open the WebSocket with this, never with the sign-in
+  token; the chat server only accepts `kind: 'chat'` (2026-12-01).
+- Sign-up (`POST /api/register`) requires `ageConfirmed: true` ("I'm 18 or over",
+  saved as `ageConfirmedAt`) and takes `emailNews?: boolean`. New passwords: 8+.
 
 ## Me
 - `GET /api/v1/me` → own profile, incl. `eventsAttended`.
+- `GET /api/v1/me` also returns `emailNews` (emails about nights and club news);
+  `PATCH /api/v1/me { emailNews }` turns them on or off. Emails carry a signed
+  one-click unsubscribe link (`/api/email/unsubscribe?t=…`, GET or POST).
+- `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, reason? }`
+  → `{ reported: true }`; 409 if this member already reported it. Pushes the admins.
+  (Chat messages are reported through the chat server's `report`.) Admins see them in
+  `GET /api/v1/admin/reports` → `contentReports`, and act with
+  `POST /api/v1/admin/content-reports/:id { action: 'resolve'|'dismiss' }`.
 - `PATCH /api/v1/me` `{ bio?, preferredName?, shareFirstName?, instagramHandle?, acceptTerms?, generalPhotoConsent?, groupFaceConsent?, otherFaceConsent?, taggingConsent? }` (the four photo preferences are booleans and set `consentUpdatedAt`; `GET` returns them as `photoConsents`, `null` = not answered).
 - `POST /api/profile/password` `{ currentPassword, newPassword }` → `{ changed, token }`: other sign-ins end, use the new token (see api-reference.md).
 - `DELETE /api/v1/me` `{ password }` → deletes the account and the member's photos (App Store requirement).

@@ -92,6 +92,12 @@ model User {
   // to see the signed-in site and use the app.
   betaApprovedAt          DateTime?
   betaRequests            BetaRequest[]
+  // Confirmed "I'm 18 or over" at sign-up (required from 2026-12).
+  ageConfirmedAt          DateTime?
+  // Emails about nights and club news (announcements, reminders). Account
+  // emails (password reset) are always sent.
+  emailNews               Boolean              @default(true)
+  contentReportsFiled     ContentReport[]      @relation("ContentReportReporter")
   createdAt               DateTime             @default(now())
   updatedAt               DateTime             @updatedAt
 }
@@ -150,6 +156,8 @@ model EventSignup {
   createdAt               DateTime     @default(now())
 
   @@unique([eventId, userId])
+  @@index([userId, status])
+  @@index([eventId, status])
 }
 
 model GlobalSetting {
@@ -285,6 +293,30 @@ model ChatReport {
 
   @@unique([messageId, reporterId])
   @@index([status])
+}
+
+// Reports about a member, a gallery photo or a group chat (chat messages use
+// ChatReport). targetId is the member id, the Pinstripe photo id or the room id.
+model ContentReport {
+  id         String             @id @default(cuid())
+  kind       ContentReportKind
+  targetId   String
+  eventId    String?
+  reporter   User               @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reporterId String
+  reason     String?
+  status     ChatReportStatus   @default(OPEN)
+  createdAt  DateTime           @default(now())
+  resolvedAt DateTime?
+
+  @@unique([kind, targetId, reporterId])
+  @@index([status])
+}
+
+enum ContentReportKind {
+  MEMBER
+  PHOTO
+  ROOM
 }
 
 model UserBlock {

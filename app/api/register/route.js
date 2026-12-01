@@ -125,6 +125,8 @@ export async function POST(request) {
       termsSignedAt: consentTimestamp,
       consentUpdatedAt: consentTimestamp,
       photoNoticeAgreedAt: consentTimestamp,
+      ageConfirmedAt: consentTimestamp,
+      ...(typeof data.emailNews === 'boolean' ? { emailNews: data.emailNews } : {}),
       // They chose a profile photo (or none) while signing up: the app
       // doesn't ask again.
       avatarPromptDoneAt: data.avatarChoice ? consentTimestamp : null,

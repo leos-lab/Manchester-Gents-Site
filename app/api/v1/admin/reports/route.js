@@ -15,13 +15,59 @@ const PERSON = {
   name: true,
   chatBannedAt: true
 };
+// Member, photo and group reports (POST /api/v1/reports), open ones first,
+// with what they're about. Gallery photos are on Pinstripe, so a photo
+// report links to that night's photos in the admin area.
+async function loadContentReports() {
+  const reports = await prisma.contentReport.findMany({
+    where: { status: 'OPEN' },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    select: { id: true, kind: true, targetId: true, eventId: true, reason: true, status: true, createdAt: true, reporter: { select: PERSON } }
+  });
+  const ids = (kind) => [...new Set(reports.filter((r) => r.kind === kind).map((r) => r.targetId))];
+  const eventIds = [...new Set(reports.map((r) => r.eventId).filter(Boolean))];
+  const [members, rooms, events] = await Promise.all([
+    ids('MEMBER').length ? prisma.user.findMany({ where: { id: { in: ids('MEMBER') } }, select: { ...PERSON, avatarUrl: true } }) : [],
+    ids('ROOM').length ? prisma.chatRoom.findMany({ where: { id: { in: ids('ROOM') } }, select: { id: true, title: true } }) : [],
+    eventIds.length ? prisma.event.findMany({ where: { id: { in: eventIds } }, select: { id: true, title: true } }) : []
+  ]);
+  const byId = (rows) => new Map(rows.map((r) => [r.id, r]));
+  const memberById = byId(members);
+  const roomById = byId(rooms);
+  const eventById = byId(events);
+  const target = (r) => {
+    if (r.kind === 'MEMBER') {
+      const m = memberById.get(r.targetId);
+      return m ? { name: getDisplayName(m), handle: m.instagramHandle, href: `/admin/members/${encodeURIComponent(m.instagramHandle)}`, imageUrl: m.avatarUrl || null } : null;
+    }
+    if (r.kind === 'ROOM') {
+      const room = roomById.get(r.targetId);
+      return room ? { name: room.title || 'Group chat', handle: null, href: null, imageUrl: null } : null;
+    }
+    const night = r.eventId ? eventById.get(r.eventId) : null;
+    return { name: night ? `A photo from ${night.title}` : 'A gallery photo', handle: null, href: r.eventId ? `/admin/photos?night=${encodeURIComponent(r.eventId)}` : '/admin/photos', imageUrl: null };
+  };
+  return reports.map((r) => ({
+    id: r.id,
+    kind: r.kind.toLowerCase(),
+    targetId: r.targetId,
+    eventId: r.eventId,
+    target: target(r),
+    reporter: r.reporter ? { id: r.reporter.id, name: getDisplayName(r.reporter), handle: r.reporter.instagramHandle } : null,
+    reason: r.reason,
+    status: r.status,
+    createdAt: r.createdAt
+  }));
+}
+
 const person = (u) => (u ? { id: u.id, name: getDisplayName(u), chatBanned: Boolean(u.chatBannedAt) } : null);
 
 // Open chat reports grouped by message (as on /admin/chat-reports), plus
 // members banned from chat. Act with POST /api/admin/chat-reports/:reportId.
 export const GET = v1(
   async () => {
-    const [open, banned] = await Promise.all([
+    const [open, banned, contentReports] = await Promise.all([
       prisma.chatReport.findMany({
         where: { status: 'OPEN' },
         orderBy: { createdAt: 'desc' },
@@ -43,7 +89,8 @@ export const GET = v1(
           }
         }
       }),
-      prisma.user.findMany({ where: { chatBannedAt: { not: null } }, select: PERSON, orderBy: { chatBannedAt: 'desc' } })
+      prisma.user.findMany({ where: { chatBannedAt: { not: null } }, select: PERSON, orderBy: { chatBannedAt: 'desc' } }),
+      loadContentReports()
     ]);
     const byMessage = new Map();
     for (const r of open) {
@@ -60,7 +107,7 @@ export const GET = v1(
       entry.reports.push({ id: r.id, reason: r.reason, reportedAt: r.createdAt, reporter: person(r.reporter) });
       byMessage.set(r.message.id, entry);
     }
-    return { items: [...byMessage.values()], banned: banned.map(person) };
+    return { items: [...byMessage.values()], banned: banned.map(person), contentReports };
   },
   { auth: 'admin' }
 );

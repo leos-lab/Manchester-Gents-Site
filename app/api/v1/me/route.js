@@ -30,6 +30,7 @@ async function loadMe(userId) {
         termsSignedAt: true,
         photoNoticeAgreedAt: true,
         avatarPromptDoneAt: true,
+        emailNews: true,
         ...PHOTO_CONSENT_SELECT,
         consentUpdatedAt: true
       }
@@ -52,6 +53,8 @@ async function loadMe(userId) {
     termsSignedAt: user.termsSignedAt,
     photoNoticeAgreedAt: user.photoNoticeAgreedAt,
     avatarPromptDoneAt: user.avatarPromptDoneAt,
+    // Emails about nights and club news (PATCH { emailNews }).
+    emailNews: user.emailNews,
     // How they'd like to appear in event photos (null = not answered yet).
     photoConsents: Object.fromEntries(PHOTO_CONSENT_KEYS.map((key) => [key, user[key] ?? null])),
     consentUpdatedAt: user.consentUpdatedAt
@@ -65,6 +68,7 @@ const optional = (schema) =>
 
 // Everything the website's profile page can change, plus the bio and handle.
 const updateSchema = z.object({
+  emailNews: z.boolean().optional(),
   bio: z.string().trim().max(300).nullable().optional(),
   firstName: z.string().trim().min(1, 'Please provide your first name.').max(60).optional(),
   lastName: z.string().trim().min(1, 'Please provide your last name.').max(60).optional(),

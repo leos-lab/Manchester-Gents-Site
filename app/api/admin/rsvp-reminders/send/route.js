@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { getBaseUrl } from "@/lib/appUrl";
 import { sendRsvpReminderEmail, sendAdminMessageEmail } from "@/lib/email";
+import { unsubscribeUrl } from "@/lib/unsubscribe";
 import { pushToUsers, hasPushToken } from "@/lib/expoPush";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +65,7 @@ export async function POST(request) {
           shareFirstName: true,
           role: true,
           isPlaceholder: true,
+          emailNews: true,
         },
       }),
       prisma.event.findUnique({
@@ -110,9 +112,9 @@ export async function POST(request) {
     }
 
     // Everyone else gets an email (replaces the old Instagram DM).
-    if (!member.email) {
+    if (!member.email || !member.emailNews) {
       return NextResponse.json(
-        { error: "Member has no email address and isn't on the app." },
+        { error: member.email ? "They've turned off emails about nights and aren't on the app." : "Member has no email address and isn't on the app." },
         { status: 400 }
       );
     }
@@ -122,6 +124,7 @@ export async function POST(request) {
       eventTitle: event.title,
       dateLabel: format(new Date(event.startTime), "EEEE d MMMM"),
       eventUrl: `${getBaseUrl()}/events/${event.slug}`,
+      unsubscribeUrl: unsubscribeUrl(member.id),
     });
     if (!emailResult.sent) {
       return NextResponse.json(
