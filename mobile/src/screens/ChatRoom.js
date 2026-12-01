@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActionSheetIOS,
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +14,10 @@ import { Avatar } from '../components/Avatar';
 import { useAuth } from '../context/AuthContext';
 import { setActiveRoom } from '../lib/push';
 import { dayDivider } from '../lib/format';
+import { showActions } from '../lib/actionSheet';
+import { roomTitle } from '../lib/chatNames';
+import { reportHref } from '../lib/report';
+import { chatScreenOptions } from '../navigation';
 import { getDraft, setDraft } from '../lib/drafts';
 import { MessageBubble } from '../components/MessageBubble';
 import { EmptyState } from '../components/EmptyState';
@@ -33,7 +25,7 @@ import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
 import { PaneHeader } from '../components/PaneHeader';
 import { usePane } from '../components/SplitView';
-import { colors, fonts, radius, space, MAX_CONTENT_WIDTH } from '../theme';
+import { colors, DISPLAY_MAX_SCALE, radius, shadows, space, type, MAX_CONTENT_WIDTH } from '../theme';
 import { CoverImage, coverOf } from '../components/night';
 import { nightForRoom } from '../lib/chatNights';
 import { isTonight } from '../lib/nights';
@@ -184,7 +176,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       }),
       client.on('removed', ({ roomId: r }) => {
         if (r !== roomId) return;
-        Alert.alert('You’ve left this chat', 'Your RSVP was cancelled, so you’re no longer in the event chat.');
+        Alert.alert('You’ve left this chat', 'You gave your place back, so you’re no longer in the night’s chat.');
         close();
       })
     ];
@@ -292,15 +284,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       { label: 'Take photo', run: () => sendPhoto('camera') },
       ...(room?.kind === 'DIRECT' ? [{ label: 'Share my location', run: sendLocation }] : [])
     ];
-    if (Platform.OS === 'ios') {
-      const labels = [...actions.map((a) => a.label), 'Cancel'];
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options: labels, cancelButtonIndex: labels.length - 1, userInterfaceStyle: 'dark' },
-        (i) => actions[i]?.run()
-      );
-    } else {
-      Alert.alert('Send', undefined, [...actions.map((a) => ({ text: a.label, onPress: a.run })), { text: 'Cancel', style: 'cancel' }]);
-    }
+    showActions({ title: 'Send', items: actions.map((a) => ({ label: a.label, onPress: a.run })) });
   };
 
   const onChangeText = (value) => {
@@ -329,45 +313,21 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const options = [{ label: 'Copy', run: () => Clipboard.setStringAsync(message.body || '') }];
     if (message.sender && !mine) {
       options.push({ label: `View ${message.sender.name}`, run: () => router.push(`/member/${message.sender.id}`) });
-      options.push({ label: 'Report message', destructive: true, run: () => report(message) });
+      options.push({ label: 'Report this message', destructive: true, run: () => report(message) });
       options.push({ label: `Block ${message.sender.name}`, destructive: true, run: () => block(message.sender) });
     }
     if (mine || (isAdmin && room?.kind === 'EVENT')) {
       options.push({ label: 'Delete message', destructive: true, run: () => remove(message) });
     }
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    if (Platform.OS === 'ios') {
-      const labels = [...options.map((o) => o.label), 'Cancel'];
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options: labels,
-          cancelButtonIndex: labels.length - 1,
-          destructiveButtonIndex: options.map((o, i) => (o.destructive ? i : -1)).filter((i) => i >= 0),
-          userInterfaceStyle: 'dark'
-        },
-        (index) => options[index]?.run()
-      );
-    } else {
-      Alert.alert('Message', undefined, [
-        ...options.map((o) => ({ text: o.label, style: o.destructive ? 'destructive' : 'default', onPress: o.run })),
-        { text: 'Cancel', style: 'cancel' }
-      ]);
-    }
+    showActions({ title: message.sender?.name ? `Message from ${message.sender.name}` : 'Message', items: options.map((o) => ({ label: o.label, destructive: o.destructive, onPress: o.run })) });
   };
 
-  const report = (message) =>
-    Alert.alert('Report this message?', 'The Manchester Gents team will review it.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Report',
-        style: 'destructive',
-        onPress: () =>
-          client
-            .request('report', { messageId: message.id, reason: 'Reported from app' })
-            .then(() => Alert.alert('Thanks', 'We’ll take a look.'))
-            .catch((e) => Alert.alert('Couldn’t report', e.message))
-      }
-    ]);
+  // Group chats with many members: messages are reported one by one.
+  const explainReporting = () =>
+    Alert.alert('Report a message', 'Press and hold the message, then choose Report this message. The team reads every report within 24 hours.');
+
+  // A reason first (app/report.js), then the chat server's report request.
+  const report = (message) => router.push(reportHref({ kind: 'message', targetId: message.id, name: undefined }));
 
   const block = (sender) =>
     Alert.alert(`Block ${sender.name}?`, 'You won’t see their messages in group chats. You can unblock them from their profile.', [
@@ -401,20 +361,24 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     client.retry(message.clientId, roomId, message.body);
   };
 
-  // Newest first for the inverted list, with day dividers and sender grouping.
-  // Deleted messages just disappear.
+  // Newest first for the inverted list, with day dividers and sender grouping:
+  // the name above a run of messages from one member, the time once under
+  // its last one. Deleted messages just disappear.
   const rows = useMemo(() => {
     const shown = messages.filter((m) => !m.deleted);
+    const together = (a, b) =>
+      Boolean(a && b) &&
+      a.sender?.id === b.sender?.id &&
+      a.kind !== 'ANNOUNCEMENT' &&
+      b.kind !== 'ANNOUNCEMENT' &&
+      dayDivider(a.createdAt) === dayDivider(b.createdAt) &&
+      Math.abs(new Date(b.createdAt) - new Date(a.createdAt)) <= GROUP_GAP_MS;
     const out = [];
     for (let i = shown.length - 1; i >= 0; i -= 1) {
       const m = shown[i];
       const prev = shown[i - 1];
-      const startsGroup =
-        !prev ||
-        prev.sender?.id !== m.sender?.id ||
-        prev.kind === 'ANNOUNCEMENT' ||
-        new Date(m.createdAt) - new Date(prev.createdAt) > GROUP_GAP_MS;
-      out.push({ type: 'message', key: m.id, message: m, showSender: startsGroup });
+      const next = shown[i + 1];
+      out.push({ type: 'message', key: m.id, message: m, showSender: !together(prev, m), showTime: !together(m, next) });
       const day = dayDivider(m.createdAt);
       if (!prev || dayDivider(prev.createdAt) !== day) out.push({ type: 'day', key: `day-${m.id}`, label: day });
     }
@@ -426,7 +390,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   // Group, community and event chats: who's in it, and (for its admins) settings.
   const openInfo = () => router.push(`/chat-info?roomId=${encodeURIComponent(roomId)}`);
-  const title = isDm ? other?.name || 'Message' : room?.title || 'Chat';
+  const title = isDm ? other?.name || 'Message' : room ? roomTitle(room) : 'Chat';
 
   if (!configured) {
     return (
@@ -443,17 +407,39 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         <Text style={styles.dmHeaderName} numberOfLines={1}>{other.name}</Text>
       </Pressable>
     ) : null;
+  // Everything about this chat, behind one "More" button in the header (the
+  // place stays the same on every chat): info, notifications, and reporting
+  // or blocking, which used to need a long press on a message.
+  const menu = room
+    ? [
+        !isDm ? { key: 'info', label: 'Chat info and members', icon: 'info.circle', onPress: openInfo } : null,
+        isDm && other ? { key: 'profile', label: `See ${other.name}’s profile`, icon: 'person.crop.circle', onPress: () => router.push(`/member/${other.id}`) } : null,
+        {
+          key: 'mute',
+          label: room.muted ? 'Turn notifications on' : 'Mute notifications',
+          icon: room.muted ? 'bell' : 'bell.slash',
+          onPress: toggleMute
+        },
+        isDm && other
+          ? { key: 'report', label: `Report ${other.name}`, icon: 'flag', destructive: true, onPress: () => router.push(reportHref({ kind: 'member', targetId: other.id, name: other.name })) }
+          : null,
+        isDm && other ? { key: 'block', label: `Block ${other.name}`, icon: 'nosign', destructive: true, onPress: () => block(other) } : null,
+        isGroup
+          ? { key: 'report', label: 'Report this group', icon: 'flag', destructive: true, onPress: () => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title })) }
+          : null,
+        !isDm && !isGroup ? { key: 'how', label: 'Report a message', icon: 'flag', onPress: explainReporting } : null
+      ].filter(Boolean)
+    : [];
   const actions = room ? (
-    <View style={styles.headerButtons}>
-      {!isDm ? (
-        <Pressable onPress={openInfo} hitSlop={12} accessibilityRole="button" accessibilityLabel="Chat info and members">
-          <Icon name="info.circle" size={21} color={colors.gold} />
-        </Pressable>
-      ) : null}
-      <Pressable onPress={toggleMute} hitSlop={12} accessibilityRole="button" accessibilityLabel={room.muted ? 'Unmute notifications' : 'Mute notifications'}>
-        <Icon name={room.muted ? 'bell.slash' : 'bell'} size={20} color={colors.gold} />
-      </Pressable>
-    </View>
+    <Pressable
+      onPress={() => showActions({ title, items: menu })}
+      hitSlop={12}
+      accessibilityRole="button"
+      accessibilityLabel="More"
+      style={styles.more}
+    >
+      <Icon name="ellipsis.circle" size={22} color={colors.gold} />
+    </Pressable>
   ) : null;
 
   return (
@@ -461,17 +447,35 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       {embedded ? (
         <PaneHeader title={dmTitle || title} right={actions} />
       ) : (
-        <Stack.Screen
-          options={{
-            title,
-            headerTitle: dmTitle ? () => dmTitle : undefined,
-            headerRight: actions ? () => actions : undefined
-          }}
-        />
+        <>
+          <Stack.Screen
+            options={{
+              ...chatScreenOptions,
+              title,
+              headerTitle: dmTitle ? () => dmTitle : undefined,
+              headerRight: process.env.EXPO_OS === 'ios' || !actions ? undefined : () => actions
+            }}
+          />
+          {process.env.EXPO_OS === 'ios' && menu.length ? (
+            <Stack.Toolbar placement="right">
+              <Stack.Toolbar.Menu icon="ellipsis.circle" title="More" accessibilityLabel="More" tintColor={colors.gold}>
+                {menu.map((item) => (
+                  <Stack.Toolbar.MenuAction key={item.key} icon={item.icon} destructive={item.destructive} onPress={item.onPress}>
+                    {item.label}
+                  </Stack.Toolbar.MenuAction>
+                ))}
+              </Stack.Toolbar.Menu>
+            </Stack.Toolbar>
+          ) : null}
+        </>
       )}
       {/* In a pane this view doesn't start at the top of the window; the
           offset is where it does, so the keyboard overlap comes out right. */}
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={embedded && pane ? pane.top : 0}>
+      <KeyboardAvoidingView
+        style={styles.screen}
+        behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={embedded && pane ? pane.top : headerHeight}
+      >
         {error ? (
           <EmptyState symbol="lock" title="Can’t open this chat" message={error} />
         ) : !room ? (
@@ -482,13 +486,13 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           <>
           {room.regarding ? (
             // Groups can be about an event: open it.
-            <Pressable onPress={() => router.push(`/event/${room.regarding.id}`)} style={[styles.regarding, { top: embedded ? space.sm : insets.top + 52 }]} accessibilityRole="link">
+            <Pressable onPress={() => router.push(`/event/${room.regarding.id}`)} style={[styles.regarding, { top: space.sm }]} accessibilityRole="link">
               <Icon name="calendar" size={14} color={colors.navy} />
               <Text style={styles.regardingText} numberOfLines={1}>About: {room.regarding.title}</Text>
             </Pressable>
           ) : null}
           {night && isTonight(night) ? (
-            <TonightBanner night={night} seed={nightId} top={embedded ? 0 : headerHeight} />
+            <TonightBanner night={night} seed={nightId} />
           ) : null}
           <FlatList
             inverted
@@ -525,6 +529,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                   message={item.message}
                   mine={item.message.sender?.id === myId}
                   showSender={item.showSender}
+                  showTime={item.showTime}
                   onLongPress={() => messageActions(item.message)}
                   onPressSender={() => item.message.sender && router.push(`/member/${item.message.sender.id}`)}
                   onRetry={() => retry(item.message)}
@@ -589,7 +594,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
               // Event chats close 48 hours after the social.
               <View style={styles.closed}>
                 <Text style={styles.readOnly}>
-                  This chat closed 48 hours after the social. Keep talking in the community chat, or message someone directly.
+                  This chat closed 48 hours after the night. Keep talking in the community chat, or message someone directly.
                 </Text>
                 <Pressable onPress={() => (embedded ? onOpenRoom?.('community') : router.replace('/chat/community'))} accessibilityRole="button" style={styles.closedButton}>
                   <Text style={styles.closedButtonText}>Go to the community chat</Text>
@@ -607,16 +612,16 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
 // On the night: the night's cover behind "Tonight at The Lodge, from seven."
 // and a way to get there.
-function TonightBanner({ night, seed, top }) {
+function TonightBanner({ night, seed }) {
   const insets = useSafeAreaInsets();
   const words = nightSentence(night);
   if (!words) return null;
   return (
-    <View style={[styles.tonight, { marginTop: top }]}>
+    <View style={styles.tonight}>
       <CoverImage cover={coverOf(night, night.cover)} seed={seed} tone="banner" scale={0.6} />
       <View style={[styles.tonightRow, { paddingLeft: space.lg + insets.left, paddingRight: space.lg + insets.right }]}>
         <View style={styles.tonightWords}>
-          <Text style={styles.tonightSentence} accessibilityRole="header">
+          <Text style={styles.tonightSentence} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
             {words.sentence}
           </Text>
           <Text style={styles.tonightSub} numberOfLines={2}>{words.sub}</Text>
@@ -640,41 +645,42 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   tonight: { overflow: 'hidden', backgroundColor: colors.navyDeep },
   tonightRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, paddingVertical: 18 },
-  tonightWords: { flex: 1, gap: 4 },
-  tonightSentence: { fontFamily: fonts.heading, color: colors.gold, fontSize: 28, lineHeight: 30 },
-  tonightSub: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
-  tonightButton: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', boxShadow: 'inset 0 0 0 1.5px rgba(247, 244, 237, 0.55)' },
-  tonightButtonText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  tonightWords: { flex: 1, gap: space.xs },
+  tonightSentence: { ...type.displayS, color: colors.gold },
+  tonightSub: { ...type.subhead, lineHeight: 20, color: colors.textMuted },
+  tonightButton: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', boxShadow: shadows.outline },
+  tonightButtonText: { ...type.subhead, color: colors.text, fontWeight: '600' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { flex: 1 },
   listContent: { paddingVertical: space.md, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   // Undo the inverted list's flip (Android flips both axes, iOS just vertically).
-  flipped: { transform: Platform.OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },
+  flipped: { transform: process.env.EXPO_OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },
   older: { marginVertical: space.lg },
-  day: { color: colors.textFaint, fontSize: 12, fontWeight: '600', textAlign: 'center', marginVertical: space.md },
+  day: { ...type.caption, color: colors.textFaint, fontWeight: '600', textAlign: 'center', marginVertical: space.md },
   composerWrap: { paddingHorizontal: space.md, paddingTop: space.xs, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     borderRadius: radius.lg,
+    borderCurve: 'continuous',
     paddingLeft: space.md,
     paddingRight: 6,
     paddingVertical: 6,
     gap: space.sm,
     overflow: 'hidden'
   },
-  input: { flex: 1, color: colors.text, fontSize: 16, maxHeight: 140, paddingTop: 9, paddingBottom: 9 },
+  input: { flex: 1, color: colors.text, fontSize: type.callout.fontSize, maxHeight: 140, paddingTop: 9, paddingBottom: 9 },
   sendButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   sendDisabled: { opacity: 0.4 },
   announceToggle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginBottom: 1 },
   announceOn: { backgroundColor: colors.gold },
-  typing: { color: colors.textMuted, fontSize: 13, marginLeft: space.md, marginBottom: 4 },
-  offline: { color: colors.gold, fontSize: 13, textAlign: 'center', marginBottom: 6 },
+  typing: { ...type.footnote, color: colors.textMuted, marginLeft: space.md, marginBottom: space.xs },
+  offline: { ...type.footnote, color: colors.gold, textAlign: 'center', marginBottom: 6 },
   attachButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', marginBottom: 1 },
   closed: { gap: space.sm, alignItems: 'center', paddingBottom: space.sm },
   closedButton: { paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: colors.gold },
-  closedButtonText: { color: colors.navy, fontWeight: '700' },
-  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  closedButtonText: { ...type.headline, color: colors.navy },
+  more: { padding: space.xs },
   regarding: {
     position: 'absolute',
     alignSelf: 'center',
@@ -688,8 +694,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: 6
   },
-  regardingText: { color: colors.navy, fontSize: 13, fontWeight: '700', flexShrink: 1 },
-  readOnly: { color: colors.textMuted, textAlign: 'center', paddingVertical: space.md },
+  regardingText: { ...type.footnote, color: colors.navy, fontWeight: '700', flexShrink: 1 },
+  readOnly: { ...type.subhead, color: colors.textMuted, textAlign: 'center', paddingVertical: space.md },
   dmHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: 240 },
-  dmHeaderName: { color: colors.text, fontSize: 17, fontWeight: '600' }
+  dmHeaderName: { ...type.headline, color: colors.text }
 });

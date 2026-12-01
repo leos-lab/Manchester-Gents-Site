@@ -1,13 +1,12 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { colors, space } from '../../theme';
-import { initials } from '../../lib/format';
-
-const TINTS = ['#3c5272', '#4f6079', '#45506a'];
+import { colors, space, type } from '../../theme';
+import { Letter } from '../Avatar';
 
 // One face: a round photo with a thin gold ring, the first name under it, and
-// an optional second line ("4 nights").
-function Face({ person, index, size, onPress }) {
+// an optional second line ("4 nights"). Without a photo, the first letter in
+// Thelorin, cream on steel (as Avatar).
+function Face({ person, size, onPress }) {
   const first = String(person.name || '').split(/\s+/)[0] || person.name;
   return (
     <Pressable
@@ -17,11 +16,11 @@ function Face({ person, index, size, onPress }) {
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={[person.name, person.note].filter(Boolean).join(', ')}
     >
-      <View style={[styles.disc, { width: size, height: size, borderRadius: size / 2, backgroundColor: TINTS[index % 3] }]}>
+      <View style={[styles.disc, { width: size, height: size, borderRadius: size / 2 }]}>
         {person.avatarUrl ? (
           <Image source={{ uri: person.avatarUrl }} style={{ width: size, height: size }} contentFit="cover" transition={150} />
         ) : (
-          <Text style={[styles.initials, { fontSize: size * 0.34 }]}>{initials(person.name)}</Text>
+          <Letter name={person.name} size={size} />
         )}
       </View>
       <Text style={styles.name} numberOfLines={1}>{first}</Text>
@@ -42,7 +41,7 @@ export function Faces({ people = [], total, max = 8, size = 60, onPress, onMore 
   return (
     <View style={styles.faces}>
       {shown.map((person, i) => (
-        <Face key={person.id ?? i} person={person} index={i} size={size} onPress={onPress} />
+        <Face key={person.id ?? i} person={person} size={size} onPress={onPress} />
       ))}
       {more > 0 ? (
         <Pressable
@@ -53,7 +52,7 @@ export function Faces({ people = [], total, max = 8, size = 60, onPress, onMore 
           accessibilityLabel={`and ${more} more`}
         >
           <View style={[styles.disc, styles.moreDisc, { width: size, height: size, borderRadius: size / 2 }]}>
-            <Text style={styles.moreCount}>+{more}</Text>
+            <Text style={styles.moreCount}>{more}</Text>
           </View>
           <Text style={styles.name} numberOfLines={1}>and {more} more</Text>
         </Pressable>
@@ -64,17 +63,17 @@ export function Faces({ people = [], total, max = 8, size = 60, onPress, onMore 
 
 const styles = StyleSheet.create({
   faces: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg, rowGap: space.lg },
-  face: { alignItems: 'center', gap: 6 },
+  face: { alignItems: 'center', gap: space.xs + space.xxs },
   pressed: { opacity: 0.7 },
   disc: {
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '0 0 0 1.5px rgba(255, 212, 96, 0.35)'
+    backgroundColor: colors.steel,
+    boxShadow: `0 0 0 1.5px ${colors.goldEdge}`
   },
-  initials: { color: colors.gold, fontWeight: '600' },
-  moreDisc: { backgroundColor: 'rgba(247, 244, 237, 0.06)' },
-  moreCount: { color: colors.textMuted, fontSize: 15, fontWeight: '600' },
-  name: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
-  note: { color: 'rgba(247, 244, 237, 0.5)', fontSize: 12, marginTop: -4, textAlign: 'center' }
+  moreDisc: { backgroundColor: colors.card },
+  moreCount: { ...type.subhead, color: colors.textMuted, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  name: { ...type.footnote, color: colors.textMuted, textAlign: 'center' },
+  note: { ...type.caption, color: colors.textFaint, marginTop: -space.xs, textAlign: 'center' }
 });

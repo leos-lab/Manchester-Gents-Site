@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { ChatClient } from '../lib/chatClient';
 import { useAuth } from './AuthContext';
@@ -78,7 +78,7 @@ export function ChatProvider({ children }) {
 }
 
 export function useChat() {
-  const ctx = useContext(ChatContext);
+  const ctx = use(ChatContext);
   if (!ctx) throw new Error('useChat must be used inside ChatProvider');
   return ctx;
 }

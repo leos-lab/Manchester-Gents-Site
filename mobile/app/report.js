@@ -1,0 +1,115 @@
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import { api } from '../src/lib/api';
+import { useChat } from '../src/context/ChatContext';
+import { useSheetPadding } from '../src/lib/layout';
+import { REPORT_REASONS, reportReason } from '../src/lib/report';
+import { Button } from '../src/components/Button';
+import { Field } from '../src/components/Form';
+import { Icon } from '../src/components/Icon';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { ThemedText } from '../src/components/ThemedText';
+import { colors, radius, space } from '../src/theme';
+
+const WHAT = {
+  member: 'this member',
+  photo: 'this photo',
+  room: 'this group',
+  message: 'this message'
+};
+
+// Reporting something to the team: why (one of six reasons), an optional
+// note, then send. Opened with ?kind=member|photo|room|message&targetId=…
+// (&eventId= for a photo, &name= to say who or what). Members, photos and
+// groups go to POST /api/v1/reports; messages through the chat server, as
+// they always have.
+export default function Report() {
+  const { kind = 'member', targetId, eventId, name } = useLocalSearchParams();
+  const router = useRouter();
+  const { client } = useChat();
+  const gutter = useSheetPadding(space.lg);
+  const [reason, setReason] = useState(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const thanks = (title = 'Thanks. The team will look at it.') => {
+    Alert.alert(title, 'Reports are private: nobody else is told who sent one.', [{ text: 'OK', onPress: () => router.back() }]);
+  };
+
+  const send = async () => {
+    if (!reason || !targetId) return;
+    setBusy(true);
+    const text = reportReason(reason, note);
+    try {
+      if (kind === 'message') {
+        if (!client) throw new Error('Chat isn’t connected. Try again in a moment.');
+        await client.request('report', { messageId: targetId, reason: text });
+      } else {
+        await api.report({ kind, targetId, eventId, reason: text });
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      thanks();
+    } catch (e) {
+      if (e.status === 409) thanks('You’ve already reported this. The team will look at it.');
+      else Alert.alert('Couldn’t send the report', e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, gutter]}
+      contentInsetAdjustmentBehavior="never"
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
+      <Stack.Screen options={{ title: name ? `Report ${name}` : `Report ${WHAT[kind] || 'this'}` }} />
+      <SheetCancel />
+      <ThemedText variant="callout" tone="muted">
+        What’s wrong with {WHAT[kind] || 'it'}? The team reads every report within 24 hours.
+      </ThemedText>
+      <View style={styles.reasons} accessibilityRole="radiogroup">
+        {REPORT_REASONS.map((r) => {
+          const on = reason === r;
+          return (
+            <Pressable
+              key={r}
+              onPress={() => setReason(r)}
+              style={({ pressed }) => [styles.reason, pressed && styles.pressed]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+            >
+              <ThemedText variant="body" style={styles.flex}>
+                {r}
+              </ThemedText>
+              <Icon name={on ? 'checkmark.circle.fill' : 'circle'} size={22} color={on ? colors.gold : colors.textFaint} />
+            </Pressable>
+          );
+        })}
+      </View>
+      <Field label="Anything to add?" hint="Optional." value={note} onChangeText={setNote} multiline maxLength={500} />
+      <Button title="Send report" onPress={send} loading={busy} disabled={!reason || !targetId} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.navy },
+  content: { paddingTop: space.lg, paddingBottom: space.xxl * 2, gap: space.lg },
+  flex: { flex: 1 },
+  reasons: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden' },
+  reason: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 50,
+    paddingHorizontal: space.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairlineFaint
+  },
+  pressed: { backgroundColor: colors.cardPressed }
+});

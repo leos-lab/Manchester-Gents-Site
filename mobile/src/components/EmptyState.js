@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 
 export function EmptyState({ symbol = 'sparkles', title, message, children }) {
   return (
@@ -17,6 +17,6 @@ const styles = StyleSheet.create({
   wrap: { alignItems: 'center', padding: space.xxl, gap: space.md },
   icon: { width: 40, height: 40 },
   // Thelorin is kept for night names and the big sentences.
-  title: { color: colors.text, fontSize: 20, fontWeight: '600', textAlign: 'center' },
-  message: { color: colors.textMuted, fontSize: 16, textAlign: 'center', lineHeight: 22 }
+  title: { ...type.title3, color: colors.text, textAlign: 'center' },
+  message: { ...type.callout, color: colors.textMuted, textAlign: 'center', lineHeight: 22 }
 });

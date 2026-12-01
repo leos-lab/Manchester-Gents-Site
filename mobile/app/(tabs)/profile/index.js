@@ -1,43 +1,65 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActionSheetIOS, Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { COMPATIBLE_PHOTOS } from '../../../src/lib/filePart';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../../src/context/AuthContext';
 import { api, uploadToPinstripe } from '../../../src/lib/api';
+import { showActions } from '../../../src/lib/actionSheet';
 import { longDate, memberSince } from '../../../src/lib/format';
 import { Avatar } from '../../../src/components/Avatar';
 import { Button } from '../../../src/components/Button';
+import { Icon } from '../../../src/components/Icon';
+import { NativeSwitch } from '../../../src/components/NativeSwitch';
 import { openInstagram } from '../../../src/components/ProfileBits';
 import { NotificationToolbar } from '../../../src/components/NotificationBell';
+import { ScreenInsets, ScrollEdgeFade, useScrollEdge } from '../../../src/components/ScreenInsets';
+import { ThemedText } from '../../../src/components/ThemedText';
 import { CoverAside, CoverShelf, Faces, NightActions, NightBand, NightCover, NightSentence, NightSub, sentenceSize } from '../../../src/components/night';
 import { nightSentence, nightPhase } from '../../../src/lib/tonight';
 import { nightsCount, nightWhere, photosLine, placesLine, rsvpStatus, shelfDate } from '../../../src/lib/nights';
 import { loadEvenings } from '../../../src/lib/evenings';
 import { useNights } from '../../../src/lib/useNights';
-import { useNightActions } from '../../../src/lib/useNightActions';
+import { confirmGiveBack, galleryHref, useNightActions } from '../../../src/lib/useNightActions';
 import { useGutter } from '../../../src/lib/layout';
 import { colors, space, MAX_CONTENT_WIDTH } from '../../../src/theme';
 
 const firstNameOf = (user) => user?.preferredName || user?.firstName || user?.name?.split(' ')[0] || null;
 const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const inWords = (n) => NUMBER_WORDS[n] || String(n);
+const TAB = 'profile';
 
 // Your evenings (the next night you're going to, the gents you've met, the
 // nights you've been to), then how members see you and your settings.
 export default function Profile() {
+  return (
+    <ScreenInsets>
+      <ProfileScreen />
+    </ScreenInsets>
+  );
+}
+
+function ProfileScreen() {
   const router = useRouter();
   const win = useWindowDimensions();
   const headerHeight = useHeaderHeight();
-  const gutter = useGutter(22);
+  const gutter = useGutter(space.gutter);
+  const edge = useScrollEdge();
   const { user, refreshMe, signOut } = useAuth();
-  const runAction = useNightActions();
+  const runAction = useNightActions(TAB);
   const { overview, reload } = useNights();
   const [evenings, setEvenings] = useState(null);
   const [nextDetail, setNextDetail] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [emailNews, setEmailNews] = useState(user?.emailNews !== false);
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  useEffect(() => {
+    if (typeof user?.emailNews === 'boolean') setEmailNews(user.emailNews);
+  }, [user?.emailNews]);
 
   const loadAll = useCallback(
     (fresh = false) => {
@@ -61,10 +83,16 @@ export default function Profile() {
   const booked = upcoming.find((e) => rsvpStatus(e));
   const open = !booked ? upcoming.find((e) => !e.signupDeadline || new Date(e.signupDeadline) > now) : null;
 
-  useEffect(() => {
-    if (!booked?.id) return;
-    api.event(booked.id).then(({ event }) => setNextDetail(event)).catch(() => {});
+  const loadNext = useCallback(() => {
+    if (!booked?.id) return Promise.resolve();
+    return api
+      .event(booked.id)
+      .then(({ event }) => setNextDetail(event))
+      .catch(() => {});
   }, [booked?.id]);
+  useEffect(() => {
+    loadNext();
+  }, [loadNext]);
 
   const pickAvatar = async (source) => {
     const options = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85, ...COMPATIBLE_PHOTOS };
@@ -93,38 +121,22 @@ export default function Profile() {
     }
   };
 
-  const changeAvatar = () => {
-    const actions = [
-      { label: 'Choose from library', run: () => pickAvatar('library') },
-      { label: 'Take photo', run: () => pickAvatar('camera') }
-    ];
-    if (user?.avatarUrl) {
-      actions.push({
-        label: 'Remove photo',
-        destructive: true,
-        run: () => api.removeAvatar().then(refreshMe).catch((e) => Alert.alert('Couldn’t remove your photo', e.message))
-      });
-    }
-    if (Platform.OS === 'ios') {
-      const labels = [...actions.map((a) => a.label), 'Cancel'];
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options: labels,
-          cancelButtonIndex: labels.length - 1,
-          destructiveButtonIndex: actions.findIndex((a) => a.destructive),
-          title: 'Your photo',
-          message: 'Members see it on your profile and next to your messages.',
-          userInterfaceStyle: 'dark'
-        },
-        (i) => actions[i]?.run()
-      );
-    } else {
-      Alert.alert('Your photo', 'Members see it on your profile and next to your messages.', [
-        ...actions.map((a) => ({ text: a.label, style: a.destructive ? 'destructive' : 'default', onPress: a.run })),
-        { text: 'Cancel', style: 'cancel' }
-      ]);
-    }
-  };
+  const changeAvatar = () =>
+    showActions({
+      title: 'Your photo',
+      message: 'Members see it on your profile and next to your messages.',
+      items: [
+        { label: 'Choose from library', onPress: () => pickAvatar('library') },
+        { label: 'Take photo', onPress: () => pickAvatar('camera') },
+        user?.avatarUrl
+          ? {
+              label: 'Remove photo',
+              destructive: true,
+              onPress: () => api.removeAvatar().then(refreshMe).catch((e) => Alert.alert('Couldn’t remove your photo', e.message))
+            }
+          : null
+      ]
+    });
 
   const confirmSignOut = () =>
     Alert.alert('Sign out?', undefined, [
@@ -132,11 +144,25 @@ export default function Profile() {
       { text: 'Sign out', style: 'destructive', onPress: signOut }
     ]);
 
+  const changeEmailNews = async (value) => {
+    setEmailNews(value);
+    setSavingEmail(true);
+    try {
+      await api.updateMe({ emailNews: value });
+      refreshMe().catch(() => {});
+    } catch (e) {
+      setEmailNews(!value);
+      Alert.alert('Couldn’t change your emails', e.message);
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
   if (!user) return <View style={styles.screen} />;
 
   // The cover: the next night you're going to, or the next one with room.
   const night = booked || open || null;
-  const detail = booked && nextDetail?.id === booked.id ? { ...booked, ...nextDetail } : night;
+  const detail = booked && nextDetail?.id === booked.id ? { ...booked, ...nextDetail, cover: booked.cover } : night;
   const status = rsvpStatus(detail);
   const guests = (booked && nextDetail?.id === booked.id ? nextDetail.attendees : null) || [];
   const others = guests.filter((g) => g.id !== user.id).slice(0, 3).map((g) => g.name.split(' ')[0]);
@@ -153,13 +179,18 @@ export default function Profile() {
       { key: 'night', label: 'See the night' }
     ];
   } else if (open) {
-    sentence = 'Nothing booked yet.';
+    sentence = 'Nothing planned yet.';
     sub = `${open.title} is ${nightWhere(open, now)}.${placesLine(open) ? ` ${placesLine(open)}.` : ''}`;
     actions = [{ key: 'night', label: 'Count me in' }];
   } else {
-    sentence = 'Nothing booked yet.';
+    sentence = 'Nothing planned yet.';
     sub = 'The next night is on its way. We’ll let you know as soon as it’s announced.';
   }
+
+  const giveBack = (going) => ({
+    label: going ? 'Can’t make it? Give your place back' : 'Leave the waiting list',
+    onPress: () => confirmGiveBack(detail, { going, onDone: () => Promise.all([reload(), loadNext()]) })
+  });
 
   const met = evenings?.gentsMet || [];
   const metCount = evenings?.gentsMetCount ?? met.length;
@@ -171,17 +202,19 @@ export default function Profile() {
     <>
       <Stack.Screen options={{ title: '', headerLargeTitle: false, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }} />
       <NotificationToolbar />
-      <ScrollView
+      <Animated.ScrollView
         style={styles.screen}
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={styles.scroll}
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             progressViewOffset={headerHeight}
             onRefresh={async () => {
               setRefreshing(true);
-              await Promise.all([reload(), refreshMe().catch(() => {}), loadEvenings(user.id, { fresh: true }).then(setEvenings).catch(() => {})]);
+              await Promise.all([reload(), loadNext(), refreshMe().catch(() => {}), loadEvenings(user.id, { fresh: true }).then(setEvenings).catch(() => {})]);
               setRefreshing(false);
             }}
             tintColor={colors.gold}
@@ -195,9 +228,9 @@ export default function Profile() {
           topInset={headerHeight}
           aside={
             status === 'CONFIRMED' ? (
-              <CoverAside title="You’re going" text="Can’t make it? Give your place back on the night’s page." align={wide ? 'right' : 'left'} />
+              <CoverAside title="You’re going" text="You’ll also leave the night’s chat if you give your place back." link={giveBack(true)} align={wide ? 'right' : 'left'} />
             ) : status === 'WAITLISTED' ? (
-              <CoverAside title="You’re on the waiting list" align={wide ? 'right' : 'left'} />
+              <CoverAside title="You’re on the waiting list" link={giveBack(false)} align={wide ? 'right' : 'left'} />
             ) : null
           }
         >
@@ -231,15 +264,12 @@ export default function Profile() {
           </NightBand>
 
           {been.length ? (
-            <NightBand
-              title="Nights you’ve been to"
-              sub={`${inWords(beenCount)} since you joined. Open one for its photos.`}
-            >
+            <NightBand title="Nights you’ve been to" sub={`${inWords(beenCount)} since you joined. Open one for its photos.`}>
               <CoverShelf
                 gutter={gutter}
                 width={wide ? 160 : 132}
                 items={been.map((e) => ({ event: e, date: shelfDate(e, now), detail: photosLine(e.photoCount) }))}
-                onOpen={(e) => router.push(`/gallery/${e.id}`)}
+                hrefFor={(e) => galleryHref(e.id, TAB)}
               />
             </NightBand>
           ) : null}
@@ -248,25 +278,27 @@ export default function Profile() {
             <View style={styles.me}>
               <Pressable onPress={changeAvatar} disabled={uploading} accessibilityRole="button" accessibilityLabel="Change your photo" style={styles.meAvatar}>
                 <Avatar name={user.name} uri={user.avatarUrl} size={88} ring />
-                <Text style={styles.avatarHint}>{uploading ? 'Uploading…' : user.avatarUrl ? 'Change' : 'Add a photo'}</Text>
+                <ThemedText variant="footnote" tone="gold" weight="600">
+                  {uploading ? 'Uploading…' : user.avatarUrl ? 'Change' : 'Add a photo'}
+                </ThemedText>
               </Pressable>
               <View style={styles.meText}>
-                <Text style={styles.meName}>{user.name}</Text>
-                {user.memberSince ? <Text style={styles.muted}>A member since {memberSince(user.memberSince)}.</Text> : null}
-                {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : <Text style={styles.muted}>No bio yet.</Text>}
+                <ThemedText variant="title3">{user.name}</ThemedText>
+                {user.memberSince ? <ThemedText variant="subhead" tone="muted">A member since {memberSince(user.memberSince)}.</ThemedText> : null}
+                {user.bio ? <ThemedText variant="callout">{user.bio}</ThemedText> : <ThemedText variant="subhead" tone="muted">No bio yet.</ThemedText>}
                 {user.instagram ? (
-                  <Text style={styles.muted}>
+                  <ThemedText variant="subhead" tone="muted">
                     On Instagram as{' '}
-                    <Text style={styles.link} onPress={() => openInstagram(user.instagram)} accessibilityRole="link">
+                    <ThemedText variant="subhead" tone="gold" weight="600" onPress={() => openInstagram(user.instagram)} accessibilityRole="link">
                       @{user.instagram.handle}
-                    </Text>
-                  </Text>
+                    </ThemedText>
+                  </ThemedText>
                 ) : null}
               </View>
             </View>
             <View style={styles.buttons}>
-              <Button title="Edit your bio" variant="outline" onPress={() => router.push('/edit-profile')} style={styles.smallButton} />
-              <Button title="See your profile" variant="ghost" onPress={() => router.push(`/member/${user.id}`)} style={styles.smallButton} />
+              <Button title="Edit photo and bio" variant="outline" size="sm" onPress={() => router.push('/edit-profile')} style={styles.start} />
+              <Button title="See your profile" variant="ghost" size="sm" onPress={() => router.push(`/member/${user.id}`)} style={styles.start} />
             </View>
           </Section>
 
@@ -274,7 +306,7 @@ export default function Profile() {
             <Detail label="Name" value={[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name} onChange={() => router.push('/edit-profile')} />
             <Detail label="Email" value={user.email} />
             <Detail label="Phone" value={user.phoneNumber || 'Not added'} onChange={() => router.push('/edit-profile')} />
-            <Detail label="Best way to reach you" value={user.preferredContactMethod || 'Not added'} onChange={() => router.push('/edit-profile')} />
+            <Detail label="Other way to reach you" value={user.preferredContactMethod || 'Not added'} onChange={() => router.push('/edit-profile')} />
             <Detail
               label="Reference photo"
               value="A clear photo that shows your face, or something that makes you easy to recognise. Only the team sees it."
@@ -284,52 +316,55 @@ export default function Profile() {
           </Section>
 
           <Section title="Photography notice" sub="We take photos and video at every night. The notice explains how we use them.">
-            <Text style={styles.line}>
+            <ThemedText variant="callout">
               {user.photoNoticeAgreedAt
                 ? `You agreed on ${longDate(user.photoNoticeAgreedAt)}. `
-                : 'You haven’t agreed to it yet; we’ll ask when you next book a night. '}
-              <Text style={styles.link} onPress={() => router.push('/info/photography')} accessibilityRole="link">
+                : 'You haven’t agreed to it yet; we’ll ask the next time you say you’re coming. '}
+              <ThemedText variant="callout" tone="gold" weight="600" onPress={() => router.push('/info/photography')} accessibilityRole="link">
                 {user.photoNoticeAgreedAt ? 'Read it again' : 'Read it'}
-              </Text>
-            </Text>
+              </ThemedText>
+            </ThemedText>
           </Section>
 
-          <Section title="Community terms" sub="The five things every member agrees to: consent first, a welcoming room, no hate, respect for privacy, and the guidelines.">
+          <Section title="Community terms" sub="What every member agrees to, so the nights and the chats stay welcoming.">
             {user.termsAgreed === false ? (
               <>
-                <Text style={styles.line}>The terms have changed since you last agreed. Please read them before you book your next night.</Text>
-                <Button title="Read and agree" onPress={() => router.push('/info/guidelines?accept=1')} style={styles.smallButton} />
+                <ThemedText variant="callout">The terms have changed since you last agreed. Please read them before your next night.</ThemedText>
+                <Button title="Read and agree" size="sm" onPress={() => router.push('/info/guidelines?accept=1')} style={styles.start} />
               </>
             ) : (
-              <Text style={styles.line}>
+              <ThemedText variant="callout">
                 {user.termsSignedAt ? `You agreed to them on ${longDate(user.termsSignedAt)}. ` : 'You’ve agreed to them. '}
-                <Text style={styles.link} onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
+                <ThemedText variant="callout" tone="gold" weight="600" onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
                   Read them again
-                </Text>
-              </Text>
+                </ThemedText>
+              </ThemedText>
             )}
           </Section>
 
           <Section title="Your account" sub={`Signed in as ${user.email}.`}>
-            <View style={styles.buttons}>
-              {user.isAdmin ? <Button title="Admin" variant="outline" onPress={() => router.push('/admin')} style={styles.smallButton} /> : null}
-              <Button title="Sign out" variant="outline" onPress={confirmSignOut} style={styles.smallButton} />
+            <View style={styles.setting}>
+              <NativeSwitch label="Emails about nights and club news" value={emailNews} onValueChange={changeEmailNews} disabled={savingEmail} />
+              <ThemedText variant="footnote" tone="muted">
+                New nights, reminders before the ones you’re going to, and the odd bit of club news. Account emails, like password resets, always come.
+              </ThemedText>
             </View>
-            <Text style={[styles.muted, styles.leaving]}>
-              Leaving the club?{' '}
-              <Text style={styles.danger} onPress={() => router.push('/delete-account')} accessibilityRole="link">
-                Delete your account
-              </Text>
-              . This removes your profile and your messages, and it can’t be undone.
-            </Text>
-            <Text style={styles.muted}>
-              <Text style={styles.link} onPress={() => router.push('/info/privacy')} accessibilityRole="link">
-                Privacy policy
-              </Text>
-            </Text>
+            <View style={styles.rows}>
+              <Row label="Change password" symbol="key" onPress={() => router.push('/change-password')} />
+              {user.isAdmin ? <Row label="Admin" symbol="shield.lefthalf.filled" onPress={() => router.push('/admin')} /> : null}
+              <Row label="Privacy policy" symbol="hand.raised" onPress={() => router.push('/info/privacy')} />
+              <Row label="Sign out" symbol="rectangle.portrait.and.arrow.right" onPress={confirmSignOut} />
+            </View>
+          </Section>
+
+          <Section title="Leaving the club?" sub="This removes your profile, your places at nights and your photos. Messages you’ve sent stay in chats without your name. It can’t be undone.">
+            <View style={styles.rows}>
+              <Row label="Delete your account" symbol="trash" danger onPress={() => router.push('/delete-account')} />
+            </View>
           </Section>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      <ScrollEdgeFade edge={edge} height={headerHeight + space.xl} />
     </>
   );
 }
@@ -337,10 +372,14 @@ export default function Profile() {
 function Section({ title, sub, children }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle} accessibilityRole="header">
+      <ThemedText variant="title2" accessibilityRole="header">
         {title}
-      </Text>
-      {sub ? <Text style={styles.sectionSub}>{sub}</Text> : null}
+      </ThemedText>
+      {sub ? (
+        <ThemedText variant="subhead" tone="muted" style={styles.sectionSub}>
+          {sub}
+        </ThemedText>
+      ) : null}
       <View style={styles.sectionBody}>{children}</View>
     </View>
   );
@@ -351,51 +390,70 @@ function Detail({ label, value, onChange, action = 'Change' }) {
   return (
     <View style={styles.detail}>
       <View style={styles.detailText}>
-        <Text style={styles.detailLabel}>{label}</Text>
-        <Text style={styles.detailValue} selectable>
+        <ThemedText variant="subhead" tone="muted">
+          {label}
+        </ThemedText>
+        <ThemedText variant="callout" selectable>
           {value}
-        </Text>
+        </ThemedText>
       </View>
       {onChange ? (
         <Pressable onPress={onChange} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${action} ${label.toLowerCase()}`}>
-          <Text style={styles.detailAction}>{action}</Text>
+          <ThemedText variant="subhead" tone="gold" weight="600">
+            {action}
+          </ThemedText>
         </Pressable>
       ) : null}
     </View>
   );
 }
 
+// A full-width row that does one thing: its own line, so it can't be
+// mistaken for the row next to it.
+function Row({ label, symbol, danger = false, onPress }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+      <Icon name={symbol} size={18} color={danger ? colors.danger : colors.gold} style={styles.rowIcon} />
+      <ThemedText variant="body" tone={danger ? 'danger' : 'default'} style={styles.flex}>
+        {label}
+      </ThemedText>
+      <Icon name="chevron.right" size={14} color={colors.textFaint} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   scroll: { paddingBottom: 140 },
-  content: { gap: 40, paddingTop: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 44, alignSelf: 'center' },
-  section: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(247, 244, 237, 0.14)', paddingTop: 28, gap: 6 },
-  sectionTitle: { color: colors.text, fontSize: 22, fontWeight: '600' },
-  sectionSub: { color: colors.textMuted, fontSize: 15, lineHeight: 22 },
+  content: { gap: space.xxxl, paddingTop: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center' },
+  flex: { flex: 1 },
+  section: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline, paddingTop: 28, gap: space.xs + space.xxs },
+  sectionSub: { lineHeight: 22 },
   sectionBody: { marginTop: space.md, gap: space.md },
   me: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
-  meAvatar: { alignItems: 'center', gap: 6 },
-  avatarHint: { color: colors.gold, fontSize: 13, fontWeight: '600' },
-  meText: { flex: 1, gap: 6 },
-  meName: { color: colors.text, fontSize: 19, fontWeight: '600' },
-  bio: { color: colors.text, fontSize: 16, lineHeight: 24 },
-  muted: { color: colors.textMuted, fontSize: 15, lineHeight: 22 },
-  link: { color: colors.gold, fontWeight: '600' },
-  danger: { color: '#f2b8a8', fontWeight: '600' },
-  line: { color: colors.text, fontSize: 16, lineHeight: 24 },
+  meAvatar: { alignItems: 'center', gap: space.xs + space.xxs },
+  meText: { flex: 1, gap: space.xs + space.xxs },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  smallButton: { minHeight: 42, paddingHorizontal: 20, alignSelf: 'flex-start' },
-  leaving: { marginTop: space.sm },
+  start: { alignSelf: 'flex-start' },
+  setting: { gap: space.xs + space.xxs, paddingBottom: space.xs },
   detail: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    paddingVertical: 12,
+    paddingVertical: space.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(247, 244, 237, 0.08)'
+    borderTopColor: colors.hairlineFaint
   },
-  detailText: { flex: 1, gap: 2 },
-  detailLabel: { color: colors.textMuted, fontSize: 14 },
-  detailValue: { color: colors.text, fontSize: 16, lineHeight: 22 },
-  detailAction: { color: colors.gold, fontSize: 15, fontWeight: '600' }
+  detailText: { flex: 1, gap: space.xxs },
+  rows: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairlineFaint },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 52,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairlineFaint
+  },
+  rowPressed: { opacity: 0.7 },
+  rowIcon: { width: 22, height: 22 }
 });

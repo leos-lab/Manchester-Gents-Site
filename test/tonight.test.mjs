@@ -13,7 +13,9 @@ import {
   clockTime,
   venueShortName,
   nightName,
-  daysUntil
+  daysUntil,
+  dayLabel,
+  FAR_AHEAD_DAYS
 } from '../lib/tonight.js';
 
 // Thursday 14 January 2027, 7pm (GMT).
@@ -88,6 +90,31 @@ test('announced: weeks before, counted in words', () => {
   );
   const sameYear = nightSentence(january, at('2027-01-01T10:00:00Z'));
   assert.equal(sameYear.sub, 'Thursday 14 January at The Lodge, Spinningfields, from seven.');
+});
+
+test('announced more than a month ahead: the date, not a countdown', () => {
+  assert.equal(FAR_AHEAD_DAYS, 30);
+  // 31 days before (14 December 2026): next year, so with the year.
+  const far = nightSentence(january, at('2026-12-14T10:00:00Z'), { firstName: 'Alfie' });
+  assert.equal(far.phase, 'announced');
+  assert.equal(far.sentence, 'Next: the January Social, Thursday 14 January 2027.');
+  assert.equal(far.sub, 'At The Lodge, Spinningfields, from seven.');
+  // Same year, months ahead.
+  const summer = { title: 'Summer Garden Party', location: null, startTime: '2027-07-22T18:30:00Z' };
+  const s = nightSentence(summer, at('2027-04-01T10:00:00Z'));
+  assert.equal(s.sentence, 'Next: the Summer Garden Party, Thursday 22 July.');
+  assert.equal(s.sub, 'From half past seven.');
+  // 30 days is still a countdown.
+  assert.equal(nightSentence(january, at('2026-12-15T10:00:00Z')).sentence, '30 days until the January Social.');
+});
+
+test('day labels: weekday with no comma, the year only when it isn’t this year', () => {
+  const now = at('2027-01-01T10:00:00Z');
+  assert.equal(dayLabel('2027-01-14T19:00:00Z', { now }), 'Thursday 14 January');
+  assert.equal(dayLabel('2030-01-01T19:00:00Z', { now }), 'Tuesday 1 January 2030');
+  assert.equal(dayLabel('2027-01-14T19:30:00Z', { now, time: true }), 'Thursday 14 January, 7.30pm');
+  assert.equal(dayLabel('2027-07-08T18:00:00Z', { now, time: true }), 'Thursday 8 July, 7pm');
+  assert.equal(dayLabel(null), '');
 });
 
 test('this week: within six days, not yet tonight', () => {

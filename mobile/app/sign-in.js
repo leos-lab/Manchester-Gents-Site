@@ -1,26 +1,38 @@
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Image } from 'expo-image';
+import { useHeaderHeight } from 'expo-router/react-navigation';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../src/context/AuthContext';
+import { useContent } from '../src/lib/content';
+import { clubCoverFromHero } from '../src/lib/cover';
 import { Button } from '../src/components/Button';
-import { Content } from '../src/components/Content';
-import { colors, fonts, radius, space } from '../src/theme';
-import { useKeyboardDone } from '../src/components/KeyboardDone';
+import { Field } from '../src/components/Form';
+import { ThemedText } from '../src/components/ThemedText';
+import { CoverImage, NightSentence, NightSub } from '../src/components/night';
+import { colors, space, MAX_CONTENT_WIDTH } from '../src/theme';
 
+// Signing in, as on the website: the club's cover with "Good to see you
+// again.", then the form with labels that stay visible while typing. The
+// scroll view makes room for the keyboard itself (a keyboard-avoiding view
+// moved the fields under the finger as the keyboard opened).
 export default function SignIn() {
-  const keyboard = useKeyboardDone();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
+  const { width, height } = useWindowDimensions();
+  const { content } = useContent();
   const { signIn } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const passwordRef = useRef(null);
+  const side = { paddingLeft: space.gutter + insets.left, paddingRight: space.gutter + insets.right };
 
   const submit = async () => {
     if (!identifier.trim() || !password) {
-      setError('Enter your email or Instagram handle and password.');
+      setError('Enter your email or Instagram username, and your password.');
       return;
     }
     setBusy(true);
@@ -35,81 +47,73 @@ export default function SignIn() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Content style={styles.content}>
-          <Image source={require('../assets/images/splash-icon.png')} style={styles.logo} contentFit="contain" />
-          <Text style={styles.title}>Manchester Gents</Text>
-          <Text style={styles.subtitle}>Suited socials, good drinks, easy conversation.</Text>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.scroll}
+      contentInsetAdjustmentBehavior="never"
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
+      <View style={[styles.band, side, { paddingTop: headerHeight + space.xxl, minHeight: Math.min(height * 0.42, 380) }]}>
+        <CoverImage cover={clubCoverFromHero(content?.hero)} seed="sign-in" tone="band" tall={width < height} />
+        <NightSentence size={width >= 600 ? 56 : 44}>Good to see you again.</NightSentence>
+        <NightSub style={styles.sub}>Sign in to see what’s on and say hello in the chat.</NightSub>
+      </View>
 
-          <View style={styles.form}>
-            <TextInput
-              {...keyboard.inputProps}
-              style={styles.input}
-              placeholder="Email or Instagram handle"
-              placeholderTextColor={colors.textFaint}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="username"
-              textContentType="username"
-              keyboardType="email-address"
-              value={identifier}
-              onChangeText={setIdentifier}
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => passwordRef.current?.focus()}
-            />
-            {keyboard.bar}
-            <TextInput
-              ref={passwordRef}
-              {...keyboard.inputProps}
-              style={styles.input}
-              placeholder="Password"
-              placeholderTextColor={colors.textFaint}
-              secureTextEntry
-              autoComplete="current-password"
-              textContentType="password"
-              value={password}
-              onChangeText={setPassword}
-              returnKeyType="go"
-              onSubmitEditing={submit}
-            />
-            {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-            <Button title="Sign in" onPress={submit} loading={busy} />
-            <Button title="Forgot password?" variant="ghost" onPress={() => router.push('/forgot-password')} />
-          </View>
-
-          <Text style={styles.footer}>
-            New here?{' '}
-            <Text style={styles.link} onPress={() => router.replace('/register')} accessibilityRole="link">
-              Join the club
-            </Text>
-          </Text>
-        </Content>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      <View style={[styles.form, side, { paddingBottom: insets.bottom + space.xxl }]}>
+        <Field
+          label="Email or Instagram username"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username"
+          textContentType="username"
+          keyboardType="email-address"
+          value={identifier}
+          onChangeText={(value) => {
+            setIdentifier(value);
+            if (error) setError(null);
+          }}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+        />
+        <Field
+          ref={passwordRef}
+          label="Password"
+          secureTextEntry
+          autoComplete="current-password"
+          textContentType="password"
+          value={password}
+          onChangeText={(value) => {
+            setPassword(value);
+            if (error) setError(null);
+          }}
+          returnKeyType="go"
+          onSubmitEditing={submit}
+        />
+        {error ? (
+          <ThemedText variant="subhead" tone="danger" accessibilityLiveRegion="polite" selectable>
+            {error}
+          </ThemedText>
+        ) : null}
+        <Button title="Sign in" onPress={submit} loading={busy} />
+        <Button title="Forgot your password?" variant="ghost" onPress={() => router.push('/forgot-password')} />
+        <ThemedText variant="subhead" tone="muted" style={styles.footer}>
+          New here?{' '}
+          <ThemedText variant="subhead" tone="gold" weight="600" onPress={() => router.replace('/register')} accessibilityRole="link">
+            Join the club
+          </ThemedText>
+        </ThemedText>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.navy },
-  scroll: { flexGrow: 1, justifyContent: 'center', padding: space.xl },
-  content: { maxWidth: 440, alignItems: 'stretch' },
-  logo: { width: 120, height: 120, alignSelf: 'center', marginBottom: space.lg },
-  title: { color: colors.gold, fontFamily: fonts.heading, fontSize: 42, textAlign: 'center' },
-  subtitle: { color: colors.textMuted, fontSize: 16, textAlign: 'center', marginTop: space.sm },
-  form: { marginTop: space.xxl, gap: space.md },
-  input: {
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    color: colors.text,
-    fontSize: 17,
-    paddingHorizontal: space.lg,
-    paddingVertical: 15
-  },
-  error: { color: colors.danger, fontSize: 15, textAlign: 'center' },
-  footer: { color: colors.textMuted, textAlign: 'center', marginTop: space.xxl, fontSize: 15 },
-  link: { color: colors.gold, fontWeight: '600' }
+  screen: { flex: 1, backgroundColor: colors.navy },
+  scroll: { flexGrow: 1 },
+  band: { justifyContent: 'flex-end', overflow: 'hidden', paddingBottom: space.lg },
+  sub: { marginBottom: 0 },
+  form: { gap: space.md, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', paddingTop: space.lg },
+  footer: { textAlign: 'center', marginTop: space.lg }
 });

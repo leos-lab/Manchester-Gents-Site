@@ -62,6 +62,14 @@ export const api = {
   me: ({ token } = {}) => request('/api/v1/me', token ? { token } : undefined),
   updateMe: (changes) => request('/api/v1/me', { method: 'PATCH', body: changes }),
   deleteAccount: (password) => request('/api/v1/me', { method: 'DELETE', body: { password } }),
+  // { changed, token }: a fresh app token for this device (others are signed out).
+  changePassword: (currentPassword, newPassword) =>
+    request('/api/profile/password', { method: 'POST', body: { currentPassword, newPassword } }),
+  // Reporting a member, a gallery photo or a group chat to the team (chat
+  // messages are reported through the chat server). 409 if already reported.
+  //   kind: 'member' | 'photo' | 'room'
+  report: ({ kind, targetId, eventId, reason }) =>
+    request('/api/v1/reports', { method: 'POST', body: { kind, targetId, ...(eventId ? { eventId } : {}), reason } }),
 
   events: (scope = 'upcoming') => request(`/api/v1/events?scope=${enc(scope)}`),
   event: (id) => request(`/api/v1/events/${enc(id)}`),

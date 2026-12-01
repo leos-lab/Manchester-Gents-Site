@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api } from '../src/lib/api';
@@ -9,7 +9,7 @@ import { useAuth } from '../src/context/AuthContext';
 import { Button } from '../src/components/Button';
 import { Content } from '../src/components/Content';
 import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
-import { colors, fonts, radius, space } from '../src/theme';
+import { colors, radius, space, type } from '../src/theme';
 
 const STEPS = ['About you', 'Staying in touch', 'Reference photo', 'Profile photo', 'Guidelines'];
 const HANDLE = /^[a-z0-9_.]{2,30}$/i;
@@ -41,26 +41,41 @@ export default function Register() {
   const [avatar, setAvatar] = useState(null); // { uri, ref }
   const [agreed, setAgreed] = useState({});
   const [noticeAgreed, setNoticeAgreed] = useState(false);
-  const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+  const [adult, setAdult] = useState(false);
 
-  const validate = () => {
+  // Each red error goes as soon as its field is right (not only on Continue).
+  const set = (key) => (value) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    const now = problems(step, next);
+    setErrors((shown) => {
+      const kept = Object.fromEntries(Object.entries(shown).filter(([k]) => k === 'photo' || k === 'avatar' || now[k]));
+      return Object.keys(kept).length === Object.keys(shown).length ? shown : kept;
+    });
+  };
+
+  // The step's field errors for these values ({ field: message }).
+  const problems = (at, values) => {
     const e = {};
-    if (step === 0) {
+    const form = values;
+    if (at === 0) {
       if (!form.firstName.trim()) e.firstName = 'Please provide your first name.';
       if (!form.lastName.trim()) e.lastName = 'Please provide your last name.';
       if (!form.shareFirstName && !form.preferredName.trim()) e.preferredName = 'Add the name you’d like members to see.';
       if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Enter a valid email address.';
       if (form.password.length < 8) e.password = 'Use at least 8 characters.';
     }
-    if (step === 1) {
+    if (at === 1) {
       if (form.hasInstagram && !HANDLE.test(form.instagramHandle.trim().replace(/^@/, ''))) {
         e.instagramHandle = 'Enter your Instagram username.';
       }
-      if (!form.hasInstagram && form.preferredContactMethod.trim().length < 3) {
-        e.preferredContactMethod = 'Let us know how to reach you.';
-      }
       if (form.phoneNumber.trim() && form.phoneNumber.replace(/\D/g, '').length < 7) e.phoneNumber = 'At least 7 digits.';
     }
+    return e;
+  };
+
+  const validate = () => {
+    const e = problems(step, form);
     if (step === 2 && !photo?.ref) e.photo = 'Please add a reference photo.';
     if (step === 3 && !avatarChoice) e.avatar = 'Choose a profile photo, or tap Not now.';
     if (step === 3 && avatarChoice === 'upload' && !avatar?.ref) e.avatar = 'Add your profile photo, or choose another option.';
@@ -105,7 +120,7 @@ export default function Register() {
   };
 
   const guidelines = content?.guidelines || [];
-  const allAgreed = guidelines.length > 0 && guidelines.every((g) => agreed[g.key]) && noticeAgreed;
+  const allAgreed = guidelines.length > 0 && guidelines.every((g) => agreed[g.key]) && noticeAgreed && adult;
 
   const submit = async () => {
     setBusy(true);
@@ -120,14 +135,15 @@ export default function Register() {
         password: form.password,
         hasInstagram: form.hasInstagram,
         instagramHandle: form.hasInstagram ? handle : null,
-        preferredContactMethod: form.hasInstagram ? null : form.preferredContactMethod.trim(),
+        preferredContactMethod: form.hasInstagram ? null : form.preferredContactMethod.trim() || null,
         phoneNumber: form.phoneNumber.trim() || null,
         profilePhotoUrl: photo.ref,
         profilePhotoOriginalUrl: photo.ref,
         avatarChoice,
         avatarPhotoUrl: avatarChoice === 'upload' ? avatar.ref : null,
         ...Object.fromEntries(guidelines.map((g) => [g.key, true])),
-        photoNoticeAgreed: true
+        photoNoticeAgreed: true,
+        ageConfirmed: true
       });
     } catch (e) {
       Alert.alert('Couldn’t create your account', e.message);
@@ -149,7 +165,7 @@ export default function Register() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={styles.flex} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled">
         <Content style={styles.content}>
           <View style={styles.progress} accessibilityLabel={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}>
@@ -157,7 +173,9 @@ export default function Register() {
               <View key={s} style={[styles.progressBar, i <= step && styles.progressDone]} />
             ))}
           </View>
-          <Text style={styles.title}>{STEPS[step]}</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            {STEPS[step]}
+          </Text>
 
           {step === 0 ? (
             <>
@@ -166,36 +184,48 @@ export default function Register() {
                 <Field style={styles.flex} label="Last name" value={form.lastName} onChangeText={set('lastName')} autoComplete="family-name" textContentType="familyName" error={errors.lastName} />
               </View>
               <ToggleRow
-                title="Show my real name"
-                description="Members see your first and last name. Turn off to show only a preferred name."
+                title="Show my full name to members"
+                description="Off: members see only your preferred name."
                 value={form.shareFirstName}
                 onValueChange={set('shareFirstName')}
               />
-              <Field label="Preferred name" hint="Optional unless you hide your real name." value={form.preferredName} onChangeText={set('preferredName')} error={errors.preferredName} />
-              <Field label="Email" value={form.email} onChangeText={set('email')} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" error={errors.email} />
-              <Field label="Password" value={form.password} onChangeText={set('password')} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={errors.password} />
+              {form.shareFirstName ? null : (
+                <Field label="Preferred name" hint="The name members see." value={form.preferredName} onChangeText={set('preferredName')} error={errors.preferredName} />
+              )}
+              <Field
+                label="Email"
+                hint="We’ll email you about your nights and club news. Turn it off any time in your profile."
+                value={form.email}
+                onChangeText={set('email')}
+                autoCapitalize="none"
+                autoComplete="email"
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                error={errors.email}
+              />
+              <Field label="Password" hint="At least 8 characters." value={form.password} onChangeText={set('password')} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={errors.password} />
             </>
           ) : step === 1 ? (
             <>
               <ToggleRow
                 title="I’m on Instagram"
-                description="We use your handle to recognise you. Not on Instagram? Tell us how to reach you instead."
+                description="We use your username to recognise you. Not on Instagram? That’s fine: we’ll reach you by email."
                 value={form.hasInstagram}
                 onValueChange={set('hasInstagram')}
               />
               {form.hasInstagram ? (
                 <Field label="Instagram username" placeholder="@yourhandle" value={form.instagramHandle} onChangeText={set('instagramHandle')} autoCapitalize="none" autoCorrect={false} error={errors.instagramHandle} />
               ) : (
-                <Field label="How should we reach you?" placeholder="e.g. WhatsApp on my number below" value={form.preferredContactMethod} onChangeText={set('preferredContactMethod')} error={errors.preferredContactMethod} />
+                <Field label="Other way to reach you (optional), for example WhatsApp" value={form.preferredContactMethod} onChangeText={set('preferredContactMethod')} error={errors.preferredContactMethod} />
               )}
               <Field label="Phone number" hint="Optional." value={form.phoneNumber} onChangeText={set('phoneNumber')} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" error={errors.phoneNumber} />
             </>
           ) : step === 2 ? (
             <>
               <Text style={styles.text}>
-                A clear photo that shows your face, or something that makes you easy to recognise. Suit or no suit, either is fine. The team uses it to
-                recognise you if there’s ever a question about a photo or a review. Only the team sees it. Next, you
-                choose a public photo.
+                A clear photo that shows your face, or something that makes you easy to recognise. Suit or no suit, either is fine. Only the
+                organisers see it: it helps us find you in a night’s photos, for example if you ask us to take one down. Next, you choose a
+                public photo.
               </Text>
               <Pressable onPress={choosePhoto} disabled={busy} style={styles.photo} accessibilityRole="button" accessibilityLabel={photo ? 'Change reference photo' : 'Add reference photo'}>
                 {photo ? <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
@@ -245,7 +275,13 @@ export default function Register() {
             </>
           ) : (
             <>
-              <Text style={styles.text}>Please read and agree to each of these. They’re what keeps our socials safe and welcoming.</Text>
+              <Text style={styles.text}>Please read and agree to each of these. They’re what keeps the nights and the chats safe and welcoming.</Text>
+              <ToggleRow
+                title="18 or over"
+                description="I’m 18 or over. Manchester Gents nights and this app are for adults only."
+                value={adult}
+                onValueChange={setAdult}
+              />
               {guidelines.map((g) => (
                 <ToggleRow
                   key={g.key}
@@ -268,7 +304,7 @@ export default function Register() {
               ) : null}
               <Text style={styles.small}>
                 By joining you agree to our{' '}
-                <Text style={styles.link} onPress={() => router.push('/info/privacy')}>
+                <Text style={styles.link} onPress={() => router.push('/info/privacy')} accessibilityRole="link">
                   privacy policy
                 </Text>
                 .
@@ -297,17 +333,18 @@ const styles = StyleSheet.create({
   progress: { flexDirection: 'row', gap: space.xs },
   progressBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.card },
   progressDone: { backgroundColor: colors.gold },
-  title: { color: colors.gold, fontFamily: fonts.heading, fontSize: 34 },
+  title: { ...type.title1, color: colors.text },
   row: { flexDirection: 'row', gap: space.md },
-  text: { color: colors.text, fontSize: 16, lineHeight: 23 },
-  small: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
+  text: { ...type.callout, color: colors.text },
+  small: { ...type.subhead, lineHeight: 20, color: colors.textMuted },
   link: { color: colors.gold, fontWeight: '600' },
-  error: { color: colors.danger, fontSize: 14 },
+  error: { ...type.subhead, color: colors.danger },
   photo: {
     width: 200,
     height: 200,
     alignSelf: 'center',
     borderRadius: radius.lg,
+    borderCurve: 'continuous',
     overflow: 'hidden',
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -316,8 +353,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     padding: space.md
   },
-  photoLabel: { color: colors.gold, fontWeight: '600', fontSize: 15, marginBottom: 72 },
-  photoLabelOnImage: { marginBottom: 0, backgroundColor: 'rgba(20, 29, 41, 0.7)', paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, overflow: 'hidden' },
+  photoLabel: { ...type.subhead, color: colors.gold, fontWeight: '600', marginBottom: 72 },
+  photoLabelOnImage: { marginBottom: 0, backgroundColor: colors.scrim, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, overflow: 'hidden' },
   avatar: { width: 120, height: 120, borderRadius: 60, alignSelf: 'center', borderWidth: 2, borderColor: colors.gold },
   choices: { gap: space.md },
   actions: { gap: space.sm, marginTop: space.md }

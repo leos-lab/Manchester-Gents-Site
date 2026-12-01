@@ -1,7 +1,7 @@
-import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { api } from './api';
+import { colors } from '../theme';
 import { EAS_PROJECT_ID } from '../config';
 
 // SDK 58 shows foreground notifications by default; we hide chat pushes for
@@ -29,11 +29,11 @@ let registeredToken = null;
 // Asks permission (once) and registers this phone for chat/announcement pushes.
 export async function registerForPush() {
   if (!Device.isDevice) return null; // simulators can't receive pushes
-  if (Platform.OS === 'android') {
+  if (process.env.EXPO_OS === 'android') {
     await Notifications.setNotificationChannelAsync('chat', {
       name: 'Chats and announcements',
       importance: Notifications.AndroidImportance.HIGH,
-      lightColor: '#ffd460'
+      lightColor: colors.gold
     });
   }
   const current = await Notifications.getPermissionsAsync();
@@ -47,7 +47,7 @@ export async function registerForPush() {
     return null;
   }
   const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });
-  await api.registerPushToken(token, Platform.OS);
+  await api.registerPushToken(token, process.env.EXPO_OS);
   registeredToken = token;
   return token;
 }

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { useAuth } from '../src/context/AuthContext';
 import { Button } from '../src/components/Button';
-import { colors, radius, space } from '../src/theme';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { colors, radius, space, type } from '../src/theme';
 import { useSheetPadding } from '../src/lib/layout';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
 
@@ -33,13 +34,15 @@ export default function DeleteAccount() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, useSheetPadding(space.xl)]} keyboardShouldPersistTaps="handled">
+      <SheetCancel />
       <Text style={styles.text}>
-        Deleting your account removes your profile, your RSVPs, your photos and your place in event chats. Messages you’ve sent stay in
-        chats without your name.
+        This removes your profile, your places at nights and your photos. Messages you’ve sent stay in chats without your name. It can’t be undone.
       </Text>
+      <Text style={styles.hint}>Enter your password to confirm it’s you.</Text>
       <TextInput
           {...keyboard.inputProps}
         style={styles.input}
+        accessibilityLabel="Your password"
         placeholder="Your password"
         placeholderTextColor={colors.textFaint}
         secureTextEntry
@@ -56,6 +59,7 @@ export default function DeleteAccount() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.xl, gap: space.xl },
-  text: { color: colors.text, fontSize: 16, lineHeight: 23 },
-  input: { backgroundColor: colors.card, borderRadius: radius.md, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 13 }
+  text: { ...type.callout, color: colors.text },
+  hint: { ...type.subhead, color: colors.textMuted, marginBottom: -space.md },
+  input: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', color: colors.text, ...type.callout, paddingHorizontal: space.lg, paddingVertical: 13 }
 });

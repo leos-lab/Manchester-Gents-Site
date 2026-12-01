@@ -12,7 +12,7 @@ import { registerForPush, notificationPath } from '../src/lib/push';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
 import { useMaintenanceRecoveries } from '../src/lib/maintenance';
-import { stackScreenOptions, sheetOptions } from '../src/navigation';
+import { chatScreenOptions, stackScreenOptions, sheetOptions } from '../src/navigation';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -61,7 +61,10 @@ function Navigator() {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="event/[id]" options={{ title: '' }} />
-        <Stack.Screen name="chat/[roomId]" options={{ title: 'Chat' }} />
+        {/* A chat is an inverted list: under a see-through header, iOS's
+            scroll-edge blur covered every message and the title sat on top of
+            them. Chats get a solid navy header and no edge effects. */}
+        <Stack.Screen name="chat/[roomId]" options={{ title: 'Chat', ...chatScreenOptions }} />
         <Stack.Screen name="member/[id]" options={{ title: '' }} />
         <Stack.Screen name="members" options={{ title: 'Members' }} />
         <Stack.Screen name="gallery/[eventId]" options={{ title: 'Photos' }} />
@@ -71,11 +74,16 @@ function Navigator() {
         <Stack.Screen name="whats-new" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="new-group" options={{ ...sheetOptions, title: 'New group' }} />
-        <Stack.Screen name="rsvp" options={{ ...sheetOptions, title: 'Before you RSVP' }} />
+        <Stack.Screen name="rsvp" options={{ ...sheetOptions, title: 'Before you come' }} />
+        <Stack.Screen name="change-password" options={{ ...sheetOptions, title: 'Change password' }} />
+        {/* Reporting a member, photo, group or message (a reason, then send). */}
+        <Stack.Screen name="report" options={{ ...sheetOptions, title: 'Report', sheetAllowedDetents: [0.75, 1] }} />
+        {/* Who to credit for photos being added to a night's gallery. */}
+        <Stack.Screen name="upload-credit" options={{ ...sheetOptions, title: 'Add photos', sheetAllowedDetents: [0.5, 1] }} />
         <Stack.Screen name="chat-info" options={{ title: '' }} />
         <Stack.Screen
           name="photos"
-          options={{ presentation: 'fullScreenModal', title: '', headerTransparent: true, contentStyle: { backgroundColor: '#000' } }}
+          options={{ presentation: 'fullScreenModal', title: '', headerTransparent: true, contentStyle: { backgroundColor: colors.black } }}
         />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>

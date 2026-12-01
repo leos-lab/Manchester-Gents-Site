@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from './Button';
 import { checkHealth, leaveMaintenance, useMaintenance } from '../lib/maintenance';
-import { colors, fonts, space } from '../theme';
+import { colors, space, type } from '../theme';
 
 const POLL_MS = 20000;
 
@@ -64,8 +64,8 @@ const styles = StyleSheet.create({
     gap: space.md
   },
   logo: { width: 88, height: 88, marginBottom: space.md },
-  title: { color: colors.gold, fontFamily: fonts.heading, fontSize: 32, textAlign: 'center' },
-  message: { color: colors.text, fontSize: 17, lineHeight: 24, textAlign: 'center', maxWidth: 420 },
-  hint: { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
+  title: { ...type.displayM, color: colors.gold, textAlign: 'center' },
+  message: { ...type.body, color: colors.text, lineHeight: 24, textAlign: 'center', maxWidth: 420 },
+  hint: { ...type.subhead, color: colors.textMuted, textAlign: 'center' },
   buttonRow: { marginTop: space.lg, width: '100%', maxWidth: 320 }
 });

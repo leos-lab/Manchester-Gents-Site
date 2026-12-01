@@ -1,8 +1,9 @@
+import { cloneElement, isValidElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../Avatar';
 import { Button } from '../Button';
-import { colors, fonts, space } from '../../theme';
+import { colors, DISPLAY_MAX_SCALE, fonts, space, type } from '../../theme';
 import { CoverImage, coverOf } from './CoverImage';
 
 // Thelorin's capitals sit high; a line height a little over the size keeps
@@ -22,6 +23,7 @@ export function NightSentence({ children, gold = false, size = 50, style, ...pro
   return (
     <Text
       accessibilityRole="header"
+      maxFontSizeMultiplier={DISPLAY_MAX_SCALE}
       style={[styles.sentence, { fontSize: size, lineHeight: Math.round(size * 1.02) }, gold && styles.gold, style]}
       {...props}
     >
@@ -49,7 +51,7 @@ export function NightActions({ actions, onAction, style }) {
   );
 }
 
-// Overlapping faces ("34 going").
+// Overlapping faces, beside "34 going".
 export function FaceStack({ people, size = 32 }) {
   if (!people?.length) return null;
   return (
@@ -63,47 +65,70 @@ export function FaceStack({ people, size = 32 }) {
   );
 }
 
-// Where things stand, beside or under the sentence.
-export function CoverAside({ title, text, people, align = 'left' }) {
+// Where things stand, beside or under the sentence. `link` adds a quiet
+// action under it ({ label, onPress }), e.g. "Give your place back".
+export function CoverAside({ title, text, people, link, align = 'left' }) {
   if (!title && !text) return null;
   return (
     <View style={[styles.aside, align === 'right' && styles.asideRight]}>
       <FaceStack people={people} />
-      {title ? <Text style={styles.asideTitle}>{title}</Text> : null}
-      {text ? <Text style={styles.asideText}>{text}</Text> : null}
+      {title ? <Text style={[styles.asideTitle, align === 'right' && styles.right]}>{title}</Text> : null}
+      {text ? <Text style={[styles.asideText, align === 'right' && styles.right]}>{text}</Text> : null}
+      {link ? (
+        <Text style={[styles.asideLink, align === 'right' && styles.right]} onPress={link.onPress} accessibilityRole="button" suppressHighlighting={false}>
+          {link.label}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
-// A full-bleed cover with the night's words at its foot. It runs under the
-// (transparent) navigation bar; the words keep clear of the side insets (the
-// iPhone Duo's folded rail).
-//   event, cover   the night (cover from the API wins over coverImageUrl)
-//   height         the cover's height
-//   width          the space it fills (window or pane), for the layout
-//   aside          <CoverAside …/> (right-hand column on wide screens)
-//   credit         "Cover: …", top right
+// The words and the aside sit side by side when the cover's usable width
+// (between its side insets) has room for both: a 320pt column of words, the
+// 240pt aside, the gap and the padding. Narrower, they stack.
+export const COVER_SIDE_BY_SIDE = 320 + 240 + 40 + 80;
+
+// A full-bleed cover with the night's words at its foot. The photo runs
+// under the (transparent) navigation bar and any side bar; the words, the
+// aside and the credit keep clear of the side insets (the iPhone Duo's
+// folded rail, or its vertical tab bar when open in landscape). Screens that
+// run under the bars wrap themselves in ScreenInsets so these insets include
+// the bars.
+//   event, cover   the night (cover from the API wins over the night's own)
+//   height         the cover's least height (it grows with its words)
+//   width          the space it fills (window or pane)
+//   aside          <CoverAside …/> (right-hand column when there's room)
+//   credit         "Cover: …", top right (defaults to the cover's own credit;
+//                  false for none)
 //   children       the sentence, sub line and buttons
 export function NightCover({ event, cover, height, width, aside, credit, children, topInset = 0 }) {
   const insets = useSafeAreaInsets();
-  const wide = width >= 640;
+  const usable = width - insets.left - insets.right;
+  const wide = usable >= COVER_SIDE_BY_SIDE;
+  const picture = coverOf(event, cover);
+  const line = credit === false ? null : credit || picture?.credit || null;
+  const pad = wide ? space.gutterWide : space.gutter;
   return (
     <View style={[styles.cover, { minHeight: height }]}>
-      <CoverImage cover={coverOf(event, cover)} seed={event?.id || event?.title} tall={!wide} />
-      {credit ? (
-        <Text style={[styles.credit, { top: topInset + space.sm, right: space.xl + insets.right }]} numberOfLines={1}>
-          {credit}
+      <CoverImage cover={picture} seed={event?.id || event?.title} tall={!wide} side={wide} />
+      {line ? (
+        <Text style={[styles.credit, { top: topInset + space.sm, right: pad + insets.right }]} numberOfLines={1}>
+          {line}
         </Text>
       ) : null}
       <View
         style={[
           styles.body,
           wide && styles.bodyWide,
-          { paddingLeft: (wide ? 40 : 22) + insets.left, paddingRight: (wide ? 40 : 22) + insets.right, paddingTop: topInset + 48 }
+          { paddingLeft: pad + insets.left, paddingRight: pad + insets.right, paddingTop: topInset + 48 }
         ]}
       >
-        <View style={[styles.words, wide && { maxWidth: Math.min(width * 0.62, 760) }]}>{children}</View>
-        {aside ? <View style={wide ? styles.asideColumn : null}>{aside}</View> : null}
+        <View style={[styles.words, wide && { flex: 1, maxWidth: 760 }]}>{children}</View>
+        {/* The aside lines up with the side it sits on: right beside the
+            words, left under them. */}
+        {aside ? (
+          <View style={wide ? styles.asideColumn : null}>{isValidElement(aside) ? cloneElement(aside, { align: wide ? 'right' : 'left' }) : aside}</View>
+        ) : null}
       </View>
     </View>
   );
@@ -117,20 +142,22 @@ export function NightSub({ children, style }) {
 
 const styles = StyleSheet.create({
   cover: { position: 'relative', justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: colors.navyDeep },
-  credit: { position: 'absolute', color: 'rgba(247, 244, 237, 0.65)', fontSize: 12, maxWidth: '70%', textAlign: 'right' },
+  credit: { position: 'absolute', ...type.caption, color: colors.textMuted, maxWidth: '70%', textAlign: 'right' },
   body: { gap: space.lg, paddingBottom: 30 },
-  bodyWide: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 40, paddingBottom: 44 },
+  bodyWide: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.xxxl, paddingBottom: 44 },
   words: { gap: 0 },
   asideColumn: { width: 240, alignItems: 'flex-end' },
   sentence: { fontFamily: fonts.heading, color: colors.text, maxWidth: 680 },
   gold: { color: colors.gold },
-  sub: { color: 'rgba(247, 244, 237, 0.75)', fontSize: 17, lineHeight: 25, marginTop: space.md, marginBottom: space.xl, maxWidth: 540 },
+  sub: { ...type.body, lineHeight: 25, color: colors.textSoft, marginTop: space.md, marginBottom: space.xl, maxWidth: 540 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  action: { paddingHorizontal: 24 },
+  action: { paddingHorizontal: space.xl },
   stack: { flexDirection: 'row', marginBottom: space.sm },
   stackFace: { borderWidth: 2, borderColor: colors.navy },
-  aside: { gap: 2 },
+  aside: { gap: space.xxs },
   asideRight: { alignItems: 'flex-end' },
-  asideTitle: { color: colors.text, fontSize: 17, fontWeight: '600' },
-  asideText: { color: colors.textMuted, fontSize: 15, lineHeight: 22 }
+  right: { textAlign: 'right' },
+  asideTitle: { ...type.headline, color: colors.text },
+  asideText: { ...type.subhead, lineHeight: 22, color: colors.textMuted },
+  asideLink: { ...type.subhead, color: colors.gold, fontWeight: '600', marginTop: space.xs, paddingVertical: space.xs }
 });

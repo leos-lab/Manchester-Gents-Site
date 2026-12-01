@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import { api } from '../src/lib/api';
+import { useAuth } from '../src/context/AuthContext';
+import { useSheetPadding } from '../src/lib/layout';
+import { Button } from '../src/components/Button';
+import { Field } from '../src/components/Form';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { ThemedText } from '../src/components/ThemedText';
+import { colors, space } from '../src/theme';
+
+const MIN_LENGTH = 8;
+
+// Changing your password (POST /api/profile/password). The server signs out
+// every other device and sends this one a fresh token, so you stay signed in
+// here.
+export default function ChangePassword() {
+  const router = useRouter();
+  const gutter = useSheetPadding(space.xl);
+  const { replaceToken } = useAuth();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+
+  const problems = (values = { current, next, again }) => {
+    const e = {};
+    if (!values.current) e.current = 'Enter your current password.';
+    if (values.next.length < MIN_LENGTH) e.next = `Use at least ${MIN_LENGTH} characters.`;
+    else if (values.next === values.current) e.next = 'Choose a password you haven’t used here.';
+    if (values.again !== values.next) e.again = 'This doesn’t match the new password.';
+    return e;
+  };
+
+  // A field's red error clears as soon as that field is right.
+  const update = (key, setter) => (value) => {
+    setter(value);
+    setErrors((shown) => {
+      if (!shown[key]) return shown;
+      const values = { current, next, again, [key]: value };
+      const now = problems(values);
+      const { [key]: _gone, ...rest } = shown;
+      return now[key] ? { ...shown, [key]: now[key] } : rest;
+    });
+  };
+
+  const save = async () => {
+    const e = problems();
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    setBusy(true);
+    try {
+      const reply = await api.changePassword(current, next);
+      await replaceToken(reply?.token);
+      Alert.alert('Password changed', 'You’re still signed in here. Other phones and browsers will ask you to sign in again.', [
+        { text: 'OK', onPress: () => router.back() }
+      ]);
+    } catch (err) {
+      if (err.status === 400 || err.status === 401 || err.status === 403) setErrors({ current: err.message || 'That isn’t your current password.' });
+      else Alert.alert('Couldn’t change your password', err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, gutter]}
+      contentInsetAdjustmentBehavior="never"
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
+      <SheetCancel />
+      <ThemedText variant="callout" tone="muted">
+        You’ll stay signed in on this phone. Anywhere else you’re signed in will ask for the new password.
+      </ThemedText>
+      <Field
+        label="Current password"
+        value={current}
+        onChangeText={update('current', setCurrent)}
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+        error={errors.current}
+      />
+      <Field
+        label="New password"
+        hint={`At least ${MIN_LENGTH} characters.`}
+        value={next}
+        onChangeText={update('next', setNext)}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+        error={errors.next}
+      />
+      <Field
+        label="Type it again"
+        value={again}
+        onChangeText={update('again', setAgain)}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+        error={errors.again}
+      />
+      <Button title="Change password" onPress={save} loading={busy} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.navy },
+  content: { paddingTop: space.xl, gap: space.lg }
+});

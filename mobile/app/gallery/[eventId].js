@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import {
   ActivityIndicator,
@@ -19,14 +19,15 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../src/lib/api';
 import { loadPhotos, openViewerSession, savePhotoToLibrary, uploadPhotos } from '../../src/lib/gallery';
+import { explainSaveBlocked, isSaveBlocked } from '../../src/lib/saveBlocked';
+import { askUploaderName } from '../../src/lib/uploadCredit';
+import { nightHref, useTab } from '../../src/lib/useNightActions';
 import { EmptyState } from '../../src/components/EmptyState';
 import { Button } from '../../src/components/Button';
 import { Glass } from '../../src/components/Glass';
 import { Icon } from '../../src/components/Icon';
-import { colors, space, WIDE_BREAKPOINT } from '../../src/theme';
+import { colors, radius, space, type, WIDE_BREAKPOINT } from '../../src/theme';
 import { BackupImage } from '../../src/components/BackupImage';
-import { UploaderPrompt } from '../../src/components/UploaderPrompt';
-import { useAuth } from '../../src/context/AuthContext';
 import { CoverImage, coverOf, NightSentence } from '../../src/components/night';
 import { nightWhere, photosLine } from '../../src/lib/nights';
 
@@ -48,12 +49,11 @@ export default function Gallery() {
   const [refreshing, setRefreshing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const router = useRouter();
-  const [pending, setPending] = useState(null); // picked photos awaiting a name
+  const tab = useTab();
   // Select mode (long-press a photo, or "Select"): save several or all.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
   const [saving, setSaving] = useState(null); // { done, total }
-  const { user } = useAuth();
   const headerHeight = useHeaderHeight();
   // The night itself, for the cover band at the top (members' galleries only).
   const [night, setNight] = useState(null);
@@ -104,6 +104,20 @@ export default function Gallery() {
     }
   };
 
+  // For the viewer: loads the gallery's next page each time it's called
+  // (from where the grid has got to), and adds it to the grid too.
+  const morePhotosLoader = () => {
+    let next = page + 1;
+    return async () => {
+      const result = await loadPhotos(gallery, next);
+      next += 1;
+      setPhotos((list) => [...list, ...result.photos.filter((p) => !list.some((q) => q.id === p.id))]);
+      setPage((p) => Math.max(p, next - 1));
+      setHasMore(result.hasMore);
+      return { photos: result.photos, hasMore: result.hasMore };
+    };
+  };
+
   const startSelecting = (photo) => {
     Haptics.selectionAsync().catch(() => {});
     setSelecting(true);
@@ -132,9 +146,9 @@ export default function Gallery() {
         await savePhotoToLibrary(photo);
       } catch (e) {
         failed += 1;
-        if (i === 0 && /access/i.test(e.message)) {
+        if (i === 0 && isSaveBlocked(e)) {
           setSaving(null);
-          Alert.alert('Couldn’t save', e.message);
+          explainSaveBlocked();
           return;
         }
       }
@@ -188,12 +202,12 @@ export default function Gallery() {
       ...COMPATIBLE_PHOTOS
     });
     if (result.canceled || !result.assets?.length) return;
-    setPending(result.assets); // ask who to credit first (UploaderPrompt)
+    // Who to credit first (the "Add photos" sheet); closing it cancels.
+    const uploaderName = await askUploaderName(router, result.assets.length);
+    if (uploaderName) upload(result.assets, uploaderName);
   };
 
-  const upload = async (uploaderName) => {
-    const picked = pending;
-    setPending(null);
+  const upload = async (picked, uploaderName) => {
     setUploading(true);
     try {
       const outcome = await uploadPhotos(gallery, picked, undefined, uploaderName);
@@ -214,7 +228,7 @@ export default function Gallery() {
       <Stack.Screen
         options={{
           // The night's name is on its cover band; the bar only shows the buttons.
-          title: assets ? 'Event assets' : '',
+          title: assets ? 'Sharing' : '',
           headerRight: gallery
             ? () =>
                 selecting ? (
@@ -228,12 +242,8 @@ export default function Gallery() {
                         <Text style={styles.navButton}>Select</Text>
                       </Pressable>
                     ) : null}
-                    <Pressable onPress={addPhotos} disabled={uploading} hitSlop={12} accessibilityRole="button" accessibilityLabel="Add photos">
-                      {uploading ? (
-                        <ActivityIndicator color={colors.text} />
-                      ) : (
-                        <Icon name="plus" size={20} color={colors.text} />
-                      )}
+                    <Pressable onPress={addPhotos} disabled={uploading} hitSlop={12} accessibilityRole="button">
+                      {uploading ? <ActivityIndicator color={colors.text} /> : <Text style={styles.navButton}>Add photos</Text>}
                     </Pressable>
                   </View>
                 )
@@ -262,7 +272,7 @@ export default function Gallery() {
               total={total}
               topInset={headerHeight}
               width={width}
-              onOpenNight={() => router.push(`/event/${eventId}`)}
+              onOpenNight={() => router.push(nightHref(eventId, tab))}
             />
           )
         }
@@ -270,7 +280,7 @@ export default function Gallery() {
           <Pressable
             onPress={() => {
               if (selecting) return toggle(item);
-              openViewerSession(photos, index);
+              openViewerSession(photos, index, { total, loadMore: hasMore ? morePhotosLoader() : null, eventId });
               router.push('/photos');
             }}
             onLongPress={() => (selecting ? toggle(item) : startSelecting(item))}
@@ -342,7 +352,6 @@ export default function Gallery() {
           )}
         </Glass>
       ) : null}
-      <UploaderPrompt visible={Boolean(pending)} count={pending?.length || 0} user={user} onUpload={upload} onCancel={() => setPending(null)} />
     </>
   );
 }
@@ -363,13 +372,13 @@ function NightBandHeader({ night, title, total, topInset, width, onOpenNight }) 
 }
 
 const styles = StyleSheet.create({
-  band: { paddingBottom: 22, gap: 8, overflow: 'hidden', marginBottom: 4 },
-  bandSub: { color: colors.textMuted, fontSize: 16, lineHeight: 23 },
+  band: { paddingBottom: space.gutter, gap: space.sm, overflow: 'hidden', marginBottom: space.xs },
+  bandSub: { ...type.callout, color: colors.textMuted },
   // Header buttons drawn like iOS bar items (white, 17pt regular), since this
-  // screen's native toolbar items don't render.
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingHorizontal: 4 },
-  navButton: { color: colors.text, fontSize: 17 },
-  tileSelected: { backgroundColor: 'rgba(20, 29, 41, 0.35)', borderWidth: 3, borderColor: colors.gold },
+  // screen's native toolbar items don't render. Words, not a bare "+".
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.lgx, paddingHorizontal: space.xs },
+  navButton: { ...type.body, color: colors.text },
+  tileSelected: { backgroundColor: colors.scrim, borderWidth: 3, borderColor: colors.gold },
   check: {
     position: 'absolute',
     top: 6,
@@ -379,7 +388,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     borderWidth: 2,
     borderColor: colors.text,
-    backgroundColor: 'rgba(20, 29, 41, 0.4)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -390,14 +399,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.md,
-    borderRadius: 22,
+    borderRadius: radius.lg,
+    borderCurve: 'continuous',
     paddingHorizontal: space.lg,
     paddingVertical: space.md
   },
-  selectText: { color: colors.text, fontSize: 15, flexShrink: 1, textAlign: 'center' },
+  selectText: { ...type.subhead, color: colors.text, flexShrink: 1, textAlign: 'center' },
   disabled: { opacity: 0.4 },
   screen: { flex: 1, backgroundColor: colors.navy },
-  count: { color: colors.textMuted, fontSize: 13, padding: space.md },
+  count: { ...type.footnote, color: colors.textMuted, padding: space.md },
   more: { marginVertical: space.xl },
   headerAction: { color: colors.gold, fontWeight: '600' }
 });

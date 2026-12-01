@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Image } from 'expo-image';
@@ -9,9 +10,13 @@ import { useAuth } from '../../../src/context/AuthContext';
 import { useChat } from '../../../src/context/ChatContext';
 import { Avatar } from '../../../src/components/Avatar';
 import { Button } from '../../../src/components/Button';
+import { ClubMark } from '../../../src/components/ClubMark';
 import { Icon } from '../../../src/components/Icon';
 import { PressableScale } from '../../../src/components/Motion';
 import { NotificationToolbar } from '../../../src/components/NotificationBell';
+import { PreviewLink } from '../../../src/components/PreviewLink';
+import { ScreenInsets, ScrollEdgeFade, useScrollEdge } from '../../../src/components/ScreenInsets';
+import { ThemedText } from '../../../src/components/ThemedText';
 import {
   CoverAside,
   CoverShelf,
@@ -27,27 +32,38 @@ import {
 } from '../../../src/components/night';
 import { nightSentence } from '../../../src/lib/tonight';
 import { coverActions, coverAside, nightWhere, placesLine, rsvpStatus, shelfDate, shelfDetail, stripStatus, whoYoullSee } from '../../../src/lib/nights';
+import { roomTitle } from '../../../src/lib/chatNames';
 import { coverHeight, useNights } from '../../../src/lib/useNights';
-import { useNightActions } from '../../../src/lib/useNightActions';
-import { colors, radius, space, MAX_CONTENT_WIDTH } from '../../../src/theme';
+import { addNightToCalendar, confirmGiveBack, galleryHref, nightHref, useNightActions } from '../../../src/lib/useNightActions';
+import { colors, radius, shadows, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
 
-const firstNameOf = (user) => user?.preferredName || user?.firstName || user?.name?.split(' ')[0] || null;
+const TAB = 'home';
 
 // Home: the night that matters right now, full-bleed under its cover with the
 // sentence of the moment (src/lib/tonight.js), then what goes with that
 // moment, what's waiting in the chats, later nights and past nights.
 export default function Home() {
+  return (
+    <ScreenInsets>
+      <HomeScreen />
+    </ScreenInsets>
+  );
+}
+
+function HomeScreen() {
   const router = useRouter();
   const win = useWindowDimensions();
   const headerHeight = useHeaderHeight();
-  const gutter = useGutter(22);
+  const gutter = useGutter(space.gutter);
+  const edge = useScrollEdge();
   const { user } = useAuth();
   const { rooms } = useChat();
-  const runAction = useNightActions();
+  const runAction = useNightActions(TAB);
   const { overview, reload } = useNights();
   const [detail, setDetail] = useState(null); // the lead night's detail (guest list, chat)
   const [admin, setAdmin] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [givingBack, setGivingBack] = useState(false);
 
   const lead = overview?.lead || null;
   const event = lead?.event || null;
@@ -55,14 +71,16 @@ export default function Home() {
 
   // The lead night's guest list and chat access (and, once it's past, its
   // photo count: photoCount on the card and the detail).
-  useEffect(() => {
-    if (!leadId) return undefined;
-    let cancelled = false;
-    api.event(leadId).then(({ event: e }) => !cancelled && setDetail(e)).catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+  const loadDetail = useCallback(() => {
+    if (!leadId) return Promise.resolve();
+    return api
+      .event(leadId)
+      .then(({ event: e }) => setDetail(e))
+      .catch(() => {});
   }, [leadId]);
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail]);
 
   useFocusEffect(
     useCallback(() => {
@@ -72,27 +90,26 @@ export default function Home() {
 
   const refresh = async () => {
     setRefreshing(true);
-    await reload();
+    await Promise.all([reload(), loadDetail()]);
     setRefreshing(false);
   };
 
   const now = new Date();
   // The detail only counts once it's this night's (it loads after the list).
   const leadDetail = detail && leadId && detail.id === leadId ? detail : null;
-  const info = leadDetail ? { ...event, ...leadDetail } : event;
+  const info = leadDetail ? { ...event, ...leadDetail, cover: event.cover } : event;
   const status = rsvpStatus(info);
   const photoCount = Number.isInteger(info?.photoCount) ? info.photoCount : null;
   const canChat = Boolean(leadDetail?.canChat);
-  const words = event
-    ? nightSentence(event, now, {
-        firstName: lead.phase === 'announced' ? firstNameOf(user) : undefined,
-        photoCount: photoCount ?? undefined
-      })
-    : null;
+  // The member's name goes in the sentence on Profile ("Your evenings"), not here.
+  const words = event ? nightSentence(event, now, { photoCount: photoCount ?? undefined }) : null;
   const guests = leadDetail?.attendees || [];
   const others = guests.filter((g) => g.id !== user?.id);
   const actions = event ? coverActions(info, { now, status, canChat }) : [];
   const aside = event ? coverAside(info, { now, status, photos: photoCount }) : null;
+  const started = event ? new Date(event.startTime) <= now : false;
+  // "Who you'll see" shows the faces this week; the cover doesn't repeat them.
+  const facesBelow = lead?.phase === 'thisWeek' && others.length > 0;
 
   const later = (overview?.later || []).slice(0, lead?.phase === 'after' ? 4 : 3);
   const nextUp = lead?.phase === 'after' ? later[0] : null;
@@ -113,19 +130,37 @@ export default function Home() {
     sub = `${sub} Say hello in the chat before you get there.`;
   }
 
+  // Can't make it? Give the place back from here (it also leaves the chat).
+  const giveBack =
+    event && !started && (status === 'CONFIRMED' || status === 'WAITLISTED')
+      ? {
+          label: givingBack ? 'Giving it back…' : status === 'CONFIRMED' ? 'Can’t make it? Give your place back' : 'Leave the waiting list',
+          onPress: () =>
+            !givingBack &&
+            confirmGiveBack(info, {
+              going: status === 'CONFIRMED',
+              onBusy: setGivingBack,
+              onDone: () => Promise.all([reload(), loadDetail()])
+            })
+        }
+      : null;
+
   return (
     <>
-      {/* The cover runs up under the bar: no scroll-edge band over it. */}
+      {/* The cover runs up under the bar: the system's scroll-edge band is off,
+          and ScrollEdgeFade puts navy behind the bar once the page scrolls. */}
       <Stack.Screen options={{ title: '', headerLargeTitle: false, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }} />
       <NotificationToolbar />
-      <ScrollView
+      <Animated.ScrollView
         style={styles.screen}
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={styles.scroll}
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} progressViewOffset={headerHeight} />}
       >
         {!overview ? (
-          <NightCover event={{ id: 'loading' }} height={coverHeight(win)} width={win.width} topInset={headerHeight}>
+          <NightCover event={{ id: 'loading' }} height={coverHeight(win)} width={win.width} topInset={headerHeight} credit={false}>
             <View style={styles.loadingLine} />
           </NightCover>
         ) : event ? (
@@ -134,9 +169,13 @@ export default function Home() {
             height={coverHeight(win)}
             width={win.width}
             topInset={headerHeight}
-            aside={aside ? <CoverAside {...aside} people={guests.slice(0, 4)} align={wide ? 'right' : 'left'} /> : null}
+            aside={
+              aside ? (
+                <CoverAside {...aside} people={facesBelow ? null : guests.slice(0, 4)} link={giveBack} align={wide ? 'right' : 'left'} />
+              ) : null
+            }
           >
-            <NightSentence gold={lead.phase === 'tonight'} size={size} onPress={() => router.push(`/event/${event.id}`)}>
+            <NightSentence gold={lead.phase === 'tonight'} size={size} onPress={() => router.push(nightHref(event.id, TAB))}>
               {words?.sentence || event.title}
             </NightSentence>
             <NightSub>{sub}</NightSub>
@@ -153,9 +192,9 @@ export default function Home() {
         )}
 
         <View style={[styles.content, gutter]}>
-          {lead?.phase === 'thisWeek' && others.length ? (
+          {facesBelow ? (
             <NightBand title={whoYoullSee(event, now)} sub="Tap anyone to say hello first.">
-              <Faces people={others} max={8} onPress={(p) => router.push(`/member/${p.id}`)} onMore={() => router.push(`/event/${event.id}`)} />
+              <Faces people={others} max={8} onPress={(p) => router.push(`/member/${p.id}`)} onMore={() => router.push(nightHref(event.id, TAB))} />
             </NightBand>
           ) : null}
 
@@ -168,7 +207,7 @@ export default function Home() {
                     ? {
                         key: 'late',
                         title: 'Running late?',
-                        text: 'Post in the event chat and we’ll save you a seat.',
+                        text: 'Post in the night’s chat and we’ll save you a seat.',
                         link: { label: 'Open the chat', onPress: () => runAction({ key: 'chat' }, event) }
                       }
                     : null,
@@ -182,8 +221,8 @@ export default function Home() {
                     ? {
                         key: 'cancel',
                         title: 'Can’t make it after all?',
-                        text: 'Give your place back so someone on the waiting list can still come.',
-                        link: { label: 'Give your place back', onPress: () => router.push(`/event/${event.id}`) }
+                        text: 'Give your place back so someone on the waiting list can still come. You’ll also leave the night’s chat.',
+                        link: { label: 'Give your place back', onPress: giveBack?.onPress }
                       }
                     : null
                 ]}
@@ -198,9 +237,9 @@ export default function Home() {
             >
               <View style={styles.row}>
                 {rsvpStatus(nextUp) === 'CONFIRMED' ? (
-                  <Button title="You’re going: see the night" variant="outline" onPress={() => router.push(`/event/${nextUp.id}`)} />
+                  <Button title="You’re going: see the night" variant="outline" onPress={() => router.push(nightHref(nextUp.id, TAB))} />
                 ) : (
-                  <Button title="Count me in" onPress={() => router.push(`/event/${nextUp.id}`)} style={styles.inlineButton} />
+                  <Button title="Count me in" onPress={() => router.push(nightHref(nextUp.id, TAB))} />
                 )}
               </View>
             </NightBand>
@@ -217,7 +256,7 @@ export default function Home() {
                     onPress={() => router.push(`/chat/${room.id}`)}
                     style={styles.listRow}
                     accessibilityRole="button"
-                    accessibilityLabel={`${room.title}, ${room.unread} unread`}
+                    accessibilityLabel={`${roomTitle(room)}, ${room.unread} unread`}
                   >
                     {room.kind === 'DIRECT' ? (
                       <Avatar name={room.other?.name} uri={room.other?.photoUrl} size={40} />
@@ -225,15 +264,21 @@ export default function Home() {
                       <Image source={{ uri: room.photoUrl || room.coverImageUrl }} style={styles.roomThumb} contentFit="cover" />
                     ) : (
                       <View style={[styles.roomThumb, styles.roomIcon]}>
-                        <Icon name={room.kind === 'COMMUNITY' ? 'person.3.fill' : 'calendar'} size={18} color={colors.gold} />
+                        {room.kind === 'COMMUNITY' ? <ClubMark size={24} /> : <Icon name="calendar" size={18} color={colors.gold} />}
                       </View>
                     )}
                     <View style={styles.flex}>
-                      <Text style={styles.rowTitle} numberOfLines={1}>{room.title}</Text>
-                      <Text style={styles.muted} numberOfLines={1}>{room.lastBody || 'New messages'}</Text>
+                      <ThemedText variant="callout" weight="600" numberOfLines={1}>
+                        {roomTitle(room)}
+                      </ThemedText>
+                      <ThemedText variant="subhead" tone="muted" numberOfLines={1}>
+                        {room.lastBody || 'New messages'}
+                      </ThemedText>
                     </View>
                     <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{room.unread > 99 ? '99+' : room.unread}</Text>
+                      <ThemedText variant="caption" tone="navy" weight="700" style={styles.count}>
+                        {room.unread > 99 ? '99+' : room.unread}
+                      </ThemedText>
                     </View>
                   </PressableScale>
                 ))}
@@ -245,13 +290,16 @@ export default function Home() {
             <NightBand title="Later this season" sub="Every night gets its own cover once it’s announced." action="All nights" onAction={() => router.push('/events')}>
               <View style={styles.strips}>
                 {season.map((e) => (
-                  <NightStrip
+                  <PreviewLink
                     key={e.id}
-                    event={e}
-                    when={nightWhere(e, now)}
-                    status={stripStatus(e)}
-                    onPress={() => router.push(`/event/${e.id}`)}
-                  />
+                    href={nightHref(e.id, TAB)}
+                    menu={[
+                      { title: 'Add to calendar', icon: 'calendar.badge.plus', onPress: () => addNightToCalendar(e) },
+                      { title: 'See the night', icon: 'arrow.up.right.square', onPress: () => router.push(nightHref(e.id, TAB)) }
+                    ]}
+                  >
+                    <NightStrip event={e} when={nightWhere(e, now)} status={stripStatus(e)} />
+                  </PreviewLink>
                 ))}
               </View>
             </NightBand>
@@ -263,7 +311,7 @@ export default function Home() {
                 gutter={gutter}
                 width={wide ? 168 : 138}
                 items={past.map((e) => ({ event: e, date: shelfDate(e, now), detail: shelfDetail(e) }))}
-                onOpen={(e) => router.push(`/gallery/${e.id}`)}
+                hrefFor={(e) => galleryHref(e.id, TAB)}
               />
             </NightBand>
           ) : null}
@@ -271,43 +319,52 @@ export default function Home() {
           {community ? (
             <PressableScale onPress={() => router.push(`/chat/${community.id}`)} style={styles.community} accessibilityRole="button">
               <View style={styles.communityIcon}>
-                <Icon name="person.3.fill" size={20} color={colors.gold} />
+                <ClubMark size={28} />
               </View>
               <View style={styles.flex}>
-                <Text style={styles.rowTitle}>Community chat</Text>
-                <Text style={styles.muted} numberOfLines={2}>
+                <ThemedText variant="callout" weight="600">
+                  Community chat
+                </ThemedText>
+                <ThemedText variant="subhead" tone="muted" numberOfLines={2}>
                   {community.lastBody || 'Say hello to every member of Manchester Gents.'}
-                </Text>
+                </ThemedText>
               </View>
               <Icon name="chevron.right" size={14} color={colors.textFaint} />
             </PressableScale>
           ) : null}
 
           <View style={styles.links}>
-            <Text style={styles.link} onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
+            <ThemedText variant="subhead" tone="muted" style={styles.link} onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
               Community guidelines
-            </Text>
-            <Text style={styles.link} onPress={() => router.push('/info/photography')} accessibilityRole="link">
+            </ThemedText>
+            <ThemedText variant="subhead" tone="muted" style={styles.link} onPress={() => router.push('/info/photography')} accessibilityRole="link">
               Photography notice
-            </Text>
+            </ThemedText>
           </View>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      <ScrollEdgeFade edge={edge} height={headerHeight + space.xl} />
     </>
   );
 }
 
 function AdminTodo({ admin, onOpen }) {
   const next = admin.upcoming?.[0];
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const items = [
     admin.openReports
-      ? { key: 'reports', symbol: 'flag.fill', text: `${admin.openReports} chat ${admin.openReports === 1 ? 'report' : 'reports'} to review`, path: '/admin/reports', urgent: true }
+      ? { key: 'reports', symbol: 'flag.fill', text: `${plural(admin.openReports, 'report', 'reports')} to look at`, path: '/admin/reports', urgent: true }
       : null,
     admin.betaRequests
-      ? { key: 'beta', symbol: 'person.badge.plus', text: `${admin.betaRequests} beta ${admin.betaRequests === 1 ? 'request' : 'requests'} to approve`, path: '/admin/beta' }
+      ? {
+          key: 'beta',
+          symbol: 'person.badge.plus',
+          text: `${plural(admin.betaRequests, 'gent is', 'gents are')} waiting for the app`,
+          path: '/admin/beta'
+        }
       : null,
     admin.newMembers?.length
-      ? { key: 'members', symbol: 'person.badge.plus', text: `${admin.newMembers.length} new ${admin.newMembers.length === 1 ? 'member' : 'members'} in the last two weeks`, path: '/admin/members' }
+      ? { key: 'members', symbol: 'person.badge.plus', text: `${plural(admin.newMembers.length, 'new member', 'new members')} in the last two weeks`, path: '/admin/members' }
       : null,
     next
       ? {
@@ -325,7 +382,9 @@ function AdminTodo({ admin, onOpen }) {
         {items.map((item) => (
           <PressableScale key={item.key} onPress={() => onOpen(item.path)} style={styles.listRow} accessibilityRole="button">
             <Icon name={item.symbol} size={18} color={item.urgent ? colors.danger : colors.gold} style={styles.rowIcon} />
-            <Text style={[styles.rowTitle, styles.flex]}>{item.text}</Text>
+            <ThemedText variant="callout" weight="600" style={styles.flex}>
+              {item.text}
+            </ThemedText>
             <Icon name="chevron.right" size={14} color={colors.textFaint} />
           </PressableScale>
         ))}
@@ -337,23 +396,20 @@ function AdminTodo({ admin, onOpen }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   scroll: { paddingBottom: 140 },
-  content: { gap: 40, paddingTop: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 44, alignSelf: 'center' },
-  loadingLine: { height: 120, width: '70%', borderRadius: radius.sm, backgroundColor: 'rgba(247, 244, 237, 0.06)' },
+  content: { gap: space.xxxl, paddingTop: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center' },
+  loadingLine: { height: 120, width: '70%', borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: colors.placeholder },
   flex: { flex: 1 },
   row: { flexDirection: 'row' },
-  inlineButton: { paddingHorizontal: 28 },
   strips: { gap: space.md },
-  list: { backgroundColor: colors.navyDeep, borderRadius: 4, overflow: 'hidden', boxShadow: 'inset 0 0 0 1px rgba(247, 244, 237, 0.08)' },
+  list: { backgroundColor: colors.navyDeep, borderRadius: radius.xs, borderCurve: 'continuous', overflow: 'hidden', boxShadow: shadows.hairlineFaint },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 60 },
-  roomThumb: { width: 40, height: 40, borderRadius: 5 },
+  roomThumb: { width: 40, height: 40, borderRadius: radius.xs, borderCurve: 'continuous' },
   roomIcon: { backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
   rowIcon: { width: 22, height: 22 },
-  rowTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  muted: { color: colors.textMuted, fontSize: 14 },
   badge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  badgeText: { color: colors.navy, fontSize: 12, fontWeight: '700' },
+  count: { fontVariant: ['tabular-nums'] },
   community: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
-  communityIcon: { width: 44, height: 44, borderRadius: 5, backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
+  communityIcon: { width: 44, height: 44, borderRadius: radius.xs, borderCurve: 'continuous', backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
   links: { flexDirection: 'row', justifyContent: 'center', gap: space.xl, flexWrap: 'wrap' },
-  link: { color: colors.textMuted, fontSize: 14, textDecorationLine: 'underline' }
+  link: { ...type.subhead, textDecorationLine: 'underline' }
 });

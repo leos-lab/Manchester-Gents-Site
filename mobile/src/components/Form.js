@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { colors, radius, space } from '../theme';
+import { colors, radius, space, type } from '../theme';
 import { useKeyboardDone } from './KeyboardDone';
 
-// Labelled text field used by the join, profile and admin forms.
+// Labelled text field used by the join, profile and admin forms. The label
+// stays above the field while typing; `error` replaces the hint in red.
 export function Field({ label, hint, error, style, inputStyle, ...input }) {
   const keyboard = useKeyboardDone();
   return (
@@ -53,32 +54,34 @@ export function SectionTitle({ children }) {
 }
 
 const styles = StyleSheet.create({
-  field: { gap: 6 },
-  label: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
+  field: { gap: space.xs + space.xxs },
+  label: { ...type.subhead, color: colors.textMuted, fontWeight: '600' },
   input: {
     backgroundColor: colors.card,
     borderRadius: radius.md,
+    borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     color: colors.text,
-    fontSize: 16,
+    fontSize: type.callout.fontSize,
     paddingHorizontal: space.lg,
     paddingVertical: 13
   },
   multiline: { minHeight: 96, textAlignVertical: 'top', paddingTop: 13 },
   inputError: { borderColor: colors.danger },
-  error: { color: colors.danger, fontSize: 13 },
-  hint: { color: colors.textFaint, fontSize: 13 },
+  error: { ...type.footnote, color: colors.danger },
+  hint: { ...type.footnote, color: colors.textFaint },
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
     backgroundColor: colors.card,
     borderRadius: radius.md,
+    borderCurve: 'continuous',
     padding: space.lg
   },
-  toggleText: { flex: 1, gap: 4 },
-  toggleTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  toggleDescription: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
-  section: { color: colors.gold, fontSize: 15, fontWeight: '700', marginTop: space.md }
+  toggleText: { flex: 1, gap: space.xs },
+  toggleTitle: { ...type.callout, color: colors.text, fontWeight: '600' },
+  toggleDescription: { ...type.subhead, lineHeight: 20, color: colors.textMuted },
+  section: { ...type.subhead, color: colors.gold, fontWeight: '700', marginTop: space.md }
 });

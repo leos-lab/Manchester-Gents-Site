@@ -1,6 +1,6 @@
 import { useId, useMemo } from 'react';
-import { InputAccessoryView, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, space } from '../theme';
+import { InputAccessoryView, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors, space, type } from '../theme';
 
 // A "Done" bar above the iPhone keyboard to put it away. Each text field gets
 // its own bar (that also works inside sheets): spread `inputProps` onto the
@@ -12,7 +12,7 @@ import { colors, space } from '../theme';
 export function useKeyboardDone() {
   const id = `keyboard-done-${useId()}`;
   return useMemo(() => {
-    if (Platform.OS !== 'ios') return { inputProps: {}, bar: null };
+    if (process.env.EXPO_OS !== 'ios') return { inputProps: {}, bar: null };
     return {
       inputProps: { inputAccessoryViewID: id },
       bar: (
@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: colors.slate,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255, 255, 255, 0.12)'
+    borderTopColor: colors.border
   },
-  done: { color: colors.gold, fontSize: 17, fontWeight: '600' }
+  done: { ...type.headline, color: colors.gold }
 });

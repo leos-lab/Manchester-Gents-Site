@@ -99,9 +99,18 @@ export async function uploadPhotos(gallery, assets, onProgress, uploaderName) {
   return result; // { succeeded, failed, total }
 }
 
+// Thrown when the member hasn't let the app add to Photos (see
+// src/lib/saveBlocked.js for the message with a way to Settings).
+export class SaveBlockedError extends Error {
+  constructor() {
+    super('To save photos, allow MCR Gents to add to your Photos.');
+    this.code = 'save-blocked';
+  }
+}
+
 export async function savePhotoToLibrary(photo) {
   const permission = await MediaLibrary.requestPermissionsAsync(true);
-  if (!permission.granted) throw new Error('Allow photo library access in Settings to save photos.');
+  if (!permission.granted) throw new SaveBlockedError();
   const dir = new Directory(Paths.cache, 'mg-photos');
   dir.create({ idempotent: true });
   const download = (url) => {
@@ -116,10 +125,12 @@ export async function savePhotoToLibrary(photo) {
 }
 
 // The photos the full-screen viewer (app/photos.js) pages through, set by the
-// screen that opens it.
-let viewerSession = { photos: [], index: 0 };
-export function openViewerSession(photos, index) {
-  viewerSession = { photos, index };
+// screen that opens it: the ones loaded so far, the gallery's total (so the
+// viewer counts "1 of 79", not of the 60 loaded), a way to load the next
+// page, and the night, for reporting a photo.
+let viewerSession = { photos: [], index: 0, total: 0, loadMore: null, eventId: null };
+export function openViewerSession(photos, index, { total, loadMore = null, eventId = null } = {}) {
+  viewerSession = { photos, index, total: Math.max(total || 0, photos.length), loadMore, eventId };
 }
 export function getViewerSession() {
   return viewerSession;

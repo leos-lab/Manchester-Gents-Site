@@ -1,37 +1,71 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../lib/api';
+import { loadContent } from '../lib/content';
+import { clubCoverFromHero, coverFor } from '../lib/cover';
 import { Button } from '../components/Button';
 import { Content } from '../components/Content';
 import { EmptyState } from '../components/EmptyState';
 import { GalleryStrip } from '../components/GalleryStrip';
+import { ScreenInsets } from '../components/ScreenInsets';
 import { usePane } from '../components/SplitView';
 import { CoverAside, Faces, NightActions, NightBand, NightCover, NightPanel, NightSentence, NightSub, Timeline } from '../components/night';
 import { clockTime, nightDateLabel, nightPhase, londonParts } from '../lib/tonight';
 import { coverActions, coverAside, lastTimeHere, nightWhen, rsvpStatus } from '../lib/nights';
 import { coverHeight } from '../lib/useNights';
-import { openDirections, useNightActions } from '../lib/useNightActions';
-import { colors, fonts, space } from '../theme';
+import { confirmGiveBack, galleryHref, openDirections, useNightActions, useTab } from '../lib/useNightActions';
+import { DISPLAY_MAX_SCALE, colors, radius, shadows, space, type } from '../theme';
 
-// One night: app/event/[id].js, or `embedded` in the Events tab's detail
-// pane beside the list when the iPhone Duo is unfolded (no header of its own
-// there, and sized to the pane rather than the window). Opens with its cover
-// and name, then the evening, your place, who's coming and getting there.
-export function EventDetail({ id, embedded = false }) {
+// The main column and the "Getting there" aside sit side by side only when
+// the content's own width has room for both: a 360pt column, the 300pt
+// aside, the gap and the padding (784pt). The folded iPhone Duo's outer
+// display is 678pt wide but loses 84pt to its rail, and the open display in
+// portrait is 669pt: both stack. Open in landscape (951pt) has room.
+const MAIN_MIN = 360;
+const ASIDE = 300;
+const SIDE_BY_SIDE = MAIN_MIN + ASIDE + 44 + 2 * space.gutterWide;
+const BODY_MAX = 1000;
+
+// One night: app/event/[id].js (or the same inside a tab, e.g.
+// app/(tabs)/events/event/[id].js), or `embedded` in the What's on tab's
+// detail pane beside the list when the iPhone Duo is unfolded (no header of
+// its own there, and sized to the pane rather than the window). Opens with
+// its cover and name, then the evening, your place, who's coming and
+// getting there.
+export function EventDetail(props) {
+  // A pushed night runs under its bars: measure them (ScreenInsets). In a
+  // pane, SplitView already gives it the pane's insets.
+  if (props.embedded) return <EventDetailScreen {...props} />;
+  return (
+    <ScreenInsets>
+      <EventDetailScreen {...props} />
+    </ScreenInsets>
+  );
+}
+
+function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
   const router = useRouter();
   const pane = usePane();
   const win = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  const routeTab = useTab();
+  const tab = tabProp || routeTab;
   const width = embedded && pane ? pane.width : win.width;
   const height = embedded && pane ? pane.height : win.height;
-  const runAction = useNightActions();
+  const runAction = useNightActions(tab);
   const [event, setEvent] = useState(null);
   const [previous, setPrevious] = useState(null);
+  const [cover, setCover] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // The body's own width (D1): wide layouts come from the space the content
+  // really has, not the window.
+  const [bodyWidth, setBodyWidth] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -49,48 +83,31 @@ export function EventDetail({ id, embedded = false }) {
     }, [load])
   );
 
-  // "Last time here": the last earlier night at the same venue.
-  const location = event?.location;
+  // "Last time here" (the last earlier night at the same venue) and the
+  // night's cover, chosen as the website chooses it (src/lib/cover.js).
+  const loaded = Boolean(event);
   useEffect(() => {
-    if (!location) return undefined;
+    if (!loaded) return undefined;
     let cancelled = false;
-    api
-      .events('past')
-      .then(({ events }) => !cancelled && setPrevious(lastTimeHere({ id, location, startTime: event.startTime }, events)))
+    Promise.all([api.events('past').catch(() => ({ events: [] })), api.events('upcoming').catch(() => ({ events: [] })), loadContent().catch(() => null)])
+      .then(([past, upcoming, content]) => {
+        if (cancelled) return;
+        const candidates = [...(past.events || []), ...(upcoming.events || [])];
+        if (event.location) setPrevious(lastTimeHere({ id, location: event.location, startTime: event.startTime }, past.events));
+        setCover(coverFor(event, { candidates, club: clubCoverFromHero(content?.hero) }));
+      })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, location]);
+  }, [id, loaded]);
 
   const status = rsvpStatus(event);
   const going = status === 'CONFIRMED';
 
   // Gives a place back, or leaves the waiting list (the same request).
-  const giveBack = () =>
-    Alert.alert(
-      going ? 'Give your place back?' : 'Leave the waiting list?',
-      going ? 'Someone on the waiting list can have it. You’ll also leave the night’s chat.' : undefined,
-      [
-        { text: going ? 'Keep my place' : 'Stay on it', style: 'cancel' },
-        {
-          text: going ? 'Give it back' : 'Leave',
-          style: 'destructive',
-          onPress: async () => {
-            setBusy(true);
-            try {
-              await api.cancelRsvp(id);
-              await load();
-            } catch (e) {
-              Alert.alert('Couldn’t do that', e.message);
-            } finally {
-              setBusy(false);
-            }
-          }
-        }
-      ]
-    );
+  const giveBack = () => confirmGiveBack(event, { going, onBusy: setBusy, onDone: load });
 
   if (error && !event) {
     return (
@@ -112,8 +129,10 @@ export function EventDetail({ id, embedded = false }) {
   const aside = coverAside(event, { now, status, photos: event.photoCount ?? null });
   const guests = event.attendees || [];
   const count = event.attendeeCount || 0;
-  const wide = width >= 640;
-  const titleSize = height < 560 ? 44 : width >= 600 ? 64 : 48;
+  // Before the body has been measured, the width between the side insets.
+  const usable = bodyWidth ?? width - insets.left - insets.right;
+  const wide = usable >= SIDE_BY_SIDE;
+  const titleSize = height < 560 ? 44 : usable >= 600 ? 64 : 48;
   const thisYear = londonParts(now)?.year;
   const timeline = event.endTime
     ? [
@@ -143,10 +162,12 @@ export function EventDetail({ id, embedded = false }) {
       >
         <NightCover
           event={event}
+          cover={cover}
           width={width}
           height={Math.round(coverHeight({ width, height }) * (embedded ? 0.8 : 0.88))}
           topInset={embedded ? 0 : headerHeight}
-          aside={aside ? <CoverAside {...aside} people={guests.slice(0, 4)} align={wide ? 'right' : 'left'} /> : null}
+          // "Who's coming" below shows the faces, so the cover doesn't repeat them.
+          aside={aside ? <CoverAside {...aside} align={wide ? 'right' : 'left'} /> : null}
         >
           <NightSentence gold={phase === 'tonight'} size={titleSize}>
             {event.title}
@@ -158,9 +179,13 @@ export function EventDetail({ id, embedded = false }) {
           <NightActions actions={actions} onAction={(action) => runAction(action, event)} />
         </NightCover>
 
-        <Content style={[styles.body, wide && styles.bodyWide]}>
+        <Content style={[styles.body, wide && styles.bodyWide]} onWidth={setBodyWidth}>
           <View style={[styles.main, wide && styles.mainWide]}>
-            {event.description ? <Text style={styles.lede}>{event.description}</Text> : null}
+            {event.description ? (
+              <Text style={styles.lede} selectable>
+                {event.description}
+              </Text>
+            ) : null}
 
             {timeline.length ? (
               <NightBand title="The evening">
@@ -168,7 +193,7 @@ export function EventDetail({ id, embedded = false }) {
               </NightBand>
             ) : null}
 
-            {/* Not booked yet: the cover's "Count me in" is the way in. */}
+            {/* Not coming yet: the cover's "Count me in" is the way in. */}
             {!started && (status || closed || full) ? (
               <PlacePanel
                 event={event}
@@ -181,7 +206,7 @@ export function EventDetail({ id, embedded = false }) {
               />
             ) : null}
 
-            {started && event.hasGallery ? <GalleryStrip eventId={event.id} onOpen={() => router.push(`/gallery/${event.id}`)} /> : null}
+            {started && event.hasGallery ? <GalleryStrip eventId={event.id} onOpen={() => router.push(galleryHref(event.id, tab))} /> : null}
 
             <NightBand
               title={started ? 'Who came' : 'Who’s coming'}
@@ -191,7 +216,7 @@ export function EventDetail({ id, embedded = false }) {
                   : count === 0
                     ? started
                       ? 'No one was on the guest list.'
-                      : 'No one has booked yet.'
+                      : 'No one has said they’re coming yet.'
                     : `${count === 1 ? 'One gent' : `${count} gents`} ${started ? (count === 1 ? 'was' : 'were') : count === 1 ? 'is' : 'are'} on the guest list.${started || going ? '' : ' You’ll see who once you’re on it too.'}`
               }
             >
@@ -215,8 +240,8 @@ export function EventDetail({ id, embedded = false }) {
                 event.signupDeadline && !closed
                   ? {
                       key: 'booking',
-                      title: 'Booking',
-                      text: `Booking closes ${nightDateLabel({ startTime: event.signupDeadline }, { time: false })} at ${clockTime(event.signupDeadline)}.`
+                      title: 'Saying you’re coming',
+                      text: `Places close ${nightDateLabel({ startTime: event.signupDeadline }, { time: false })} at ${clockTime(event.signupDeadline)}.`
                     }
                   : null,
                 previous
@@ -224,7 +249,7 @@ export function EventDetail({ id, embedded = false }) {
                       key: 'last',
                       title: 'Last time here',
                       text: `${previous.title}, ${nightDateLabel(previous, { time: false, year: londonParts(previous.startTime)?.year !== thisYear })}.`,
-                      link: { label: 'See the photos', onPress: () => router.push(`/gallery/${previous.id}`) }
+                      link: { label: 'See the photos', onPress: () => router.push(galleryHref(previous.id, tab)) }
                     }
                   : null
               ]}
@@ -256,8 +281,8 @@ function PlacePanel({ event, status, closed, full, busy, onChat, onGiveBack }) {
     text = 'If a place comes up, the team will move you onto the guest list and let you know.';
     buttons = <Button title="Leave the waiting list" variant="outline" onPress={onGiveBack} loading={busy} style={styles.panelButton} />;
   } else if (closed) {
-    title = 'Booking has closed';
-    text = 'Bookings for this night are closed. See you at the next one.';
+    title = 'Places have closed';
+    text = 'It’s too late to say you’re coming to this one. See you at the next.';
   } else if (full) {
     title = 'This night is full';
     text = 'Every place is taken. Places sometimes come back when someone can’t make it, so check again nearer the night.';
@@ -266,7 +291,7 @@ function PlacePanel({ event, status, closed, full, busy, onChat, onGiveBack }) {
   }
   return (
     <View style={styles.panel}>
-      <Text style={styles.panelTitle} accessibilityRole="header">
+      <Text style={styles.panelTitle} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
         {title}
       </Text>
       <Text style={styles.panelText}>{text}</Text>
@@ -280,21 +305,22 @@ function PlacePanel({ event, status, closed, full, busy, onChat, onGiveBack }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  body: { paddingHorizontal: 22, paddingTop: space.xl, paddingBottom: 120, gap: 36 },
-  bodyWide: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 40, gap: 44 },
+  body: { paddingHorizontal: space.gutter, paddingTop: space.xl, paddingBottom: 120, gap: 36, maxWidth: BODY_MAX },
+  bodyWide: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: space.gutterWide, gap: 44 },
   main: { gap: 36 },
-  mainWide: { flex: 1 },
-  side: { width: 300 },
-  lede: { color: colors.text, fontSize: 19, lineHeight: 29 },
+  mainWide: { flex: 1, minWidth: MAIN_MIN },
+  side: { width: ASIDE },
+  lede: { ...type.lede, color: colors.text },
   panel: {
     backgroundColor: colors.navyDeep,
-    borderRadius: 4,
-    padding: 22,
+    borderRadius: radius.xs,
+    borderCurve: 'continuous',
+    padding: space.gutter,
     gap: space.sm,
-    boxShadow: 'inset 0 0 0 1px rgba(255, 212, 96, 0.35)'
+    boxShadow: shadows.goldEdge
   },
-  panelTitle: { fontFamily: fonts.heading, color: colors.gold, fontSize: 30, lineHeight: 32 },
-  panelText: { color: colors.textMuted, fontSize: 15, lineHeight: 23 },
+  panelTitle: { ...type.displayS, fontSize: 30, lineHeight: 32, color: colors.gold },
+  panelText: { ...type.subhead, lineHeight: 23, color: colors.textMuted },
   panelButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
-  panelButton: { paddingHorizontal: 22 }
+  panelButton: { paddingHorizontal: space.gutter }
 });

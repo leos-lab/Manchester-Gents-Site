@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, fonts, space } from '../../theme';
+import { colors, DISPLAY_MAX_SCALE, radius, shadows, space, type } from '../../theme';
 
 // A section under a cover: a plain heading, an optional line under it, then
 // its content.
@@ -50,7 +50,7 @@ export function NightPanel({ sections }) {
     <View style={styles.panel}>
       {shown.map((s) => (
         <View key={s.key} style={styles.panelSection}>
-          <Text style={styles.panelTitle} accessibilityRole="header">
+          <Text style={styles.panelTitle} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
             {s.title}
           </Text>
           <Text style={styles.panelText}>
@@ -98,14 +98,14 @@ export function Facts({ items, wide }) {
 }
 
 const styles = StyleSheet.create({
-  band: { gap: 6 },
+  band: { gap: space.xs + space.xxs },
   bandHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
-  bandTitle: { color: colors.text, fontSize: 22, fontWeight: '600', flexShrink: 1 },
-  bandAction: { color: colors.gold, fontSize: 15, fontWeight: '600' },
-  bandSub: { color: colors.textMuted, fontSize: 16, lineHeight: 23 },
+  bandTitle: { ...type.title2, color: colors.text, flexShrink: 1 },
+  bandAction: { ...type.subhead, color: colors.gold, fontWeight: '600' },
+  bandSub: { ...type.callout, color: colors.textMuted },
   bandBody: { marginTop: space.md },
   timeline: { borderLeftWidth: 1.5, borderLeftColor: colors.gold, marginLeft: 5 },
-  tlItem: { paddingLeft: 22, paddingBottom: space.lg },
+  tlItem: { paddingLeft: space.gutter, paddingBottom: space.lg },
   tlLast: { paddingBottom: 2 },
   tlDot: {
     position: 'absolute',
@@ -118,23 +118,24 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.gold
   },
-  tlTime: { color: colors.gold, fontSize: 16, fontWeight: '600' },
-  tlText: { color: colors.text, fontSize: 16, lineHeight: 23 },
+  tlTime: { ...type.callout, color: colors.gold, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  tlText: { ...type.callout, color: colors.text },
   panel: {
     backgroundColor: colors.navyDeep,
-    borderRadius: 4,
-    padding: 22,
+    borderRadius: radius.xs,
+    borderCurve: 'continuous',
+    padding: space.gutter,
     gap: space.lg,
-    boxShadow: 'inset 0 0 0 1px rgba(255, 212, 96, 0.35)'
+    boxShadow: shadows.goldEdge
   },
-  panelSection: { gap: 6 },
-  panelTitle: { fontFamily: fonts.heading, color: colors.gold, fontSize: 28, lineHeight: 30 },
-  panelText: { color: colors.textMuted, fontSize: 15, lineHeight: 23 },
+  panelSection: { gap: space.xs + space.xxs },
+  panelTitle: { ...type.displayS, color: colors.gold },
+  panelText: { ...type.subhead, lineHeight: 23, color: colors.textMuted },
   link: { color: colors.gold, fontWeight: '600' },
   facts: { gap: space.lg },
   factsWide: { flexDirection: 'row', gap: space.xl },
-  fact: { gap: 4 },
+  fact: { gap: space.xs },
   factWide: { flex: 1 },
-  factTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  factText: { color: colors.textMuted, fontSize: 15, lineHeight: 22 }
+  factTitle: { ...type.callout, color: colors.text, fontWeight: '600' },
+  factText: { ...type.subhead, lineHeight: 22, color: colors.textMuted }
 });

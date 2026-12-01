@@ -47,7 +47,7 @@ async function keepSignedIn(update, sessionProof) {
 }
 
 const DELETE_COPY =
-  'This removes your profile, RSVPs and photos. Messages you’ve sent stay in chats without your name. It can’t be undone.';
+  'This removes your profile, your places at nights and your photos. Messages you’ve sent stay in chats without your name. It can’t be undone.';
 
 // Your account: who you're signed in as, change password (keeps this browser
 // signed in, ends the others), sign out, emails about nights and club news,

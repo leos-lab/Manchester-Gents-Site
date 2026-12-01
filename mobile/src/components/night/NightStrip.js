@@ -1,17 +1,19 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, fonts, space } from '../../theme';
+import { DISPLAY_MAX_SCALE, colors, radius, shadows, space, type } from '../../theme';
 import { PressableScale } from '../Motion';
 import { CoverImage, coverOf } from './CoverImage';
 
 // An upcoming night as a strip with its own cover: the name in Thelorin, the
 // date and venue under it, and where things stand on the right. A night with
 // no venue yet is a plain strip. `big` for the next one in a list;
-// `selected` when it's open beside the list (iPhone Duo unfolded).
-export function NightStrip({ event, when, status, big = false, selected = false, onPress }) {
-  const plain = !event.location && !event.coverImageUrl;
+// `selected` when it's open beside the list (iPhone Duo unfolded), marked as
+// the open chat is in the Chats list: a gold tint and a gold bar on the left.
+// Inside a PreviewLink it takes the link's press, so it needs no onPress.
+export function NightStrip({ event, when, status, big = false, selected = false, ...press }) {
+  const plain = !event.location && !coverOf(event);
   return (
     <PressableScale
-      onPress={onPress}
+      {...press}
       accessibilityRole="button"
       accessibilityLabel={[event.title, when, status?.title, status?.text].filter(Boolean).join('. ')}
       accessibilityState={{ selected }}
@@ -19,7 +21,7 @@ export function NightStrip({ event, when, status, big = false, selected = false,
     >
       {plain ? null : <CoverImage cover={coverOf(event)} seed={event.id} tone="strip" scale={0.7} />}
       <View style={styles.words}>
-        <Text style={[styles.name, big && styles.nameBig, plain && styles.namePlain]} numberOfLines={2}>
+        <Text style={[styles.name, big && styles.nameBig, plain && styles.namePlain]} numberOfLines={2} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
           {event.title}
         </Text>
         {when ? <Text style={styles.when}>{when}</Text> : null}
@@ -31,6 +33,7 @@ export function NightStrip({ event, when, status, big = false, selected = false,
         </View>
       ) : null}
       {selected ? <View pointerEvents="none" style={styles.selected} /> : null}
+      {selected ? <View pointerEvents="none" style={styles.selectedBar} /> : null}
     </PressableScale>
   );
 }
@@ -38,26 +41,28 @@ export function NightStrip({ event, when, status, big = false, selected = false,
 const styles = StyleSheet.create({
   strip: {
     minHeight: 112,
-    borderRadius: 3,
+    borderRadius: radius.xs,
+    borderCurve: 'continuous',
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: space.lg,
-    paddingHorizontal: 20,
+    paddingHorizontal: space.lgx,
     paddingVertical: 18,
     backgroundColor: colors.navyDeep
   },
   big: { minHeight: 180 },
-  plain: { minHeight: 88, boxShadow: 'inset 0 0 0 1px rgba(247, 244, 237, 0.14)' },
-  words: { flex: 1, gap: 6 },
-  name: { fontFamily: fonts.heading, color: colors.gold, fontSize: 34, lineHeight: 36 },
-  nameBig: { fontSize: 44, lineHeight: 46 },
+  plain: { minHeight: 88, boxShadow: shadows.hairline },
+  words: { flex: 1, gap: space.xs + space.xxs },
+  name: { ...type.displayM, color: colors.gold },
+  nameBig: { ...type.displayL },
   namePlain: { color: colors.text, fontSize: 30, lineHeight: 32 },
-  when: { color: colors.text, fontSize: 15, lineHeight: 21 },
+  when: { ...type.subhead, color: colors.text },
   status: { alignItems: 'flex-end', maxWidth: '42%' },
-  statusTitle: { color: colors.text, fontSize: 15, fontWeight: '600', textAlign: 'right' },
+  statusTitle: { ...type.subhead, color: colors.text, fontWeight: '600', textAlign: 'right' },
   highlight: { color: colors.gold },
-  statusText: { color: colors.textMuted, fontSize: 14, lineHeight: 20, textAlign: 'right' },
-  selected: { ...StyleSheet.absoluteFill, borderRadius: 3, borderWidth: 2, borderColor: colors.gold }
+  statusText: { ...type.subhead, lineHeight: 20, color: colors.textMuted, textAlign: 'right' },
+  selected: { ...StyleSheet.absoluteFill, backgroundColor: colors.goldTint },
+  selectedBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: colors.gold }
 });

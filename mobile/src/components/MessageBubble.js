@@ -1,13 +1,17 @@
 import { memo } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { privateImage } from '../lib/api';
-import { colors, radius, space } from '../theme';
-import { messageTime } from '../lib/format';
+import { colors, radius, space, type } from '../theme';
+import { clockTime } from '../lib/format';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 
-function MessageBubbleBase({ message, mine, showSender, onLongPress, onPressSender, onRetry }) {
+// One message. Inside a chat the day dividers say the day, so a message
+// shows its time ("8.52pm"), and only once under the last of a run from one
+// member (`showTime`). The text isn't selectable: a long press opens the
+// message's actions (Copy among them), which selection would swallow.
+function MessageBubbleBase({ message, mine, showSender, showTime = true, onLongPress, onPressSender, onRetry }) {
   // Group events: "Leo created the group", "Leo added Sam", "Sam left".
   if (message.kind === 'SYSTEM') {
     return (
@@ -25,7 +29,7 @@ function MessageBubbleBase({ message, mine, showSender, onLongPress, onPressSend
           <Text style={styles.announcementLabel}>Announcement from {message.sender?.name || 'Manchester Gents'}</Text>
         </View>
         <Text style={styles.announcementBody}>{message.body}</Text>
-        <Text style={styles.announcementTime}>{messageTime(message.createdAt)}</Text>
+        <Text style={styles.announcementTime}>{clockTime(message.createdAt)}</Text>
       </Pressable>
     );
   }
@@ -35,7 +39,7 @@ function MessageBubbleBase({ message, mine, showSender, onLongPress, onPressSend
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]}>
       {!mine ? (
-        <Pressable onPress={onPressSender} style={styles.avatarSlot} accessibilityLabel={`View ${message.sender?.name || 'member'}'s profile`}>
+        <Pressable onPress={onPressSender} style={[styles.avatarSlot, !showTime && styles.avatarSlotTight]} accessibilityLabel={`View ${message.sender?.name || 'member'}'s profile`}>
           {showSender ? <Avatar name={message.sender?.name} uri={message.sender?.photoUrl} size={30} /> : null}
         </Pressable>
       ) : null}
@@ -43,7 +47,7 @@ function MessageBubbleBase({ message, mine, showSender, onLongPress, onPressSend
         {showSender && !mine ? (
           <Text style={styles.sender}>
             {message.sender?.name || 'Former member'}
-            {message.sender?.isAdmin ? <Text style={styles.adminTag}>  ADMIN</Text> : null}
+            {message.sender?.isAdmin ? <Text style={styles.adminTag}>  Organiser</Text> : null}
           </Text>
         ) : null}
         <Pressable
@@ -63,9 +67,13 @@ function MessageBubbleBase({ message, mine, showSender, onLongPress, onPressSend
             </Text>
           ) : null}
         </Pressable>
-        <Text style={[styles.time, mine && styles.timeMine, failed && styles.failed]}>
-          {failed ? 'Not sent. Tap to try again' : pending ? 'Sending…' : messageTime(message.createdAt)}
-        </Text>
+        {failed || pending || showTime ? (
+          <Text style={[styles.time, mine && styles.timeMine, failed && styles.failed]}>
+            {failed ? 'Not sent. Tap to try again' : pending ? 'Sending…' : clockTime(message.createdAt)}
+          </Text>
+        ) : (
+          <View style={styles.tight} />
+        )}
       </View>
     </View>
   );
@@ -85,7 +93,7 @@ function ChatImage({ message }) {
 function openInMaps({ latitude, longitude, name }) {
   const label = encodeURIComponent(name || 'Shared location');
   const url =
-    Platform.OS === 'ios'
+    process.env.EXPO_OS === 'ios'
       ? `https://maps.apple.com/?ll=${latitude},${longitude}&q=${label}`
       : `geo:${latitude},${longitude}?q=${latitude},${longitude}(${label})`;
   Linking.openURL(url).catch(() => {});
@@ -106,38 +114,41 @@ function LocationBody({ location, mine }) {
 export const MessageBubble = memo(MessageBubbleBase);
 
 const styles = StyleSheet.create({
-  system: { alignSelf: 'center', color: colors.textFaint, fontSize: 12, marginVertical: space.sm, paddingHorizontal: space.lg, textAlign: 'center' },
-  image: { width: 220, height: 220, borderRadius: radius.md, marginBottom: 4 },
-  location: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 180, paddingVertical: 2 },
+  system: { ...type.caption, color: colors.textFaint, alignSelf: 'center', marginVertical: space.sm, paddingHorizontal: space.lg, textAlign: 'center' },
+  image: { width: 220, height: 220, borderRadius: radius.md, borderCurve: 'continuous', marginBottom: space.xs },
+  location: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 180, paddingVertical: space.xxs },
   locationText: { flexShrink: 1 },
-  locationHint: { fontSize: 13, opacity: 0.75 },
-  row: { flexDirection: 'row', paddingHorizontal: space.md, marginVertical: 2, alignItems: 'flex-end' },
+  locationHint: { ...type.footnote, opacity: 0.75 },
+  row: { flexDirection: 'row', paddingHorizontal: space.md, marginVertical: space.xxs, alignItems: 'flex-end' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },
   avatarSlot: { width: 30, marginRight: space.sm, marginBottom: 18 },
+  avatarSlotTight: { marginBottom: space.xxs },
   column: { maxWidth: '78%' },
   columnMine: { alignItems: 'flex-end' },
-  sender: { color: colors.gold, fontSize: 13, fontWeight: '600', marginBottom: 3, marginLeft: 4 },
-  adminTag: { color: colors.textFaint, fontSize: 10, letterSpacing: 1 },
-  bubble: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20 },
-  bubbleMine: { backgroundColor: colors.bubbleMine, borderBottomRightRadius: 6 },
-  bubbleTheirs: { backgroundColor: colors.bubbleTheirs, borderBottomLeftRadius: 6 },
+  sender: { ...type.footnote, color: colors.gold, fontWeight: '600', marginBottom: 3, marginLeft: space.xs },
+  adminTag: { ...type.caption, color: colors.textFaint, fontWeight: '400' },
+  bubble: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderCurve: 'continuous' },
+  bubbleMine: { backgroundColor: colors.bubbleMine, borderBottomRightRadius: radius.xs + 2 },
+  bubbleTheirs: { backgroundColor: colors.bubbleTheirs, borderBottomLeftRadius: radius.xs + 2 },
   pending: { opacity: 0.6 },
-  body: { color: colors.text, fontSize: 16, lineHeight: 21 },
+  body: { ...type.callout, lineHeight: 21, color: colors.text },
   bodyMine: { color: colors.bubbleMineText },
   deleted: { fontStyle: 'italic', opacity: 0.6 },
-  time: { color: colors.textFaint, fontSize: 11, marginTop: 3, marginHorizontal: 4 },
+  time: { ...type.caption, color: colors.textFaint, marginTop: 3, marginHorizontal: space.xs, fontVariant: ['tabular-nums'] },
   timeMine: { textAlign: 'right' },
+  tight: { height: space.xxs },
   failed: { color: colors.danger },
   announcement: {
     marginHorizontal: space.lg,
     marginVertical: space.sm,
     padding: space.lg,
     borderRadius: radius.md,
+    borderCurve: 'continuous',
     backgroundColor: colors.gold
   },
   announcementHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
-  announcementLabel: { color: colors.navy, fontSize: 13, fontWeight: '700' },
-  announcementBody: { color: colors.navy, fontSize: 16, lineHeight: 22, fontWeight: '500' },
-  announcementTime: { color: 'rgba(28, 40, 55, 0.6)', fontSize: 11, marginTop: 6 }
+  announcementLabel: { ...type.footnote, color: colors.navy, fontWeight: '700' },
+  announcementBody: { ...type.callout, lineHeight: 22, color: colors.navy, fontWeight: '500' },
+  announcementTime: { ...type.caption, color: colors.bubbleMineMeta, marginTop: 6 }
 });

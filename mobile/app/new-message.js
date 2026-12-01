@@ -4,7 +4,8 @@ import { useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
 import { Avatar } from '../src/components/Avatar';
 import { Icon } from '../src/components/Icon';
-import { colors, radius, space } from '../src/theme';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { colors, radius, space, type } from '../src/theme';
 import { useSheetPadding } from '../src/lib/layout';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
 
@@ -46,6 +47,8 @@ export default function NewMessage() {
   // One list with the search field as its header, so results always sit
   // below it (in a form sheet a separate list could be laid over the field).
   return (
+    <>
+    <SheetCancel />
     <FlatList
       style={styles.screen}
       contentContainerStyle={[styles.content, gutter]}
@@ -101,6 +104,7 @@ export default function NewMessage() {
         !loading && query.trim().length >= 2 && !error ? <Text style={styles.hint}>No members found.</Text> : null
       }
     />
+    </>
   );
 }
 
@@ -108,13 +112,13 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingVertical: space.lg, gap: space.xs },
   header: { gap: space.md, marginBottom: space.sm },
-  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 12 },
+  search: { ...type.callout, backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, paddingHorizontal: space.lg, paddingVertical: 12 },
   spinner: { marginTop: space.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderRadius: radius.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderRadius: radius.md, borderCurve: 'continuous' },
   pressed: { backgroundColor: colors.cardPressed },
   text: { flex: 1 },
-  name: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  handle: { color: colors.textMuted, fontSize: 14 },
+  name: { ...type.callout, color: colors.text, fontWeight: '600' },
+  handle: { ...type.subhead, color: colors.textMuted },
   hint: { color: colors.textMuted, textAlign: 'center', marginTop: space.lg },
   groupIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' }
 });

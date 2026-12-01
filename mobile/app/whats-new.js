@@ -9,11 +9,11 @@ import { useGutter } from '../src/lib/layout';
 import { Avatar } from '../src/components/Avatar';
 import { Button } from '../src/components/Button';
 import { Icon } from '../src/components/Icon';
-import { colors, fonts, radius, space } from '../src/theme';
+import { colors, radius, space, type } from '../src/theme';
 
 const UPGRADES = [
-  { symbol: 'house.fill', text: 'A new Home tab with your next social, unread chats and the latest photos.' },
-  { symbol: 'person.3.fill', text: 'A community chat for every member. Event chats are archived 48 hours after the social.' },
+  { symbol: 'house.fill', text: 'A new Home tab with your next night, unread chats and the latest photos.' },
+  { symbol: 'person.3.fill', text: 'A community chat for every member. A night’s chat is archived 48 hours after the night.' },
   { symbol: 'photo.on.rectangle', text: 'Send photos in chats, and share your location in messages.' },
   { symbol: 'square.and.arrow.down', text: 'Save event photos: hold one to select several, or save them all.' },
   { symbol: 'person.crop.circle', text: 'Edit your whole profile, and read the community guidelines, in the app.' }
@@ -126,16 +126,16 @@ export default function WhatsNew() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
-  title: { color: colors.gold, fontFamily: fonts.heading, fontSize: 34 },
-  text: { color: colors.text, fontSize: 16, lineHeight: 23 },
-  list: { gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, padding: space.lg },
+  title: { ...type.displayM, color: colors.gold },
+  text: { ...type.callout, color: colors.text, lineHeight: 23 },
+  list: { gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.lg },
   item: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start' },
   itemIcon: { width: 26, height: 26 },
-  itemText: { color: colors.text, fontSize: 15, lineHeight: 21, flex: 1 },
+  itemText: { ...type.subhead, color: colors.text, lineHeight: 21, flex: 1 },
   photos: { flexDirection: 'row', justifyContent: 'center', gap: space.xl },
   photo: { alignItems: 'center', gap: space.sm },
   reference: { width: 96, height: 96, borderRadius: 48 },
-  caption: { color: colors.textMuted, fontSize: 13 },
+  caption: { ...type.footnote, color: colors.textMuted },
   actions: { gap: space.md },
-  small: { color: colors.textFaint, fontSize: 13, textAlign: 'center' }
+  small: { ...type.footnote, color: colors.textFaint, textAlign: 'center' }
 });

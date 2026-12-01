@@ -13,7 +13,8 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { PressableScale } from '../../src/components/Motion';
 import { openInstagram } from '../../src/components/ProfileBits';
 import { BigPortrait, CoverImage, coverOf } from '../../src/components/night';
-import { colors, fonts, space } from '../../src/theme';
+import { reportHref } from '../../src/lib/report';
+import { colors, DISPLAY_MAX_SCALE, fonts, radius, space, type } from '../../src/theme';
 
 // A member's profile: the gent first (portrait, name, bio, Instagram and a
 // message button), then the nights you've been to together and are both
@@ -98,11 +99,16 @@ export default function MemberProfile() {
       <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="never">
         <View style={[styles.band, { height: headerHeight + (wide ? 200 : 120) }]}>
           <CoverImage cover={coverOf(lastShared)} seed={lastShared?.id || member.id} tone="band" />
+          {lastShared ? (
+            <Text style={[styles.credit, { top: headerHeight + space.xs }]} numberOfLines={1}>
+              Cover: {lastShared.title}, the last night you were both at
+            </Text>
+          ) : null}
         </View>
         <Content style={[styles.content, wide && styles.contentWide]}>
           <BigPortrait member={member} width={wide ? 260 : 148} />
           <View style={styles.text}>
-            <Text style={[styles.name, { fontSize: wide ? 72 : 52, lineHeight: wide ? 72 : 54 }]} accessibilityRole="header">
+            <Text style={[styles.name, { fontSize: wide ? 72 : 52, lineHeight: wide ? 72 : 54 }]} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
               {member.name}
             </Text>
             {meta ? <Text style={styles.meta}>{`${meta}.`}</Text> : null}
@@ -111,7 +117,7 @@ export default function MemberProfile() {
             {member.instagram ? (
               <Text style={styles.meta}>
                 On Instagram as{' '}
-                <Text style={styles.link} onPress={() => openInstagram(member.instagram)} accessibilityRole="link">
+                <Text style={styles.link} onPress={() => openInstagram(member.instagram)} accessibilityRole="link" selectable>
                   @{member.instagram.handle}
                 </Text>
               </Text>
@@ -146,7 +152,10 @@ export default function MemberProfile() {
                       <CoverImage cover={coverOf(n)} seed={n.id} tone="none" scale={0.25} />
                     </View>
                     <Text style={styles.nightName} numberOfLines={1}>{n.title}</Text>
-                    <Text style={[styles.nightDate, !n.isPast && styles.bothGoing]}>{n.isPast ? shelfDate(n) : `${shelfDate(n)} · Both going`}</Text>
+                    <View style={styles.nightWhen}>
+                      <Text style={styles.nightDate}>{shelfDate(n)}</Text>
+                      {!n.isPast ? <Text style={[styles.nightDate, styles.bothGoing]}>Both going</Text> : null}
+                    </View>
                   </PressableScale>
                 ))}
               </View>
@@ -157,8 +166,16 @@ export default function MemberProfile() {
         {!member.isMe ? (
           <Content style={[styles.blockRow, wide && styles.wideSides]}>
             <Button
+              title={`Report ${first}`}
+              variant="ghost"
+              size="sm"
+              onPress={() => router.push(reportHref({ kind: 'member', targetId: member.id, name: first }))}
+              style={styles.block}
+            />
+            <Button
               title={member.blockedByMe ? `Unblock ${first}` : `Block ${first}`}
               variant={member.blockedByMe ? 'outline' : 'ghost'}
+              size="sm"
               onPress={toggleBlock}
               style={styles.block}
             />
@@ -172,17 +189,18 @@ export default function MemberProfile() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   band: { overflow: 'hidden' },
-  content: { paddingHorizontal: 22, marginTop: -64, gap: space.lg },
-  contentWide: { flexDirection: 'row', gap: 40, paddingHorizontal: 40, marginTop: -120 },
+  credit: { position: 'absolute', right: space.gutter, maxWidth: '70%', ...type.caption, color: colors.textMuted, textAlign: 'right' },
+  content: { paddingHorizontal: space.gutter, marginTop: -64, gap: space.lg },
+  contentWide: { flexDirection: 'row', gap: space.xxxl, paddingHorizontal: space.gutterWide, marginTop: -120 },
   text: { flex: 1, gap: space.sm },
   name: { fontFamily: fonts.heading, color: colors.text },
-  meta: { color: colors.textMuted, fontSize: 16, lineHeight: 23 },
-  bio: { color: colors.text, fontSize: 18, lineHeight: 28, marginTop: space.sm },
+  meta: { ...type.callout, color: colors.textMuted },
+  bio: { ...type.lede, color: colors.text, marginTop: space.sm },
   link: { color: colors.gold, fontWeight: '600' },
   message: { alignSelf: 'flex-start', paddingHorizontal: 28, marginTop: space.md },
-  together: { paddingHorizontal: 22, paddingTop: 40, gap: 6 },
-  heading: { color: colors.text, fontSize: 22, fontWeight: '600' },
-  sub: { color: colors.textMuted, fontSize: 16, lineHeight: 23 },
+  together: { paddingHorizontal: space.gutter, paddingTop: space.xxxl, gap: 6 },
+  heading: { ...type.title2, color: colors.text },
+  sub: { ...type.callout, color: colors.textMuted },
   nights: { marginTop: space.md },
   night: {
     flexDirection: 'row',
@@ -190,13 +208,14 @@ const styles = StyleSheet.create({
     gap: space.md,
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(247, 244, 237, 0.12)'
+    borderTopColor: colors.hairline
   },
-  thumb: { width: 46, height: 46, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.navyDeep },
-  nightName: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '600' },
-  nightDate: { color: colors.textMuted, fontSize: 14 },
+  thumb: { width: 46, height: 46, borderRadius: radius.xs, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.navyDeep },
+  nightName: { flex: 1, ...type.callout, color: colors.text, fontWeight: '600' },
+  nightWhen: { alignItems: 'flex-end' },
+  nightDate: { ...type.subhead, color: colors.textMuted },
   bothGoing: { color: colors.gold },
-  blockRow: { paddingHorizontal: 22, paddingTop: 36, paddingBottom: 80 },
+  blockRow: { paddingHorizontal: space.gutter, paddingTop: 36, paddingBottom: 80, flexDirection: 'row', flexWrap: 'wrap', gap: space.lg },
   block: { alignSelf: 'flex-start', paddingHorizontal: 0 },
-  wideSides: { paddingHorizontal: 40 }
+  wideSides: { paddingHorizontal: space.gutterWide }
 });

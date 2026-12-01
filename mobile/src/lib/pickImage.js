@@ -1,4 +1,4 @@
-import { ActionSheetIOS, Alert, Platform } from 'react-native';
+import { ActionSheetIOS, Alert } from 'react-native';
 import { COMPATIBLE_PHOTOS } from './filePart';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 export async function pickImage({ title, message, aspect = [1, 1] } = {}) {
   const source = await new Promise((resolve) => {
     const labels = ['Choose from library', 'Take photo', 'Cancel'];
-    if (Platform.OS === 'ios') {
+    if (process.env.EXPO_OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         { options: labels, cancelButtonIndex: 2, title, message, userInterfaceStyle: 'dark' },
         (i) => resolve(['library', 'camera', null][i])

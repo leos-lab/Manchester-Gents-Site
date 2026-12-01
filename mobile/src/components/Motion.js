@@ -2,36 +2,26 @@ import { useEffect } from 'react';
 import { Pressable } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated, {
-  FadeInDown,
+  Easing,
   ReduceMotion,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming
 } from 'react-native-reanimated';
+import { colors, motion, radius } from '../theme';
 
-// Content that slides up into place, staggered by `index`. Respects the
-// system "Reduce Motion" setting.
-export function Rise({ index = 0, style, children }) {
-  return (
-    <Animated.View
-      style={style}
-      entering={FadeInDown.delay(80 + index * 70)
-        .springify()
-        .damping(18)
-        .reduceMotion(ReduceMotion.System)}
-    >
-      {children}
-    </Animated.View>
-  );
-}
+const EASE_OUT = Easing.bezier(...motion.easeOut);
+const PRESS = { duration: 120, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
 
-// A pressable that eases down slightly while held, with a light tap.
-export function PressableScale({ onPress, style, children, haptic = true, ...props }) {
+// A pressable that eases down slightly while held (press feedback, on the UI
+// thread). No haptic by default: haptics are for commits (an RSVP, a door
+// tick, sending a message), not for opening things. Pass `haptic` for one.
+export function PressableScale({ onPress, style, children, haptic = false, ...props }) {
   const scale = useSharedValue(1);
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
     <Pressable
       {...props}
@@ -39,11 +29,13 @@ export function PressableScale({ onPress, style, children, haptic = true, ...pro
         if (haptic) Haptics.selectionAsync().catch(() => {});
         onPress?.(e);
       }}
-      onPressIn={() => {
-        scale.value = withSpring(0.97, { damping: 20, stiffness: 400 });
+      onPressIn={(e) => {
+        scale.set(withTiming(0.97, PRESS));
+        props.onPressIn?.(e);
       }}
-      onPressOut={() => {
-        scale.value = withSpring(1, { damping: 14, stiffness: 300 });
+      onPressOut={(e) => {
+        scale.set(withTiming(1, PRESS));
+        props.onPressOut?.(e);
       }}
     >
       <Animated.View style={[style, animated]}>{children}</Animated.View>
@@ -51,12 +43,22 @@ export function PressableScale({ onPress, style, children, haptic = true, ...pro
   );
 }
 
-// A softly pulsing placeholder while content loads.
+// A softly pulsing shape while content loads; still (at 0.6) with Reduce
+// Motion on.
 export function Placeholder({ style }) {
-  const opacity = useSharedValue(0.45);
+  const reduced = useReducedMotion();
+  const opacity = useSharedValue(0.6);
   useEffect(() => {
-    opacity.value = withRepeat(withSequence(withTiming(0.85, { duration: 700 }), withTiming(0.45, { duration: 700 })), -1);
-  }, [opacity]);
-  const animated = useAnimatedStyle(() => ({ opacity: opacity.value }));
-  return <Animated.View style={[{ backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: 16 }, style, animated]} />;
+    if (reduced) {
+      opacity.set(0.6);
+      return;
+    }
+    opacity.set(withRepeat(withSequence(withTiming(0.85, { duration: 700 }), withTiming(0.45, { duration: 700 })), -1));
+  }, [opacity, reduced]);
+  const animated = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  return (
+    <Animated.View
+      style={[{ backgroundColor: colors.placeholder, borderRadius: radius.md, borderCurve: 'continuous' }, style, animated]}
+    />
+  );
 }

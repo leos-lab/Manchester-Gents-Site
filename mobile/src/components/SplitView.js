@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState } from 'react';
+import { createContext, use, useCallback, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { paneInsets, splitPanes } from '../lib/duoLayout';
@@ -8,7 +8,7 @@ import { DuoProbe } from './DuoProbe';
 // The detail pane's size and position, for content that would otherwise use
 // the window (hero heights, keyboard offsets). null outside a detail pane.
 const PaneContext = createContext(null);
-export const usePane = () => useContext(PaneContext);
+export const usePane = () => use(PaneContext);
 
 // A list screen that becomes list + detail when there's room (iPhone Duo
 // unfolded, iPad, wide windows; see useSplit in src/lib/duo.js). Folded, it

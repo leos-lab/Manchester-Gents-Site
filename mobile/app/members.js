@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../src/lib/api';
 import { nightName } from '../src/lib/tonight';
+import { useSplit } from '../src/lib/duo';
 import { Chip } from '../src/components/Chip';
+import { PreviewLink } from '../src/components/PreviewLink';
 import { NightSentence, Portrait } from '../src/components/night';
-import { colors, space, MAX_CONTENT_WIDTH } from '../src/theme';
+import { colors, space, type, MAX_CONTENT_WIDTH } from '../src/theme';
 
 const GAP_X = 14;
 
@@ -20,10 +22,10 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const FILTERS = ['everyone', 'new', 'met', 'going'];
 
 export default function Members() {
-  const router = useRouter();
   const params = useLocalSearchParams();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const split = useSplit();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(FILTERS.includes(params.filter) ? params.filter : 'everyone');
   const [page, setPage] = useState(null); // { members, total, nextCursor, ... } for the current filter + search
@@ -83,8 +85,11 @@ export default function Members() {
     if (!loading && page?.nextCursor) load({ cursor: page.nextCursor });
   };
 
-  const inner = Math.min(width - insets.left - insets.right, MAX_CONTENT_WIDTH + 200) - 44;
-  const columns = inner >= 900 ? 6 : inner >= 640 ? 5 : inner >= 420 ? 4 : 3;
+  const inner = Math.min(width - insets.left - insets.right, MAX_CONTENT_WIDTH + 200) - 2 * space.gutter;
+  const fit = inner >= 900 ? 6 : inner >= 640 ? 5 : inner >= 420 ? 4 : 3;
+  // Unfolded iPhone Duo (room for two panes): an even number of columns, so
+  // the fold falls between portraits rather than through one.
+  const columns = split && fit % 2 ? (fit >= 5 ? fit - 1 : fit + 1) : fit;
   const tile = Math.floor((inner - GAP_X * (columns - 1)) / columns);
   const metCount = club?.met || 0;
   const next = club?.nextNight || null;
@@ -139,7 +144,7 @@ export default function Members() {
         style={styles.screen}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={[styles.content, { paddingLeft: 22 + insets.left, paddingRight: 22 + insets.right }]}
+        contentContainerStyle={[styles.content, { paddingLeft: space.gutter + insets.left, paddingRight: space.gutter + insets.right }]}
         data={shown}
         numColumns={columns}
         keyExtractor={(m) => m.id}
@@ -154,7 +159,7 @@ export default function Members() {
                 <Text style={styles.sub}>
                   {metCount
                     ? 'A gold dot means you’ve been to a night together.'
-                    : 'Come to a night and the gents you meet get a gold dot here.'}
+                    : 'Come to a night: the gents you meet there get a gold dot by their name.'}
                 </Text>
               </>
             )}
@@ -181,13 +186,10 @@ export default function Members() {
           </View>
         }
         renderItem={({ item }) => (
-          <Portrait
-            member={item}
-            met={item.met}
-            note={item.note}
-            width={tile}
-            onPress={() => router.push(`/member/${item.id}`)}
-          />
+          // Press and hold for a preview of their profile.
+          <PreviewLink href={`/member/${item.id}`}>
+            <Portrait member={item} met={item.met} note={item.note} width={tile} />
+          </PreviewLink>
         )}
         ListEmptyComponent={
           loading || !page ? (
@@ -217,10 +219,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingTop: space.md, paddingBottom: 80, gap: 26, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 244, alignSelf: 'center' },
   header: { gap: space.sm, marginBottom: space.sm },
-  sub: { color: colors.textMuted, fontSize: 16, lineHeight: 23 },
+  sub: { ...type.callout, color: colors.textMuted },
   chips: { gap: space.sm, paddingVertical: space.sm },
   loading: { marginTop: space.xl },
-  empty: { color: colors.textMuted, fontSize: 16, textAlign: 'center', marginTop: space.xl },
+  empty: { ...type.callout, color: colors.textMuted, textAlign: 'center', marginTop: space.xl },
   footer: { alignItems: 'center', gap: space.sm, paddingTop: space.md },
-  count: { color: colors.textMuted, fontSize: 14 }
+  count: { ...type.subhead, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 });

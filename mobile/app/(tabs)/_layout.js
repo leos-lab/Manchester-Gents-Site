@@ -5,6 +5,9 @@ import { colors } from '../../src/theme';
 
 // Native tab bar: Liquid Glass on iOS (in the side rail on a folded iPhone
 // Duo), Material on Android. The Admin tab only exists for admins.
+// Every tab has a one-word-ish label as well as its symbol; iOS decides
+// whether the folded Duo's narrow rail shows the labels (NativeTabs has no
+// iOS option to force them), and VoiceOver always reads them.
 export default function TabsLayout() {
   const { user } = useAuth();
   const { unreadTotal } = useChat();
@@ -18,7 +21,7 @@ export default function TabsLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="events">
         <NativeTabs.Trigger.Icon sf="calendar" md="event" />
-        <NativeTabs.Trigger.Label>Events</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>What’s on</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="chats">
         <NativeTabs.Trigger.Icon sf="bubble.left.and.bubble.right.fill" md="forum" />

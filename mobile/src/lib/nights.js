@@ -157,7 +157,7 @@ export function coverAside(event, { now = new Date(), status = rsvpStatus(event)
   if (status === 'CONFIRMED') return { title: 'You’re going', text: going ? `${going} going` : null };
   if (status === 'WAITLISTED') return { title: 'You’re on the waiting list', text: going ? `${going} going` : null };
   if (going) return { title: `${going} going`, text: placesLine(event) };
-  if (placesLine(event)) return { title: placesLine(event), text: 'Be the first to book' };
+  if (placesLine(event)) return { title: placesLine(event), text: 'Be the first to say you’re coming' };
   return null;
 }
 

@@ -8,7 +8,8 @@ import { pickImage } from '../src/lib/pickImage';
 import { useSheetPadding } from '../src/lib/layout';
 import { Button } from '../src/components/Button';
 import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
-import { colors, radius, space } from '../src/theme';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { colors, radius, space, type } from '../src/theme';
 
 // Everything the website's profile page edits: names, how we reach you, the
 // private reference photo, plus the bio and Instagram handle members see.
@@ -73,7 +74,7 @@ export default function EditProfile() {
       if (photo) changes.referencePhoto = photo.ref;
       await api.updateMe(changes);
       await refreshMe();
-      router.back();
+      Alert.alert('Saved', 'Your profile is up to date.', [{ text: 'OK', onPress: () => router.back() }]);
     } catch (e) {
       Alert.alert('Couldn’t save', e.message);
     } finally {
@@ -87,6 +88,7 @@ export default function EditProfile() {
     // In a form sheet, KeyboardAvoidingView mis-measures and leaves the sheet
     // blank; the scroll view makes room for the keyboard itself.
     <>
+      <SheetCancel done={{ label: busy ? 'Saving' : 'Save', onPress: save, disabled: busy || uploading }} />
       <ScrollView
         style={styles.screen}
         contentContainerStyle={[styles.content, gutter]}
@@ -100,8 +102,8 @@ export default function EditProfile() {
           <Field style={styles.flex} label="Last name" value={form.lastName} onChangeText={set('lastName')} maxLength={60} />
         </View>
         <ToggleRow
-          title="Show my real name"
-          description="Members see your preferred name, or your first and last name. Off: they only see your preferred name."
+          title="Show my full name to members"
+          description="Off: members see only your preferred name."
           value={form.shareFirstName}
           onValueChange={set('shareFirstName')}
         />
@@ -118,12 +120,13 @@ export default function EditProfile() {
         <Text style={styles.hint}>
           A clear photo that shows your face, or something that makes you easy to recognise. The team uses it to recognise you if there’s ever a question about a photo or a review. Only the team sees it; your public photo is separate.
         </Text>
-        <Pressable onPress={changePhoto} disabled={uploading} style={styles.photo} accessibilityRole="button" accessibilityLabel="Change reference photo">
+        <Pressable onPress={changePhoto} disabled={uploading} style={styles.photo} accessibilityRole="button" accessibilityLabel={photoSource ? 'Change reference photo' : 'Add a reference photo'}>
           {photoSource ? <Image source={photoSource} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-          <Text style={styles.photoLabel}>{uploading ? 'Uploading…' : 'Change'}</Text>
+          <Text style={styles.photoLabel}>{uploading ? 'Uploading…' : photoSource ? 'Change' : 'Not added. Add one'}</Text>
         </Pressable>
 
-        {/* At the end, so members review everything before saving. */}
+        {/* At the end, so members review everything before saving (Save is
+            also at the top of the sheet). */}
         <Button title="Save" onPress={save} loading={busy} disabled={uploading} />
       </ScrollView>
     </>
@@ -135,11 +138,12 @@ const styles = StyleSheet.create({
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
   row: { flexDirection: 'row', gap: space.md },
   flex: { flex: 1 },
-  hint: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
+  hint: { ...type.footnote, color: colors.textMuted },
   photo: {
     width: 140,
     height: 140,
     borderRadius: radius.md,
+    borderCurve: 'continuous',
     overflow: 'hidden',
     backgroundColor: colors.card,
     alignItems: 'center',
@@ -149,9 +153,9 @@ const styles = StyleSheet.create({
   photoLabel: {
     color: colors.gold,
     fontWeight: '600',
-    backgroundColor: 'rgba(20, 29, 41, 0.75)',
+    backgroundColor: colors.scrim,
     paddingHorizontal: space.md,
-    paddingVertical: 4,
+    paddingVertical: space.xs,
     borderRadius: radius.pill,
     overflow: 'hidden'
   }

@@ -5,15 +5,17 @@ import { Image } from 'expo-image';
 import { useChat } from '../../../src/context/ChatContext';
 import { Avatar } from '../../../src/components/Avatar';
 import { EmptyState } from '../../../src/components/EmptyState';
-import { Button } from '../../../src/components/Button';
+import { ClubMark } from '../../../src/components/ClubMark';
 import { Icon } from '../../../src/components/Icon';
 import { messageTime } from '../../../src/lib/format';
-import { colors, fonts, radius, space, MAX_CONTENT_WIDTH } from '../../../src/theme';
+import { roomTitle } from '../../../src/lib/chatNames';
+import { colors, radius, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
 import { Gutter } from '../../../src/lib/layout';
 import { NotificationToolbar } from '../../../src/components/NotificationBell';
+import { PreviewLink } from '../../../src/components/PreviewLink';
 import { SplitView } from '../../../src/components/SplitView';
 import { ChatRoom } from '../../../src/screens/ChatRoom';
-import { useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
+import { useDefaultSelection, useFoldToStack, useKeptScroll, useSelection, useSplit } from '../../../src/lib/duo';
 import { useChatNights } from '../../../src/lib/chatNights';
 import { CoverImage, coverOf } from '../../../src/components/night';
 
@@ -27,7 +29,7 @@ const FOLDERS = [
 
 export default function Chats() {
   const router = useRouter();
-  const { rooms, status, refreshRooms, configured } = useChat();
+  const { rooms, status, refreshRooms, configured, client } = useChat();
   const [refreshing, setRefreshing] = useState(false);
   const [folder, setFolder] = useState('active');
   const shown = rooms.filter(FOLDERS.find((f) => f.key === folder).match);
@@ -51,11 +53,25 @@ export default function Chats() {
     select({ roomId });
     if (!split) router.push(chatHref({ roomId }));
   };
+  const kept = useKeptScroll('chats', split);
+  // Two panes: open the newest unread chat (else the newest) beside the
+  // list rather than an empty pane.
+  const firstRoom = rooms.find((r) => r.unread > 0 && !r.muted && !r.closed) || rooms.find((r) => !r.closed);
+  useDefaultSelection({ key: 'chats', split, selected, select, candidate: firstRoom && { roomId: firstRoom.id } });
+
+  const setMuted = (room, muted) =>
+    client
+      ?.request('mute', { roomId: room.id, muted })
+      .then(refreshRooms)
+      .catch(() => {});
 
   const list = (
     <Gutter>
       {(gutter) => (
         <FlatList
+          ref={kept.ref}
+          onScroll={kept.onScroll}
+          scrollEventThrottle={32}
           style={styles.list}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={[styles.container, gutter]}
@@ -77,6 +93,16 @@ export default function Chats() {
               {configured && status !== 'ready' && status !== 'idle' ? (
                 <Text style={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Offline. Reconnecting…'}</Text>
               ) : null}
+              {/* A labelled button rather than a pen in the header: the
+                  header's corner keeps the same bell as every other tab. */}
+              <Pressable
+                onPress={() => router.push('/new-message')}
+                style={({ pressed }) => [styles.newMessage, pressed && styles.pressed]}
+                accessibilityRole="button"
+              >
+                <Icon name="square.and.pencil" size={18} color={colors.gold} />
+                <Text style={styles.newMessageText}>New message</Text>
+              </Pressable>
               <View style={styles.folders} accessibilityRole="tablist">
                 {FOLDERS.map((f) => (
                   <Pressable
@@ -98,16 +124,30 @@ export default function Chats() {
           ListFooterComponent={
             rooms.length ? (
               <Text style={styles.footer}>
-                Looking for the group chat from a past social? Event chats are archived automatically 48 hours after the event.
+                Looking for the chat from a past night? A night’s chat is archived 48 hours after the night.
                 You’ll find their history in Archived.
               </Text>
             ) : null
           }
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           extraData={split && selected?.roomId}
-          renderItem={({ item }) => (
-            <RoomRow room={item} night={item.eventId ? nights[item.eventId] : null} selected={split && selected?.roomId === item.id} onPress={() => openRoom(item.id)} />
-          )}
+          renderItem={({ item }) =>
+            split ? (
+              <RoomRow room={item} night={item.eventId ? nights[item.eventId] : null} selected={selected?.roomId === item.id} onPress={() => openRoom(item.id)} />
+            ) : (
+              // One pane: a link; press and hold for a preview and Mute.
+              <PreviewLink
+                href={chatHref({ roomId: item.id })}
+                menu={[
+                  item.muted
+                    ? { title: 'Turn notifications on', icon: 'bell', onPress: () => setMuted(item, false) }
+                    : { title: 'Mute notifications', icon: 'bell.slash', onPress: () => setMuted(item, true) }
+                ]}
+              >
+                <RoomRow room={item} night={item.eventId ? nights[item.eventId] : null} />
+              </PreviewLink>
+            )
+          }
           ListEmptyComponent={
             rooms.length ? (
               <Text style={styles.emptyFolder}>
@@ -119,10 +159,8 @@ export default function Chats() {
               <EmptyState
                 symbol="bubble.left.and.bubble.right"
                 title="No chats yet"
-                message="Reserve a spot at an event to join its group chat, or message any member."
-              >
-                <Button title="New message" variant="secondary" onPress={() => router.push('/new-message')} />
-              </EmptyState>
+                message="Say you’re coming to a night to join its chat, or message any member with New message above."
+              />
             ) : null
           }
         />
@@ -135,7 +173,7 @@ export default function Chats() {
       {/* A large title would change the header's height as the list scrolls,
           moving the pane beside it. */}
       <Stack.Screen options={{ headerLargeTitle: !split }} />
-      <NotificationToolbar actions={[{ icon: 'square.and.pencil', label: 'New message', onPress: () => router.push('/new-message') }]} />
+      <NotificationToolbar />
       <SplitView
         split={split}
         list={list}
@@ -144,7 +182,7 @@ export default function Chats() {
             <ChatRoom key={selected.roomId} params={selected} embedded onClose={() => select(null)} onOpenRoom={openRoom} />
           ) : (
             <View style={styles.noChat}>
-              <EmptyState symbol="bubble.left.and.bubble.right" title="No chat open" message="Choose a chat from the list." />
+              <EmptyState symbol="bubble.left.and.bubble.right" title="No chats yet" message="Say you’re coming to a night to join its chat, or message any member." />
             </View>
           )
         }
@@ -153,7 +191,7 @@ export default function Chats() {
   );
 }
 
-function RoomRow({ room, night, selected, onPress }) {
+function RoomRow({ room, night, selected, ...press }) {
   const unread = room.unread > 0 && !room.muted;
   const preview =
     room.lastKind === 'ANNOUNCEMENT'
@@ -174,17 +212,17 @@ function RoomRow({ room, night, selected, onPress }) {
                   : 'Say hello');
   return (
     <Pressable
-      onPress={onPress}
+      {...press}
       style={({ pressed }) => [styles.row, selected && styles.selected, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityState={{ selected: Boolean(selected) }}
-      accessibilityLabel={`${room.title}${unread ? `, ${room.unread} unread` : ''}`}
+      accessibilityLabel={`${roomTitle(room)}${unread ? `, ${room.unread} unread` : ''}`}
     >
       {(room.kind === 'COMMUNITY' || room.kind === 'GROUP') && room.photoUrl ? (
         <Image source={{ uri: room.photoUrl }} style={[styles.thumb, styles.roundThumb]} contentFit="cover" />
       ) : room.kind === 'COMMUNITY' || room.kind === 'GROUP' ? (
         <View style={[styles.thumb, styles.thumbFallback]}>
-          <Icon name={room.kind === 'GROUP' ? 'person.2.fill' : 'person.3.fill'} size={22} color={colors.gold} />
+          {room.kind === 'GROUP' ? <Icon name="person.2.fill" size={22} color={colors.gold} /> : <ClubMark size={30} />}
         </View>
       ) : room.kind === 'EVENT' ? (
         room.photoUrl ? (
@@ -200,7 +238,7 @@ function RoomRow({ room, night, selected, onPress }) {
       <View style={styles.text}>
         <View style={styles.topLine}>
           <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
-            {room.title}
+            {roomTitle(room)}
             {room.closed ? <Text style={styles.closedTag}>  Closed</Text> : null}
           </Text>
           {room.lastMessageAt ? <Text style={styles.time}>{messageTime(room.lastMessageAt)}</Text> : null}
@@ -222,33 +260,45 @@ function RoomRow({ room, night, selected, onPress }) {
 
 const styles = StyleSheet.create({
   roundThumb: { borderRadius: 27 },
+  newMessage: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    alignSelf: 'flex-start',
+    marginHorizontal: space.lg,
+    marginTop: space.xs,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.pill
+  },
+  newMessageText: { ...type.subhead, color: colors.gold, fontWeight: '600' },
   folders: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm },
   folder: { paddingHorizontal: space.lg, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.card },
   folderActive: { backgroundColor: colors.gold },
-  folderText: { color: colors.textMuted, fontSize: 15, fontWeight: '600' },
+  folderText: { ...type.subhead, color: colors.textMuted, fontWeight: '600', fontVariant: ['tabular-nums'] },
   folderTextActive: { color: colors.navy },
-  footer: { color: colors.textFaint, fontSize: 13, lineHeight: 18, textAlign: 'center', paddingHorizontal: space.xl, paddingVertical: space.xl },
-  emptyFolder: { color: colors.textMuted, fontSize: 15, textAlign: 'center', padding: space.xl },
-  closedTag: { color: colors.textFaint, fontSize: 13, fontWeight: '400' },
+  footer: { ...type.footnote, color: colors.textFaint, textAlign: 'center', paddingHorizontal: space.xl, paddingVertical: space.xl },
+  emptyFolder: { ...type.subhead, color: colors.textMuted, textAlign: 'center', padding: space.xl },
+  closedTag: { ...type.footnote, color: colors.textFaint, fontWeight: '400' },
   list: { flex: 1, backgroundColor: colors.navy },
   container: { paddingVertical: space.sm, paddingBottom: 120, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  status: { color: colors.gold, textAlign: 'center', paddingVertical: space.sm, fontSize: 13 },
+  status: { ...type.footnote, color: colors.gold, textAlign: 'center', paddingVertical: space.sm },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 86 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.lg },
   pressed: { backgroundColor: colors.cardPressed },
   // The chat open beside the list (mock-up: gold edge, tinted row).
-  selected: { backgroundColor: 'rgba(255, 212, 96, 0.08)', borderLeftWidth: 3, borderLeftColor: colors.gold, paddingLeft: space.lg - 3 },
+  selected: { backgroundColor: colors.goldTint, borderLeftWidth: 3, borderLeftColor: colors.gold, paddingLeft: space.lg - 3 },
   noChat: { flex: 1, justifyContent: 'center', backgroundColor: colors.navy },
-  thumb: { width: 54, height: 54, borderRadius: 5 },
+  thumb: { width: 54, height: 54, borderRadius: radius.xs, borderCurve: 'continuous' },
   cover: { overflow: 'hidden', backgroundColor: colors.navyDeep },
   thumbFallback: { backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: 3 },
   topLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  title: { color: colors.text, fontSize: 17, fontWeight: '600', flexShrink: 1 },
+  title: { ...type.headline, color: colors.text, flexShrink: 1 },
   titleUnread: { color: colors.gold },
-  time: { color: colors.textFaint, fontSize: 13 },
-  preview: { color: colors.textMuted, fontSize: 15, flexShrink: 1 },
+  time: { ...type.footnote, color: colors.textFaint, fontVariant: ['tabular-nums'] },
+  preview: { ...type.subhead, color: colors.textMuted, flexShrink: 1 },
   previewUnread: { color: colors.text },
   badge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  badgeText: { color: colors.navy, fontSize: 12, fontWeight: '700' }
+  badgeText: { ...type.caption, color: colors.navy, fontWeight: '700', fontVariant: ['tabular-nums'] }
 });

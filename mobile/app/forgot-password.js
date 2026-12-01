@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
 import { useSheetPadding } from '../src/lib/layout';
 import { Button } from '../src/components/Button';
-import { colors, radius, space } from '../src/theme';
+import { colors, radius, space, type } from '../src/theme';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
 
 // Emails a reset link (the same one the website sends); the link opens the
@@ -76,14 +76,15 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.xl, gap: space.lg },
   done: { gap: space.xl },
-  text: { color: colors.text, fontSize: 16, lineHeight: 23 },
+  text: { ...type.callout, color: colors.text, lineHeight: 23 },
   input: {
     backgroundColor: colors.card,
     borderRadius: radius.md,
+    borderCurve: 'continuous',
     color: colors.text,
-    fontSize: 17,
+    fontSize: type.body.fontSize,
     paddingHorizontal: space.lg,
     paddingVertical: 15
   },
-  error: { color: colors.danger, fontSize: 15 }
+  error: { ...type.subhead, color: colors.danger }
 });

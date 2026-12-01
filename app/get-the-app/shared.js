@@ -91,7 +91,7 @@ export function TestingNotice() {
       <p>Thanks for helping us try it before it reaches the App Store and Google Play. A few things to expect:</p>
       <ul>
         <li>
-          <strong>It’s a test copy.</strong> Messages, RSVPs and photos in it stay in the test and never reach the real Manchester
+          <strong>It’s a test copy.</strong> Messages, places at nights and photos in it stay in the test and never reach the real Manchester
           Gents site or other members.
         </li>
         <li>

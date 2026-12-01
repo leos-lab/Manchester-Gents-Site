@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '../components/EmptyState';
@@ -7,7 +7,7 @@ import { PaneHeader } from '../components/PaneHeader';
 import { SplitView, usePane } from '../components/SplitView';
 import { Gutter } from '../lib/layout';
 import { useFoldToStack, useSelection, useSplit } from '../lib/duo';
-import { colors, radius, space } from '../theme';
+import { colors, radius, space, type } from '../theme';
 
 // Developer-only (APP_VARIANT=development, mcrgents://duo-preview): the
 // list + detail layout with made-up rows, so the iPhone Duo behaviour (panes
@@ -87,7 +87,7 @@ export function DuoPreviewDetail({ id, embedded = false }) {
   return (
     <View style={styles.list}>
       {embedded ? <PaneHeader title={`Row ${id}`} /> : <Stack.Screen options={{ title: `Row ${id}` }} />}
-      <KeyboardAvoidingView style={styles.list} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={embedded && pane ? pane.top : 0}>
+      <KeyboardAvoidingView style={styles.list} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={embedded && pane ? pane.top : 0}>
         <ScrollView
           style={styles.list}
           contentInsetAdjustmentBehavior={embedded ? 'never' : 'automatic'}
@@ -133,13 +133,13 @@ const styles = StyleSheet.create({
   list: { flex: 1, backgroundColor: colors.navy },
   empty: { flex: 1, justifyContent: 'center', backgroundColor: colors.navy },
   row: { paddingHorizontal: space.lg, paddingVertical: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  selected: { backgroundColor: 'rgba(255, 212, 96, 0.08)', borderLeftWidth: 3, borderLeftColor: colors.gold, paddingLeft: space.lg - 3 },
-  title: { color: colors.text, fontSize: 17, fontWeight: '600' },
-  subtitle: { color: colors.textMuted, fontSize: 15 },
-  metric: { color: colors.gold, fontSize: 13 },
-  bubble: { alignSelf: 'flex-start', maxWidth: '80%', backgroundColor: colors.card, borderRadius: radius.md, padding: space.md },
+  selected: { backgroundColor: colors.goldTint, borderLeftWidth: 3, borderLeftColor: colors.gold, paddingLeft: space.lg - 3 },
+  title: { ...type.headline, color: colors.text },
+  subtitle: { ...type.subhead, color: colors.textMuted },
+  metric: { ...type.footnote, color: colors.gold },
+  bubble: { alignSelf: 'flex-start', maxWidth: '80%', backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', padding: space.md },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.gold },
   bubbleText: { color: colors.text },
   mineText: { color: colors.navy },
-  input: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 10 }
+  input: { ...type.callout, backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, paddingHorizontal: space.lg, paddingVertical: 10 }
 });

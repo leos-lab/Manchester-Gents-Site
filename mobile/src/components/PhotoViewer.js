@@ -2,7 +2,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from './Icon';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 
 // Full-screen view of one photo. `source` is an expo-image source (can carry
 // the app token for private photos). Tap anywhere to close.
@@ -22,7 +22,7 @@ export function PhotoViewer({ source, label, onClose }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: '#000' },
+  backdrop: { flex: 1, backgroundColor: colors.black },
   close: { position: 'absolute', flexDirection: 'row-reverse', alignItems: 'center', gap: space.sm },
-  label: { color: colors.text, fontSize: 15, fontWeight: '600' }
+  label: { ...type.subhead, color: colors.text, fontWeight: '600' }
 });

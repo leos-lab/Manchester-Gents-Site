@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api } from '../lib/api';
 import { loadPhotos } from '../lib/gallery';
 import { BackupImage } from './BackupImage';
-import { colors, space } from '../theme';
+import { colors, radius, space, type } from '../theme';
 
 // A row of the event's latest photos that opens the full gallery.
 export function GalleryStrip({ eventId, onOpen }) {
@@ -59,9 +59,9 @@ export function GalleryStrip({ eventId, onOpen }) {
 const styles = StyleSheet.create({
   wrap: { gap: space.md },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { color: colors.text, fontSize: 22, fontWeight: '600' },
-  link: { color: colors.gold, fontSize: 15, fontWeight: '600' },
+  title: { ...type.title2, color: colors.text },
+  link: { ...type.subhead, color: colors.gold, fontWeight: '600' },
   row: { gap: space.sm },
-  thumb: { width: 120, height: 150, borderRadius: 3, backgroundColor: colors.card },
-  empty: { color: colors.textMuted, fontSize: 15, lineHeight: 22 }
+  thumb: { width: 120, height: 150, borderRadius: radius.xs, borderCurve: 'continuous', backgroundColor: colors.card },
+  empty: { ...type.subhead, color: colors.textMuted, lineHeight: 22 }
 });

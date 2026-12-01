@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 
 export const PANE_HEADER_HEIGHT = 52;
 
@@ -37,6 +37,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.navy
   },
   title: { flex: 1, minWidth: 0 },
-  titleText: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  titleText: { ...type.headline, color: colors.text },
   right: { flexDirection: 'row', alignItems: 'center' }
 });

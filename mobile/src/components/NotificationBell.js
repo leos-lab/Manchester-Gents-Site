@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { api } from '../lib/api';
 import { Icon } from './Icon';
-import { colors, space } from '../theme';
+import { colors, space, type } from '../theme';
 
 function useUnreadNotifications() {
   const [unread, setUnread] = useState(0);
@@ -24,15 +24,22 @@ function useUnreadNotifications() {
 
 // Native header toolbar for the main tabs (in the side rail on a folded iPhone
 // Duo): a bell for the notification inbox, with the unread count, plus any
-// screen-specific actions ({ icon, label, onPress }) before it. Android's
-// toolbar can't draw SF Symbols, so there they're plain header buttons.
+// screen-specific actions ({ icon, label, onPress }) before it. Every tab
+// shows the same bell in the same place, so that corner never means something
+// else on one screen.
+// The buttons are `prominent` with a navy tint: iOS then fills their Liquid
+// Glass with navy instead of picking light or dark glass from what's behind
+// them (it went light grey over bright covers on the open iPhone Duo, with
+// gold icons at about 1.6:1), so the bell looks the same over a photo, over
+// navy and in the folded rail. Android's toolbar can't draw SF Symbols, so
+// there they're plain header buttons.
 export function NotificationToolbar({ actions = [] }) {
   const router = useRouter();
   const unread = useUnreadNotifications();
   const label = unread ? `Notifications, ${unread} unread` : 'Notifications';
   const openInbox = () => router.push('/notifications');
 
-  if (Platform.OS === 'android') {
+  if (process.env.EXPO_OS === 'android') {
     return (
       <Stack.Screen
         options={{
@@ -61,11 +68,11 @@ export function NotificationToolbar({ actions = [] }) {
   return (
     <Stack.Toolbar placement="right">
       {actions.map((a) => (
-        <Stack.Toolbar.Button key={a.label} icon={a.icon} onPress={a.onPress} tintColor={colors.gold}>
+        <Stack.Toolbar.Button key={a.label} icon={a.icon} onPress={a.onPress} variant="prominent" tintColor={colors.headerTint}>
           {a.label}
         </Stack.Toolbar.Button>
       ))}
-      <Stack.Toolbar.Button onPress={openInbox} tintColor={colors.gold}>
+      <Stack.Toolbar.Button onPress={openInbox} variant="prominent" tintColor={colors.headerTint} accessibilityLabel={label}>
         <Stack.Toolbar.Icon sf={unread ? 'bell.badge' : 'bell'} />
         <Stack.Toolbar.Label>{label}</Stack.Toolbar.Label>
         {unread ? <Stack.Toolbar.Badge>{unread > 9 ? '9+' : String(unread)}</Stack.Toolbar.Badge> : null}
@@ -90,5 +97,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  badgeText: { color: '#fff', fontSize: 10, fontWeight: '700' }
+  badgeText: { ...type.caption2, color: colors.white, fontWeight: '700', fontVariant: ['tabular-nums'] }
 });

@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
 // SF Symbols on iOS; the nearest Material Symbol on Android. Every SF Symbol
@@ -55,12 +54,21 @@ export const MATERIAL = {
   'star.fill': 'star',
   'text.bubble': 'sms',
   'wifi.exclamationmark': 'wifi_off',
-  'xmark.circle.fill': 'cancel'
+  'xmark.circle.fill': 'cancel',
+  'arrow.up.right.square': 'open_in_new',
+  'calendar.badge.plus': 'calendar_add_on',
+  circle: 'radio_button_unchecked',
+  'ellipsis.circle': 'more_horiz',
+  'hand.raised': 'back_hand',
+  nosign: 'block',
+  'rectangle.portrait.and.arrow.right': 'logout',
+  'shield.lefthalf.filled': 'admin_panel_settings',
+  trash: 'delete'
 };
 
 export function Icon({ name, size = 18, color, style }) {
   const android = MATERIAL[name];
-  if (Platform.OS === 'android' && !android) {
+  if (process.env.EXPO_OS === 'android' && !android) {
     if (__DEV__) console.warn(`Icon: no Material Symbol for "${name}"; add one to MATERIAL in src/components/Icon.js`);
     return null;
   }

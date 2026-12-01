@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api } from '../src/lib/api';
@@ -11,21 +11,15 @@ import { Avatar } from '../src/components/Avatar';
 import { Button } from '../src/components/Button';
 import { Chip } from '../src/components/Chip';
 import { Field } from '../src/components/Form';
+import { ClubMark } from '../src/components/ClubMark';
 import { Icon } from '../src/components/Icon';
 import { ListGroup, ListRow } from '../src/components/ListGroup';
-import { colors, fonts, space } from '../src/theme';
+import { showActions } from '../src/lib/actionSheet';
+import { roomTitle } from '../src/lib/chatNames';
+import { reportHref } from '../src/lib/report';
+import { colors, DISPLAY_MAX_SCALE, space, type } from '../src/theme';
 
-function choose(title, actions) {
-  if (Platform.OS === 'ios') {
-    const labels = [...actions.map((a) => a.label), 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions(
-      { options: labels, cancelButtonIndex: labels.length - 1, destructiveButtonIndex: actions.findIndex((a) => a.destructive), title, userInterfaceStyle: 'dark' },
-      (i) => actions[i]?.run()
-    );
-  } else {
-    Alert.alert(title, undefined, [...actions.map((a) => ({ text: a.label, style: a.destructive ? 'destructive' : 'default', onPress: a.run })), { text: 'Cancel', style: 'cancel' }]);
-  }
-}
+const choose = (title, actions) => showActions({ title, items: actions.map((a) => ({ label: a.label, destructive: a.destructive, onPress: a.run })) });
 
 // A chat's details and who's in it (groups, the community chat, event chats).
 // Group admins change the picture and name, make others admins and remove
@@ -79,8 +73,31 @@ export default function ChatInfo() {
     if (asset) act('photo', () => api.setChatPhoto(roomId, asset));
   };
 
+  const block = (m) =>
+    Alert.alert(`Block ${m.name}?`, 'You won’t see their messages in group chats, and they can’t message you. You can unblock them from their profile.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Block',
+        style: 'destructive',
+        onPress: () => client.request('block', { userId: m.id }).catch((e) => Alert.alert('Couldn’t block', e.message))
+      }
+    ]);
+
+  const others = members.filter((m) => m.id !== user?.id);
+  const chooseSomeone = (verb, run) =>
+    choose(
+      `${verb} someone`,
+      others.slice(0, 12).map((m) => ({ label: m.name, run: () => run(m) }))
+    );
+
   const memberActions = (m) => {
     const actions = [{ label: 'View profile', run: () => router.push(`/member/${m.id}`) }];
+    if (m.id !== user?.id) {
+      actions.push(
+        { label: `Report ${m.name}`, destructive: true, run: () => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name })) },
+        { label: `Block ${m.name}`, destructive: true, run: () => block(m) }
+      );
+    }
     if (isGroup && canManage && m.id !== user?.id) {
       actions.push(
         m.isAdmin
@@ -123,7 +140,11 @@ export default function ChatInfo() {
             <Image source={{ uri: room.photoUrl }} style={styles.photo} contentFit="cover" transition={150} />
           ) : (
             <View style={[styles.photo, styles.photoEmpty]}>
-              <Icon name={isGroup ? 'person.2.fill' : room.kind === 'EVENT' ? 'calendar' : 'person.3.fill'} size={40} color={colors.gold} />
+              {room.kind === 'COMMUNITY' ? (
+                <ClubMark size={64} />
+              ) : (
+                <Icon name={isGroup ? 'person.2.fill' : 'calendar'} size={40} color={colors.gold} />
+              )}
             </View>
           )}
           {canManage ? <Text style={styles.photoHint}>{busy === 'photo' ? 'Uploading…' : room.photoUrl ? 'Change picture' : 'Add a picture'}</Text> : null}
@@ -140,7 +161,9 @@ export default function ChatInfo() {
             ) : null}
           </View>
         ) : (
-          <Text style={styles.title}>{room.title}</Text>
+          <Text style={room.kind === 'EVENT' ? styles.nightTitle : styles.title} maxFontSizeMultiplier={room.kind === 'EVENT' ? DISPLAY_MAX_SCALE : undefined}>
+            {roomTitle(room)}
+          </Text>
         )}
         {room.regarding ? (
           <Chip label={`About: ${room.regarding.title}`} tone="gold" symbol="calendar" style={{ alignSelf: 'center' }} onPress={() => router.push(`/event/${room.regarding.id}`)} />
@@ -154,7 +177,7 @@ export default function ChatInfo() {
               : room.kind === 'COMMUNITY'
                 ? 'Every member of Manchester Gents is in the community chat. Site admins look after it.'
                 : room.kind === 'EVENT'
-                  ? 'Everyone going to this social is in its chat.'
+                  ? 'Everyone going to this night is in its chat.'
                   : undefined
           }
         >
@@ -170,6 +193,31 @@ export default function ChatInfo() {
           {isGroup ? (
             <ListRow symbol="person.badge.plus" title="Add people" onPress={() => router.push(`/new-group?roomId=${encodeURIComponent(roomId)}`)} />
           ) : null}
+        </ListGroup>
+        {/* Reporting and blocking, out in the open (they used to need a long
+            press on a message). */}
+        <ListGroup
+          title="Report or block"
+          footer="Reports go to the team, who read every one within 24 hours. Nobody else is told who sent it."
+        >
+          <ListRow
+            symbol="flag"
+            title="Report this message"
+            onPress={() =>
+              Alert.alert('Report a message', 'In the chat, press and hold the message, then choose Report this message.')
+            }
+          />
+          {isGroup ? (
+            <ListRow symbol="flag" title="Report this group" onPress={() => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title }))} />
+          ) : null}
+          {others.length ? (
+            <ListRow
+              symbol="flag"
+              title="Report someone"
+              onPress={() => chooseSomeone('Report', (m) => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name })))}
+            />
+          ) : null}
+          {others.length ? <ListRow symbol="nosign" title="Block someone" destructive onPress={() => chooseSomeone('Block', block)} /> : null}
         </ListGroup>
         {isGroup ? (
           <ListGroup>
@@ -187,7 +235,8 @@ const styles = StyleSheet.create({
   photoWrap: { alignItems: 'center', gap: space.sm },
   photo: { width: 120, height: 120, borderRadius: 60 },
   photoEmpty: { backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
-  photoHint: { color: colors.gold, fontWeight: '600' },
+  photoHint: { ...type.subhead, color: colors.gold, fontWeight: '600' },
   rename: { gap: space.sm },
-  title: { color: colors.gold, fontFamily: fonts.heading, fontSize: 30, textAlign: 'center' }
+  title: { ...type.title1, color: colors.text, textAlign: 'center' },
+  nightTitle: { ...type.displayS, fontSize: 30, lineHeight: 32, color: colors.gold, textAlign: 'center' }
 });

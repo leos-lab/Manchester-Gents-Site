@@ -1,44 +1,58 @@
-const tz = undefined; // device time zone
+// Dates and names the club's way, built on src/lib/tonight.js (the copy of
+// the website's lib/tonight.js), so the app and the website say a date the
+// same: London time, the weekday with no comma, "7pm" and "7.30pm".
+import { clockTime as londonClock, dayLabel, londonParts } from './tonight.js';
 
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// { weekday: 'Thu', day: '16', month: 'Jan' } for a date stamp.
 export function eventDay(iso) {
-  const d = new Date(iso);
-  return {
-    weekday: d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: tz }),
-    day: d.toLocaleDateString('en-GB', { day: 'numeric', timeZone: tz }),
-    month: d.toLocaleDateString('en-GB', { month: 'short', timeZone: tz })
-  };
+  const p = londonParts(iso);
+  if (!p) return { weekday: '', day: '', month: '' };
+  return { weekday: p.weekday.slice(0, 3), day: String(p.day), month: MONTHS_SHORT[p.month - 1] };
 }
 
+// { date: 'Thursday 16 January 2027', time: '7pm to 11pm' }. The year is always
+// there: these label a night on its own (admin lists, messages).
 export function eventWhen(startIso, endIso) {
-  const start = new Date(startIso);
-  const date = start.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const time = start.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit' });
-  const end = endIso ? new Date(endIso).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit' }) : null;
-  return { date, time: end ? `${time} – ${end}` : time };
+  const date = dayLabel(startIso, { now: new Date(0) });
+  const start = londonClock(startIso);
+  const end = endIso ? londonClock(endIso) : null;
+  return { date, time: end ? `${start} to ${end}` : start };
 }
 
+// "8.52pm" today, "Mon" this week, then "16 Jan" (the chat list, notifications).
 export function messageTime(iso) {
-  const d = new Date(iso);
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  const days = (now - d) / 86400000;
-  if (days < 6) return d.toLocaleDateString('en-GB', { weekday: 'short' });
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const p = londonParts(iso);
+  const today = londonParts(new Date());
+  if (!p || !today) return '';
+  const days = today.dayNumber - p.dayNumber;
+  if (days === 0) return londonClock(iso);
+  if (days > 0 && days < 6) return p.weekday.slice(0, 3);
+  return `${p.day} ${MONTHS_SHORT[p.month - 1]}${p.year !== today.year ? ` ${p.year}` : ''}`;
 }
 
+// The time inside a chat, where day dividers already say the day: "8.52pm".
+export function clockTime(iso) {
+  return londonClock(iso) || '';
+}
+
+// "Today", "Yesterday", then "Thursday 16 January" (with the year when it isn't this year).
 export function dayDivider(iso) {
-  const d = new Date(iso);
-  const now = new Date();
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === now.toDateString()) return 'Today';
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const p = londonParts(iso);
+  const today = londonParts(new Date());
+  if (!p || !today) return '';
+  const days = today.dayNumber - p.dayNumber;
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return dayLabel(iso);
 }
 
+// "November 2026".
 export function memberSince(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const p = londonParts(iso);
+  if (!p) return '';
+  return new Date(Date.UTC(p.year, p.month - 1, 15)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
 // "Bertie" from "Bertie Wooster", for action labels ("Make Bertie an admin").
@@ -46,11 +60,14 @@ export function firstName(name = '') {
   return name.trim().split(/\s+/)[0] || name;
 }
 
-// "20:14", for check-in times.
-export function clockTime(iso) {
-  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// A member's letter for an avatar without a photo: the first letter of their
+// name ("A" for Alfie), shown in Thelorin. Punctuation-only names get "M".
+export function initial(name = '') {
+  const match = String(name || '').match(/[\p{L}\p{N}]/u);
+  return match ? match[0].toUpperCase() : 'M';
 }
 
+// Two initials ("AE"), for places too small for a letter in Thelorin.
 export function initials(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'MG';
@@ -58,6 +75,7 @@ export function initials(name = '') {
 
 // "3 November 2026".
 export function longDate(iso) {
-  if (!iso) return null;
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const p = londonParts(iso);
+  if (!p) return null;
+  return dayLabel(iso, { now: new Date(0) }).replace(/^\S+ /, '');
 }

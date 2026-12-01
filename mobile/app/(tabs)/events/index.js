@@ -1,32 +1,34 @@
 import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Button } from '../../../src/components/Button';
 import { colors, space, MAX_CONTENT_WIDTH } from '../../../src/theme';
 import { Gutter } from '../../../src/lib/layout';
 import { NotificationToolbar } from '../../../src/components/NotificationBell';
+import { PreviewLink } from '../../../src/components/PreviewLink';
 import { SplitView } from '../../../src/components/SplitView';
 import { EventDetail } from '../../../src/screens/EventDetail';
-import { useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
+import { useDefaultSelection, useFoldToStack, useKeptScroll, useSelection, useSplit } from '../../../src/lib/duo';
 import { CoverShelf, NightBand, NightStrip } from '../../../src/components/night';
 import { nightWhen, nightWhere, shelfDate, shelfDetail, stripStatus } from '../../../src/lib/nights';
 import { useNights } from '../../../src/lib/useNights';
+import { addNightToCalendar, galleryHref } from '../../../src/lib/useNightActions';
+
+const TAB = 'events';
 
 // What's on: the nights to come as strips, each with its own cover (the next
 // one larger), then past nights as a shelf of covers that open their photos.
+// Nights and photos open inside this tab, so its bar stays (the side rail
+// on a folded iPhone Duo).
 export default function Events() {
-  const router = useRouter();
   // iPhone Duo unfolded (or any window with room): list | selected night.
   // Folding pushes the open night, unfolding brings it back (src/lib/duo.js).
   const split = useSplit();
   const [selected, select] = useSelection('events');
-  const eventHref = (s) => ({ pathname: '/event/[id]', params: { id: s.id, pane: 'events' } });
+  const eventHref = (s) => ({ pathname: '/events/event/[id]', params: { id: s.id, pane: 'events' } });
   useFoldToStack({ split, selected, href: eventHref });
-  const openEvent = (id) => {
-    select({ id });
-    if (!split) router.push(eventHref({ id }));
-  };
+  const kept = useKeptScroll('events', split);
   const { overview, error, reload } = useNights();
   const [refreshing, setRefreshing] = useState(false);
   const [width, setWidth] = useState(0);
@@ -42,12 +44,18 @@ export default function Events() {
   // The night on now counts as coming up until the morning after.
   const coming = overview ? [...(lead && lead.phase !== 'after' ? [lead.event] : []), ...overview.later] : [];
   const past = overview ? [...(lead?.phase === 'after' ? [lead.event] : []), ...overview.past] : [];
+  // Two panes: open the next night beside the list rather than an empty pane.
+  useDefaultSelection({ key: 'events', split, selected, select, candidate: (coming[0] || past[0]) && { id: (coming[0] || past[0]).id } });
+  // Covers per row: four in a wide list, then three, then two; never one.
   const columns = width >= 560 ? 4 : width >= 330 ? 3 : 2;
 
   const list = (
     <Gutter base={space.lg}>
       {(gutter) => (
         <ScrollView
+          ref={kept.ref}
+          onScroll={kept.onScroll}
+          scrollEventThrottle={32}
           style={styles.list}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={[styles.container, gutter]}
@@ -65,15 +73,22 @@ export default function Events() {
                 <NightBand title="Coming up" sub={coming.length > 1 ? 'Each night gets its cover once it’s announced.' : null}>
                   <View style={styles.strips}>
                     {coming.map((e, i) => (
-                      <NightStrip
+                      // One pane: a link (press and hold for a preview and
+                      // "Add to calendar"). Two panes: it opens beside the list.
+                      <PreviewLink
                         key={e.id}
-                        event={e}
-                        big={i === 0}
-                        when={i === 0 ? nightWhen(e, now) : nightWhere(e, now)}
-                        status={stripStatus(e)}
-                        selected={split && selected?.id === e.id}
-                        onPress={() => openEvent(e.id)}
-                      />
+                        href={split ? null : eventHref({ id: e.id })}
+                        menu={[{ title: 'Add to calendar', icon: 'calendar.badge.plus', onPress: () => addNightToCalendar(e) }]}
+                      >
+                        <NightStrip
+                          event={e}
+                          big={i === 0}
+                          when={i === 0 ? nightWhen(e, now) : nightWhere(e, now)}
+                          status={stripStatus(e)}
+                          selected={split && selected?.id === e.id}
+                          {...(split ? { onPress: () => select({ id: e.id }) } : null)}
+                        />
+                      </PreviewLink>
                     ))}
                   </View>
                 </NightBand>
@@ -89,7 +104,7 @@ export default function Events() {
                   width={width}
                   columns={columns}
                   items={past.map((e) => ({ event: e, date: shelfDate(e, now), detail: shelfDetail(e) }))}
-                  onOpen={(e) => router.push(`/gallery/${e.id}`)}
+                  hrefFor={(e) => galleryHref(e.id, TAB)}
                 />
               </NightBand>
             ) : null}
@@ -110,10 +125,10 @@ export default function Events() {
         list={list}
         detail={
           selected ? (
-            <EventDetail key={selected.id} id={selected.id} embedded />
+            <EventDetail key={selected.id} id={selected.id} embedded tab={TAB} />
           ) : (
             <View style={styles.noEvent}>
-              <EmptyState symbol="calendar" title="No night open" message="Choose a night from the list." />
+              <EmptyState symbol="calendar" title="Nothing on yet" message="When a night is announced, it opens here." />
             </View>
           )
         }
@@ -126,6 +141,6 @@ const styles = StyleSheet.create({
   list: { flex: 1, backgroundColor: colors.navy },
   noEvent: { flex: 1, justifyContent: 'center', backgroundColor: colors.navy },
   container: { paddingTop: space.md, paddingBottom: 140, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  inner: { gap: 40 },
+  inner: { gap: space.xxxl },
   strips: { gap: space.md }
 });

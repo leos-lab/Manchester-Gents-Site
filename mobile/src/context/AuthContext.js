@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, use, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, setAuthToken, setUnauthorizedHandler } from '../lib/api';
 import { clearSession, loadSession, saveSession, saveUser } from '../lib/session';
 import { unregisterPush } from '../lib/push';
@@ -65,6 +65,17 @@ export function AuthProvider({ children }) {
     return me;
   }, []);
 
+  // A new app token for the same member (after changing the password, the
+  // server signs out other devices and hands this one a fresh token).
+  const replaceToken = useCallback(async (token) => {
+    if (!token) return;
+    setAuthToken(token);
+    setState((s) => {
+      saveSession({ token, user: s.user, chatUrl: s.chatUrl }).catch(() => {});
+      return { ...s, token };
+    });
+  }, []);
+
   const deleteAccount = useCallback(
     async (password) => {
       await api.deleteAccount(password);
@@ -74,14 +85,14 @@ export function AuthProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ ...state, signedIn: Boolean(state.token), signIn, signInWithToken, signOut, refreshMe, deleteAccount }),
-    [state, signIn, signInWithToken, signOut, refreshMe, deleteAccount]
+    () => ({ ...state, signedIn: Boolean(state.token), signIn, signInWithToken, signOut, refreshMe, replaceToken, deleteAccount }),
+    [state, signIn, signInWithToken, signOut, refreshMe, replaceToken, deleteAccount]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
-  const ctx = useContext(AuthContext);
+  const ctx = use(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
 }

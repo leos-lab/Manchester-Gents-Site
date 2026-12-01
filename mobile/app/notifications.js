@@ -6,7 +6,7 @@ import { messageTime } from '../src/lib/format';
 import { groupByDay } from '../src/lib/dayGroups';
 import { useGutter } from '../src/lib/layout';
 import { EmptyState } from '../src/components/EmptyState';
-import { colors, radius, space, MAX_CONTENT_WIDTH } from '../src/theme';
+import { colors, radius, space, MAX_CONTENT_WIDTH, type } from '../src/theme';
 
 // The notification inbox: announcements, reminders, new events and (for
 // admins) RSVPs, sign-ups and reports. Opening it marks everything read; what
@@ -55,7 +55,7 @@ export default function NotificationsScreen() {
       ListHeaderComponent={
         <View style={styles.tabs} accessibilityRole="tablist">
           {[
-            ['new', newCount ? `New (${newCount})` : 'New'],
+            ['new', newCount ? `Unread ${newCount}` : 'Unread'],
             ['read', 'Read']
           ].map(([key, label]) => (
             <Pressable
@@ -115,21 +115,21 @@ export default function NotificationsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingVertical: space.md, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  row: { flexDirection: 'row', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.sm, borderRadius: radius.md },
+  row: { flexDirection: 'row', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.sm, borderRadius: radius.md, borderCurve: 'continuous' },
   pressed: { backgroundColor: colors.cardPressed },
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.gold, marginTop: 7 },
   dotSpace: { width: 9 },
   text: { flex: 1, gap: 3 },
   topLine: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
-  title: { color: colors.text, fontSize: 16, flexShrink: 1 },
+  title: { ...type.callout, color: colors.text, flexShrink: 1 },
   unread: { fontWeight: '700' },
-  time: { color: colors.textFaint, fontSize: 13 },
-  body: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
+  time: { ...type.footnote, color: colors.textFaint },
+  body: { ...type.subhead, color: colors.textMuted, lineHeight: 21 },
   tabs: { flexDirection: 'row', gap: space.sm, marginBottom: space.sm },
   tab: { paddingHorizontal: space.md, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card },
   tabActive: { backgroundColor: colors.gold },
-  tabText: { color: colors.textMuted, fontSize: 15, fontWeight: '600' },
+  tabText: { ...type.subhead, color: colors.textMuted, fontWeight: '600' },
   tabTextActive: { color: colors.navy },
-  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '600', marginTop: space.lg, marginBottom: space.xs, paddingHorizontal: space.sm },
+  sectionTitle: { ...type.headline, color: colors.text, marginTop: space.lg, marginBottom: space.xs, paddingHorizontal: space.sm },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: space.xl }
 });

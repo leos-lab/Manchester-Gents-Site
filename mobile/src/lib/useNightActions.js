@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Alert, Linking } from 'react-native';
+import { useRouter, useSegments } from 'expo-router';
+import { api } from './api';
 // The add-to-calendar sheet lives in the legacy API since SDK 58.
 import * as Calendar from 'expo-calendar/legacy';
 import { directionsUrl } from './nights';
@@ -20,12 +21,55 @@ export async function addNightToCalendar(event) {
 }
 
 export function openDirections(location) {
-  const url = directionsUrl(location, Platform.OS);
+  const url = directionsUrl(location, process.env.EXPO_OS);
   if (url) Linking.openURL(url).catch(() => Alert.alert('Couldn’t open maps', location));
 }
 
+// Where a night opens: inside the tab it was opened from (so the tab bar
+// stays, including the folded iPhone Duo's rail), or on its own.
+export function nightHref(id, tab) {
+  return tab ? `/${tab}/event/${id}` : `/event/${id}`;
+}
+export function galleryHref(id, tab) {
+  return tab ? `/${tab}/gallery/${id}` : `/gallery/${id}`;
+}
+
+// The tab a screen sits in ('home', 'events', …), or null outside the tabs.
+export function useTab() {
+  const segments = useSegments();
+  return segments[0] === '(tabs)' ? segments[1] || null : null;
+}
+
+// Gives a place back, or leaves the waiting list (the same request), after
+// asking. `onDone` runs once it's done.
+export function confirmGiveBack(event, { going, onDone, onBusy } = {}) {
+  Alert.alert(
+    going ? 'Give your place back?' : 'Leave the waiting list?',
+    going ? 'Someone on the waiting list can have it. You’ll also leave the night’s chat.' : undefined,
+    [
+      { text: going ? 'Keep my place' : 'Stay on it', style: 'cancel' },
+      {
+        text: going ? 'Give it back' : 'Leave',
+        style: 'destructive',
+        onPress: async () => {
+          onBusy?.(true);
+          try {
+            await api.cancelRsvp(event.id);
+            await onDone?.();
+          } catch (e) {
+            Alert.alert('Couldn’t do that', e.message);
+          } finally {
+            onBusy?.(false);
+          }
+        }
+      }
+    ]
+  );
+}
+
 // What a cover button does (keys from coverActions() in src/lib/nights.js).
-export function useNightActions() {
+// `tab`: the tab the screen is in, so nights and photos open inside it.
+export function useNightActions(tab) {
   const router = useRouter();
   return useCallback(
     (action, event) => {
@@ -39,13 +83,13 @@ export function useNightActions() {
         case 'directions':
           return openDirections(event.location);
         case 'photos':
-          return router.push(`/gallery/${event.id}`);
+          return router.push(galleryHref(event.id, tab));
         case 'night':
-          return router.push(`/event/${event.id}`);
+          return router.push(nightHref(event.id, tab));
         default:
           return action.onPress?.();
       }
     },
-    [router]
+    [router, tab]
   );
 }

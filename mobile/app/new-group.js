@@ -8,7 +8,7 @@ import { useSheetPadding } from '../src/lib/layout';
 import { Avatar } from '../src/components/Avatar';
 import { Button } from '../src/components/Button';
 import { Icon } from '../src/components/Icon';
-import { colors, radius, space } from '../src/theme';
+import { colors, radius, space, type } from '../src/theme';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
 
 // New group chat: a name, optionally the event it's about, and people.
@@ -170,15 +170,15 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingVertical: space.lg, gap: space.xs },
   header: { gap: space.md, marginBottom: space.sm },
-  input: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 12 },
-  label: { color: colors.textMuted, fontSize: 14 },
+  input: { ...type.callout, backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, paddingHorizontal: space.lg, paddingVertical: 12 },
+  label: { ...type.subhead, color: colors.textMuted },
   chip: { paddingHorizontal: space.md, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card, maxWidth: 260 },
   chipOn: { backgroundColor: colors.gold },
-  chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  chipText: { ...type.subhead, color: colors.text, fontWeight: '600' },
   chipTextOn: { color: colors.navy },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderRadius: radius.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderRadius: radius.md, borderCurve: 'continuous' },
   pressed: { backgroundColor: colors.cardPressed },
-  name: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '600' },
+  name: { ...type.callout, flex: 1, color: colors.text, fontWeight: '600' },
   add: { color: colors.gold, fontWeight: '600' },
   button: { marginTop: space.lg }
 });

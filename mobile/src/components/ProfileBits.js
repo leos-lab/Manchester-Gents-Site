@@ -1,5 +1,5 @@
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme';
+import { colors, type } from '../theme';
 
 // Opens the Instagram app on the member's profile, or the website if the app
 // isn't installed.
@@ -22,7 +22,7 @@ export function Stat({ value, label, small = false }) {
 
 const styles = StyleSheet.create({
   stat: { alignItems: 'center', minWidth: 110 },
-  statValue: { color: colors.text, fontSize: 30, fontWeight: '700' },
-  statValueSmall: { fontSize: 18, paddingVertical: 7 },
-  statLabel: { color: colors.textMuted, fontSize: 13, marginTop: 2 }
+  statValue: { ...type.title1, color: colors.text, fontWeight: '700' },
+  statValueSmall: { ...type.lede, paddingVertical: 7 },
+  statLabel: { ...type.footnote, color: colors.textMuted, marginTop: 2 }
 });

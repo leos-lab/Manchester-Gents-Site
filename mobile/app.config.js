@@ -1,6 +1,16 @@
 // Manchester Gents — iOS & Android (Expo SDK 58, built with the iOS 27 SDK).
 // Set EXPO_PUBLIC_API_URL / EXPO_PUBLIC_CHAT_URL in .env (see .env.example).
 const fs = require('fs');
+const { withInfoPlist } = require('expo/config-plugins');
+
+// expo-location's `locationFullAccuracyPermission: false` only stops adding
+// its "Allow $(PRODUCT_NAME)…" full-accuracy purpose string; this also drops
+// one left in an existing ios/ folder from an earlier prebuild.
+const withoutFullAccuracyPurpose = (config) =>
+  withInfoPlist(config, (mod) => {
+    delete mod.modResults.NSLocationTemporaryUsageDescriptionDictionary;
+    return mod;
+  });
 
 // APP_VARIANT: "development" (local dev client), "uat" (TestFlight / Play
 // testing, talks to uat.manchestergents.com) or unset for the store app. Each
@@ -13,6 +23,16 @@ const ICON_SUFFIX = IS_DEV ? '-dev' : IS_UAT ? '-uat' : '';
 const BUNDLE_ID = IS_DEV ? 'com.manchestergents.app.dev' : IS_UAT ? 'com.manchestergents.app.uat' : 'com.manchestergents.app';
 // Android push needs Firebase's google-services.json (download from Firebase).
 const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
+
+// One entry of the privacy manifest's NSPrivacyCollectedDataTypes.
+const PURPOSE_APP = 'NSPrivacyCollectedDataTypePurposeAppFunctionality';
+const PURPOSE_MARKETING = 'NSPrivacyCollectedDataTypePurposeDeveloperAdvertising';
+const collected = (type, purposes = [PURPOSE_APP]) => ({
+  NSPrivacyCollectedDataType: type,
+  NSPrivacyCollectedDataTypeLinked: true,
+  NSPrivacyCollectedDataTypeTracking: false,
+  NSPrivacyCollectedDataTypePurposes: purposes
+});
 
 module.exports = ({ config }) => ({
   ...config,
@@ -40,7 +60,24 @@ module.exports = ({ config }) => ({
       NSPhotoLibraryAddUsageDescription: 'Save event photos to your library.',
       NSCalendarsWriteOnlyAccessUsageDescription: 'Add Manchester Gents events to your calendar.'
     },
-    associatedDomains: ['applinks:manchestergents.com']
+    associatedDomains: ['applinks:manchestergents.com'],
+    // The privacy manifest's collected data, matching the App Store privacy
+    // label (documentation/reviews/round1-compliance.md, 5.1): all linked to
+    // the member's account, none used for tracking.
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyCollectedDataTypes: [
+        collected('NSPrivacyCollectedDataTypeName'),
+        collected('NSPrivacyCollectedDataTypeEmailAddress', [PURPOSE_APP, PURPOSE_MARKETING]),
+        collected('NSPrivacyCollectedDataTypePhoneNumber'),
+        collected('NSPrivacyCollectedDataTypeOtherUserContactInfo'),
+        collected('NSPrivacyCollectedDataTypePhotosorVideos'),
+        collected('NSPrivacyCollectedDataTypeEmailsOrTextMessages'),
+        collected('NSPrivacyCollectedDataTypeOtherUserContent'),
+        collected('NSPrivacyCollectedDataTypePreciseLocation'),
+        collected('NSPrivacyCollectedDataTypeUserID')
+      ]
+    }
   },
   android: {
     package: BUNDLE_ID,
@@ -49,6 +86,21 @@ module.exports = ({ config }) => ({
       backgroundColor: '#1c2837'
     },
     edgeToEdgeEnabled: true,
+    // Requested by libraries but unused: the photo picker needs no media
+    // permission, saving photos is write-only, calendar events go through the
+    // system sheet, and there's no audio.
+    blockedPermissions: [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.READ_MEDIA_IMAGES',
+      'android.permission.READ_MEDIA_VIDEO',
+      'android.permission.READ_MEDIA_AUDIO',
+      'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.READ_CALENDAR',
+      'android.permission.WRITE_CALENDAR',
+      'android.permission.SYSTEM_ALERT_WINDOW'
+    ],
     ...(fs.existsSync(GOOGLE_SERVICES) ? { googleServicesFile: GOOGLE_SERVICES } : {})
   },
   plugins: [
@@ -56,7 +108,8 @@ module.exports = ({ config }) => ({
     'expo-status-bar',
     'expo-image',
     'expo-web-browser',
-    'expo-secure-store',
+    // Face ID isn't used (no requireAuthentication, no LocalAuthentication).
+    ['expo-secure-store', { faceIDPermission: false }],
     [
       'expo-splash-screen',
       {
@@ -77,15 +130,33 @@ module.exports = ({ config }) => ({
         defaultChannel: 'chat'
       }
     ],
+    // Permission strings: only what the app uses (compliance review, B4).
+    // Check with `npx expo config --type introspect` after changing plugins.
     [
       'expo-image-picker',
       {
         photosPermission: 'Choose photos to send in chats or use as your profile picture.',
-        cameraPermission: 'Take photos to send in chats or use as your profile picture.'
+        cameraPermission: 'Take photos to send in chats or use as your profile picture.',
+        microphonePermission: false
       }
     ],
-    ['expo-calendar', { calendarPermission: 'Add Manchester Gents events to your calendar.' }],
-    ['expo-location', { locationWhenInUsePermission: 'Share where you are with a member you’re messaging.' }],
+    // createEventInCalendarAsync uses the system sheet; no reminders.
+    ['expo-calendar', { calendarPermission: 'Add Manchester Gents events to your calendar.', remindersPermission: false }],
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission: 'Share where you are with a member you’re messaging.',
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        isIosBackgroundLocationEnabled: false,
+        isAndroidBackgroundLocationEnabled: false,
+        // expo-location adds NSMotionUsageDescription (motion activity) and a
+        // full-accuracy purpose string by default; the app uses neither.
+        motionUsagePermission: false,
+        locationFullAccuracyPermission: false
+      }
+    ],
+    withoutFullAccuracyPurpose,
     ['expo-media-library', { savePhotosPermission: 'Save event photos to your library.', isAccessMediaLocationEnabled: false }],
     // React Native is patched (patches/react-native+*.patch: the keyboard Done
     // bar no longer reloads the keyboard on every keystroke), so iOS compiles it

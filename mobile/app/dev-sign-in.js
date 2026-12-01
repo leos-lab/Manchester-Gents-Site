@@ -4,7 +4,7 @@ import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../src/context/AuthContext';
 import { IS_DEV_BUILD } from '../src/config';
 import { devSignInDecision } from '../src/lib/devSignIn';
-import { colors, space } from '../src/theme';
+import { colors, space, type } from '../src/theme';
 
 // mcrgents.dev://dev-sign-in?token=<app token>, sent by
 // scripts/sim-sign-in.sh so reviewers can test signed-in screens on the
@@ -53,5 +53,5 @@ function Validate({ token }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xl },
-  text: { color: colors.textMuted, fontSize: 15, textAlign: 'center' }
+  text: { ...type.subhead, color: colors.textMuted, textAlign: 'center' }
 });
