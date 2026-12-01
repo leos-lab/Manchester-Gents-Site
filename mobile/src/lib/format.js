@@ -55,3 +55,9 @@ export function initials(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || 'MG';
 }
+
+// "3 November 2026".
+export function longDate(iso) {
+  if (!iso) return null;
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+}

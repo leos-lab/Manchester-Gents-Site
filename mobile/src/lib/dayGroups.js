@@ -2,8 +2,8 @@
 // (midnight to midnight, not rolling 24 hours): Today, Yesterday, a weekday
 // name for the rest of the past week, "Over a week ago" up to a month, then
 // month names (with the year when it isn't this year).
-// Shared by the website (lib/dayGroups.js) and the app: keep the
-// two copies identical apart from this note.
+// The website's copy (lib/dayGroups.js) was removed on 2026-11-30; this is
+// now the only one.
 const DAY_MS = 86400000;
 
 // Midnight UTC of the date's calendar day in `timeZone` (undefined = local).

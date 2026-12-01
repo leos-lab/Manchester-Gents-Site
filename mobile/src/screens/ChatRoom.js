@@ -13,6 +13,7 @@ import {
   View
 } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -32,7 +33,12 @@ import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
 import { PaneHeader } from '../components/PaneHeader';
 import { usePane } from '../components/SplitView';
-import { colors, radius, space, MAX_CONTENT_WIDTH } from '../theme';
+import { colors, fonts, radius, space, MAX_CONTENT_WIDTH } from '../theme';
+import { CoverImage, coverOf } from '../components/night';
+import { nightForRoom } from '../lib/chatNights';
+import { isTonight } from '../lib/nights';
+import { nightSentence } from '../lib/tonight';
+import { openDirections } from '../lib/useNightActions';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
@@ -72,6 +78,21 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const lastTypingSent = useRef(0);
   const roomId = room?.roomId;
   const myId = client?.user?.id || user?.id;
+  const headerHeight = useHeaderHeight();
+
+  // A night's chat on the night itself opens with a "Tonight at …" banner.
+  const [night, setNight] = useState(null);
+  const nightId = room?.kind === 'EVENT' ? room.eventId : null;
+  useEffect(() => {
+    if (!nightId) return undefined;
+    let cancelled = false;
+    nightForRoom(nightId)
+      .then((n) => !cancelled && setNight(n))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [nightId]);
 
   // Join (and re-join after reconnects).
   useEffect(() => {
@@ -466,6 +487,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
               <Text style={styles.regardingText} numberOfLines={1}>About: {room.regarding.title}</Text>
             </Pressable>
           ) : null}
+          {night && isTonight(night) ? (
+            <TonightBanner night={night} seed={nightId} top={embedded ? 0 : headerHeight} />
+          ) : null}
           <FlatList
             inverted
             style={styles.list}
@@ -581,8 +605,46 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   );
 }
 
+// On the night: the night's cover behind "Tonight at The Lodge, from seven."
+// and a way to get there.
+function TonightBanner({ night, seed, top }) {
+  const insets = useSafeAreaInsets();
+  const words = nightSentence(night);
+  if (!words) return null;
+  return (
+    <View style={[styles.tonight, { marginTop: top }]}>
+      <CoverImage cover={coverOf(night, night.cover)} seed={seed} tone="banner" scale={0.6} />
+      <View style={[styles.tonightRow, { paddingLeft: space.lg + insets.left, paddingRight: space.lg + insets.right }]}>
+        <View style={styles.tonightWords}>
+          <Text style={styles.tonightSentence} accessibilityRole="header">
+            {words.sentence}
+          </Text>
+          <Text style={styles.tonightSub} numberOfLines={2}>{words.sub}</Text>
+        </View>
+        {night.location ? (
+          <Pressable
+            onPress={() => openDirections(night.location)}
+            style={({ pressed }) => [styles.tonightButton, pressed && { opacity: 0.7 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Directions to ${night.location}`}
+          >
+            <Text style={styles.tonightButtonText}>Directions</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
+  tonight: { overflow: 'hidden', backgroundColor: colors.navyDeep },
+  tonightRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, paddingVertical: 18 },
+  tonightWords: { flex: 1, gap: 4 },
+  tonightSentence: { fontFamily: fonts.heading, color: colors.gold, fontSize: 28, lineHeight: 30 },
+  tonightSub: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
+  tonightButton: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', boxShadow: 'inset 0 0 0 1.5px rgba(247, 244, 237, 0.55)' },
+  tonightButtonText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { flex: 1 },
   listContent: { paddingVertical: space.md, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },

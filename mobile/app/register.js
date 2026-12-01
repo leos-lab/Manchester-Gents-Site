@@ -71,7 +71,7 @@ export default function Register() {
   const choosePhoto = async () => {
     const asset = await pickImage({
       title: 'Reference photo',
-      message: 'A clear photo of your face. Only the Manchester Gents team can see it.'
+      message: 'A clear photo that shows your face, or something that makes you easy to recognise. Only the team sees it.'
     });
     if (!asset) return;
     setBusy(true);
@@ -193,8 +193,9 @@ export default function Register() {
           ) : step === 2 ? (
             <>
               <Text style={styles.text}>
-                A clear photo of your face so our hosts can welcome you at the door. It’s private: only the Manchester Gents
-                team can see it. Next, you choose a public profile photo.
+                A clear photo that shows your face, or something that makes you easy to recognise. Suit or no suit, either is fine. The team uses it to
+                recognise you if there’s ever a question about a photo or a review. Only the team sees it. Next, you
+                choose a public photo.
               </Text>
               <Pressable onPress={choosePhoto} disabled={busy} style={styles.photo} accessibilityRole="button" accessibilityLabel={photo ? 'Change reference photo' : 'Add reference photo'}>
                 {photo ? <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}

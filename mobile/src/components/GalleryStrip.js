@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api } from '../lib/api';
 import { loadPhotos } from '../lib/gallery';
 import { BackupImage } from './BackupImage';
-import { colors, radius, space } from '../theme';
+import { colors, space } from '../theme';
 
 // A row of the event's latest photos that opens the full gallery.
 export function GalleryStrip({ eventId, onOpen }) {
@@ -31,9 +31,9 @@ export function GalleryStrip({ eventId, onOpen }) {
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <Text style={styles.title}>Photos{total ? ` · ${total}` : ''}</Text>
+        <Text style={styles.title} accessibilityRole="header">From the night</Text>
         <Pressable onPress={onOpen} hitSlop={10} accessibilityRole="button">
-          <Text style={styles.link}>{photos.length ? 'See all' : 'Add photos'}</Text>
+          <Text style={styles.link}>{photos.length ? (total ? `See all ${total}` : 'See them all') : 'Add yours'}</Text>
         </Pressable>
       </View>
       {photos.length ? (
@@ -50,7 +50,7 @@ export function GalleryStrip({ eventId, onOpen }) {
           )}
         />
       ) : (
-        <Text style={styles.empty}>No photos yet. Be the first to share some.</Text>
+        <Text style={styles.empty}>The photos aren’t up yet. Took some on the night? Add them to the gallery.</Text>
       )}
     </View>
   );
@@ -59,9 +59,9 @@ export function GalleryStrip({ eventId, onOpen }) {
 const styles = StyleSheet.create({
   wrap: { gap: space.md },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { color: colors.gold, fontSize: 13, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
+  title: { color: colors.text, fontSize: 22, fontWeight: '600' },
   link: { color: colors.gold, fontSize: 15, fontWeight: '600' },
   row: { gap: space.sm },
-  thumb: { width: 120, height: 150, borderRadius: radius.sm, backgroundColor: colors.card },
-  empty: { color: colors.textMuted, fontSize: 15 }
+  thumb: { width: 120, height: 150, borderRadius: 3, backgroundColor: colors.card },
+  empty: { color: colors.textMuted, fontSize: 15, lineHeight: 22 }
 });

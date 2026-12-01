@@ -10,7 +10,9 @@ export default function TabsLayout() {
   const { unreadTotal } = useChat();
   return (
     <NativeTabs tintColor={colors.gold} minimizeBehavior="onScrollDown">
-      <NativeTabs.Trigger name="home">
+      {/* Home and Profile lead with a full-bleed cover under the bars, so they
+          handle their own insets (otherwise iOS insets their first scroll view). */}
+      <NativeTabs.Trigger name="home" disableAutomaticContentInsets>
         <NativeTabs.Trigger.Icon sf="house.fill" md="home" />
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
@@ -25,7 +27,7 @@ export default function TabsLayout() {
           <NativeTabs.Trigger.Badge>{unreadTotal > 99 ? '99+' : String(unreadTotal)}</NativeTabs.Trigger.Badge>
         ) : null}
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="profile">
+      <NativeTabs.Trigger name="profile" disableAutomaticContentInsets>
         <NativeTabs.Trigger.Icon sf="person.crop.circle.fill" md="account_circle" />
         <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>

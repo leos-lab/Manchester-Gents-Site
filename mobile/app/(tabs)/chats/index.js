@@ -14,6 +14,8 @@ import { NotificationToolbar } from '../../../src/components/NotificationBell';
 import { SplitView } from '../../../src/components/SplitView';
 import { ChatRoom } from '../../../src/screens/ChatRoom';
 import { useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
+import { useChatNights } from '../../../src/lib/chatNights';
+import { CoverImage, coverOf } from '../../../src/components/night';
 
 // Folders: event chats move to Archived 48 hours after the event (they're
 // read-only by then); Active is everything else; Unread is anything waiting.
@@ -30,6 +32,7 @@ export default function Chats() {
   const [folder, setFolder] = useState('active');
   const shown = rooms.filter(FOLDERS.find((f) => f.key === folder).match);
   const counts = Object.fromEntries(FOLDERS.map((f) => [f.key, rooms.filter(f.match).length]));
+  const nights = useChatNights(rooms);
 
   useFocusEffect(
     useCallback(() => {
@@ -102,7 +105,9 @@ export default function Chats() {
           }
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           extraData={split && selected?.roomId}
-          renderItem={({ item }) => <RoomRow room={item} selected={split && selected?.roomId === item.id} onPress={() => openRoom(item.id)} />}
+          renderItem={({ item }) => (
+            <RoomRow room={item} night={item.eventId ? nights[item.eventId] : null} selected={split && selected?.roomId === item.id} onPress={() => openRoom(item.id)} />
+          )}
           ListEmptyComponent={
             rooms.length ? (
               <Text style={styles.emptyFolder}>
@@ -148,7 +153,7 @@ export default function Chats() {
   );
 }
 
-function RoomRow({ room, selected, onPress }) {
+function RoomRow({ room, night, selected, onPress }) {
   const unread = room.unread > 0 && !room.muted;
   const preview =
     room.lastKind === 'ANNOUNCEMENT'
@@ -182,11 +187,11 @@ function RoomRow({ room, selected, onPress }) {
           <Icon name={room.kind === 'GROUP' ? 'person.2.fill' : 'person.3.fill'} size={22} color={colors.gold} />
         </View>
       ) : room.kind === 'EVENT' ? (
-        room.photoUrl || room.coverImageUrl ? (
-          <Image source={{ uri: room.photoUrl || room.coverImageUrl }} style={styles.thumb} contentFit="cover" />
+        room.photoUrl ? (
+          <Image source={{ uri: room.photoUrl }} style={styles.thumb} contentFit="cover" />
         ) : (
-          <View style={[styles.thumb, styles.thumbFallback]}>
-            <Icon name="calendar" size={22} color={colors.gold} />
+          <View style={[styles.thumb, styles.cover]}>
+            <CoverImage cover={coverOf({ coverImageUrl: room.coverImageUrl }, night?.cover)} seed={room.eventId} tone="none" scale={0.2} />
           </View>
         )
       ) : (
@@ -234,7 +239,8 @@ const styles = StyleSheet.create({
   // The chat open beside the list (mock-up: gold edge, tinted row).
   selected: { backgroundColor: 'rgba(255, 212, 96, 0.08)', borderLeftWidth: 3, borderLeftColor: colors.gold, paddingLeft: space.lg - 3 },
   noChat: { flex: 1, justifyContent: 'center', backgroundColor: colors.navy },
-  thumb: { width: 54, height: 54, borderRadius: radius.sm },
+  thumb: { width: 54, height: 54, borderRadius: 5 },
+  cover: { overflow: 'hidden', backgroundColor: colors.navyDeep },
   thumbFallback: { backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: 3 },
   topLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },

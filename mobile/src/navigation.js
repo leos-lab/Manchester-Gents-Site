@@ -1,12 +1,13 @@
 import { Platform } from 'react-native';
-import { colors, fonts } from './theme';
+import { colors } from './theme';
 
 // Shared native-stack header look. On iOS the header is transparent so the
 // system draws Liquid Glass behind it as content scrolls.
 export const stackScreenOptions = {
   headerTintColor: colors.gold,
   headerTitleStyle: { color: colors.text },
-  headerLargeTitleStyle: { color: colors.gold, fontFamily: fonts.heading },
+  // System type for titles: Thelorin is kept for night names and the big sentences.
+  headerLargeTitleStyle: { color: colors.text },
   headerStyle: Platform.OS === 'android' ? { backgroundColor: colors.navy } : undefined,
   headerTransparent: Platform.OS === 'ios',
   headerShadowVisible: false,

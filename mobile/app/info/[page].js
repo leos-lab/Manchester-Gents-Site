@@ -6,7 +6,7 @@ import { useAuth } from '../../src/context/AuthContext';
 import { useContent } from '../../src/lib/content';
 import { useSheetPadding } from '../../src/lib/layout';
 import { Button } from '../../src/components/Button';
-import { colors, fonts, radius, space } from '../../src/theme';
+import { colors, radius, space } from '../../src/theme';
 
 // Community guidelines, privacy policy and photography notice, from the same
 // copy the website uses (lib/consentContent.js via /api/v1/content).
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
   intro: { color: colors.textMuted, fontSize: 16, lineHeight: 23 },
   item: { backgroundColor: colors.card, borderRadius: radius.md, padding: space.lg, gap: space.xs },
-  itemTitle: { color: colors.gold, fontFamily: fonts.heading, fontSize: 22 },
+  itemTitle: { color: colors.text, fontSize: 18, fontWeight: '600' },
   text: { color: colors.text, fontSize: 16, lineHeight: 24 },
   link: { color: colors.gold, fontWeight: '600' }
 });

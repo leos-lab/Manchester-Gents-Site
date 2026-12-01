@@ -119,7 +119,7 @@ export default function NewGroup() {
                     >
                       <Text style={[styles.chipText, eventId === item.id && styles.chipTextOn]} numberOfLines={1}>
                         {item.title}
-                        {item.startTime ? ` · ${eventWhen(item.startTime).date.split(' ').slice(1, 3).join(' ')}` : ''}
+                        {item.startTime ? `, ${eventWhen(item.startTime).date.split(' ').slice(1, 3).join(' ')}` : ''}
                       </Text>
                     </Pressable>
                   )}

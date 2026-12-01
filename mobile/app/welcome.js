@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(28, 40, 55, 0.55)'
   },
   fade: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundImage: `linear-gradient(180deg, rgba(28, 40, 55, 0.05) 45%, ${colors.navy} 100%)`
   },
   content: { alignItems: 'center', paddingHorizontal: space.xl, marginTop: -72, gap: space.sm },

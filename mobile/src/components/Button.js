@@ -33,7 +33,9 @@ const VARIANTS = {
     text: { color: colors.text }
   },
   danger: { container: { backgroundColor: 'rgba(255, 107, 107, 0.14)' }, text: { color: colors.danger } },
-  ghost: { container: { backgroundColor: 'transparent' }, text: { color: colors.gold } }
+  ghost: { container: { backgroundColor: 'transparent' }, text: { color: colors.gold } },
+  // The second button on a cover: a thin cream outline.
+  outline: { container: { backgroundColor: 'transparent', boxShadow: 'inset 0 0 0 1.5px rgba(247, 244, 237, 0.55)' }, text: { color: colors.text } }
 };
 
 const styles = StyleSheet.create({

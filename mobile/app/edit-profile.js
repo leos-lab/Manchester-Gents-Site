@@ -34,7 +34,7 @@ export default function EditProfile() {
   const changePhoto = async () => {
     const asset = await pickImage({
       title: 'Reference photo',
-      message: 'A clear photo of your face for our hosts. Only the Manchester Gents team can see it.'
+      message: 'A clear photo that shows your face, or something that makes you easy to recognise. Only the team sees it.'
     });
     if (!asset) return;
     setUploading(true);
@@ -106,7 +106,7 @@ export default function EditProfile() {
           onValueChange={set('shareFirstName')}
         />
         <Field label="Preferred name" hint="What other members call you." value={form.preferredName} onChangeText={set('preferredName')} maxLength={60} />
-        <Field label="Bio" hint={`${form.bio.length}/300 · shown on your profile`} value={form.bio} onChangeText={set('bio')} maxLength={300} multiline placeholder="A line about you" />
+        <Field label="Bio" hint={`Members see it on your profile. ${form.bio.length} of 300 characters.`} value={form.bio} onChangeText={set('bio')} maxLength={300} multiline placeholder="A line about you" />
 
         <SectionTitle>Staying in touch</SectionTitle>
         <Field label="Instagram" value={form.instagram} onChangeText={set('instagram')} autoCapitalize="none" autoCorrect={false} placeholder="@yourhandle" />
@@ -115,7 +115,9 @@ export default function EditProfile() {
         <Text style={styles.hint}>Email: {user?.email}. Contact the team to change it.</Text>
 
         <SectionTitle>Reference photo</SectionTitle>
-        <Text style={styles.hint}>Private: only the Manchester Gents team sees it, to welcome you at the door. Your profile photo is separate.</Text>
+        <Text style={styles.hint}>
+          A clear photo that shows your face, or something that makes you easy to recognise. The team uses it to recognise you if there’s ever a question about a photo or a review. Only the team sees it; your public photo is separate.
+        </Text>
         <Pressable onPress={changePhoto} disabled={uploading} style={styles.photo} accessibilityRole="button" accessibilityLabel="Change reference photo">
           {photoSource ? <Image source={photoSource} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
           <Text style={styles.photoLabel}>{uploading ? 'Uploading…' : 'Change'}</Text>

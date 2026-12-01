@@ -55,7 +55,7 @@ export default function NotificationsScreen() {
       ListHeaderComponent={
         <View style={styles.tabs} accessibilityRole="tablist">
           {[
-            ['new', newCount ? `New · ${newCount}` : 'New'],
+            ['new', newCount ? `New (${newCount})` : 'New'],
             ['read', 'Read']
           ].map(([key, label]) => (
             <Pressable
@@ -130,6 +130,6 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: colors.gold },
   tabText: { color: colors.textMuted, fontSize: 15, fontWeight: '600' },
   tabTextActive: { color: colors.navy },
-  sectionTitle: { color: colors.textMuted, fontSize: 13, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', marginTop: space.lg, marginBottom: space.xs, paddingHorizontal: space.sm },
+  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '600', marginTop: space.lg, marginBottom: space.xs, paddingHorizontal: space.sm },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: space.xl }
 });

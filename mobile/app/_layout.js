@@ -63,6 +63,7 @@ function Navigator() {
         <Stack.Screen name="event/[id]" options={{ title: '' }} />
         <Stack.Screen name="chat/[roomId]" options={{ title: 'Chat' }} />
         <Stack.Screen name="member/[id]" options={{ title: '' }} />
+        <Stack.Screen name="members" options={{ title: 'Members' }} />
         <Stack.Screen name="gallery/[eventId]" options={{ title: 'Photos' }} />
         <Stack.Screen name="edit-profile" options={{ ...sheetOptions, title: 'Edit profile' }} />
         <Stack.Screen name="delete-account" options={{ ...sheetOptions, title: 'Delete account' }} />
@@ -85,6 +86,8 @@ function Navigator() {
       </Stack.Protected>
       {/* Guidelines, privacy and the photography notice: open to everyone. */}
       <Stack.Screen name="info/[page]" options={{ ...sheetOptions, title: '' }} />
+      {/* Development builds: sign in from a link (scripts/sim-sign-in.sh). Elsewhere it redirects home. */}
+      <Stack.Screen name="dev-sign-in" options={{ headerShown: false, animation: 'none' }} />
       {/* Developer-only iPhone Duo layout preview (development builds). */}
       <Stack.Screen name="duo-preview" options={{ headerShown: false }} />
       <Stack.Screen name="duo-preview-item/[id]" options={{ title: '' }} />

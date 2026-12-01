@@ -42,7 +42,8 @@ export async function request(path, { method = 'GET', body, form, token = authTo
   }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && token && onUnauthorized) onUnauthorized();
+    // Only the session's own token signs the member out (not one being checked).
+    if (res.status === 401 && token && token === authToken && onUnauthorized) onUnauthorized();
     if (json.maintenance) enterMaintenance(json.error);
     else if (res.status >= 500) probeAfterServerError();
     throw new ApiError(json.error || 'Something went wrong.', res.status);
@@ -55,7 +56,8 @@ const enc = encodeURIComponent;
 export const api = {
   login: (identifier, password) =>
     request('/api/v1/auth/login', { method: 'POST', body: { identifier, password }, token: null }),
-  me: () => request('/api/v1/me'),
+  // `token`: check a token that isn't the session's yet (app/dev-sign-in.js).
+  me: ({ token } = {}) => request('/api/v1/me', token ? { token } : undefined),
   updateMe: (changes) => request('/api/v1/me', { method: 'PATCH', body: changes }),
   deleteAccount: (password) => request('/api/v1/me', { method: 'DELETE', body: { password } }),
 
@@ -64,6 +66,9 @@ export const api = {
   rsvp: (id, specialRequests) =>
     request(`/api/v1/events/${enc(id)}/rsvp`, { method: 'POST', body: { specialRequests: specialRequests || null } }),
   cancelRsvp: (id) => request(`/api/v1/events/${enc(id)}/rsvp`, { method: 'DELETE' }),
+  // Night rooms' extras for the chat list: covers (with the venue fallback),
+  // start time and venue. { nights: { [eventId]: { title, startTime, location, going, cover } } }
+  chatNights: (eventIds) => request(`/api/v1/me/chat-nights?ids=${eventIds.map(enc).join(',')}`),
   gallery: (id, { assets = false } = {}) => request(`/api/v1/events/${enc(id)}/gallery${assets ? '?assets=1' : ''}`),
 
   member: (id) => request(`/api/v1/members/${enc(id)}`),

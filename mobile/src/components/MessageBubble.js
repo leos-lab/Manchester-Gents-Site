@@ -22,7 +22,7 @@ function MessageBubbleBase({ message, mine, showSender, onLongPress, onPressSend
       <Pressable onLongPress={onLongPress} style={styles.announcement} accessibilityRole="text">
         <View style={styles.announcementHeader}>
           <Icon name="megaphone.fill" size={14} color={colors.navy} />
-          <Text style={styles.announcementLabel}>Announcement · {message.sender?.name || 'Manchester Gents'}</Text>
+          <Text style={styles.announcementLabel}>Announcement from {message.sender?.name || 'Manchester Gents'}</Text>
         </View>
         <Text style={styles.announcementBody}>{message.body}</Text>
         <Text style={styles.announcementTime}>{messageTime(message.createdAt)}</Text>
@@ -64,7 +64,7 @@ function MessageBubbleBase({ message, mine, showSender, onLongPress, onPressSend
           ) : null}
         </Pressable>
         <Text style={[styles.time, mine && styles.timeMine, failed && styles.failed]}>
-          {failed ? 'Not sent · tap to retry' : pending ? 'Sending…' : messageTime(message.createdAt)}
+          {failed ? 'Not sent. Tap to try again' : pending ? 'Sending…' : messageTime(message.createdAt)}
         </Text>
       </View>
     </View>
@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold
   },
   announcementHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
-  announcementLabel: { color: colors.navy, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
+  announcementLabel: { color: colors.navy, fontSize: 13, fontWeight: '700' },
   announcementBody: { color: colors.navy, fontSize: 16, lineHeight: 22, fontWeight: '500' },
   announcementTime: { color: 'rgba(28, 40, 55, 0.6)', fontSize: 11, marginTop: 6 }
 });

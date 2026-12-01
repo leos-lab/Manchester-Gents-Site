@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700'
   },
-  featuredFrame: { ...StyleSheet.absoluteFillObject, borderWidth: 3, borderColor: colors.gold },
+  featuredFrame: { ...StyleSheet.absoluteFill, borderWidth: 3, borderColor: colors.gold },
   star: {
     position: 'absolute',
     top: 6,

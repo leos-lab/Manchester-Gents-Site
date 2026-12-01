@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import {
   ActivityIndicator,
   Alert,
@@ -26,6 +27,8 @@ import { colors, space, WIDE_BREAKPOINT } from '../../src/theme';
 import { BackupImage } from '../../src/components/BackupImage';
 import { UploaderPrompt } from '../../src/components/UploaderPrompt';
 import { useAuth } from '../../src/context/AuthContext';
+import { CoverImage, coverOf, NightSentence } from '../../src/components/night';
+import { nightWhere, photosLine } from '../../src/lib/nights';
 
 const GAP = 2;
 
@@ -51,6 +54,13 @@ export default function Gallery() {
   const [selected, setSelected] = useState(() => new Set());
   const [saving, setSaving] = useState(null); // { done, total }
   const { user } = useAuth();
+  const headerHeight = useHeaderHeight();
+  // The night itself, for the cover band at the top (members' galleries only).
+  const [night, setNight] = useState(null);
+  useEffect(() => {
+    if (assets) return;
+    api.event(eventId).then(({ event }) => setNight(event)).catch(() => {});
+  }, [eventId, assets]);
 
   const columns = width >= WIDE_BREAKPOINT ? 5 : 3;
   // Leave room for the Duo's folded-state rail (see src/lib/layout.js).
@@ -203,7 +213,8 @@ export default function Gallery() {
     <>
       <Stack.Screen
         options={{
-          title: assets ? 'Event assets' : gallery?.eventTitle || 'Photos',
+          // The night's name is on its cover band; the bar only shows the buttons.
+          title: assets ? 'Event assets' : '',
           headerRight: gallery
             ? () =>
                 selecting ? (
@@ -232,7 +243,7 @@ export default function Gallery() {
       <FlatList
         key={columns}
         style={styles.screen}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior={assets ? 'automatic' : 'never'}
         data={photos}
         numColumns={columns}
         keyExtractor={(p) => p.id}
@@ -241,7 +252,20 @@ export default function Gallery() {
         onEndReached={loadMore}
         onEndReachedThreshold={0.6}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await loadFirst(); setRefreshing(false); }} tintColor={colors.gold} />}
-        ListHeaderComponent={total ? <Text style={styles.count}>{total} photos</Text> : null}
+        ListHeaderComponent={
+          assets ? (
+            total ? <Text style={styles.count}>{total} photos</Text> : null
+          ) : (
+            <NightBandHeader
+              night={night}
+              title={night?.title || gallery?.eventTitle || ''}
+              total={total}
+              topInset={headerHeight}
+              width={width}
+              onOpenNight={() => router.push(`/event/${eventId}`)}
+            />
+          )
+        }
         renderItem={({ item, index }) => (
           <Pressable
             onPress={() => {
@@ -323,7 +347,24 @@ export default function Gallery() {
   );
 }
 
+// A night's photos open under its own cover: the name in Thelorin, then
+// when and where, and how many photos.
+function NightBandHeader({ night, title, total, topInset, width, onOpenNight }) {
+  const sub = [night ? nightWhere(night) : null, photosLine(total)].filter(Boolean).join('. ');
+  return (
+    <View style={[styles.band, { paddingTop: topInset + 70, paddingHorizontal: 20 }]}>
+      <CoverImage cover={coverOf(night)} seed={night?.id || title} tone="band" />
+      <NightSentence gold size={width >= 600 ? 64 : 48} onPress={night ? onOpenNight : undefined} accessibilityHint="Opens the night">
+        {title}
+      </NightSentence>
+      {sub ? <Text style={styles.bandSub}>{`${sub}. For members only.`}</Text> : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  band: { paddingBottom: 22, gap: 8, overflow: 'hidden', marginBottom: 4 },
+  bandSub: { color: colors.textMuted, fontSize: 16, lineHeight: 23 },
   // Header buttons drawn like iOS bar items (white, 17pt regular), since this
   // screen's native toolbar items don't render.
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingHorizontal: 4 },

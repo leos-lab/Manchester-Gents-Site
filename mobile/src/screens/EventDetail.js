@@ -1,33 +1,34 @@
-import { useCallback, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import { Image } from 'expo-image';
-// The add-to-calendar sheet lives in the legacy API since SDK 58.
-import * as Calendar from 'expo-calendar/legacy';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { api } from '../lib/api';
-import { eventWhen } from '../lib/format';
-import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
-import { Chip } from '../components/Chip';
 import { Content } from '../components/Content';
 import { EmptyState } from '../components/EmptyState';
 import { GalleryStrip } from '../components/GalleryStrip';
-import { Icon } from '../components/Icon';
 import { usePane } from '../components/SplitView';
-import { colors, fonts, space, WIDE_BREAKPOINT } from '../theme';
-import { coverPosition } from '../lib/cover';
+import { CoverAside, Faces, NightActions, NightBand, NightCover, NightPanel, NightSentence, NightSub, Timeline } from '../components/night';
+import { clockTime, nightDateLabel, nightPhase, londonParts } from '../lib/tonight';
+import { coverActions, coverAside, lastTimeHere, nightWhen, rsvpStatus } from '../lib/nights';
+import { coverHeight } from '../lib/useNights';
+import { openDirections, useNightActions } from '../lib/useNightActions';
+import { colors, fonts, space } from '../theme';
 
-// One event: app/event/[id].js, or `embedded` in the Events tab's detail
+// One night: app/event/[id].js, or `embedded` in the Events tab's detail
 // pane beside the list when the iPhone Duo is unfolded (no header of its own
-// there, and sized to the pane rather than the window).
+// there, and sized to the pane rather than the window). Opens with its cover
+// and name, then the evening, your place, who's coming and getting there.
 export function EventDetail({ id, embedded = false }) {
   const router = useRouter();
   const pane = usePane();
-  const windowWidth = useWindowDimensions().width;
-  const width = embedded && pane ? pane.width : windowWidth;
-  const insets = useSafeAreaInsets();
+  const win = useWindowDimensions();
+  const headerHeight = useHeaderHeight();
+  const width = embedded && pane ? pane.width : win.width;
+  const height = embedded && pane ? pane.height : win.height;
+  const runAction = useNightActions();
   const [event, setEvent] = useState(null);
+  const [previous, setPrevious] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -48,53 +49,53 @@ export function EventDetail({ id, embedded = false }) {
     }, [load])
   );
 
-  const going = event?.myRsvp?.status === 'CONFIRMED';
-  const full = event?.spotsLeft === 0 && !going;
-  const closed = event?.signupDeadline && new Date(event.signupDeadline) < new Date();
+  // "Last time here": the last earlier night at the same venue.
+  const location = event?.location;
+  useEffect(() => {
+    if (!location) return undefined;
+    let cancelled = false;
+    api
+      .events('past')
+      .then(({ events }) => !cancelled && setPrevious(lastTimeHere({ id, location, startTime: event.startTime }, events)))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, location]);
 
-  // Reserving goes through a sheet: the guidelines (and the photography notice
-  // when it's on) to confirm, then an optional note for the hosts. The screen
-  // reloads on return.
-  const rsvp = () => router.push({ pathname: '/rsvp', params: { id } });
+  const status = rsvpStatus(event);
+  const going = status === 'CONFIRMED';
 
-  const cancel = () =>
-    Alert.alert('Cancel your spot?', 'You’ll also leave the event chat.', [
-      { text: 'Keep my spot', style: 'cancel' },
-      {
-        text: 'Cancel spot',
-        style: 'destructive',
-        onPress: async () => {
-          setBusy(true);
-          try {
-            await api.cancelRsvp(id);
-            await load();
-          } catch (e) {
-            Alert.alert('Couldn’t cancel', e.message);
-          } finally {
-            setBusy(false);
+  // Gives a place back, or leaves the waiting list (the same request).
+  const giveBack = () =>
+    Alert.alert(
+      going ? 'Give your place back?' : 'Leave the waiting list?',
+      going ? 'Someone on the waiting list can have it. You’ll also leave the night’s chat.' : undefined,
+      [
+        { text: going ? 'Keep my place' : 'Stay on it', style: 'cancel' },
+        {
+          text: going ? 'Give it back' : 'Leave',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              await api.cancelRsvp(id);
+              await load();
+            } catch (e) {
+              Alert.alert('Couldn’t do that', e.message);
+            } finally {
+              setBusy(false);
+            }
           }
         }
-      }
-    ]);
-
-  const addToCalendar = async () => {
-    try {
-      await Calendar.createEventInCalendarAsync({
-        title: `Manchester Gents: ${event.title}`,
-        startDate: new Date(event.startTime),
-        endDate: new Date(event.endTime || new Date(event.startTime).getTime() + 3 * 3600 * 1000),
-        location: event.location || undefined,
-        notes: event.subtitle || undefined
-      });
-    } catch (e) {
-      Alert.alert('Couldn’t open your calendar', e.message);
-    }
-  };
+      ]
+    );
 
   if (error && !event) {
     return (
       <View style={styles.screen}>
-        <EmptyState symbol="exclamationmark.triangle" title="Event unavailable" message={error}>
+        <EmptyState symbol="exclamationmark.triangle" title="This night isn’t available" message={error}>
           <Button title="Try again" variant="secondary" onPress={load} />
         </EmptyState>
       </View>
@@ -102,124 +103,198 @@ export function EventDetail({ id, embedded = false }) {
   }
   if (!event) return <View style={styles.screen} />;
 
-  const when = eventWhen(event.startTime, event.endTime);
-  const heroHeight = Math.min(Math.max(width * 0.75, 280), width >= WIDE_BREAKPOINT ? 420 : 380);
-  const accent = event.accentColor || colors.gold;
-  const heading = (
-    <>
-      {going ? <Chip label="You’re going" tone="success" symbol="checkmark.circle.fill" /> : null}
-      <Text style={styles.title}>{event.title}</Text>
-      {event.subtitle ? <Text style={styles.subtitle}>{event.subtitle}</Text> : null}
-    </>
-  );
+  const now = new Date();
+  const phase = nightPhase(event, now);
+  const started = new Date(event.startTime) <= now;
+  const closed = Boolean(event.signupDeadline) && new Date(event.signupDeadline) < now;
+  const full = event.spotsLeft === 0 && !going;
+  const actions = coverActions(event, { now, status, canChat: event.canChat });
+  const aside = coverAside(event, { now, status });
+  const guests = event.attendees || [];
+  const count = event.attendeeCount || 0;
+  const wide = width >= 640;
+  const titleSize = height < 560 ? 44 : width >= 600 ? 64 : 48;
+  const thisYear = londonParts(now)?.year;
+  const timeline = event.endTime
+    ? [
+        { time: clockTime(event.startTime), text: 'Doors open' },
+        { time: clockTime(event.endTime), text: 'The night wraps up' }
+      ]
+    : [];
 
   return (
     <>
-      {embedded ? null : <Stack.Screen options={{ title: '', headerTransparent: true }} />}
+      {embedded ? null : <Stack.Screen options={{ title: '', headerTransparent: true, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }} />}
       <ScrollView
         style={styles.screen}
         contentInsetAdjustmentBehavior="never"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={colors.gold} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await load();
+              setRefreshing(false);
+            }}
+            tintColor={colors.gold}
+            progressViewOffset={embedded ? 0 : headerHeight}
+          />
+        }
       >
-        {event.coverImageUrl ? (
-          <View style={[styles.hero, { height: heroHeight }]}>
-            <Image source={{ uri: event.coverImageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={coverPosition(event)} transition={250} />
-            <View style={styles.heroShade} />
-            <Content style={styles.heroText}>{heading}</Content>
-          </View>
-        ) : (
-          // No cover photo: a text header under the navigation bar, no image space.
-          // (A pane starts below the bars already.)
-          <Content style={[styles.heroText, { paddingTop: embedded ? space.xl : insets.top + 56, paddingBottom: 0 }]}>{heading}</Content>
-        )}
+        <NightCover
+          event={event}
+          width={width}
+          height={Math.round(coverHeight({ width, height }) * (embedded ? 0.8 : 0.88))}
+          topInset={embedded ? 0 : headerHeight}
+          aside={aside ? <CoverAside {...aside} people={guests.slice(0, 4)} align={wide ? 'right' : 'left'} /> : null}
+        >
+          <NightSentence gold={phase === 'tonight'} size={titleSize}>
+            {event.title}
+          </NightSentence>
+          <NightSub>
+            {event.subtitle ? `${event.subtitle}\n` : ''}
+            {`${nightWhen(event, now)}.`}
+          </NightSub>
+          <NightActions actions={actions} onAction={(action) => runAction(action, event)} />
+        </NightCover>
 
-        <Content style={styles.body}>
-          <View style={styles.facts}>
-            <Fact symbol="calendar" text={when.date} accent={accent} />
-            <Fact symbol="clock" text={when.time} accent={accent} />
-            {event.location ? <Fact symbol="mappin.and.ellipse" text={event.location} accent={accent} /> : null}
-            {event.spotsLeft !== null && !event.isPast ? (
-              <Fact symbol="person.2" text={event.spotsLeft === 0 ? 'Fully booked' : `${event.spotsLeft} spots left`} accent={accent} />
+        <Content style={[styles.body, wide && styles.bodyWide]}>
+          <View style={[styles.main, wide && styles.mainWide]}>
+            {event.description ? <Text style={styles.lede}>{event.description}</Text> : null}
+
+            {timeline.length ? (
+              <NightBand title="The evening">
+                <Timeline items={timeline} />
+              </NightBand>
             ) : null}
+
+            {/* Not booked yet: the cover's "Count me in" is the way in. */}
+            {!started && (status || closed || full) ? (
+              <PlacePanel
+                event={event}
+                status={status}
+                closed={closed}
+                full={full}
+                busy={busy}
+                onChat={() => runAction({ key: 'chat' }, event)}
+                onGiveBack={giveBack}
+              />
+            ) : null}
+
+            {started && event.hasGallery ? <GalleryStrip eventId={event.id} onOpen={() => router.push(`/gallery/${event.id}`)} /> : null}
+
+            <NightBand
+              title={started ? 'Who came' : 'Who’s coming'}
+              sub={
+                guests.length
+                  ? null
+                  : count === 0
+                    ? started
+                      ? 'No one was on the guest list.'
+                      : 'No one has booked yet.'
+                    : `${count === 1 ? 'One gent' : `${count} gents`} ${started ? (count === 1 ? 'was' : 'were') : count === 1 ? 'is' : 'are'} on the guest list.${started || going ? '' : ' You’ll see who once you’re on it too.'}`
+              }
+            >
+              {guests.length ? (
+                <Faces people={guests} max={wide ? 12 : 8} total={Math.max(count, guests.length)} onPress={(p) => router.push(`/member/${p.id}`)} />
+              ) : null}
+            </NightBand>
           </View>
 
-          {!event.isPast ? (
-            <View style={styles.actions}>
-              {going ? (
-                <>
-                  {event.canChat ? (
-                    <Button title="Open event chat" onPress={() => router.push(`/chat/new?eventId=${encodeURIComponent(event.id)}`)} />
-                  ) : null}
-                  <View style={styles.row}>
-                    <Button title="Add to calendar" variant="secondary" style={styles.flex} onPress={addToCalendar} />
-                    <Button title="Cancel spot" variant="danger" style={styles.flex} onPress={cancel} loading={busy} />
-                  </View>
-                </>
-              ) : closed ? (
-                <Text style={styles.note}>Signups for this event have closed.</Text>
-              ) : full ? (
-                <Text style={styles.note}>This event is fully booked.</Text>
-              ) : (
-                <Button title="Reserve my spot" onPress={rsvp} loading={busy} />
-              )}
-            </View>
-          ) : null}
-
-          {event.hasGallery ? (
-            <GalleryStrip eventId={event.id} onOpen={() => router.push(`/gallery/${event.id}`)} />
-          ) : null}
-
-          {event.description ? <Text style={styles.description}>{event.description}</Text> : null}
-
-          {event.attendees?.length ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Who’s going · {event.attendeeCount}</Text>
-              <View style={styles.attendees}>
-                {event.attendees.map((m) => (
-                  <Pressable key={m.id} style={styles.attendee} onPress={() => router.push(`/member/${m.id}`)} accessibilityLabel={`${m.name}'s profile`}>
-                    <Avatar name={m.name} uri={m.avatarUrl} size={56} ring={m.isAdmin} />
-                    <Text style={styles.attendeeName} numberOfLines={1}>{m.name}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          ) : !going && event.attendeeCount ? (
-            <Text style={styles.note}>{event.attendeeCount} gents going. Reserve a spot to see who.</Text>
-          ) : null}
+          <View style={wide ? styles.side : null}>
+            <NightPanel
+              sections={[
+                event.location
+                  ? {
+                      key: 'there',
+                      title: 'Getting there',
+                      text: `${event.location}.`,
+                      link: { label: 'Directions', onPress: () => openDirections(event.location) }
+                    }
+                  : null,
+                event.signupDeadline && !closed
+                  ? {
+                      key: 'booking',
+                      title: 'Booking',
+                      text: `Booking closes ${nightDateLabel({ startTime: event.signupDeadline }, { time: false })} at ${clockTime(event.signupDeadline)}.`
+                    }
+                  : null,
+                previous
+                  ? {
+                      key: 'last',
+                      title: 'Last time here',
+                      text: `${previous.title}, ${nightDateLabel(previous, { time: false, year: londonParts(previous.startTime)?.year !== thisYear })}.`,
+                      link: { label: 'See the photos', onPress: () => router.push(`/gallery/${previous.id}`) }
+                    }
+                  : null
+              ]}
+            />
+          </View>
         </Content>
       </ScrollView>
     </>
   );
 }
 
-function Fact({ symbol, text, accent }) {
+// Your place on the night, in a panel: on the guest list, on the waiting
+// list, booking closed or full.
+function PlacePanel({ event, status, closed, full, busy, onChat, onGiveBack }) {
+  let title;
+  let text;
+  let buttons = null;
+  if (status === 'CONFIRMED') {
+    title = 'You’re on the guest list';
+    text = event.canChat ? 'You’re in the event chat with everyone else who’s going.' : 'We’ll see you there.';
+    buttons = (
+      <>
+        {event.canChat ? <Button title="Open the event chat" onPress={onChat} style={styles.panelButton} /> : null}
+        <Button title="Give your place back" variant="outline" onPress={onGiveBack} loading={busy} style={styles.panelButton} />
+      </>
+    );
+  } else if (status === 'WAITLISTED') {
+    title = 'You’re on the waiting list';
+    text = 'If a place comes up, the team will move you onto the guest list and let you know.';
+    buttons = <Button title="Leave the waiting list" variant="outline" onPress={onGiveBack} loading={busy} style={styles.panelButton} />;
+  } else if (closed) {
+    title = 'Booking has closed';
+    text = 'Bookings for this night are closed. See you at the next one.';
+  } else if (full) {
+    title = 'This night is full';
+    text = 'Every place is taken. Places sometimes come back when someone can’t make it, so check again nearer the night.';
+  } else {
+    return null;
+  }
   return (
-    <View style={styles.fact}>
-      <Icon name={symbol} size={18} color={accent} />
-      <Text style={styles.factText}>{text}</Text>
+    <View style={styles.panel}>
+      <Text style={styles.panelTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      <Text style={styles.panelText}>{text}</Text>
+      {event.myRsvp?.specialRequests && status === 'CONFIRMED' ? (
+        <Text style={styles.panelText}>Your note for the team: {event.myRsvp.specialRequests}</Text>
+      ) : null}
+      {buttons ? <View style={styles.panelButtons}>{buttons}</View> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  hero: { justifyContent: 'flex-end' },
-  heroShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(20, 29, 41, 0.45)' },
-  heroText: { padding: space.xl, gap: space.sm },
-  title: { color: colors.gold, fontFamily: fonts.heading, fontSize: 40, lineHeight: 44 },
-  subtitle: { color: colors.text, fontSize: 17 },
-  body: { padding: space.xl, gap: space.xl, paddingBottom: 80 },
-  facts: { gap: space.md },
-  fact: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  factText: { color: colors.text, fontSize: 16, flexShrink: 1 },
-  actions: { gap: space.md },
-  row: { flexDirection: 'row', gap: space.md },
-  flex: { flex: 1, paddingHorizontal: space.md },
-  note: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
-  description: { color: colors.text, fontSize: 16, lineHeight: 24 },
-  section: { gap: space.md },
-  sectionTitle: { color: colors.gold, fontSize: 13, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
-  attendees: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg },
-  attendee: { width: 64, alignItems: 'center', gap: 6 },
-  attendeeName: { color: colors.textMuted, fontSize: 12, maxWidth: 64 }
+  body: { paddingHorizontal: 22, paddingTop: space.xl, paddingBottom: 120, gap: 36 },
+  bodyWide: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 40, gap: 44 },
+  main: { gap: 36 },
+  mainWide: { flex: 1 },
+  side: { width: 300 },
+  lede: { color: colors.text, fontSize: 19, lineHeight: 29 },
+  panel: {
+    backgroundColor: colors.navyDeep,
+    borderRadius: 4,
+    padding: 22,
+    gap: space.sm,
+    boxShadow: 'inset 0 0 0 1px rgba(255, 212, 96, 0.35)'
+  },
+  panelTitle: { fontFamily: fonts.heading, color: colors.gold, fontSize: 30, lineHeight: 32 },
+  panelText: { color: colors.textMuted, fontSize: 15, lineHeight: 23 },
+  panelButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
+  panelButton: { paddingHorizontal: 22 }
 });
