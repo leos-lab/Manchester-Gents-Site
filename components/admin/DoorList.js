@@ -91,11 +91,11 @@ export default function DoorList({ eventId, eventTitle, rows: initialRows, membe
   return (
     <div className={styles.door}>
       <p className={styles.count} role="status">
-        Tap a name as each gent arrives. {here} of {going.length} here.
+        {going.length ? `Tap a name as each gent arrives. ${here} of ${going.length} here.` : 'Nobody to tick off yet.'}
       </p>
       <SearchField action={null} className={styles.search} label="Find a name" placeholder="Find a name" value={query} onChange={(e) => setQuery(e.target.value)} />
       {error ? <p className={a.error}>{error}</p> : null}
-      {going.length === 0 ? <EmptyState>Nobody is going yet.</EmptyState> : null}
+      {going.length === 0 ? <EmptyState>Nobody going yet.</EmptyState> : null}
       <ul className={styles.list} aria-label={`Going to ${eventTitle}`}>
         {shown.map((r) => {
           const inside = Boolean(r.checkedInAt);

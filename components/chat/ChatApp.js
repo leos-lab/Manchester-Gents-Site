@@ -18,17 +18,16 @@ import TextLink from '@/components/ui/TextLink';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
-// The list, grouped as in the mock-up: tonight's and upcoming nights first,
-// then the club-wide chat, then messages (DMs and groups). Night chats close
-// 48 hours after the night and move down to "Earlier nights".
-const SECTIONS = [
-  { key: 'nights', label: 'Nights', match: (r) => r.kind === 'EVENT' && !r.closed },
-  { key: 'club', label: 'The whole club', match: (r) => r.kind === 'COMMUNITY' && !r.closed },
-  { key: 'messages', label: 'Messages', match: (r) => (r.kind === 'DIRECT' || r.kind === 'GROUP') && !r.closed },
-  { key: 'past', label: 'Earlier nights', match: (r) => r.closed }
-];
-
 const isUnread = (r) => r.unread > 0 && !r.muted;
+
+// The list's folders, as in the app (mobile/app/(tabs)/chats/index.js): a
+// night's chat moves to Archived 48 hours after the night (it's read-only by
+// then); Active is everything else; Unread is anything waiting.
+const FOLDERS = [
+  { key: 'active', label: 'Active', match: (r) => !r.closed },
+  { key: 'unread', label: 'Unread', match: isUnread },
+  { key: 'archived', label: 'Archived', match: (r) => r.closed }
+];
 
 // The club-wide chat is "Community" on the server; it reads better in full.
 const titleOf = (r) => (r?.kind === 'COMMUNITY' && (!r.title || r.title === 'Community') ? 'Community chat' : r?.title || '');
@@ -263,14 +262,23 @@ export default function ChatApp({ me, initialOpen }) {
     [refreshRooms]
   );
 
-  // Open the room from the URL once connected.
+  // Open the room from the URL once connected. With none, on a screen wide
+  // enough for both panes, open the latest active chat (as the app does), so
+  // the right-hand pane is never empty. Phones start on the list.
   const openedInitial = useRef(false);
   useEffect(() => {
-    if (status === 'ready' && initialOpen && !openedInitial.current) {
+    if (status !== 'ready' || openedInitial.current) return;
+    if (initialOpen) {
       openedInitial.current = true;
       openRoom(initialOpen);
+      return;
     }
-  }, [status, initialOpen, openRoom]);
+    if (!rooms.length) return;
+    openedInitial.current = true;
+    const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 761px)').matches;
+    const latest = rooms.find((r) => !r.closed);
+    if (wide && latest) openRoom({ roomId: latest.id });
+  }, [status, initialOpen, openRoom, rooms]);
 
   // Live events for the open room.
   useEffect(() => {
@@ -328,7 +336,7 @@ export default function ChatApp({ me, initialOpen }) {
         if (r !== roomId) return;
         setOpen(null);
         setMessages([]);
-        setError('You’ve left this chat because your RSVP was cancelled.');
+        setError('You’ve left this chat because you gave your place at the night back.');
         refreshRooms();
       })
     ];
@@ -360,13 +368,14 @@ export default function ChatApp({ me, initialOpen }) {
   };
 
   const [query, setQuery] = useState('');
-  const [unreadOnly, setUnreadOnly] = useState(false);
-  const [showPast, setShowPast] = useState(false);
+  const [folder, setFolder] = useState('active');
   const [attaching, setAttaching] = useState(false);
   const fileRef = useRef(null);
-  const unreadCount = rooms.filter(isUnread).length;
   const needle = query.trim().toLowerCase();
-  const shownRooms = rooms.filter((r) => (!unreadOnly || isUnread(r)) && (!needle || titleOf(r).toLowerCase().includes(needle)));
+  const inFolder = FOLDERS.find((f) => f.key === folder).match;
+  // A search looks through every chat, whichever folder is on.
+  const shownRooms = rooms.filter((r) => (needle ? titleOf(r).toLowerCase().includes(needle) : inFolder(r)));
+  const folderCount = (key) => rooms.filter(FOLDERS.find((f) => f.key === key).match).length;
 
   // Night chats: covers, venue and how many are going (one request whenever
   // the set of nights changes). Until it arrives, the room's own cover photo.
@@ -559,79 +568,72 @@ export default function ChatApp({ me, initialOpen }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          {unreadCount || unreadOnly ? (
-            <Chips
-              className={styles.chips}
-              label="Show"
-              current={unreadOnly ? 'unread' : null}
-              items={[{ key: 'unread', label: unreadCount ? `${unreadCount} unread` : 'Unread', onClick: () => setUnreadOnly((v) => !v) }]}
-            />
-          ) : null}
         </div>
+        <Chips
+          className={styles.chips}
+          label="Show"
+          current={needle ? null : folder}
+          items={FOLDERS.map((f) => ({
+            key: f.key,
+            label: f.label,
+            count: f.key !== 'active' && folderCount(f.key) ? folderCount(f.key) : null,
+            onClick: () => {
+              setQuery('');
+              setFolder(f.key);
+            }
+          }))}
+        />
         {status !== 'ready' ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</p> : null}
 
-        {SECTIONS.map((section) => {
-          const list = shownRooms.filter(section.match);
-          if (!list.length) return null;
-          const past = section.key === 'past';
-          const collapsed = past && !showPast && !needle && !unreadOnly && !list.some((r) => r.id === open?.roomId);
-          return (
-            <section key={section.key} className={styles.roomGroup} aria-label={section.label}>
-              {past ? (
-                <button type="button" className={styles.groupToggle} aria-expanded={!collapsed} onClick={() => setShowPast((v) => !v)}>
-                  {section.label} <span>{collapsed ? `Show ${list.length}` : 'Hide'}</span>
-                </button>
-              ) : (
-                <h2 className={styles.groupLabel}>{section.label}</h2>
-              )}
-              {collapsed ? null : (
-                <ul className={styles.rooms}>
-                  {list.map((room) => {
-                    const unread = isUnread(room);
-                    const active = open?.roomId === room.id;
-                    return (
-                      <li key={room.id}>
-                        <button
-                          type="button"
-                          onClick={() => openRoom({ roomId: room.id })}
-                          className={`${styles.room} ${active ? styles.roomActive : ''}`}
-                          aria-current={active ? 'true' : undefined}
-                        >
-                          <RoomThumb room={room} cover={room.kind === 'EVENT' ? coverFor(room) : null} />
-                          <span className={styles.roomText}>
-                            <b className={styles.roomTitle}>{titleOf(room)}</b>
-                            <span className={`${styles.roomPreview} ${unread ? styles.roomPreviewUnread : ''}`}>{preview(room)}</span>
-                          </span>
-                          <span className={styles.roomMeta}>
-                            {room.lastMessageAt ? <span>{when(room.lastMessageAt)}</span> : null}
-                            {unread ? (
-                              <span className={styles.badge} aria-label={`${room.unread} unread`}>
-                                {room.unread > 99 ? '99+' : room.unread}
-                              </span>
-                            ) : null}
-                            {room.muted ? <span className={styles.muted}>Muted</span> : null}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {past && !collapsed ? (
-                <p className={styles.archiveNote}>Night chats close 48 hours after the night. You can still read them here.</p>
-              ) : null}
-            </section>
-          );
-        })}
+        {shownRooms.length ? (
+          <ul className={styles.rooms} aria-label={needle ? 'Chats that match' : `${FOLDERS.find((f) => f.key === folder).label} chats`}>
+            {shownRooms.map((room) => {
+              const unread = isUnread(room);
+              const active = open?.roomId === room.id;
+              return (
+                <li key={room.id}>
+                  <button
+                    type="button"
+                    onClick={() => openRoom({ roomId: room.id })}
+                    className={`${styles.room} ${active ? styles.roomActive : ''}`}
+                    aria-current={active ? 'true' : undefined}
+                  >
+                    <RoomThumb room={room} cover={room.kind === 'EVENT' ? coverFor(room) : null} />
+                    <span className={styles.roomText}>
+                      <b className={styles.roomTitle}>{titleOf(room)}</b>
+                      <span className={`${styles.roomPreview} ${unread ? styles.roomPreviewUnread : ''}`}>{preview(room)}</span>
+                    </span>
+                    <span className={styles.roomMeta}>
+                      {room.lastMessageAt ? <span>{when(room.lastMessageAt)}</span> : null}
+                      {unread ? (
+                        <span className={styles.badge} aria-label={`${room.unread} unread`}>
+                          {room.unread > 99 ? '99+' : room.unread}
+                        </span>
+                      ) : null}
+                      {room.muted ? <span className={styles.muted}>Muted</span> : null}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        {rooms.length && !needle && folder !== 'unread' ? (
+          <p className={styles.archiveNote}>
+            {folder === 'archived'
+              ? 'A night’s chat closes 48 hours after the night. You can still read it here.'
+              : 'A night’s chat moves to Archived 48 hours after the night.'}
+          </p>
+        ) : null}
 
         {rooms.length && !shownRooms.length ? (
           <EmptyState compact className={styles.emptyRooms}>
-            {unreadOnly && !needle ? 'You’re all caught up.' : 'No chats match that.'}
+            {needle ? 'No chats match that.' : folder === 'unread' ? 'You’re all caught up.' : folder === 'archived' ? 'No night chats have closed yet.' : 'No active chats.'}
           </EmptyState>
         ) : null}
         {status === 'ready' && rooms.length === 0 ? (
           <EmptyState compact className={styles.emptyRooms}>
-            Book a place at a <Link href="/events">night</Link> to join its chat, or message any member.
+            Say you’re coming to a <Link href="/events">night</Link> to join its chat, or message any member.
           </EmptyState>
         ) : null}
       </aside>

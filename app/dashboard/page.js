@@ -15,6 +15,7 @@ import {
 } from '@/components/night';
 import prisma from '@/lib/prisma';
 import { coversForEvents } from '@/lib/covers';
+import { REAL_NIGHT } from '@/lib/testNights';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, nightPhotoCount, pastNightsWhere } from '@/lib/memberNights';
 import { londonParts, nightDateLabel, nightName, nightPhase, nightSentence, nightShortDate, numberWords, venueShortName } from '@/lib/tonight';
@@ -39,6 +40,7 @@ const NIGHT_SELECT = {
   coverImageUrl: true,
   coverFocus: true,
   featuredPhotoIds: true,
+  isTest: true,
   createdAt: true
 };
 
@@ -85,15 +87,17 @@ async function getEvenings(userId) {
   // Still to come, or on tonight.
   const upcoming = booked.filter(({ event }) => event.startTime >= now || nightPhase(event, now) === 'tonight');
   const pastNights = past.map((s) => s.event);
-  const next = upcoming[0] || null;
+  // Test nights stay in your lists but never lead (lib/testNights.js).
+  const next = upcoming.find((s) => !s.event.isTest) || null;
   // The morning after: the last night you went to, while its photos are new.
-  const after = !next && pastNights[0] && nightPhase(pastNights[0], now) === 'after' ? pastNights[0] : null;
+  const lastReal = pastNights.find((e) => !e.isTest);
+  const after = !next && lastReal && nightPhase(lastReal, now) === 'after' ? lastReal : null;
 
   // Nothing booked: the next night still taking names.
   const open = next || after
     ? null
     : await prisma.event.findFirst({
-        where: { published: true, startTime: { gte: now }, OR: [{ signupDeadline: null }, { signupDeadline: { gte: now } }] },
+        where: { published: true, ...REAL_NIGHT, startTime: { gte: now }, OR: [{ signupDeadline: null }, { signupDeadline: { gte: now } }] },
         orderBy: { startTime: 'asc' },
         select: { ...NIGHT_SELECT, _count: { select: { attendees: { where: { status: 'CONFIRMED' } } } } }
       });
@@ -121,7 +125,7 @@ async function getEvenings(userId) {
 
   const leadEvent = next?.event || after || open || null;
   const [covers, photoCounts] = await Promise.all([
-    coversForEvents([leadEvent, ...upcoming.slice(1).map((s) => s.event), ...pastNights].filter(Boolean)),
+    coversForEvents([leadEvent, ...upcoming.filter((s) => s !== next).map((s) => s.event), ...pastNights].filter(Boolean)),
     Promise.all(pastNights.map((event) => nightPhotoCount(event)))
   ]);
 
@@ -129,7 +133,7 @@ async function getEvenings(userId) {
     now,
     firstName: firstNameOf(me),
     next,
-    later: upcoming.slice(1),
+    later: upcoming.filter((s) => s !== next),
     after,
     open,
     going: going.map(({ user }) => toPublicMember(user)),
@@ -145,7 +149,9 @@ async function getEvenings(userId) {
 // The lead: your next night (its cover, the sentence counting down, who's
 // going), or the morning after your last one, or what's open.
 function Lead({ data }) {
-  const { now, firstName, next, after, open, going, met, covers, photoCounts } = data;
+  const { now, firstName, next, after, open, going, met, covers, photoCounts, later } = data;
+  // Only test nights on your list: they never lead, but they are on it.
+  const nothing = later.length ? 'The next night is on its way.' : 'No nights on your list yet.';
   const top = <NavBar />;
 
   if (next) {
@@ -212,7 +218,7 @@ function Lead({ data }) {
           : `${name} is full, but the waiting list is open.`;
     return (
       <Cover cover={covers.get(open.id)} seed={open.id} top={top} style={{ minHeight: 560 }}>
-        <NightSentence sub={sub}>No nights on your list yet.</NightSentence>
+        <NightSentence sub={sub}>{nothing}</NightSentence>
         <ButtonRow>
           <Button href={`/events/${open.slug}`}>See the night</Button>
           <Button href="/events" variant="ghost">
@@ -225,7 +231,7 @@ function Lead({ data }) {
 
   return (
     <Cover cover={null} seed="evenings" top={top} style={{ minHeight: 480 }}>
-      <NightSentence sub="The next night will be announced here first, and members hear about it before anyone else.">No nights on your list yet.</NightSentence>
+      <NightSentence sub="The next night will be announced here first, and members hear about it before anyone else.">{nothing}</NightSentence>
       <ButtonRow>
         <Button href="/events">See what’s on</Button>
       </ButtonRow>
@@ -245,8 +251,7 @@ export default async function DashboardPage() {
   const { later, met, metPeople, pastCount, pastNights, photoCounts, covers } = data;
   const thisYear = londonParts(data.now)?.year;
 
-  // Every date with its year once any night on the shelf is from another year.
-  const years = pastNights.some((event) => londonParts(event.startTime)?.year !== thisYear);
+  // "7 Nov" this year, "25 Oct 2025" before (What's on and the app use the same rule).
   const shelf = pastNights.map((event) => {
     const photos = photoCounts.get(event.id);
     return {
@@ -254,7 +259,7 @@ export default async function DashboardPage() {
       href: photos ? `/events/${event.slug}/photos` : `/events/${event.slug}`,
       title: event.title,
       cover: covers.get(event.id),
-      left: nightShortDate(event, { year: years }),
+      left: nightShortDate(event, { year: londonParts(event.startTime)?.year !== thisYear }),
       right: photos ? plural(photos, 'photo', 'photos') : venueShortName(event.location)
     };
   });

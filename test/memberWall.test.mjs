@@ -71,3 +71,49 @@ test('wallNames: handles for clashing or punctuation names, else the name', () =
   assert.equal(names.get('5'), 'A member');
   assert.equal(names.get('6'), 'Bertie');
 });
+
+test('wallNames: every shown name is different', () => {
+  const ig = (handle) => ({ handle });
+  const people = [
+    { id: '1', name: 'Alex', instagram: ig('alex_m'), memberSince: '2026-03-10T12:00:00Z' },
+    { id: '2', name: 'Alex', instagram: null, memberSince: '2026-11-20T12:00:00Z' },
+    { id: '3', name: 'alex', instagram: ig('noinsta_9'), memberSince: '2025-06-01T12:00:00Z' },
+    { id: '4', name: 'Alex', instagram: null, memberSince: '2026-11-02T12:00:00Z' },
+    { id: '5', name: '…', instagram: null, memberSince: '2026-01-05T12:00:00Z' },
+    { id: '6', name: '.', instagram: null, memberSince: '2026-02-05T12:00:00Z' }
+  ];
+  const names = wallNames(people);
+  assert.equal(names.get('1'), '@alex_m');
+  assert.equal(names.get('2'), 'Alex, joined 20 Nov 2026');
+  assert.equal(names.get('3'), 'alex, joined Jun 2025');
+  assert.equal(names.get('4'), 'Alex, joined 2 Nov 2026');
+  assert.equal(names.get('5'), 'A member, joined Jan 2026');
+  assert.equal(names.get('6'), 'A member, joined Feb 2026');
+  const shown = [...names.values()].map((n) => n.toLowerCase());
+  assert.equal(new Set(shown).size, shown.length);
+  // Same name, same day, no handle: a number as a last resort.
+  const twins = wallNames([
+    { id: 'x', name: 'Sam', instagram: null, memberSince: '2026-05-01T12:00:00Z' },
+    { id: 'y', name: 'Sam', instagram: null, memberSince: '2026-05-01T18:00:00Z' }
+  ]);
+  assert.deepEqual([...twins.values()], ['Sam, joined 1 May 2026', 'Sam, joined 1 May 2026 (2)']);
+});
+
+test('sortWall: by the name the wall shows, so handles sort where they appear', () => {
+  const ig = (handle) => ({ handle });
+  const people = [
+    { id: 'a1', name: 'Alex', instagram: ig('zed_alex'), memberSince: daysAgo(40) },
+    { id: 'a2', name: 'Alex', instagram: ig('digipep78'), memberSince: daysAgo(50) },
+    { id: 'b', name: 'Bertie', instagram: ig('bertie'), memberSince: daysAgo(60) },
+    { id: 'c', name: 'Charlie', instagram: null, memberSince: daysAgo(70), avatarUrl: 'c.jpg' },
+    { id: 'e', name: 'Ed', instagram: null, memberSince: daysAgo(80) }
+  ];
+  const names = wallNames(people);
+  const order = sortWall(people, 'everyone').map((p) => names.get(p.id));
+  // Photos first, then A-Z by what each tile says: @digipep78 among the D's, @zed_alex last.
+  assert.deepEqual(order, ['Charlie', 'Bertie', '@digipep78', 'Ed', '@zed_alex']);
+  // The same order with the names passed in.
+  assert.deepEqual(sortWall(people, 'everyone', names).map((p) => p.id), ['c', 'b', 'a2', 'e', 'a1']);
+  // New stays newest first.
+  assert.deepEqual(sortWall(people, 'new').map((p) => p.id), ['c', 'a1', 'a2', 'b', 'e']);
+});

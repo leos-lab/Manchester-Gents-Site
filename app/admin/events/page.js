@@ -43,7 +43,8 @@ function Row({ event, cover, now }) {
     state = `${counts.arrived || counts.going} came.`;
   } else {
     const deadline = event.signupDeadline ? ` Sign-ups close ${londonDateLabel(event.signupDeadline, now)}.` : '';
-    state = `${event.capacity ? `${counts.going} of ${event.capacity} going` : `${counts.going} going`}${counts.waiting ? `, ${counts.waiting} waiting` : ''}.${event.coverImageUrl ? '' : ' No cover yet.'}${deadline}`;
+    const going = counts.going ? (event.capacity ? `${counts.going} of ${event.capacity} going` : `${counts.going} going`) : 'No one’s going yet';
+    state = `${going}${counts.waiting ? `, ${counts.waiting} waiting` : ''}.${event.coverImageUrl ? '' : ' No cover yet.'}${deadline}`;
   }
   return (
     <div className={`${styles.nr} ${past ? styles.past : ''}`}>

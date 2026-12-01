@@ -1,6 +1,7 @@
 import prisma from '@/lib/prisma';
 import { coverForEvent } from '@/lib/covers';
 import { currentNight, nightSentence } from '@/lib/tonight';
+import { REAL_NIGHT } from '@/lib/testNights';
 
 const DAY = 86_400_000;
 
@@ -10,7 +11,7 @@ const DAY = 86_400_000;
 export async function phoneNight(now = new Date()) {
   try {
     const events = await prisma.event.findMany({
-      where: { published: true, startTime: { gte: new Date(now.getTime() - 5 * DAY) } },
+      where: { published: true, ...REAL_NIGHT, startTime: { gte: new Date(now.getTime() - 5 * DAY) } },
       orderBy: { startTime: 'asc' },
       take: 12,
       select: {

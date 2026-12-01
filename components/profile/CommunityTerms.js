@@ -54,7 +54,7 @@ export default function CommunityTerms({ user }) {
 
   if (agreed) {
     return (
-      <Section id="community-terms" title="Community terms" intro={intro}>
+      <Section id="community-terms" title="Community guidelines" intro={intro}>
         <p className={styles.agreed}>
           <span>{signedOn ? `You agreed to them on ${signedOn}.` : 'You’ve agreed to them.'}</span>
           <TextLink tone="gold" href="/guidelines">
@@ -68,8 +68,8 @@ export default function CommunityTerms({ user }) {
   return (
     <Section
       id="community-terms"
-      title="Community terms"
-      intro="Please read and tick each of these to keep booking nights. They keep every night relaxed and respectful."
+      title="Community guidelines"
+      intro="Please read and tick each of these to keep saying you’re coming to nights. They keep every night relaxed and respectful."
     >
       <ul className={styles.terms}>
         {termsChecklist.map((term) => (

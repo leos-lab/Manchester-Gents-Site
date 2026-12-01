@@ -1,8 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 import { ImageResponse } from 'next/og';
 import prisma from '@/lib/prisma';
+import { coverForEvent } from '@/lib/covers';
 import { format } from 'date-fns';
-import { fetchOgImageArrayBuffer, getOgFonts, getOgLogoDataUrl } from '@/lib/og';
+import { CLUB_LINE, fetchOgImageArrayBuffer, getOgFonts, getOgLogoDataUrl } from '@/lib/og';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -22,24 +23,36 @@ export default async function Image({ params } = {}) {
     const event = await prisma.event.findUnique({
       where: { slug },
       select: {
+        id: true,
         title: true,
         subtitle: true,
         startTime: true,
         location: true,
         coverImageUrl: true,
+        coverFocus: true,
+        featuredPhotoIds: true,
         photosOgTitle: true,
         photosOgSubtitle: true,
-        photosOgDetail: true
+        photosOgDetail: true,
+        isTest: true
       }
     });
 
+    // A test night never gets a share card of its own: the club's instead.
+    if (!event || event.isTest) {
+      return renderOgCard({ logo, fonts, title: 'Manchester Gents', subtitle: CLUB_LINE, detail: 'Manchester' });
+    }
+
     const title = event?.photosOgTitle || event?.title || 'Manchester Gents Event';
-    const subtitle = event?.photosOgSubtitle || event?.subtitle || 'Club socials for well-dressed gents';
+    const subtitle = event?.photosOgSubtitle || event?.subtitle || 'Relaxed nights out at The Lodge';
     const detail = event?.photosOgDetail || (event?.startTime
       ? `${format(new Date(event.startTime), 'EEEE d MMMM yyyy')} at ${event.location || 'The Lodge, Manchester'}`
       : event?.location || 'Manchester, United Kingdom');
 
-    const coverData = await fetchOgImageArrayBuffer(event?.coverImageUrl);
+    // The night's cover as every page shows it (its own, or for a night still
+    // to come one borrowed from the venue or the club).
+    const cover = await coverForEvent(event, { prisma }).catch(() => null);
+    const coverData = await fetchOgImageArrayBuffer(cover?.url || null);
 
     return renderOgCard({ logo, fonts, title, subtitle, detail, coverData });
   } catch (error) {
@@ -48,8 +61,8 @@ export default async function Image({ params } = {}) {
       logo,
       fonts,
       title: 'Manchester Gents',
-      subtitle: 'Club socials for well-dressed gents',
-      detail: 'Manchester, United Kingdom'
+      subtitle: CLUB_LINE,
+      detail: 'Manchester'
     });
   }
 }

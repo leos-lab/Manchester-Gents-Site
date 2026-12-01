@@ -4,6 +4,7 @@ import { Cover, NightSentence } from '@/components/night';
 import NightThumb from '@/components/admin/NightThumb';
 import { currentNight, nightSentence, venueShortName } from '@/lib/tonight';
 import { coverForEvent, coversForEvents } from '@/lib/covers';
+import { realNights } from '@/lib/testNights';
 import { NIGHT_SELECT, signupCounts, personFor, PERSON_SELECT } from '@/lib/adminData';
 import { londonDateLabel, countWords, shortDate } from '@/lib/adminTime';
 import Button from '@/components/ui/Button';
@@ -84,7 +85,8 @@ export default async function AdminOverviewPage() {
   ]);
 
   const published = events.filter((e) => e.published);
-  const current = currentNight(published, now);
+  // Test nights stay under Coming up but never lead (lib/testNights.js).
+  const current = currentNight(realNights(published), now);
   const night = current?.event || null;
   const [cover, lastReminder] = night
     ? await Promise.all([

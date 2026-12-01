@@ -4,6 +4,7 @@ import Footer from '@/components/Footer';
 import { Cover, CoverShelf, NightBand, NightSentence, NightStrip, NightStrips } from '@/components/night';
 import prisma from '@/lib/prisma';
 import { coversForEvents } from '@/lib/covers';
+import { realNights } from '@/lib/testNights';
 import { nightDateLabel, nightShortDate, londonParts, venueShortName } from '@/lib/tonight';
 import MomentCover from './_components/MomentCover';
 import { loadCurrentNight, momentFor, recentAndUpcomingNights } from './_lib/currentMoment';
@@ -43,8 +44,10 @@ async function getNights(session, now) {
       })
     ]);
     const current = await loadCurrentNight(recent, session, now);
-    const upcoming = recent.filter((e) => new Date(e.startTime) >= now);
-    return { upcoming, past, ...current };
+    // Test nights stay in the lists for members; visitors don't see them.
+    const listable = (events) => (session?.user ? events : realNights(events));
+    const upcoming = listable(recent).filter((e) => new Date(e.startTime) >= now);
+    return { upcoming, past: listable(past), ...current };
   } catch (error) {
     console.error('Failed to load events for What’s on, rendering fallback state.', error);
     return { upcoming: [], past: [], night: null, statuses: new Map(), guests: null };
@@ -78,15 +81,14 @@ export default async function EventsPage() {
   const moment = event ? momentFor(data, cover, now) : null;
   const thisYear = londonParts(now)?.year;
 
-  // Every date with its year once any night on the shelf is from another year.
-  const years = past.some((e) => londonParts(e.startTime)?.year !== thisYear);
+  // "7 Nov" this year, "25 Oct 2025" before (the app's shelf uses the same rule).
   const shelf = past.map((e) => {
     return {
       id: e.id,
       title: e.title,
       cover: covers.get(e.id) || null,
       href: signedIn ? photosHref(e) : nightHref(e),
-      left: nightShortDate(e, { year: years }),
+      left: nightShortDate(e, { year: londonParts(e.startTime)?.year !== thisYear }),
       right: photosLine(totals.get(e.id)) || ''
     };
   });
@@ -125,7 +127,7 @@ export default async function EventsPage() {
                     status={stripStatus(e, statuses.get(e.id), now)}
                     cover={covers.get(e.id) || null}
                     seed={e.id}
-                    size={i === 0 ? 'big' : 'default'}
+                    size={i === 0 && !e.isTest ? 'big' : 'default'}
                     plain={plain}
                     href={nightHref(e)}
                   />

@@ -3,6 +3,7 @@
 // What's on.
 import prisma from '@/lib/prisma';
 import { currentNight } from '@/lib/tonight';
+import { realNights } from '@/lib/testNights';
 import { nightMoment } from './moment';
 import {
   NIGHT_SELECT,
@@ -35,12 +36,12 @@ export async function recentAndUpcomingNights(now = new Date()) {
   });
 }
 
-// session: the NextAuth session (or null).
+// session: the NextAuth session (or null). Test nights never lead (lib/testNights.js).
 // Returns { night: { event, phase } | null, statuses, guests, waiting, photos, photoTotal, viewer, links }
 // photos are the night's gallery photos, only for signed-in viewers and only
 // once the night has happened.
 export async function loadCurrentNight(events, session, now = new Date()) {
-  const night = currentNight(events, now);
+  const night = currentNight(realNights(events), now);
   const user = session?.user || null;
   const statuses = await rsvpStatuses(user?.id, events.map((e) => e.id)).catch(() => new Map());
   if (!night) return { night: null, statuses, guests: null, waiting: 0, photos: [], photoTotal: null, viewer: null };

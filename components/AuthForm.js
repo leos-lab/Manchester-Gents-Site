@@ -91,7 +91,7 @@ const STEPS = [
     ]
   },
   { title: 'Photos', fields: ['profilePhotoUrl', 'profilePhotoOriginalUrl', 'avatarChoice', 'avatarPhotoUrl'] },
-  { title: 'Community terms', fields: ['ageConfirmed', ...termsChecklist.map((term) => term.key)] },
+  { title: 'Community guidelines', fields: ['ageConfirmed', ...termsChecklist.map((term) => term.key)] },
   { title: 'Photography notice', fields: ['photoNoticeAgreed'] }
 ];
 const LAST_STEP = STEPS.length - 1;

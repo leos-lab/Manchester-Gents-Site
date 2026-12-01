@@ -13,6 +13,7 @@ import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, nightsAttendedCounts } from '@/lib/memberNights';
 import { nightName } from '@/lib/tonight';
 import { DAY, NEW_WINDOW_DAYS, sortWall, wallNames, wallNote } from '@/lib/memberWall';
+import { REAL_NIGHT } from '@/lib/testNights';
 import styles from './members.module.css';
 import Button from '@/components/ui/Button';
 import PageShell from '@/components/ui/PageShell';
@@ -49,7 +50,7 @@ export default async function MembersPage(props) {
     prisma.user.count({ where: { isPlaceholder: false } }),
     gentsMetCounts(me, { now }),
     prisma.event.findFirst({
-      where: { published: true, startTime: { gte: now } },
+      where: { published: true, ...REAL_NIGHT, startTime: { gte: now } },
       orderBy: { startTime: 'asc' },
       select: { id: true, title: true }
     })
@@ -74,12 +75,11 @@ export default async function MembersPage(props) {
   if (and.length) where.AND = and;
 
   const found = await prisma.user.findMany({ where, take: MAX, select: PUBLIC_MEMBER_SELECT });
-  const members = sortWall(
-    found.map((user) => toPublicMember(user)),
-    show
-  );
+  const everyone = found.map((user) => toPublicMember(user));
+  // Each tile's name (all different) and the order by it.
+  const names = wallNames(everyone);
+  const members = sortWall(everyone, show, names);
   const shown = members.slice(0, requested);
-  const names = wallNames(members);
   const nights = await nightsAttendedCounts(shown.map((m) => m.id), { now });
 
   const metCount = met.size;
@@ -134,7 +134,9 @@ export default async function MembersPage(props) {
                 <li key={member.id}>
                   <Link href={`/members/${member.id}`} className={styles.member}>
                     <Avatar shape="portrait" src={member.avatarUrl} name={name} className={styles.memberPortrait} />
-                    <b className={styles.memberName}>{name}</b>
+                    <b className={name.startsWith('@') ? `${styles.memberName} ${styles.memberHandle}` : styles.memberName} title={name}>
+                      {name}
+                    </b>
                     <span className={shared ? `${styles.memberNote} ${styles.metNote}` : styles.memberNote}>
                       {shared ? `${plural(shared, 'night', 'nights')} together` : wallNote(member, nights.get(member.id) || 0, now)}
                     </span>

@@ -4,6 +4,7 @@ import Footer from '@/components/Footer';
 import { Cover, NightSentence } from '@/components/night';
 import prisma from '@/lib/prisma';
 import { coverForEvent } from '@/lib/covers';
+import { REAL_NIGHT } from '@/lib/testNights';
 import { nightWhere } from '@/app/events/_lib/nights';
 import styles from '@/app/not-found.module.css';
 import Button, { ButtonRow } from '@/components/ui/Button';
@@ -15,7 +16,7 @@ import PageShell from '@/components/ui/PageShell';
 async function nextNight() {
   try {
     const event = await prisma.event.findFirst({
-      where: { published: true, startTime: { gte: new Date() } },
+      where: { published: true, ...REAL_NIGHT, startTime: { gte: new Date() } },
       orderBy: { startTime: 'asc' },
       select: { id: true, slug: true, title: true, location: true, startTime: true, coverImageUrl: true, coverFocus: true, featuredPhotoIds: true }
     });

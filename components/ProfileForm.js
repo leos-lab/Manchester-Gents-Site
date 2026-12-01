@@ -52,7 +52,7 @@ export default function ProfileForm({ user, onDone, only }) {
     setError(null);
 
     if (!termsAgreed) {
-      setError('Please agree to the community terms below before saving your details.');
+      setError('Please agree to the community guidelines below before saving your details.');
       return;
     }
     if (formState.shareFirstName === false && !formState.preferredName.trim()) {

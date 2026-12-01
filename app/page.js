@@ -8,6 +8,7 @@ import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { AdminModeOnly, AdminModeProvider, EditButton } from '@/components/home/HomeAdmin';
 import prisma from '@/lib/prisma';
 import { clubCoverFrom, coversForEvents } from '@/lib/covers';
+import { REAL_NIGHT, realNights } from '@/lib/testNights';
 import { londonParts, nightDateLabel } from '@/lib/tonight';
 import MomentCover from './events/_components/MomentCover';
 import Facts from '@/components/ui/Facts';
@@ -31,7 +32,7 @@ async function getHomeData(session, now) {
     const [events, lastEvent] = await Promise.all([
       recentAndUpcomingNights(now),
       prisma.event.findFirst({
-        where: { published: true, startTime: { lt: now } },
+        where: { published: true, ...REAL_NIGHT, startTime: { lt: now } },
         orderBy: { startTime: 'desc' },
         select: { id: true, slug: true, title: true, startTime: true, galleryUrl: true, featuredPhotoIds: true }
       })
@@ -75,10 +76,11 @@ export default async function HomePage() {
   const event = night?.event || null;
   const phase = night?.phase || null;
 
-  // Nights still to come, apart from the one on the cover.
-  const upcoming = events.filter((e) => new Date(e.startTime) > now && e.id !== event?.id);
-  const nextUp = phase === 'after' ? upcoming[0] || null : null;
-  const later = nextUp ? upcoming.slice(1) : upcoming;
+  // Nights still to come, apart from the one on the cover. Test nights stay in
+  // the list for members but are never "next up", and visitors don't see them.
+  const upcoming = (signedIn ? events : realNights(events)).filter((e) => new Date(e.startTime) > now && e.id !== event?.id);
+  const nextUp = phase === 'after' ? realNights(upcoming)[0] || null : null;
+  const later = upcoming.filter((e) => e.id !== nextUp?.id);
 
   // Gallery photos are for members only: the last night's photos, and the
   // featured ones a cover may come from.
@@ -269,7 +271,7 @@ export default async function HomePage() {
           {appLinks ? (
             <NightBand
               title="Get the app"
-              sub="Event chats have moved off Instagram and into the app, along with RSVPs, messages and photos from every social."
+              sub="The chats have moved off Instagram and into the app, along with your places at nights, your messages and the photos from every night."
               className={styles.tight}
             >
               <ButtonRow>

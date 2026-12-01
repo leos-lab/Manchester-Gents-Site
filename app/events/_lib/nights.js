@@ -27,6 +27,7 @@ export const NIGHT_SELECT = {
   galleryUrl: true,
   chatEnabled: true,
   published: true,
+  isTest: true,
   createdAt: true,
   _count: { select: { attendees: { where: { status: 'CONFIRMED' } } } }
 };

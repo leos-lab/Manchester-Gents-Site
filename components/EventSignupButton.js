@@ -80,6 +80,18 @@ export default function EventSignupButton({
     if (expanded) document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
   }, [expanded]);
 
+  // While the panel is open, the cover hides its own "Count me in"
+  // (app/events/[slug]/page.module.css .countMeIn).
+  const panelOpen = expanded;
+  useEffect(() => {
+    const root = document.documentElement;
+    if (panelOpen) root.dataset.rsvpOpen = 'true';
+    else delete root.dataset.rsvpOpen;
+    return () => {
+      delete root.dataset.rsvpOpen;
+    };
+  }, [panelOpen]);
+
   const fold = () => {
     setExpanded(false);
     setStep(1);
@@ -336,7 +348,7 @@ export default function EventSignupButton({
       {step === 1 && (
         <>
           <p className={styles.copy}>
-            The promises every member makes. You can read them again on your profile.
+            What every member agrees to, from the <Link href="/guidelines">community guidelines</Link>.
           </p>
           <ul className={styles.terms}>
             {termsChecklist.map((term) => {
@@ -398,8 +410,8 @@ export default function EventSignupButton({
           {consentNeedsAttention ? (
             <Note tone="gold" className={styles.block}>
               <p>
-                Agree to the club’s promises on <Link href="/profile">your profile</Link> first, then you can count
-                yourself in.
+                Agree to the community guidelines on <Link href="/profile">your profile</Link> first, then you can
+                count yourself in.
               </p>
             </Note>
           ) : null}

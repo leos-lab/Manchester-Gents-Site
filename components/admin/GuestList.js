@@ -184,7 +184,13 @@ export default function GuestList({ event, rows: initialRows, members, show, tes
             return [
               <tr key={`${status}-head`} data-group="">
                 <td colSpan={5}>
-                  {title} <span className={styles.count}>{total}</span>
+                  {total ? (
+                    <>
+                      {title} <span className={styles.count}>{total}</span>
+                    </>
+                  ) : (
+                    'No one’s going yet'
+                  )}
                   {status === 'WAITLISTED' ? (
                     <span className={styles.groupNote}>Move anyone across yourself; he gets a notification saying he’s in.</span>
                   ) : null}

@@ -66,7 +66,7 @@ export default async function DeleteAccountPage() {
       </LongformSection>
       <LongformSection id="deleted" title="What’s deleted">
         <p>
-          Your profile, contact details, reference and profile photos, RSVPs, chat memberships and notification
+          Your profile, contact details, reference and profile photos, your places at nights, chat memberships and notification
           registrations, straight away.
         </p>
       </LongformSection>

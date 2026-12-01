@@ -59,9 +59,40 @@
 }
 
 .everyone summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
   color: #ffd460;
   width: fit-content;
+  /* Our own chevron instead of the browser's triangle. */
+  list-style: none;
+}
+
+.everyone summary::-webkit-details-marker {
+  display: none;
+}
+
+.everyone summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.everyone[open] summary::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .everyone summary::after {
+    transition: none;
+  }
 }
 
 .everyone summary:focus-visible {
@@ -106,4 +137,10 @@
   .lede {
     font-size: 17px;
   }
+}
+
+/* While the "Before you come" panel is open (EventSignupButton marks the
+   page), the cover's own "Count me in" would be a second way in: hide it. */
+:global(html[data-rsvp-open]) .countMeIn {
+  display: none;
 }

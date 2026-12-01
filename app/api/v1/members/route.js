@@ -3,6 +3,7 @@ import { v1 } from '@/lib/apiV1';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, pastNightsCount } from '@/lib/memberNights';
 import { DAY, NEW_WINDOW_DAYS, isNewThisWeek, joinedLabel, sortWall, wallFilter, wallNames, wallNote } from '@/lib/memberWall';
+import { REAL_NIGHT } from '@/lib/testNights';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -33,8 +34,9 @@ export const GET = v1(
 
     const [met, next] = await Promise.all([
       gentsMetCounts(user.id, { now }),
+      // The next real night (test nights never lead: lib/testNights.js).
       prisma.event.findFirst({
-        where: { published: true, startTime: { gte: now } },
+        where: { published: true, ...REAL_NIGHT, startTime: { gte: now } },
         orderBy: { startTime: 'asc' },
         select: { id: true, title: true, startTime: true }
       })
@@ -63,14 +65,12 @@ export const GET = v1(
       select: { ...PUBLIC_MEMBER_SELECT, _count: { select: pastNightsCount(now) } }
     });
     const nights = new Map(found.map((u) => [u.id, u._count.eventsSignedUp]));
-    const all = sortWall(
-      found.map(({ _count, ...u }) => toPublicMember(u)),
-      filter
-    );
+    const everyone = found.map(({ _count, ...u }) => toPublicMember(u));
+    // The name under each portrait, each one different (worked out over the
+    // whole wall, not just this page); the wall sorts by it.
+    const names = wallNames(everyone);
+    const all = sortWall(everyone, filter, names);
     const page = all.slice(offset, offset + limit);
-    // The name under each portrait: the handle when names clash or are only
-    // punctuation (worked out over the whole wall, not just this page).
-    const names = wallNames(all);
     const nextOffset = offset + page.length;
 
     return {

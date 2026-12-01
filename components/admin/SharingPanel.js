@@ -142,7 +142,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
           <img className={styles.og} src={`/events/${event.slug}/opengraph-image?v=${cacheKey}`} alt="The photos share card" />
           <div className={styles.fields}>
             <Field label="Title" maxLength={90} value={form.photosOgTitle} onChange={set('photosOgTitle')} placeholder={event.title} />
-            <Field label="Line under it" maxLength={160} value={form.photosOgSubtitle} onChange={set('photosOgSubtitle')} placeholder={event.subtitle || 'Club socials for well-dressed gents'} />
+            <Field label="Line under it" maxLength={160} value={form.photosOgSubtitle} onChange={set('photosOgSubtitle')} placeholder={event.subtitle || 'Relaxed nights out at The Lodge'} />
             <Field label="Detail" maxLength={120} value={form.photosOgDetail} onChange={set('photosOgDetail')} placeholder={defaultDetail} />
           </div>
           <Button size="sm" onClick={saveCard} disabled={saving}>

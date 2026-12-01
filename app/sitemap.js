@@ -1,9 +1,11 @@
 import prisma from '@/lib/prisma';
 import { getBaseUrl } from '@/lib/appUrl';
+import { REAL_NIGHT } from '@/lib/testNights';
 
 export const dynamic = 'force-dynamic';
 
-// /sitemap.xml: the public pages and every published event page. Test copies
+// /sitemap.xml: the public pages and every published night's page (test
+// nights left out). Test copies
 // of the site are noindex anyway (next.config.js).
 export default async function sitemap() {
   const base = getBaseUrl().replace(/\/$/, '');
@@ -15,7 +17,7 @@ export default async function sitemap() {
   let events = [];
   try {
     events = await prisma.event.findMany({
-      where: { published: true, NOT: { slug: { startsWith: 'e2e-' } } },
+      where: { published: true, ...REAL_NIGHT, NOT: { slug: { startsWith: 'e2e-' } } },
       select: { slug: true, updatedAt: true },
       orderBy: { startTime: 'desc' },
       take: 500

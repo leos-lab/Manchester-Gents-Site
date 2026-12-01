@@ -76,7 +76,7 @@ async function announceNewEvent(event) {
     members.map((m) => m.userId),
     {
       title: 'A new Manchester Gents night',
-      body: `${event.title} on ${format(new Date(event.startTime), 'EEEE d MMMM')}. Tap to book your place.`,
+      body: `${event.title} on ${format(new Date(event.startTime), 'EEEE d MMMM')}. Tap to say you’re coming.`,
       data: { eventId: event.id, url: `mcrgents://event/${event.id}` }
     }
   );

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import prisma from '@/lib/prisma';
+import { REAL_NIGHT } from '@/lib/testNights';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -14,6 +15,7 @@ export default async function LatestEventRedirectPage() {
     event = await prisma.event.findFirst({
       where: {
         published: true,
+        ...REAL_NIGHT,
         startTime: {
           gte: startWindow
         }
@@ -25,7 +27,7 @@ export default async function LatestEventRedirectPage() {
 
     if (!event?.slug) {
       event = await prisma.event.findFirst({
-        where: { published: true },
+        where: { published: true, ...REAL_NIGHT },
         orderBy: { startTime: 'desc' }
       });
     }

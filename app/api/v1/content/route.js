@@ -3,6 +3,7 @@ import { v1 } from '@/lib/apiV1';
 import { termsChecklist, photographyNotice, privacyPolicy } from '@/lib/consentContent';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { getHomeContent } from '@/lib/homeContent';
+import { REAL_NIGHT } from '@/lib/testNights';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,7 +18,7 @@ export const GET = v1(
     const [notice, events, home] = await Promise.all([
       getPhotoNoticeConfig(),
       prisma.event.findMany({
-        where: { published: true, coverImageUrl: { not: null } },
+        where: { published: true, ...REAL_NIGHT, coverImageUrl: { not: null } },
         orderBy: { startTime: 'desc' },
         take: 3,
         select: { coverImageUrl: true }

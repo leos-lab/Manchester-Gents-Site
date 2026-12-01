@@ -9,6 +9,7 @@ import GalleryGrid from '@/components/ui/GalleryGrid';
 import prisma from '@/lib/prisma';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { coverForEvent } from '@/lib/covers';
+import { CLUB_LINE } from '@/lib/og';
 import { clockTime, londonParts, nightDateLabel, nightPhase, venueShortName } from '@/lib/tonight';
 import {
   NIGHT_SELECT,
@@ -69,7 +70,7 @@ export async function generateMetadata(props) {
   if (!event) {
     return { title: 'Event not found | Manchester Gents' };
   }
-  const description = event.description || 'Relaxed socials for suited gents at The Lodge in Manchester.';
+  const description = event.description || CLUB_LINE;
   return {
     title: `${event.title} | Manchester Gents`,
     description,
@@ -232,7 +233,13 @@ export default async function EventDetailPage(props) {
           {shownActions.length ? (
             <ButtonRow>
               {shownActions.map((action, i) => (
-                <Button key={action.label} href={action.href} download={action.download} variant={i === 0 ? 'gold' : 'ghost'}>
+                <Button
+                  key={action.label}
+                  href={action.href}
+                  download={action.download}
+                  variant={i === 0 ? 'gold' : 'ghost'}
+                  className={action.href === '#rsvp' ? styles.countMeIn : undefined}
+                >
                   {action.label}
                 </Button>
               ))}

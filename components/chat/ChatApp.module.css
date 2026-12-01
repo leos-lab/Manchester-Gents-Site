@@ -74,7 +74,6 @@
 }
 
 .composeButton:focus-visible,
-.groupToggle:focus-visible,
 .headButton:focus-visible,
 .iconButton:focus-visible,
 .send:focus-visible,
@@ -96,42 +95,12 @@
 }
 
 .chips {
-  flex: none;
-  flex-wrap: nowrap;
+  padding: 0 20px 10px;
 }
 
 .status {
   margin: 4px 20px 0;
   font-size: 14px;
-  color: var(--night-gold);
-}
-
-.roomGroup {
-  margin: 0;
-}
-
-.groupLabel,
-.groupToggle {
-  margin: 0;
-  padding: 16px 20px 6px;
-  font-size: 13.5px;
-  font-weight: 400;
-  line-height: 1.4;
-  color: var(--night-mute);
-}
-
-.groupToggle {
-  display: flex;
-  width: 100%;
-  justify-content: space-between;
-  border: 0;
-  background: transparent;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.groupToggle span {
   color: var(--night-gold);
 }
 
@@ -788,7 +757,8 @@ a.convWho:focus-visible {
 }
 
 .send:disabled {
-  opacity: 0.55;
+  /* As every disabled button: the same gold, faded to 40%. */
+  opacity: 0.4;
   cursor: default;
 }
 

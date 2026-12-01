@@ -105,11 +105,20 @@ test('members wall: everyone by name, public fields only, private cache', { skip
     assert.match(m.joined || '', /^[A-Z][a-z]+ \d{4}$/);
     assert.equal(typeof m.note, 'string');
   }
-  // Members with a photo first (the wall reads as faces), then by name.
+  // Members with a photo first (the wall reads as faces), then by the name
+  // each tile shows (wallName; a handle sorts under its first letter).
   const order = (list) =>
-    [...list].sort((x, y) => Number(Boolean(y.avatarUrl)) - Number(Boolean(x.avatarUrl)) || x.name.localeCompare(y.name, 'en-GB', { sensitivity: 'base' }));
-  assert.deepEqual(json.members.map((m) => m.id), order(json.members).map((m) => m.id), 'photos first, then by name');
+    [...list].sort((x, y) => Number(Boolean(y.avatarUrl)) - Number(Boolean(x.avatarUrl)) || byWallName(x, y));
+  assert.deepEqual(json.members.map((m) => m.id), order(json.members).map((m) => m.id), 'photos first, then by the shown name');
+  const shown = json.members.map((m) => m.wallName.toLocaleLowerCase('en-GB'));
+  assert.equal(new Set(shown).size, shown.length, 'every tile shows a different name');
 });
+
+// The wall's name order (lib/memberWall.js): punctuation-only names last, a leading @ ignored.
+const hasLetter = (name) => /[\p{L}\p{N}]/u.test(String(name ?? ''));
+const wallKey = (m) => String(m.wallName ?? '').replace(/^@/, '');
+const byWallName = (x, y) =>
+  Number(!hasLetter(x.wallName)) - Number(!hasLetter(y.wallName)) || wallKey(x).localeCompare(wallKey(y), 'en-GB', { sensitivity: 'base' });
 
 test('members wall: pages follow on without repeats', { skip }, async () => {
   const first = await ctx.A('GET', '/api/v1/members?limit=5');
@@ -121,8 +130,9 @@ test('members wall: pages follow on without repeats', { skip }, async () => {
   const ids = new Set(first.json.members.map((m) => m.id));
   assert.ok(second.json.members.length > 0);
   assert.ok(second.json.members.every((m) => !ids.has(m.id)), 'no member on both pages');
-  const last = first.json.members.at(-1).name;
-  assert.ok(second.json.members[0].name.localeCompare(last, 'en-GB', { sensitivity: 'base' }) >= 0, 'page two carries on the order');
+  const last = first.json.members.at(-1);
+  const next = second.json.members[0];
+  if (Boolean(last.avatarUrl) === Boolean(next.avatarUrl)) assert.ok(byWallName(next, last) >= 0, 'page two carries on the order');
 });
 
 test('members wall: search finds B, and combines with a filter', { skip }, async () => {

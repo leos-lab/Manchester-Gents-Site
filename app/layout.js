@@ -2,6 +2,7 @@ import './globals.css';
 import Providers from '@/components/Providers';
 import localFont from 'next/font/local';
 import { Inter } from 'next/font/google';
+import { CLUB_LINE } from '@/lib/og';
 
 const DEFAULT_PRIMARY_URL = 'https://manchestergents.com';
 const LOCAL_FALLBACK_URL = 'http://localhost:3000';
@@ -60,12 +61,10 @@ const bodyFont = Inter({
 export const metadata = {
   metadataBase: new URL(APP_URL),
   title: 'Manchester Gents',
-  description:
-    'Relaxed socials for suited gents at The Lodge in Manchester — drinks, conversation, and effortless style.',
+  description: CLUB_LINE,
   openGraph: {
     title: 'Manchester Gents',
-    description:
-      'Relaxed socials for suited gents at The Lodge in Manchester — drinks, conversation, and effortless style.',
+    description: CLUB_LINE,
     url: APP_URL,
     siteName: 'Manchester Gents',
     type: 'website',
@@ -82,8 +81,7 @@ export const metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Manchester Gents',
-    description:
-      'Relaxed socials for suited gents at The Lodge in Manchester — drinks, conversation, and effortless style.',
+    description: CLUB_LINE,
     images: ['/opengraph-image']
   },
   icons: {
@@ -109,7 +107,7 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${headingFont.variable} ${bodyFont.variable}`}>
+    <html lang="en-GB" className={`${headingFont.variable} ${bodyFont.variable}`} suppressHydrationWarning>
       <body>
         <Providers>{children}</Providers>
       </body>

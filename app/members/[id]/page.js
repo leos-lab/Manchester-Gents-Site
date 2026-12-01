@@ -26,7 +26,8 @@ const NIGHT_SELECT = {
   startTime: true,
   coverImageUrl: true,
   coverFocus: true,
-  featuredPhotoIds: true
+  featuredPhotoIds: true,
+  isTest: true
 };
 
 const nights = (n) => `${numberWords(n)} ${n === 1 ? 'night' : 'nights'}`;
@@ -111,20 +112,21 @@ export default async function MemberPage(props) {
     member.isAdmin ? ' One of the organisers.' : ''
   ].join('');
 
-  const last = shared[0];
+  // The band's cover: the last real night you were both at (never a test night).
+  const last = shared.find((event) => !event.isTest);
   const bandCover = last ? covers.get(last.id) : null;
   const credit = last ? `Cover: ${nightName(last.title)}, the last night you were both at` : false;
   const thisYear = londonParts(now)?.year;
 
-  // Every date with its year once any night on the shelf is from another year.
-  const years = [...upcoming, ...shared].some((event) => londonParts(event.startTime)?.year !== thisYear);
+  // "7 Nov" this year, "25 Oct 2025" otherwise (the same rule on every shelf).
+  const years = (event) => londonParts(event.startTime)?.year !== thisYear;
   const shelf = [
     ...upcoming.map((event) => ({
       id: event.id,
       href: `/events/${event.slug}`,
       title: event.title,
       cover: covers.get(event.id),
-      left: nightShortDate(event, { year: years }),
+      left: nightShortDate(event, { year: years(event) }),
       right: 'Both going',
       highlight: true,
       soon: true
@@ -134,7 +136,7 @@ export default async function MemberPage(props) {
       href: `/events/${event.slug}`,
       title: event.title,
       cover: covers.get(event.id),
-      left: nightShortDate(event, { year: years }),
+      left: nightShortDate(event, { year: years(event) }),
       right: venueShortName(event.location)
     }))
   ].slice(0, 10);

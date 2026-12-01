@@ -1,10 +1,12 @@
 // Web app manifest (/manifest.webmanifest): name, colours and icons for
 // "Add to Home Screen". The native app is the main way to use it on a phone.
+import { CLUB_LINE } from '@/lib/og';
+
 export default function manifest() {
   return {
     name: 'Manchester Gents',
     short_name: 'MCR Gents',
-    description: 'Suited socials, good drinks, easy conversation.',
+    description: CLUB_LINE,
     start_url: '/',
     display: 'standalone',
     background_color: '#1c2837',

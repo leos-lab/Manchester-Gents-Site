@@ -7,7 +7,7 @@ export const metadata = {
   title: 'Community guidelines | Manchester Gents'
 };
 
-// The five community terms every member agrees to when they join
+// The community guidelines every member agrees to when they join
 // (lib/consentContent.js termsChecklist, the same in the app), in plain words.
 const SECTIONS = [
   {

@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import { ImageResponse } from 'next/og';
-import { getOgFonts, getOgLogoDataUrl } from '@/lib/og';
+import { CLUB_LINE, getOgFonts, getOgLogoDataUrl } from '@/lib/og';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,10 +45,8 @@ export default async function Image() {
             alignItems: 'center'
           }}
         >
-          <h1 style={{ fontFamily: 'Thelorin', fontWeight: 400, fontSize: 84, margin: 0, lineHeight: 1, textAlign: 'center' }}>Manchester Gents</h1>
-          <p style={{ fontSize: 30, margin: 0, opacity: 0.8, textAlign: 'center' }}>
-            Relaxed socials for suited gents at The Lodge: drinks, conversation and effortless style.
-          </p>
+          {/* The wordmark above is the club's name; one line says what it is. */}
+          <p style={{ fontSize: 34, margin: 0, opacity: 0.88, textAlign: 'center', lineHeight: 1.35 }}>{CLUB_LINE}</p>
         </div>
       </div>
     ),
