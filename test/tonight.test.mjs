@@ -223,3 +223,11 @@ test('currentNight: which night a page leads with', () => {
   assert.equal(currentNight([], new Date()), null);
   assert.equal(currentNight([december], at('2027-02-01T10:00:00Z')), null);
 });
+
+test('currentNight never leads with a test night', () => {
+  const now = new Date('2026-12-01T12:00:00Z');
+  const test = { id: 't', startTime: '2026-12-03T19:00:00Z', isTest: true, createdAt: '2026-11-01T00:00:00Z' };
+  const real = { id: 'r', startTime: '2026-12-10T19:00:00Z', createdAt: '2026-11-01T00:00:00Z' };
+  assert.equal(currentNight([test, real], now)?.event.id, 'r');
+  assert.equal(currentNight([test], now), null);
+});

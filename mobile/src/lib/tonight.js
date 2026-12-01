@@ -167,7 +167,8 @@ export function nightPhase(event, now = new Date()) {
 export function currentNight(events, now = new Date()) {
   const withPhase = (events || [])
     .map((event) => ({ event, phase: nightPhase(event, now), start: toDate(event?.startTime) }))
-    .filter((n) => n.start)
+    // Test nights (event.isTest) never lead: they stay in lists only.
+    .filter((n) => n.start && !n.event?.isTest)
     .sort((a, b) => a.start - b.start);
   const tonight = withPhase.find((n) => n.phase === 'tonight');
   if (tonight) return { event: tonight.event, phase: tonight.phase };
