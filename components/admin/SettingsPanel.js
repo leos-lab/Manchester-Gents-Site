@@ -98,9 +98,15 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
     setBusy(request.id);
     say('app', null);
     try {
-      await call(`/api/v1/admin/beta-requests/${request.id}`, { method: 'POST', body: { action } });
+      const result = await call(`/api/v1/admin/beta-requests/${request.id}`, { method: 'POST', body: { action } });
       setPending((list) => list.filter((r) => r.id !== request.id));
-      say('app', { ok: action === 'approve' ? `${request.person.firstName} is approved, and has the install steps by email.` : `Declined ${request.person.firstName}’s request.` });
+      // notice: approved, but the mail server refused the address.
+      say('app', {
+        ok:
+          action === 'approve'
+            ? result?.notice || `${request.person.firstName} is approved, and has the install steps by email.`
+            : `Declined ${request.person.firstName}’s request.`
+      });
       router.refresh();
     } catch (e) {
       say('app', { error: e.message });

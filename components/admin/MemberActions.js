@@ -22,6 +22,7 @@ export default function MemberActions({ member }) {
   const router = useRouter();
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
   const [link, setLink] = useState(null);
   const [copied, setCopied] = useState(false);
   const [dialog, confirm] = useConfirm();
@@ -31,8 +32,11 @@ export default function MemberActions({ member }) {
     if (ask && !(await confirm(ask))) return;
     setBusy(key);
     setError(null);
+    setNotice(null);
     try {
-      await fn();
+      const result = await fn();
+      // Approved, but the mail server refused the address: say so.
+      if (result?.notice) setNotice(result.notice);
       router.refresh();
     } catch (e) {
       setError(e.message);
@@ -291,6 +295,11 @@ export default function MemberActions({ member }) {
       {error ? (
         <p className={a.error} role="alert">
           {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className={a.status} role="status">
+          {notice}
         </p>
       ) : null}
       {dialog}

@@ -70,7 +70,8 @@ export default function AdminReports() {
 
   // Where a report leads: the member's admin page, or the night's photos.
   const openTarget = (report) => {
-    if (report.kind === 'member' && report.targetId) return () => router.push(`/admin/member/${report.targetId}`);
+    // No target: the member has since deleted their account.
+    if (report.kind === 'member' && report.target) return () => router.push(`/admin/member/${report.targetId}`);
     if (report.kind === 'photo' && report.eventId) return () => router.push(`/admin/photos?eventId=${report.eventId}`);
     return null;
   };

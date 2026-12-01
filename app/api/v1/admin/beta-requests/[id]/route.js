@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { getHomeContent } from '@/lib/homeContent';
 import { sendBetaInviteEmail } from '@/lib/email';
+import { isRefusedAddress } from '@/lib/mailErrors';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -58,9 +59,3 @@ export const POST = v1(
   },
   { auth: 'admin' }
 );
-
-// SMTP 55x on RCPT TO: the server won't take mail for this address.
-function isRefusedAddress(error) {
-  const message = String(error?.message || '');
-  return /RCPT TO/i.test(message) && /\b55\d\b/.test(message);
-}
