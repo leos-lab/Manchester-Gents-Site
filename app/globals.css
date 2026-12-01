@@ -23,7 +23,9 @@ body {
   font-family: var(--font-body), system-ui, -apple-system, 'Segoe UI', sans-serif;
   background: var(--color-navy);
   color: var(--color-body);
-  overflow-x: hidden;
+  /* clip, not hidden: hidden makes body its own scroll container, which
+     stops every position: sticky on the site from sticking. */
+  overflow-x: clip;
 }
 
 a {
