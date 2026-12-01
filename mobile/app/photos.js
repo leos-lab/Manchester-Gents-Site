@@ -1,7 +1,12 @@
-import { useRef, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, FlatList as RNFlatList, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FlatList, GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { getViewerSession, savePhotoToLibrary } from '../src/lib/gallery';
 import { reportHref } from '../src/lib/report';
@@ -13,10 +18,21 @@ import { colors, radius, space, type } from '../src/theme';
 
 const IOS = process.env.EXPO_OS === 'ios';
 
-// Full-screen photo viewer with native toolbars: Done in the header, Share,
-// Save photo and Report in the bottom toolbar, each with its words. Swipe
-// between photos; it counts against the whole gallery ("1 of 79") and loads
-// more as you near the end of what's loaded.
+// The thumbnail strip along the bottom, as in Photos: the photo you're on
+// sits in the middle; drag the strip to scrub, or tap a thumbnail.
+const THUMB_W = 34;
+const THUMB_H = 46;
+const THUMB_GAP = 2;
+const STEP = THUMB_W + THUMB_GAP;
+// How far a photo is dragged down (or how fast) before letting go closes it.
+const CLOSE_DISTANCE = 120;
+const CLOSE_VELOCITY = 900;
+
+// Full-screen photo viewer, like Photos: swipe between photos, pinch or
+// double-tap to zoom, tap to hide everything but the photo, drag down to
+// close. Done in the header; Share, Save photo and Report in the bottom
+// toolbar, each with its words. It counts against the whole gallery
+// ("1 of 79") and loads more as you near the end of what's loaded.
 export default function PhotoViewer() {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
@@ -26,8 +42,14 @@ export default function PhotoViewer() {
   const [more, setMore] = useState(Boolean(session.loadMore));
   const loadingMore = useRef(false);
   const [current, setCurrent] = useState(session.index);
+  const currentRef = useRef(session.index);
   const [saving, setSaving] = useState(false);
   const [zoomed, setZoomed] = useState(false); // while zoomed in, swiping pans the photo
+  const [chrome, setChrome] = useState(true); // the bars and the strip (tap the photo to hide them)
+  const chromeBeforeDrag = useRef(true);
+  const pagesRef = useRef(null);
+  const stripRef = useRef(null);
+  const scrubbing = useRef(false); // the strip is being dragged: it leads, the photos follow
   const photo = photos[current];
   const total = Math.max(session.total || 0, photos.length);
   const counter = photos.length ? `${current + 1} of ${total}` : '';
@@ -67,12 +89,107 @@ export default function PhotoViewer() {
   const share = () =>
     photo && Share.share({ url: photo.original, message: IOS ? undefined : photo.original }).catch(() => {});
 
+  // ---- Which photo: the pages and the strip keep each other in step. ----
+  const select = useCallback((index, { fromStrip = false } = {}) => {
+    if (index === currentRef.current) return;
+    currentRef.current = index;
+    setCurrent(index);
+    if (fromStrip) pagesRef.current?.scrollToOffset({ offset: index * width, animated: false });
+    else if (!scrubbing.current) stripRef.current?.scrollToOffset({ offset: index * STEP, animated: true });
+  }, [width]);
+
+  const onPagesScroll = (e) => {
+    if (scrubbing.current) return;
+    const index = Math.round(e.nativeEvent.contentOffset.x / width);
+    if (index >= 0 && index < photos.length) select(index);
+  };
+
+  const onStripScroll = (e) => {
+    if (!scrubbing.current) return;
+    const index = Math.min(photos.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / STEP)));
+    select(index, { fromStrip: true });
+  };
+  const stopScrubbing = () => {
+    scrubbing.current = false;
+  };
+
+  const jumpTo = (index) => {
+    select(index, { fromStrip: true });
+    stripRef.current?.scrollToOffset({ offset: index * STEP, animated: true });
+  };
+
+  // A new page width (folding, unfolding, rotating) rebuilds the pages at
+  // the photo being viewed; the strip re-centres on it too.
+  useEffect(() => {
+    stripRef.current?.scrollToOffset({ offset: currentRef.current * STEP, animated: false });
+  }, [width]);
+
+  // ---- Drag down to close. ----
+  const dragY = useSharedValue(0);
+  const close = useCallback(() => router.back(), [router]);
+  const hideChromeForDrag = useCallback(() => {
+    setChrome((was) => {
+      chromeBeforeDrag.current = was;
+      return false;
+    });
+  }, []);
+  const restoreChrome = useCallback(() => setChrome(chromeBeforeDrag.current), []);
+
+  const dismiss = usePanGesture({
+    enabled: !zoomed,
+    maxPointers: 1,
+    activeOffsetY: 12, // downwards only
+    failOffsetY: -12,
+    failOffsetX: [-14, 14], // sideways is for the next photo
+    onActivate: () => {
+      'worklet';
+      scheduleOnRN(hideChromeForDrag);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      dragY.value = Math.max(0, e.translationY);
+    },
+    onDeactivate: (e) => {
+      'worklet';
+      if (e.translationY > CLOSE_DISTANCE || e.velocityY > CLOSE_VELOCITY) {
+        dragY.value = withTiming(height, { duration: 200 });
+        scheduleOnRN(close);
+      } else {
+        dragY.value = withSpring(0, { damping: 22, stiffness: 260 });
+        scheduleOnRN(restoreChrome);
+      }
+    }
+  });
+
+  // The photo follows the finger and shrinks a little; the black behind it
+  // fades, showing the gallery underneath.
+  const photoStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: dragY.value },
+      { scale: interpolate(dragY.value, [0, height], [1, 0.7], Extrapolation.CLAMP) }
+    ]
+  }));
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(dragY.value, [0, height * 0.6], [1, 0], Extrapolation.CLAMP)
+  }));
+  const stripOpacity = useSharedValue(1);
+  useEffect(() => {
+    stripOpacity.value = withTiming(chrome ? 1 : 0, { duration: 180 });
+  }, [chrome, stripOpacity]);
+  const stripStyle = useAnimatedStyle(() => ({ opacity: stripOpacity.value }));
+
+  const bottomBar = IOS ? 52 : 56; // the toolbar (iOS) or the Share / Save / Report bar
+  const stripPad = width / 2 - THUMB_W / 2;
+
   return (
     <View style={styles.screen}>
+      <StatusBar hidden={!chrome} animated />
+      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]} pointerEvents="none" />
       {/* Centre of the top bar: which photo, and who shared it. */}
       <Stack.Screen
         options={{
           title: counter,
+          headerShown: chrome,
           headerTitle: () => (
             <Glass style={styles.title}>
               <Text style={styles.count}>{counter}</Text>
@@ -85,7 +202,7 @@ export default function PhotoViewer() {
           )
         }}
       />
-      {IOS ? (
+      {IOS && chrome ? (
         <>
           {/* Top right: the secondary toolbar (on the folded iPhone Duo's rail). */}
           <Stack.Toolbar placement="right">
@@ -111,40 +228,102 @@ export default function PhotoViewer() {
         </>
       ) : null}
 
-      {/* Folding or unfolding (or rotating) changes the page width, which would
-          leave the list part-way between photos. Rebuild it at the new width,
-          on the photo being viewed. */}
-      <FlatList
-        key={`page-${Math.round(width)}`}
-        horizontal
-        pagingEnabled
-        scrollEnabled={!zoomed}
-        data={photos}
-        initialScrollIndex={current}
-        getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-        keyExtractor={(p) => p.id}
-        showsHorizontalScrollIndicator={false}
-        contentInsetAdjustmentBehavior="never"
-        onMomentumScrollEnd={(e) => setCurrent(Math.round(e.nativeEvent.contentOffset.x / width))}
-        onEndReached={loadMore}
-        onEndReachedThreshold={2}
-        renderItem={({ item }) => (
-          <ZoomablePage width={width} height={height} onZoomChange={setZoomed}>
-            <BackupImage
-              uri={item.full}
-              backupUri={item.backupFull}
-              placeholder={{ uri: item.medium }}
-              style={{ width, height }}
-              contentFit="contain"
-              transition={150}
-              accessibilityLabel={item.uploaderName ? `Photo shared by ${item.uploaderName}` : 'Photo'}
-            />
-          </ZoomablePage>
-        )}
-      />
+      <GestureDetector gesture={dismiss}>
+        <Animated.View style={[styles.pages, photoStyle]}>
+          {/* Folding or unfolding (or rotating) changes the page width, which
+              would leave the list part-way between photos. Rebuild it at the
+              new width, on the photo being viewed. Waits for the drag-down to
+              fail, so a downward swipe closes rather than nudging the page. */}
+          <FlatList
+            ref={pagesRef}
+            key={`page-${Math.round(width)}`}
+            requireToFail={dismiss}
+            horizontal
+            pagingEnabled
+            scrollEnabled={!zoomed}
+            data={photos}
+            initialScrollIndex={currentRef.current}
+            getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+            keyExtractor={(p) => p.id}
+            showsHorizontalScrollIndicator={false}
+            contentInsetAdjustmentBehavior="never"
+            scrollEventThrottle={16}
+            onScroll={onPagesScroll}
+            onEndReached={loadMore}
+            onEndReachedThreshold={2}
+            windowSize={3}
+            renderItem={({ item }) => (
+              <ZoomablePage width={width} height={height} dismiss={dismiss} onZoomChange={setZoomed} onTap={() => setChrome((c) => !c)}>
+                <BackupImage
+                  uri={item.full}
+                  backupUri={item.backupFull}
+                  placeholder={{ uri: item.medium }}
+                  style={{ width, height }}
+                  contentFit="contain"
+                  transition={150}
+                  accessibilityLabel={item.uploaderName ? `Photo shared by ${item.uploaderName}` : 'Photo'}
+                />
+              </ZoomablePage>
+            )}
+          />
+        </Animated.View>
+      </GestureDetector>
+
+      {/* The strip: every photo, the one you're on in the middle. */}
+      {photos.length > 1 ? (
+        <Animated.View
+          style={[styles.strip, { bottom: insets.bottom + bottomBar + space.sm }, stripStyle]}
+          pointerEvents={chrome ? 'box-none' : 'none'}
+        >
+          <RNFlatList
+            ref={stripRef}
+            key={`strip-${Math.round(width)}`}
+            horizontal
+            data={photos}
+            keyExtractor={(p) => p.id}
+            initialScrollIndex={currentRef.current}
+            getItemLayout={(_, i) => ({ length: STEP, offset: stripPad + STEP * i, index: i })}
+            contentContainerStyle={{ paddingHorizontal: stripPad }}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={STEP}
+            decelerationRate="fast"
+            scrollEventThrottle={16}
+            onScrollBeginDrag={() => {
+              scrubbing.current = true;
+            }}
+            onScroll={onStripScroll}
+            onScrollEndDrag={(e) => {
+              if (!e.nativeEvent.velocity?.x) stopScrubbing();
+            }}
+            onMomentumScrollEnd={stopScrubbing}
+            onEndReached={loadMore}
+            onEndReachedThreshold={3}
+            initialNumToRender={Math.ceil(width / STEP) + 4}
+            renderItem={({ item, index }) => (
+              <Pressable
+                onPress={() => jumpTo(index)}
+                style={styles.thumbSlot}
+                accessibilityRole="button"
+                accessibilityLabel={`Photo ${index + 1} of ${total}`}
+                accessibilityState={{ selected: index === current }}
+              >
+                <Image
+                  source={{ uri: item.thumb }}
+                  recyclingKey={item.id}
+                  style={[styles.thumb, index === current && styles.thumbCurrent]}
+                  contentFit="cover"
+                  accessible={false}
+                  alt=""
+                />
+              </Pressable>
+            )}
+          />
+        </Animated.View>
+      ) : null}
+
       {/* Android's toolbar can't show SF Symbols, so Share and Save sit in a
           plain bar over the bottom of the photo (back closes the viewer). */}
-      {!IOS ? (
+      {!IOS && chrome ? (
         <View style={[styles.androidBar, { paddingBottom: insets.bottom + space.md }]}>
           <Pressable onPress={share} hitSlop={12} accessibilityRole="button" style={styles.androidButton}>
             <Icon name="square.and.arrow.up" size={20} color={colors.gold} />
@@ -165,21 +344,28 @@ export default function PhotoViewer() {
 }
 
 // Pinch to zoom (up to 4x) with iOS's own zooming scroll view; double-tap
-// zooms in on that spot, or back out.
-function ZoomablePage({ width, height, onZoomChange, children }) {
+// zooms in on that spot, or back out. A single tap shows or hides the bars.
+function ZoomablePage({ width, height, dismiss, onZoomChange, onTap, children }) {
   const ref = useRef(null);
   const scale = useRef(1);
   const lastTap = useRef(0);
+  const tapTimer = useRef(null);
+  const [zoomedIn, setZoomedIn] = useState(false);
 
-  const onDoubleTap = (e) => {
+  useEffect(() => () => clearTimeout(tapTimer.current), []);
+
+  const onPress = (e) => {
     const now = Date.now();
+    const { locationX: x, locationY: y } = e.nativeEvent;
     if (now - lastTap.current > 280) {
       lastTap.current = now;
+      // Wait to see whether a second tap follows (a double-tap zooms).
+      tapTimer.current = setTimeout(onTap, 280);
       return;
     }
+    clearTimeout(tapTimer.current);
     lastTap.current = 0;
     const zoomIn = scale.current <= 1.01;
-    const { locationX: x, locationY: y } = e.nativeEvent;
     const w = zoomIn ? width / 2.5 : width;
     const h = zoomIn ? height / 2.5 : height;
     ref.current?.scrollResponderZoomTo?.({ x: zoomIn ? x - w / 2 : 0, y: zoomIn ? y - h / 2 : 0, width: w, height: h, animated: true });
@@ -188,23 +374,30 @@ function ZoomablePage({ width, height, onZoomChange, children }) {
   return (
     <ScrollView
       ref={ref}
+      requireToFail={dismiss}
       style={{ width, height }}
       contentContainerStyle={{ width, height }}
       maximumZoomScale={4}
       minimumZoomScale={1}
       bouncesZoom
       centerContent
+      // Not zoomed in, the photo doesn't bounce about: a drag down closes it.
+      alwaysBounceVertical={zoomedIn}
+      alwaysBounceHorizontal={false}
       showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior="never"
       scrollEventThrottle={32}
       onScroll={(e) => {
         const next = e.nativeEvent.zoomScale ?? 1;
-        if ((next > 1.01) !== (scale.current > 1.01)) onZoomChange(next > 1.01);
+        if ((next > 1.01) !== (scale.current > 1.01)) {
+          onZoomChange(next > 1.01);
+          setZoomedIn(next > 1.01);
+        }
         scale.current = next;
       }}
     >
-      <Pressable onPress={onDoubleTap} accessible={false}>
+      <Pressable onPress={onPress} accessible={false}>
         {children}
       </Pressable>
     </ScrollView>
@@ -212,7 +405,13 @@ function ZoomablePage({ width, height, onZoomChange, children }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.black },
+  screen: { flex: 1, backgroundColor: 'transparent' },
+  backdrop: { backgroundColor: colors.black },
+  pages: { flex: 1 },
+  strip: { position: 'absolute', left: 0, right: 0, height: THUMB_H },
+  thumbSlot: { width: STEP, height: THUMB_H, paddingRight: THUMB_GAP },
+  thumb: { width: THUMB_W, height: THUMB_H, opacity: 0.55 },
+  thumbCurrent: { opacity: 1 },
   title: { alignItems: 'center', maxWidth: 260, paddingHorizontal: space.lg, paddingVertical: 6, borderRadius: radius.pill, overflow: 'hidden' },
   count: { ...type.headline, color: colors.text, fontVariant: ['tabular-nums'] },
   credit: { ...type.caption, color: colors.textMuted },

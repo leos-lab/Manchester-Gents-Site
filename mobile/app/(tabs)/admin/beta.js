@@ -39,8 +39,10 @@ export default function AdminBeta() {
           onPress: async () => {
             setBusy(item.id);
             try {
-              await api.admin.actOnBetaRequest(item.id, action);
+              const result = await api.admin.actOnBetaRequest(item.id, action);
               await reload();
+              // Approved, but their address refused the email.
+              if (result?.notice) Alert.alert('Email not sent', result.notice);
             } catch (e) {
               Alert.alert('Couldn’t update the request', e.message);
             } finally {

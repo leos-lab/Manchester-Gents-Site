@@ -20,7 +20,9 @@ const PREVIEW_WIDTH = 320;
 export function MessageMenu({ items, preview, align, children }) {
   if (!items?.length) return children;
   return (
-    <Host matchContents colorScheme="dark" style={{ alignSelf: align }}>
+    // ignoreSafeArea: a host keeps the screen's safe area, so a bubble passing
+    // under the header pushed its content down onto the next one.
+    <Host matchContents ignoreSafeArea="all" colorScheme="dark" style={{ alignSelf: align }}>
       <ContextMenu>
         <ContextMenu.Items>
           {items.map((item) => (

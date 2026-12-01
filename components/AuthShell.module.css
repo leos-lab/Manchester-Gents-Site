@@ -26,8 +26,15 @@
   z-index: 5;
 }
 
+/* The cover is its own full-height panel: it stays put while the form
+   beside it grows (the join form opens up as you fill it in) and scrolls. */
 .left {
-  position: relative;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  height: 100svh;
+  min-height: 560px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -67,11 +74,12 @@
   text-wrap: pretty;
 }
 
+/* Top-aligned, so the form doesn't re-centre (and jump) as it grows. */
 .right {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 110px clamp(24px, 5vw, 64px) 50px;
+  justify-content: flex-start;
+  padding: clamp(110px, 20vh, 200px) clamp(24px, 5vw, 64px) 50px;
 }
 
 .form {
@@ -102,7 +110,9 @@
   }
 
   .left {
+    position: relative;
     height: 250px;
+    min-height: 0;
     padding: 0 22px 14px;
   }
 

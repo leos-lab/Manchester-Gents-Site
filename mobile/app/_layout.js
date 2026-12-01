@@ -83,7 +83,8 @@ function Navigator() {
         <Stack.Screen name="chat-info" options={{ title: '' }} />
         <Stack.Screen
           name="photos"
-          options={{ presentation: 'fullScreenModal', title: '', headerTransparent: true, contentStyle: { backgroundColor: colors.black } }}
+          // Transparent, so dragging a photo down shows the gallery behind it.
+          options={{ presentation: 'transparentModal', animation: 'fade', title: '', headerTransparent: true, contentStyle: { backgroundColor: 'transparent' } }}
         />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
