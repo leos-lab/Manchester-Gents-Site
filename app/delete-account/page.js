@@ -41,7 +41,7 @@ export default async function DeleteAccountPage() {
             {
               list: [
                 {
-                  lead: 'In the app',
+                  lead: 'In the MCR Gents app',
                   text: 'open Profile, scroll to the bottom, choose Delete your account, then enter your password.'
                 },
                 {
@@ -72,7 +72,7 @@ export default async function DeleteAccountPage() {
       </LongformSection>
       <LongformSection id="kept" title="What’s kept">
         <p>
-          Messages you sent in group chats stay, without your name. Photos you added to a night’s gallery stay in the
+          Messages you sent stay in their chats (group chats and direct messages), without your name. Photos you added to a night’s gallery stay in the
           club archive unless you ask us to remove them. Backups are overwritten within 60 days.
         </p>
       </LongformSection>

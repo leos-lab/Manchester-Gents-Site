@@ -236,6 +236,9 @@ async function gateRequest(req) {
     pathname.startsWith('/coming-soon') ||
     pathname.startsWith('/api/auth') ||
     pathname.startsWith('/api/gate') ||
+    // Legal pages and unsubscribe links must work while the site is "coming soon".
+    /^\/(privacy|guidelines|photo-notice|delete-account)(\/|$)/.test(pathname) ||
+    pathname.startsWith('/api/email/unsubscribe') ||
     STATIC_PUBLIC_PATH.test(pathname);
 
   const currentSessionVersion = (await getGate(req))?.sessionVersion || null;

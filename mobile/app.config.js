@@ -96,7 +96,7 @@ module.exports = ({ config }) => ({
       'android.permission.READ_MEDIA_AUDIO',
       'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
       'android.permission.READ_EXTERNAL_STORAGE',
-      'android.permission.WRITE_EXTERNAL_STORAGE',
+      // WRITE_EXTERNAL_STORAGE stays: Android 7–9 need it to save photos (minSdk 24).
       'android.permission.READ_CALENDAR',
       'android.permission.WRITE_CALENDAR',
       'android.permission.SYSTEM_ALERT_WINDOW'
