@@ -2,7 +2,7 @@ import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
 import { normaliseLocation } from '@/lib/covers';
 import { venueShortName } from '@/lib/tonight';
-import { getPinstripeEventSlug, getPinstripeAssetsSlug } from '@/lib/pinstripe';
+import { getPinstripeEventSlug, getPinstripeAssetsSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -52,6 +52,9 @@ export const GET = v1(
         }));
     }
     return {
+      // Where to load the galleries from (drafts have no public gallery route yet).
+      apiBase: (process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '') || null,
+      siteSlug: PINSTRIPE_SITE_SLUG || null,
       thisNight: event ? { id: event.id, title: event.title, gallerySlug: getPinstripeEventSlug(event), assetsSlug: getPinstripeAssetsSlug(event) } : null,
       venueNights
     };

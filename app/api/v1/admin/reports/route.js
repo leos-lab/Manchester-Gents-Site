@@ -84,7 +84,7 @@ export const GET = v1(
               createdAt: true,
               deletedAt: true,
               user: { select: PERSON },
-              room: { select: { kind: true, event: { select: { title: true } } } }
+              room: { select: { kind: true, title: true, event: { select: { title: true } } } }
             }
           }
         }
@@ -100,7 +100,14 @@ export const GET = v1(
           body: r.message.deletedAt ? null : r.message.body,
           sentAt: r.message.createdAt,
           author: person(r.message.user),
-          where: r.message.room.kind === 'EVENT' ? r.message.room.event?.title || 'Event chat' : 'Direct message'
+          where:
+            r.message.room.kind === 'EVENT'
+              ? r.message.room.event?.title || 'Event chat'
+              : r.message.room.kind === 'COMMUNITY'
+                ? 'Community chat'
+                : r.message.room.kind === 'GROUP'
+                  ? r.message.room.title || 'Group chat'
+                  : 'Direct message'
         },
         reports: []
       };
