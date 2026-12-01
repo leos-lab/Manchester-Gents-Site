@@ -164,3 +164,10 @@ Not needed now, but on the list:
 - Prod app records: "MCR Gents" in the App Store and Google Play.
 - Merge `uat` into `main`, run the database migrations on prod (Claude never does this without you), and deploy `mg-new`.
 - Swap the home page's app buttons to the real App Store and Google Play links.
+
+- 2026-12-01: additive migration `20261201150000_age_email_reports` applied to the UAT DB
+  (`migrate status` checked first: only this one pending). Adds `User.ageConfirmedAt`,
+  `User.emailNews` (default true), the `ContentReport` table and two `EventSignup`
+  indexes. Nothing dropped; uat.manchestergents.com (old code) still returns 200.
+  UAT's home-page "How an evening goes" intro still has the old tailoring sentence:
+  change it in the admin home-page editor (dev was updated directly).
