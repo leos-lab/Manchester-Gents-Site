@@ -41,7 +41,7 @@ test('count and label: "1 of 3 here"', () => {
   const count = doorCount(doorGuests(attendees));
   assert.deepEqual(count, { here: 1, total: 3 });
   assert.equal(doorCountLabel(count), '1 of 3 here');
-  assert.equal(doorCountLabel(doorCount([])), '0 of 0 here');
+  assert.equal(doorCountLabel(doorCount([])), 'Nobody to tick off yet');
 });
 
 test('search by name or @handle, and the here / to come filters', () => {

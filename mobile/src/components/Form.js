@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Host, Switch } from '@expo/ui';
 import { colors, radius, space, type } from '../theme';
 import { useKeyboardDone } from './KeyboardDone';
 
@@ -37,14 +38,10 @@ export function ToggleRow({ title, description, value, onValueChange, disabled }
         <Text style={styles.toggleTitle}>{title}</Text>
         {description ? <Text style={styles.toggleDescription}>{description}</Text> : null}
       </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        disabled={disabled}
-        trackColor={{ true: colors.gold, false: colors.card }}
-        thumbColor={colors.text}
-        importantForAccessibility="no"
-      />
+      {/* @expo/ui's native switch (SwiftUI on iOS, Compose on Android), in gold. */}
+      <Host matchContents colorScheme="dark" seedColor={colors.gold}>
+        <Switch value={Boolean(value)} onValueChange={onValueChange} disabled={disabled} />
+      </Host>
     </Pressable>
   );
 }

@@ -24,7 +24,7 @@ import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Icon } from '../../../src/components/Icon';
-import { colors, radius, space, WIDE_BREAKPOINT } from '../../../src/theme';
+import { colors, radius, space, type, PHOTO_TILE_POSITION, WIDE_BREAKPOINT } from '../../../src/theme';
 
 const GAP = 2;
 const STRIP = 72;
@@ -246,7 +246,7 @@ export default function AdminPhotos() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
                   {strip.map((p, i) => (
                     <Pressable key={p.id} onPress={() => setOpen(p)} accessibilityRole="imagebutton" accessibilityLabel={`Featured photo ${i + 1}`}>
-                      <BackupImage uri={p.thumb} backupUri={p.backupThumb} style={styles.stripTile} contentFit="cover" />
+                      <BackupImage uri={p.thumb} backupUri={p.backupThumb} style={styles.stripTile} contentFit="cover" contentPosition={PHOTO_TILE_POSITION} />
                       <Text style={styles.stripRank}>{i + 1}</Text>
                     </Pressable>
                   ))}
@@ -270,6 +270,7 @@ export default function AdminPhotos() {
                 backupUri={sharp ? item.backupMedium : item.backupThumb}
                 style={{ width: tile, height: tile }}
                 contentFit="cover"
+                contentPosition={PHOTO_TILE_POSITION}
                 recyclingKey={item.id}
                 transition={120}
               />
@@ -311,8 +312,8 @@ export default function AdminPhotos() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   header: { gap: space.md, paddingVertical: space.md },
-  intro: { color: colors.textMuted, fontSize: 14, lineHeight: 20, paddingHorizontal: space.md },
-  count: { color: colors.textFaint, fontSize: 13, paddingHorizontal: space.md },
+  intro: { ...type.subhead, color: colors.textMuted, paddingHorizontal: space.md },
+  count: { ...type.footnote, color: colors.textFaint, paddingHorizontal: space.md },
   strip: { gap: space.sm, paddingHorizontal: space.md },
   stripTile: { width: STRIP, height: STRIP, borderRadius: radius.sm, borderWidth: 2, borderColor: colors.gold },
   stripRank: {
@@ -321,11 +322,11 @@ const styles = StyleSheet.create({
     top: 4,
     minWidth: 20,
     textAlign: 'center',
-    borderRadius: 10,
+    borderRadius: radius.sm,
     overflow: 'hidden',
     backgroundColor: colors.gold,
     color: colors.navy,
-    fontSize: 12,
+    ...type.caption,
     fontWeight: '700'
   },
   featuredFrame: { ...StyleSheet.absoluteFill, borderWidth: 3, borderColor: colors.gold },
@@ -335,25 +336,25 @@ const styles = StyleSheet.create({
     right: 6,
     width: 26,
     height: 26,
-    borderRadius: 13,
+    borderRadius: radius.pill,
     backgroundColor: 'rgba(20, 29, 41, 0.55)',
     alignItems: 'center',
     justifyContent: 'center'
   },
   starOn: { backgroundColor: colors.gold },
-  rank: { color: colors.navy, fontSize: 13, fontWeight: '700' },
+  rank: { ...type.footnote, color: colors.navy, fontWeight: '700' },
   coverBadge: {
     position: 'absolute',
     left: 6,
     bottom: 6,
     paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingVertical: space.xxs,
+    borderRadius: radius.xs,
     backgroundColor: 'rgba(20, 29, 41, 0.7)'
   },
-  coverText: { color: colors.gold, fontSize: 11, fontWeight: '700' },
+  coverText: { ...type.caption2, color: colors.gold, fontWeight: '700' },
   more: { marginVertical: space.xl },
-  panel: { padding: space.lg, gap: space.md, paddingBottom: 140, alignItems: 'stretch' },
+  panel: { padding: space.lg, gap: space.md, paddingBottom: space.tabBarClearance, alignItems: 'stretch' },
   large: { alignSelf: 'center', borderRadius: radius.md, backgroundColor: colors.card },
-  meta: { color: colors.textMuted, fontSize: 14, textAlign: 'center' }
+  meta: { ...type.subhead, color: colors.textMuted, textAlign: 'center' }
 });

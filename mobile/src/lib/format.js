@@ -67,6 +67,28 @@ export function initial(name = '') {
   return match ? match[0].toUpperCase() : 'M';
 }
 
+// Two letters for a members-wall tile without a photo, so the wall isn't
+// runs of identical "A" tiles (H2): the initials of a name with two words
+// ("Alex Rand" -> "AR"), else the first two letters of the name the wall
+// shows ("@digipep78" -> "Di", "Alex" -> "Al").
+//   member  { name, wallName }
+export function wallInitials(member) {
+  const words = (text) =>
+    String(text || '')
+      .replace(/^@/, '')
+      .replace(/,.*$/, '') // "Alex, joined Nov 2026"
+      .split(/[\s._-]+/)
+      .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
+      .filter(Boolean);
+  const name = words(member?.name);
+  if (name.length >= 2) return (name[0][0] + name[1][0]).toUpperCase();
+  const shownWords = words(member?.wallName || member?.name);
+  if (shownWords.length >= 2) return (shownWords[0][0] + shownWords[1][0]).toUpperCase();
+  const shown = shownWords[0];
+  if (!shown) return 'MG';
+  return shown.length > 1 ? shown[0].toUpperCase() + shown[1].toLowerCase() : shown.toUpperCase();
+}
+
 // Two initials ("AE"), for places too small for a letter in Thelorin.
 export function initials(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean);

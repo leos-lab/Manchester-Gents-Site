@@ -4,6 +4,7 @@ import { api } from './api';
 import { loadContent } from './content';
 import { clubCoverFromHero, withCovers } from './cover';
 import { nightsOverview } from './nights';
+import { useNightsChanged } from './nightEvents';
 
 // Upcoming and past nights (/api/v1/events), reloaded whenever the screen
 // comes into focus, plus the overview: the night to lead with, later nights
@@ -34,6 +35,7 @@ export function useNights() {
       reload();
     }, [reload])
   );
+  useNightsChanged(reload);
 
   const overview = lists ? nightsOverview(lists.upcoming, lists.past) : null;
   return { lists, overview, error, reload };

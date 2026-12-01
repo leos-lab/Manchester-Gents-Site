@@ -12,7 +12,7 @@ import { registerForPush, notificationPath } from '../src/lib/push';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
 import { useMaintenanceRecoveries } from '../src/lib/maintenance';
-import { chatScreenOptions, stackScreenOptions, sheetOptions } from '../src/navigation';
+import { chatScreenOptions, fitSheetOptions, stackScreenOptions, sheetOptions } from '../src/navigation';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -74,10 +74,10 @@ function Navigator() {
         <Stack.Screen name="whats-new" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="new-group" options={{ ...sheetOptions, title: 'New group' }} />
-        <Stack.Screen name="rsvp" options={{ ...sheetOptions, title: 'Before you come' }} />
-        <Stack.Screen name="change-password" options={{ ...sheetOptions, title: 'Change password' }} />
+        <Stack.Screen name="rsvp" options={{ ...fitSheetOptions, title: 'Before you come' }} />
+        <Stack.Screen name="change-password" options={{ ...fitSheetOptions, title: 'Change password' }} />
         {/* Reporting a member, photo, group or message (a reason, then send). */}
-        <Stack.Screen name="report" options={{ ...sheetOptions, title: 'Report', sheetAllowedDetents: [0.75, 1] }} />
+        <Stack.Screen name="report" options={{ ...fitSheetOptions, title: 'Report' }} />
         {/* Who to credit for photos being added to a night's gallery. */}
         <Stack.Screen name="upload-credit" options={{ ...sheetOptions, title: 'Add photos', sheetAllowedDetents: [0.5, 1] }} />
         <Stack.Screen name="chat-info" options={{ title: '' }} />
@@ -90,8 +90,9 @@ function Navigator() {
         <Stack.Screen name="welcome" options={{ headerShown: false }} />
         <Stack.Screen name="sign-in" options={{ title: '' }} />
         <Stack.Screen name="register" options={{ title: 'Join' }} />
-        <Stack.Screen name="forgot-password" options={{ ...sheetOptions, title: 'Reset password' }} />
       </Stack.Protected>
+      {/* Open signed in too: Change password links here ("Forgotten it?"). */}
+      <Stack.Screen name="forgot-password" options={{ ...sheetOptions, title: 'Reset password' }} />
       {/* Guidelines, privacy and the photography notice: open to everyone. */}
       <Stack.Screen name="info/[page]" options={{ ...sheetOptions, title: '' }} />
       {/* Development builds: sign in from a link (scripts/sim-sign-in.sh). Elsewhere it redirects home. */}

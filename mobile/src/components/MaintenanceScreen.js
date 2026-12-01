@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from './Button';
 import { checkHealth, leaveMaintenance, useMaintenance } from '../lib/maintenance';
-import { colors, space, type } from '../theme';
+import { colors, space, type, DISPLAY_MAX_SCALE } from '../theme';
 
 const POLL_MS = 20000;
 
@@ -39,7 +39,7 @@ export function MaintenanceOverlay() {
     <Modal visible={active} animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={() => {}}>
       <View style={[styles.screen, { paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl }]}>
         <Image source={require('../../assets/images/splash-icon.png')} style={styles.logo} contentFit="contain" />
-        <Text style={styles.title} accessibilityRole="header">
+        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
           Back shortly
         </Text>
         <Text style={styles.message}>

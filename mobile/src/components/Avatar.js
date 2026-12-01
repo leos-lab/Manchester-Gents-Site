@@ -20,8 +20,9 @@ export function Avatar({ name, uri, source, size = 44, ring = false }) {
   );
 }
 
-// The letter alone, sized to a circle or tile `size` points across.
-export function Letter({ name, size, style }) {
+// The letter alone, sized to a circle or tile `size` points across. `text`
+// replaces it (two letters on the members wall).
+export function Letter({ name, text, size, style }) {
   const fontSize = Math.round(size * 0.46);
   return (
     <Text
@@ -29,7 +30,7 @@ export function Letter({ name, size, style }) {
       maxFontSizeMultiplier={1}
       accessible={false}
     >
-      {initial(name)}
+      {text || initial(name)}
     </Text>
   );
 }

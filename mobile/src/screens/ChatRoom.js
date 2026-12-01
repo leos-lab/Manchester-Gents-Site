@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,13 +13,14 @@ import { api } from '../lib/api';
 import { Avatar } from '../components/Avatar';
 import { useAuth } from '../context/AuthContext';
 import { setActiveRoom } from '../lib/push';
-import { dayDivider } from '../lib/format';
+import { dayDivider, firstName } from '../lib/format';
 import { showActions } from '../lib/actionSheet';
 import { roomTitle } from '../lib/chatNames';
 import { reportHref } from '../lib/report';
 import { chatScreenOptions } from '../navigation';
 import { getDraft, setDraft } from '../lib/drafts';
 import { MessageBubble } from '../components/MessageBubble';
+import { NATIVE_MESSAGE_MENU } from '../components/MessageMenu';
 import { EmptyState } from '../components/EmptyState';
 import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
@@ -30,9 +31,15 @@ import { CoverImage, coverOf } from '../components/night';
 import { nightForRoom } from '../lib/chatNights';
 import { isTonight } from '../lib/nights';
 import { nightSentence } from '../lib/tonight';
-import { openDirections } from '../lib/useNightActions';
+import { openDirections, useTabHref } from '../lib/useNightActions';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
+
+// A message's first words, for picking it from a menu.
+const snippet = (m) => {
+  const text = (m.body || (m.imageUrl ? 'Photo' : m.location ? 'Location' : '')).replace(/\s+/g, ' ').trim();
+  return text.length > 40 ? `${text.slice(0, 39)}…` : text;
+};
 
 // Drafts are kept per chat (src/lib/drafts.js).
 const draftKey = (params) => params.roomId && params.roomId !== 'new' ? params.roomId : `${params.userId || ''}:${params.eventId || ''}`;
@@ -43,6 +50,8 @@ const draftKey = (params) => params.roomId && params.roomId !== 'new' ? params.r
 // there `onClose` replaces going back and `onOpenRoom(id)` opening another chat.
 export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const router = useRouter();
+  // Profiles and other chats open inside the tab this chat is in (N10).
+  const href = useTabHref();
   const insets = useSafeAreaInsets();
   const pane = usePane();
   const { client, status, refreshRooms, configured } = useChat();
@@ -71,6 +80,23 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const roomId = room?.roomId;
   const myId = client?.user?.id || user?.id;
   const headerHeight = useHeaderHeight();
+  // While the keyboard is up the composer sits on it: the bottom inset (the
+  // home indicator, or the tab bar when the chat is open inside a tab) is
+  // under the keyboard then, so it isn't added as well.
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const ios = process.env.EXPO_OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardUp(true));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardUp(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  // The list's width, for the widest a bubble gets (a native context menu
+  // sizes to its bubble, so the bubble needs a width in points).
+  const [listWidth, setListWidth] = useState(null);
+  const bubbleMax = listWidth ? Math.round((Math.min(listWidth, MAX_CONTENT_WIDTH) - insets.left - insets.right - 2 * space.md - 38) * 0.78) : 280;
 
   // A night's chat on the night itself opens with a "Tonight at …" banner.
   const [night, setNight] = useState(null);
@@ -306,20 +332,27 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     }
   };
 
+  // A message's actions: a native context menu on the bubble on iOS
+  // (src/components/MessageMenu.ios.js), the list of choices elsewhere.
   const messageActions = (message) => {
-    if (message.deleted || message.status) return;
+    if (message.deleted || message.status) return [];
     const mine = message.sender?.id === myId;
     const isAdmin = Boolean(client?.user?.isAdmin);
-    const options = [{ label: 'Copy', run: () => Clipboard.setStringAsync(message.body || '') }];
+    const options = [];
+    if (message.body) options.push({ key: 'copy', label: 'Copy', icon: 'doc.on.doc', onPress: () => Clipboard.setStringAsync(message.body || '') });
     if (message.sender && !mine) {
-      options.push({ label: `View ${message.sender.name}`, run: () => router.push(`/member/${message.sender.id}`) });
-      options.push({ label: 'Report this message', destructive: true, run: () => report(message) });
-      options.push({ label: `Block ${message.sender.name}`, destructive: true, run: () => block(message.sender) });
+      options.push({ key: 'view', label: `View ${message.sender.name}`, icon: 'person.crop.circle', onPress: () => router.push(href(`/member/${message.sender.id}`)) });
+      options.push({ key: 'report', label: 'Report this message', icon: 'flag', destructive: true, onPress: () => report(message) });
+      options.push({ key: 'block', label: `Block ${message.sender.name}`, icon: 'nosign', destructive: true, onPress: () => block(message.sender) });
     }
     if (mine || (isAdmin && room?.kind === 'EVENT')) {
-      options.push({ label: 'Delete message', destructive: true, run: () => remove(message) });
+      options.push({ key: 'delete', label: 'Delete message', icon: 'trash', destructive: true, onPress: () => remove(message) });
     }
-    showActions({ title: message.sender?.name ? `Message from ${message.sender.name}` : 'Message', items: options.map((o) => ({ label: o.label, destructive: o.destructive, onPress: o.run })) });
+    return options;
+  };
+  const showMessageActions = (message) => {
+    const items = messageActions(message);
+    if (items.length) showActions({ title: message.sender?.name ? `Message from ${message.sender.name}` : 'Message', items });
   };
 
   // Group chats with many members: messages are reported one by one.
@@ -402,7 +435,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   const dmTitle =
     isDm && other ? (
-      <Pressable onPress={() => router.push(`/member/${other.id}`)} style={styles.dmHeader} accessibilityRole="button" accessibilityLabel={`View ${other.name}'s profile`}>
+      <Pressable onPress={() => router.push(href(`/member/${other.id}`))} style={styles.dmHeader} accessibilityRole="button" accessibilityLabel={`View ${other.name}'s profile`}>
         <Avatar name={other.name} uri={other.avatarUrl} size={28} />
         <Text style={styles.dmHeaderName} numberOfLines={1}>{other.name}</Text>
       </Pressable>
@@ -410,10 +443,15 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // Everything about this chat, behind one "More" button in the header (the
   // place stays the same on every chat): info, notifications, and reporting
   // or blocking, which used to need a long press on a message.
+  // Recent messages from other members, newest first, for "Report a message".
+  const reportable = messages
+    .filter((m) => !m.deleted && !m.status && m.sender && m.sender.id !== myId && m.kind !== 'SYSTEM')
+    .slice(-8)
+    .reverse();
   const menu = room
     ? [
         !isDm ? { key: 'info', label: 'Chat info and members', icon: 'info.circle', onPress: openInfo } : null,
-        isDm && other ? { key: 'profile', label: `See ${other.name}’s profile`, icon: 'person.crop.circle', onPress: () => router.push(`/member/${other.id}`) } : null,
+        isDm && other ? { key: 'profile', label: `See ${other.name}’s profile`, icon: 'person.crop.circle', onPress: () => router.push(href(`/member/${other.id}`)) } : null,
         {
           key: 'mute',
           label: room.muted ? 'Turn notifications on' : 'Mute notifications',
@@ -427,7 +465,27 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         isGroup
           ? { key: 'report', label: 'Report this group', icon: 'flag', destructive: true, onPress: () => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title })) }
           : null,
-        !isDm && !isGroup ? { key: 'how', label: 'Report a message', icon: 'flag', onPress: explainReporting } : null
+        // A visible way to report a message (not only press and hold): the
+        // recent messages from other members, to pick from.
+        !isDm
+          ? reportable.length
+            ? {
+                key: 'report-message',
+                label: 'Report a message',
+                icon: 'flag',
+                items: reportable.map((m) => ({
+                  key: m.id,
+                  label: `${firstName(m.sender?.name) || 'A member'}: “${snippet(m)}”`,
+                  onPress: () => report(m)
+                })),
+                onPress: () =>
+                  showActions({
+                    title: 'Which message?',
+                    items: reportable.map((m) => ({ label: `${firstName(m.sender?.name) || 'A member'}: “${snippet(m)}”`, onPress: () => report(m) }))
+                  })
+              }
+            : { key: 'how', label: 'Report a message', icon: 'flag', onPress: explainReporting }
+          : null
       ].filter(Boolean)
     : [];
   const actions = room ? (
@@ -458,12 +516,23 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           />
           {process.env.EXPO_OS === 'ios' && menu.length ? (
             <Stack.Toolbar placement="right">
-              <Stack.Toolbar.Menu icon="ellipsis.circle" title="More" accessibilityLabel="More" tintColor={colors.gold}>
-                {menu.map((item) => (
-                  <Stack.Toolbar.MenuAction key={item.key} icon={item.icon} destructive={item.destructive} onPress={item.onPress}>
-                    {item.label}
-                  </Stack.Toolbar.MenuAction>
-                ))}
+              {/* Navy prominent, as every header action (N1). */}
+              <Stack.Toolbar.Menu icon="ellipsis" title="More" accessibilityLabel="More" variant="prominent" tintColor={colors.headerTint}>
+                {menu.map((item) =>
+                  item.items ? (
+                    <Stack.Toolbar.Menu key={item.key} icon={item.icon} title={item.label}>
+                      {item.items.map((sub) => (
+                        <Stack.Toolbar.MenuAction key={sub.key} onPress={sub.onPress}>
+                          {sub.label}
+                        </Stack.Toolbar.MenuAction>
+                      ))}
+                    </Stack.Toolbar.Menu>
+                  ) : (
+                    <Stack.Toolbar.MenuAction key={item.key} icon={item.icon} destructive={item.destructive} onPress={item.onPress}>
+                      {item.label}
+                    </Stack.Toolbar.MenuAction>
+                  )
+                )}
               </Stack.Toolbar.Menu>
             </Stack.Toolbar>
           ) : null}
@@ -486,7 +555,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           <>
           {room.regarding ? (
             // Groups can be about an event: open it.
-            <Pressable onPress={() => router.push(`/event/${room.regarding.id}`)} style={[styles.regarding, { top: space.sm }]} accessibilityRole="link">
+            <Pressable onPress={() => router.push(href(`/event/${room.regarding.id}`))} style={[styles.regarding, { top: space.sm }]} accessibilityRole="link">
               <Icon name="calendar" size={14} color={colors.navy} />
               <Text style={styles.regardingText} numberOfLines={1}>About: {room.regarding.title}</Text>
             </Pressable>
@@ -497,6 +566,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           <FlatList
             inverted
             style={styles.list}
+            onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
             contentContainerStyle={[styles.listContent, { paddingLeft: insets.left, paddingRight: insets.right }]}
             data={rows}
             keyExtractor={(r) => r.key}
@@ -516,7 +586,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                         ? 'Only the people in this group can see these messages.'
                         : room.kind === 'COMMUNITY'
                           ? 'Every member of Manchester Gents can see these messages.'
-                          : 'Messages here are seen by everyone going to this event.'
+                          : 'Messages here are seen by everyone going to this night.'
                   }
                 />
               </View>
@@ -529,9 +599,12 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                   message={item.message}
                   mine={item.message.sender?.id === myId}
                   showSender={item.showSender}
+                  showName={!isDm}
                   showTime={item.showTime}
-                  onLongPress={() => messageActions(item.message)}
-                  onPressSender={() => item.message.sender && router.push(`/member/${item.message.sender.id}`)}
+                  actions={NATIVE_MESSAGE_MENU ? messageActions(item.message) : undefined}
+                  bubbleMax={bubbleMax}
+                  onLongPress={() => showMessageActions(item.message)}
+                  onPressSender={() => item.message.sender && router.push(href(`/member/${item.message.sender.id}`))}
                   onRetry={() => retry(item.message)}
                 />
               )
@@ -541,7 +614,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         )}
 
         {room ? (
-          <View style={[styles.composerWrap, { paddingBottom: Math.max(insets.bottom, space.sm), paddingLeft: insets.left + space.md, paddingRight: insets.right + space.md }]}>
+          <View style={[styles.composerWrap, { paddingBottom: keyboardUp ? space.sm : Math.max(insets.bottom, space.sm), paddingLeft: insets.left + space.md, paddingRight: insets.right + space.md }]}>
             {typing ? <Text style={styles.typing}>{typing} is typing…</Text> : null}
             {status !== 'ready' ? <Text style={styles.offline}>Reconnecting… messages will send when you’re back online.</Text> : null}
             {room.canPost ? (
@@ -596,7 +669,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                 <Text style={styles.readOnly}>
                   This chat closed 48 hours after the night. Keep talking in the community chat, or message someone directly.
                 </Text>
-                <Pressable onPress={() => (embedded ? onOpenRoom?.('community') : router.replace('/chat/community'))} accessibilityRole="button" style={styles.closedButton}>
+                <Pressable onPress={() => (embedded ? onOpenRoom?.('community') : router.replace(href('/chat/community')))} accessibilityRole="button" style={styles.closedButton}>
                   <Text style={styles.closedButtonText}>Go to the community chat</Text>
                 </Pressable>
               </View>
@@ -670,9 +743,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden'
   },
   input: { flex: 1, color: colors.text, fontSize: type.callout.fontSize, maxHeight: 140, paddingTop: 9, paddingBottom: 9 },
-  sendButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  sendButton: { width: 36, height: 36, borderRadius: radius.pill, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   sendDisabled: { opacity: 0.4 },
-  announceToggle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginBottom: 1 },
+  announceToggle: { width: 34, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginBottom: 1 },
   announceOn: { backgroundColor: colors.gold },
   typing: { ...type.footnote, color: colors.textMuted, marginLeft: space.md, marginBottom: space.xs },
   offline: { ...type.footnote, color: colors.gold, textAlign: 'center', marginBottom: 6 },

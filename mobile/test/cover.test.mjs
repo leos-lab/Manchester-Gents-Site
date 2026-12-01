@@ -111,3 +111,33 @@ test('the club cover for nights to come with nothing else (when the site has tha
   assert.equal(coverFor(noVenue, { candidates: nights, club, now }).source, 'club');
   assert.equal(coverFor({ ...noVenue, startTime: '2026-11-01T19:00:00Z' }, { candidates: nights, club, now }), null);
 });
+
+test('a past night never borrows another night’s cover (N4)', async () => {
+  const now = new Date('2026-12-01T10:00:00Z');
+  const spring = { ...october, id: 'spring', slug: 'spring', title: '2026 Spring Event', startTime: '2026-04-18T18:00:00.000Z', coverImageUrl: 'https://photos.example/spring.jpg' };
+  const summer = { ...spring, id: 'summer', slug: 'summer', title: '2026 Summer Event', startTime: '2026-07-18T18:00:00.000Z', coverImageUrl: null, featuredPhotoIds: [] };
+  const all = [spring, summer, december];
+  const prisma = fakePrisma(all);
+  const club = clubCoverFromHero({ src: 'https://photos.example/club.jpg' });
+  // Summer is at the same venue as Spring, after it, but has happened: no cover.
+  assert.equal(coverFor(summer, { candidates: all, club, now }), null);
+  assert.equal(await site.coverForEvent(summer, { prisma, now }), null);
+  const appCovers = coversFor(all, { now });
+  const siteCovers = await site.coversForEvents(all, { prisma, now });
+  for (const night of all) assert.deepEqual(plain(appCovers.get(night.id)), plain(siteCovers.get(night.id)), `${night.id} differs`);
+  // Its own featured photo still counts.
+  const featured = coverFor({ ...summer, featuredPhotoIds: ['p1'] }, { candidates: all, photos, now });
+  assert.equal(featured.source, 'featured');
+  // A night still to come at that venue does borrow.
+  assert.equal(coverFor({ ...summer, id: 'next', startTime: '2027-02-01T19:00:00Z' }, { candidates: all, now }).source, 'venue');
+});
+
+test('test nights never lend their cover', async () => {
+  const now = new Date('2026-12-01T10:00:00Z');
+  const test = { ...december, id: 'e2e', title: 'E2E test event (ignore)', startTime: '2026-12-20T19:00:00.000Z', isTest: true };
+  const after = { ...january, id: 'after', featuredPhotoIds: [], startTime: '2027-01-14T19:00:00.000Z' };
+  const all = [test, after];
+  const appCover = coverFor(after, { candidates: all, now });
+  assert.equal(appCover, null);
+  assert.deepEqual(plain(appCover), plain(await site.coverForEvent(after, { prisma: fakePrisma(all), now })));
+});

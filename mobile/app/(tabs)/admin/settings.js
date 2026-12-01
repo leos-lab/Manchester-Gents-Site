@@ -42,7 +42,7 @@ export default function AdminSettings() {
           <>
             <ListGroup
               title="Photography notice"
-              footer="When on, members accept the photography notice before they can RSVP, on the website and in the app."
+              footer="When on, members accept the photography notice before they can say they’re coming, on the website and in the app."
             >
               <SwitchRow
                 title="Ask members to accept it"
@@ -83,5 +83,5 @@ export default function AdminSettings() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.xl, paddingBottom: 140 }
+  content: { padding: space.lg, gap: space.xl, paddingBottom: space.tabBarClearance }
 });

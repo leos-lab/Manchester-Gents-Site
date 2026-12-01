@@ -11,7 +11,7 @@ import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { SwitchRow } from '../../../src/components/admin/AdminUI';
 import { lines } from '../../../src/components/admin/overview';
 import { adminColors } from '../../../src/components/admin/tokens';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { SplitView } from '../../../src/components/SplitView';
@@ -169,11 +169,11 @@ export default function AdminMembers() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { paddingBottom: 140 },
+  content: { paddingBottom: space.tabBarClearance },
   header: { gap: space.md, paddingVertical: space.lg },
-  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 12 },
+  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: type.callout.fontSize, paddingHorizontal: space.lg, paddingVertical: space.md },
   addForm: { gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, padding: space.lg },
-  count: { color: colors.textFaint, fontSize: 13, marginLeft: space.xs },
+  count: { ...type.footnote, color: colors.textFaint, marginLeft: space.xs },
   cell: { backgroundColor: colors.card, overflow: 'hidden' },
   first: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   last: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },

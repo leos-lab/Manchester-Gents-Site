@@ -32,6 +32,7 @@ export function setSelection(key, value) {
 export function clearSelections() {
   selections.clear();
   keptScroll.clear();
+  restingInsets.clear();
   defaulted.clear();
   listeners.forEach((listener) => listener());
 }
@@ -84,15 +85,22 @@ export function useCollapseIntoSplit({ pane, selection }) {
 
 // A list's scroll position across a posture change (iPhone Duo folding,
 // unfolding, half-open). The list sits under a see-through header with
-// automatic insets, so its raw offset counts from above the header; when the
-// header changes height (the folded rail has none on top, the open display a
-// full one) the same raw offset shows the list further down, with the first
-// section under the bar. This keeps the distance from the top of the list
-// (offset + header height) per list, outside the layout, and puts it back
-// once the layout has settled after `split` changes.
+// automatic insets, so its raw offset counts from above the bars: at rest at
+// the top it is minus the list's adjusted top inset. That inset is the
+// header plus, when the large title is showing (the folded display), the
+// large title's band, which useHeaderHeight() leaves out, so adding the
+// header height alone put the list back about one band (~60pt) off (N9).
+// So the hook learns the real resting inset for each layout from the scroll
+// view itself (the offset iOS sets when the list settles at its top: the
+// first event after it lays out, or the end of a flick back to the top),
+// and keeps the distance from the top of the list (offset + that inset) per
+// list, outside the layout. After `split` changes it puts the same distance
+// back once the layout has settled, with the new layout's inset (the header
+// height until it has been seen).
 //   const kept = useKeptScroll('events', split);
-//   <ScrollView ref={kept.ref} onScroll={kept.onScroll} scrollEventThrottle={32} …/>
+//   <ScrollView ref={kept.ref} {...kept.scrollProps} scrollEventThrottle={32} …/>
 const keptScroll = new Map();
+const restingInsets = new Map(); // `${key}:${split}` -> the inset seen at rest
 
 export function useKeptScroll(key, split) {
   const headerHeight = useHeaderHeight();
@@ -100,13 +108,40 @@ export function useKeptScroll(key, split) {
   header.current = headerHeight;
   const ref = useRef(null);
   const first = useRef(true);
+  const layout = `${key}:${split ? 'split' : 'single'}`;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  // Until someone drags it, a scroll event is iOS settling the list at rest.
+  const touched = useRef(false);
+  const restoring = useRef(false);
+
+  const inset = () => restingInsets.get(layoutRef.current) ?? header.current;
 
   const onScroll = useCallback(
     (event) => {
-      keptScroll.set(key, Math.max(0, event.nativeEvent.contentOffset.y + header.current));
+      const y = event.nativeEvent.contentOffset.y;
+      if (!touched.current && !restoring.current && y <= 0 && !restingInsets.has(layoutRef.current)) {
+        restingInsets.set(layoutRef.current, -y);
+      }
+      keptScroll.set(key, Math.max(0, y + inset()));
     },
+    // inset() reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [key]
   );
+
+  const onScrollBeginDrag = useCallback(() => {
+    touched.current = true;
+    restoring.current = false;
+  }, []);
+
+  // A flick that ends at the top (not a pull to refresh, which stops lower):
+  // that offset is the resting inset.
+  const onMomentumScrollEnd = useCallback((event) => {
+    const y = event.nativeEvent.contentOffset.y;
+    const known = restingInsets.get(layoutRef.current);
+    if (y <= 0 && (known == null || Math.abs(-y - known) < 120)) restingInsets.set(layoutRef.current, -y);
+  }, []);
 
   useEffect(() => {
     if (first.current) {
@@ -115,19 +150,24 @@ export function useKeptScroll(key, split) {
     }
     const saved = keptScroll.get(key);
     if (saved == null) return undefined;
-    // Two frames: the header and insets settle after the new layout.
+    touched.current = false;
+    // Two frames: the header and insets settle after the new layout (and
+    // iOS's own settling event, if any, teaches this layout's inset).
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        const offset = saved - header.current;
+        restoring.current = true;
+        const offset = saved - inset();
         const list = ref.current;
         if (list?.scrollToOffset) list.scrollToOffset({ offset, animated: false });
         else list?.scrollTo?.({ y: offset, animated: false });
       });
     });
     return () => cancelAnimationFrame(frame);
+    // inset() reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, split]);
 
-  return { ref, onScroll };
+  return { ref, onScroll, scrollProps: { onScroll, onScrollBeginDrag, onMomentumScrollEnd } };
 }
 
 // On a list + detail screen with nothing open yet: open `candidate` (a

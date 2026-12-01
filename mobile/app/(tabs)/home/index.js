@@ -35,6 +35,8 @@ import { coverActions, coverAside, nightWhere, placesLine, rsvpStatus, shelfDate
 import { roomTitle } from '../../../src/lib/chatNames';
 import { coverHeight, useNights } from '../../../src/lib/useNights';
 import { addNightToCalendar, confirmGiveBack, galleryHref, nightHref, useNightActions } from '../../../src/lib/useNightActions';
+import { tabHref } from '../../../src/lib/tabRoutes';
+import { useNightsChanged } from '../../../src/lib/nightEvents';
 import { colors, radius, shadows, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
 
 const TAB = 'home';
@@ -81,6 +83,9 @@ function HomeScreen() {
   useEffect(() => {
     loadDetail();
   }, [loadDetail]);
+  // After Count me in or giving a place back: the lead night's own details
+  // (your place, the guest list) too, not just the list.
+  useNightsChanged(loadDetail);
 
   useFocusEffect(
     useCallback(() => {
@@ -194,7 +199,7 @@ function HomeScreen() {
         <View style={[styles.content, gutter]}>
           {facesBelow ? (
             <NightBand title={whoYoullSee(event, now)} sub="Tap anyone to say hello first.">
-              <Faces people={others} max={8} onPress={(p) => router.push(`/member/${p.id}`)} onMore={() => router.push(nightHref(event.id, TAB))} />
+              <Faces people={others} max={8} onPress={(p) => router.push(tabHref(`/member/${p.id}`, TAB))} onMore={() => router.push(nightHref(event.id, TAB))} />
             </NightBand>
           ) : null}
 
@@ -253,7 +258,7 @@ function HomeScreen() {
                 {unread.map((room) => (
                   <PressableScale
                     key={room.id}
-                    onPress={() => router.push(`/chat/${room.id}`)}
+                    onPress={() => router.push(tabHref(`/chat/${room.id}`, TAB))}
                     style={styles.listRow}
                     accessibilityRole="button"
                     accessibilityLabel={`${roomTitle(room)}, ${room.unread} unread`}
@@ -317,7 +322,7 @@ function HomeScreen() {
           ) : null}
 
           {community ? (
-            <PressableScale onPress={() => router.push(`/chat/${community.id}`)} style={styles.community} accessibilityRole="button">
+            <PressableScale onPress={() => router.push(tabHref(`/chat/${community.id}`, TAB))} style={styles.community} accessibilityRole="button">
               <View style={styles.communityIcon}>
                 <ClubMark size={28} />
               </View>
@@ -370,7 +375,10 @@ function AdminTodo({ admin, onOpen }) {
       ? {
           key: 'event',
           symbol: 'calendar',
-          text: `${next.title}: ${next.confirmed}${next.capacity ? ` of ${next.capacity}` : ''} going${next.waitlisted ? `, ${next.waitlisted} waiting` : ''}`,
+          // Not a bare "0 going" (Low 4).
+          text: next.confirmed
+            ? `${next.title}: ${next.confirmed}${next.capacity ? ` of ${next.capacity}` : ''} going${next.waitlisted ? `, ${next.waitlisted} waiting` : ''}`
+            : `${next.title}: nobody going yet`,
           path: `/admin/event/${next.id}`
         }
       : null
@@ -395,7 +403,7 @@ function AdminTodo({ admin, onOpen }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  scroll: { paddingBottom: 140 },
+  scroll: { paddingBottom: space.tabBarClearance },
   content: { gap: space.xxxl, paddingTop: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center' },
   loadingLine: { height: 120, width: '70%', borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: colors.placeholder },
   flex: { flex: 1 },
@@ -406,7 +414,7 @@ const styles = StyleSheet.create({
   roomThumb: { width: 40, height: 40, borderRadius: radius.xs, borderCurve: 'continuous' },
   roomIcon: { backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
   rowIcon: { width: 22, height: 22 },
-  badge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  badge: { minWidth: 22, height: 22, borderRadius: radius.pill, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   count: { fontVariant: ['tabular-nums'] },
   community: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
   communityIcon: { width: 44, height: 44, borderRadius: radius.xs, borderCurve: 'continuous', backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },

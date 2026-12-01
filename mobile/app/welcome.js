@@ -1,13 +1,15 @@
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useContent } from '../src/lib/content';
 import { clubCoverFromHero } from '../src/lib/cover';
+import { hasSignedInBefore } from '../src/lib/session';
 import { Button } from '../src/components/Button';
 import { ThemedText } from '../src/components/ThemedText';
 import { CoverImage, NightSentence, NightSub, sentenceSize } from '../src/components/night';
-import { colors, space, MAX_CONTENT_WIDTH } from '../src/theme';
+import { colors, radius, space, FORM_MAX_WIDTH, MAX_CONTENT_WIDTH } from '../src/theme';
 
 // Signed out: the club's cover (the photo the website's home and sign-in
 // pages use, toned navy and gold like every cover), the wordmark, one big
@@ -18,6 +20,11 @@ export default function Welcome() {
   const { width, height } = useWindowDimensions();
   const { content } = useContent();
   const cover = clubCoverFromHero(content?.hero);
+  // "Good to see you." only for someone who has signed in here before.
+  const [returning, setReturning] = useState(false);
+  useEffect(() => {
+    hasSignedInBefore().then(setReturning);
+  }, []);
   const size = Math.min(sentenceSize(width, height), 56);
   const side = { paddingLeft: space.gutter + insets.left, paddingRight: space.gutter + insets.right };
 
@@ -33,8 +40,9 @@ export default function Welcome() {
           </ThemedText>
         </View>
         <View style={[styles.words, side, { paddingBottom: insets.bottom + space.xl }]}>
-          <NightSentence size={size}>Good to see you.</NightSentence>
-          <NightSub>Nights out across Manchester, a chat for each one, and the photos afterwards.</NightSub>
+          <NightSentence size={size}>{returning ? 'Good to see you.' : 'Welcome to Manchester Gents.'}</NightSentence>
+          {/* A dark band behind the line, so it reads over faces in the photo. */}
+          <NightSub style={styles.subBand}>Nights out across Manchester, a chat for each one, and the photos afterwards.</NightSub>
           <View style={styles.actions}>
             <Button title="Join the club" onPress={() => router.push('/register')} />
             <Button title="Sign in" variant="outline" onPress={() => router.push('/sign-in')} />
@@ -65,8 +73,17 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   logo: { width: 36, height: 36 },
   wordmark: { fontSize: 24, lineHeight: 26, paddingTop: space.xxs },
+  subBand: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.scrim,
+    borderRadius: radius.sm,
+    borderCurve: 'continuous',
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    marginLeft: -space.md
+  },
   words: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', gap: 0 },
-  actions: { gap: space.md, maxWidth: 440 },
+  actions: { gap: space.md, maxWidth: FORM_MAX_WIDTH },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xl, marginTop: space.xl, marginBottom: space.sm },
   link: { textDecorationLine: 'underline' }
 });

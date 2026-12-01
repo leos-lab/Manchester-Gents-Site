@@ -8,7 +8,7 @@ import { useSheetPadding } from '../../../src/lib/layout';
 import { firstName } from '../../../src/lib/format';
 import { lines, nightWhenLine } from '../../../src/components/admin/overview';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
-import { colors, space } from '../../../src/theme';
+import { colors, space, type } from '../../../src/theme';
 
 // From a member's page: put him on a night's guest list (as the website's
 // "Add to a night" on the member page). `joined` lists nights he's already on.
@@ -74,5 +74,5 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingTop: space.lg, gap: space.xl },
   loading: { marginVertical: space.xl },
-  hint: { color: colors.textMuted, fontSize: 15, textAlign: 'center' }
+  hint: { ...type.subhead, color: colors.textMuted, textAlign: 'center' }
 });

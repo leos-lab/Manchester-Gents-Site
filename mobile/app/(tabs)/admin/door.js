@@ -25,7 +25,7 @@ import { Chip } from '../../../src/components/Chip';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Icon } from '../../../src/components/Icon';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 
 // Other admins may be on the door too.
 const REFRESH_MS = 20000;
@@ -194,13 +194,13 @@ export default function DoorList() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { paddingBottom: 140 },
+  content: { paddingBottom: space.tabBarClearance },
   header: { gap: space.md, paddingVertical: space.lg },
-  event: { color: colors.textMuted, fontSize: 15 },
-  count: { color: colors.text, fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 12 },
+  event: { ...type.subhead, color: colors.textMuted },
+  count: { ...type.title1, color: colors.text, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: type.callout.fontSize, paddingHorizontal: space.lg, paddingVertical: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  empty: { color: colors.textMuted, fontSize: 15, textAlign: 'center', paddingVertical: space.xl },
+  empty: { ...type.subhead, color: colors.textMuted, textAlign: 'center', paddingVertical: space.xl },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -216,12 +216,12 @@ const styles = StyleSheet.create({
   last: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, borderBottomWidth: 0 },
   pressed: { backgroundColor: colors.cardPressed },
   reference: { width: 52, height: 52, borderRadius: radius.sm },
-  text: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  text: { flex: 1, gap: space.xxs },
+  name: { ...type.headline, color: colors.text },
   nameHere: { color: colors.textMuted },
-  subtitle: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
-  status: { width: 52, alignItems: 'center', gap: 2 },
-  circle: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: colors.textFaint },
-  time: { color: colors.success, fontSize: 12, fontWeight: '600' },
-  footer: { color: colors.textFaint, fontSize: 13, marginTop: space.sm, marginHorizontal: space.xs, lineHeight: 18 }
+  subtitle: { ...type.footnote, color: colors.textMuted },
+  status: { width: 52, alignItems: 'center', gap: space.xxs },
+  circle: { width: 28, height: 28, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.textFaint },
+  time: { ...type.caption, color: colors.success, fontWeight: '600' },
+  footer: { ...type.footnote, color: colors.textFaint, marginTop: space.sm, marginHorizontal: space.xs }
 });

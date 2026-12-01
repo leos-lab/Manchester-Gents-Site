@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Host, Switch } from '@expo/ui';
 import DateTimePicker from '@expo/ui/community/datetime-picker';
-import { CoverImage, coverOf } from '../night/CoverImage';
-import { colors, fonts, space } from '../../theme';
+import { CoverImage } from '../night/CoverImage';
+import { useCoverResolver } from '../../lib/useCovers';
+import { colors, fonts, space, type, radius, DISPLAY_MAX_SCALE } from '../../theme';
 
 // Small pieces shared by the admin screens (app/(tabs)/admin/*).
 
-// A night's cover as a small thumbnail (or its night-time placeholder).
+// A night's cover as a small thumbnail: the same cover members see (a
+// borrowed one included), or its night-time placeholder.
 export function NightThumb({ event, width = 64 }) {
+  const coverOf = useCoverResolver();
   const height = Math.round((width * 10) / 16);
   return (
     <View style={[styles.thumb, { width, height }]}>
@@ -29,7 +32,7 @@ export function NightRow({ event, line, onPress, selected }) {
     >
       <NightThumb event={event} />
       <View style={styles.text}>
-        <Text style={styles.nightName} numberOfLines={2}>
+        <Text style={styles.nightName} numberOfLines={2} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
           {event.title}
         </Text>
         <Text style={styles.line}>{line}</Text>
@@ -147,8 +150,8 @@ export function DateRow({ label, value, onChange, optional, fallback }) {
 }
 
 const styles = StyleSheet.create({
-  heading: { color: colors.text, fontSize: 17, fontWeight: '600', marginTop: space.md, marginHorizontal: space.xs },
-  thumb: { borderRadius: 6, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.navyDeep },
+  heading: { ...type.headline, color: colors.text, marginTop: space.md, marginHorizontal: space.xs },
+  thumb: { borderRadius: radius.xs, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.navyDeep },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -163,12 +166,13 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.cardPressed },
   text: { flex: 1, gap: 3 },
   nightName: { color: colors.text, fontFamily: fonts.heading, fontSize: 20, lineHeight: 22 },
-  line: { color: colors.textMuted, fontSize: 14, lineHeight: 19 },
-  task: { flex: 1, color: colors.text, fontSize: 15, lineHeight: 21 },
-  action: { color: colors.gold, fontSize: 15, fontWeight: '600', textDecorationLine: 'underline', maxWidth: '40%', textAlign: 'right' },
-  textAction: { color: colors.gold, fontSize: 16, fontWeight: '600' },
+  line: { ...type.subhead, color: colors.textMuted },
+  task: { ...type.subhead, flex: 1, color: colors.text },
+  // Plain gold, as links are everywhere else in the app (Low 10).
+  action: { ...type.subhead, color: colors.gold, fontWeight: '600', maxWidth: '40%', textAlign: 'right' },
+  textAction: { ...type.callout, color: colors.gold, fontWeight: '600' },
   danger: { color: colors.danger },
-  cream: { color: colors.textMuted, fontWeight: '400', fontSize: 15 },
+  cream: { ...type.subhead, color: colors.textMuted, fontWeight: '400' },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -179,7 +183,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border
   },
-  switchTitle: { color: colors.text, fontSize: 16, flex: 1 },
+  switchTitle: { ...type.callout, color: colors.text, flex: 1 },
   dim: { opacity: 0.5 },
   dateRow: {
     flexDirection: 'row',
@@ -190,5 +194,5 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border
   },
-  dateValue: { color: colors.gold, fontSize: 16 }
+  dateValue: { ...type.callout, color: colors.gold }
 });

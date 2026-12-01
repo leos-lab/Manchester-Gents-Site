@@ -7,9 +7,11 @@ import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
-import { CoverImage, coverOf } from '../../../src/components/night/CoverImage';
+import { CoverImage } from '../../../src/components/night/CoverImage';
+import { useCoverResolver } from '../../../src/lib/useCovers';
 import { NightSentence } from '../../../src/components/night/NightCover';
 import { NightRow, TaskRow, TextAction } from '../../../src/components/admin/AdminUI';
+import { NotificationToolbar } from '../../../src/components/NotificationBell';
 import {
   adminNight,
   adminSentence,
@@ -21,7 +23,7 @@ import {
   nightActions,
   nightLine
 } from '../../../src/components/admin/overview';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 
 // The admin overview, as on the website (app/admin/page.js): the next night's
 // cover and sentence with where it stands, then "Needs you" (the jobs from
@@ -30,6 +32,8 @@ import { colors, radius, space } from '../../../src/theme';
 export default function AdminHome() {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  // The same cover members see, a borrowed one included (N3).
+  const coverOf = useCoverResolver();
   const { data, error, refreshing, refresh } = useLoader(async () => {
     const [overview, all, reports, beta, sent] = await Promise.all([
       api.admin.overview(),
@@ -64,7 +68,7 @@ export default function AdminHome() {
       counts,
       lastReminder,
       door: doorEvent(events) || (night?.phase === 'tonight' ? night.event : null),
-      todo: needsYou({ reports, beta, events, night, newMembers: overview.newMembers, now }),
+      needs: { reports, beta, events, night, newMembers: overview.newMembers, now },
       upcoming: comingUp(events, night, now),
       reportCount: (reports?.items?.length ?? overview.openReports) + (reports?.contentReports?.length || 0),
       betaCount: beta.length || overview.betaRequests || 0
@@ -72,128 +76,133 @@ export default function AdminHome() {
   });
 
   const go = (href) => router.push(href);
+  const todo = data ? needsYou({ ...data.needs, coverOf }) : [];
   const night = data?.night;
   const actions = night ? nightActions(night.event, night.phase) : [];
   const nextDoor = data?.door || data?.upcoming.find((e) => e.published) || night?.event;
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentInsetAdjustmentBehavior="automatic"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
-    >
-      <Content style={styles.content}>
-        {error && !data ? (
-          <EmptyState symbol="exclamationmark.triangle" title="Can’t load the overview" message={error}>
-            <Button title="Try again" variant="secondary" onPress={refresh} />
-          </EmptyState>
-        ) : null}
+    <>
+      {/* The same bell, in the same place, as every other tab (Low 9). */}
+      <NotificationToolbar />
+      <ScrollView
+        style={styles.screen}
+        contentInsetAdjustmentBehavior="automatic"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
+      >
+        <Content style={styles.content}>
+          {error && !data ? (
+            <EmptyState symbol="exclamationmark.triangle" title="Can’t load the overview" message={error}>
+              <Button title="Try again" variant="secondary" onPress={refresh} />
+            </EmptyState>
+          ) : null}
 
-        {data ? (
-          <>
-            {night ? (
-              <View style={styles.card}>
-                <CoverImage cover={coverOf(night.event)} seed={night.event.id} tone="cover" />
-                <View style={styles.cardBody}>
-                  <NightSentence size={width >= 600 ? 44 : 34} gold={night.phase === 'tonight'} maxFontSizeMultiplier={1.4}>
-                    {adminSentence(night)}
-                  </NightSentence>
-                  <Text style={styles.sub}>{nightLine(night.event, night.phase, data.counts, { lastReminder: data.lastReminder })}</Text>
-                  {night.event.capacity && night.phase !== 'after' ? (
-                    <View
-                      style={styles.meter}
-                      accessibilityRole="progressbar"
-                      accessibilityLabel={`${data.counts.going} of ${night.event.capacity} places taken`}
-                      accessibilityValue={{ min: 0, max: night.event.capacity, now: data.counts.going }}
-                    >
-                      <View style={[styles.meterFill, { width: `${Math.min(100, (data.counts.going / night.event.capacity) * 100)}%` }]} />
+          {data ? (
+            <>
+              {night ? (
+                <View style={styles.card}>
+                  <CoverImage cover={coverOf(night.event)} seed={night.event.id} tone="cover" />
+                  <View style={styles.cardBody}>
+                    <NightSentence size={width >= 600 ? 44 : 34} gold={night.phase === 'tonight'} maxFontSizeMultiplier={1.4}>
+                      {adminSentence(night)}
+                    </NightSentence>
+                    <Text style={styles.sub}>{nightLine(night.event, night.phase, data.counts, { lastReminder: data.lastReminder })}</Text>
+                    {night.event.capacity && night.phase !== 'after' ? (
+                      <View
+                        style={styles.meter}
+                        accessibilityRole="progressbar"
+                        accessibilityLabel={`${data.counts.going} of ${night.event.capacity} places taken`}
+                        accessibilityValue={{ min: 0, max: night.event.capacity, now: data.counts.going }}
+                      >
+                        <View style={[styles.meterFill, { width: `${Math.min(100, (data.counts.going / night.event.capacity) * 100)}%` }]} />
+                      </View>
+                    ) : null}
+                    <View style={styles.actions}>
+                      {actions[0] ? <Button title={actions[0].label} onPress={() => go(actions[0].href)} style={styles.primary} /> : null}
+                      {actions[1] ? <TextAction title={actions[1].label} onPress={() => go(actions[1].href)} /> : null}
                     </View>
-                  ) : null}
-                  <View style={styles.actions}>
-                    {actions[0] ? <Button title={actions[0].label} onPress={() => go(actions[0].href)} style={styles.primary} /> : null}
-                    {actions[1] ? <TextAction title={actions[1].label} onPress={() => go(actions[1].href)} /> : null}
                   </View>
                 </View>
-              </View>
-            ) : (
-              <View style={styles.empty}>
-                <Text style={styles.emptyTitle}>No nights coming up.</Text>
-                <Text style={styles.sub}>Plan the next one and it will lead this page, with its cover and the sentence members see.</Text>
-                <Button title="Plan a night" onPress={() => go('/admin/event-form')} style={styles.primary} />
-              </View>
-            )}
-
-            <ListGroup title={night?.phase === 'tonight' ? 'Needs you tonight' : 'Needs you'} sub={needsYouSub(data.todo.length)}>
-              {data.todo.length ? data.todo.map((t) => <TaskRow key={t.key} text={t.text} action={t.action} onPress={() => go(t.href)} />) : null}
-            </ListGroup>
-
-            <ListGroup title="Coming up" sub={night ? `After ${night.event.title}.` : 'Drafts and nights still to come.'}>
-              {data.upcoming.length ? (
-                data.upcoming.map((e) => <NightRow key={e.id} event={e} line={comingUpLine(e)} onPress={() => go(`/admin/event/${e.id}`)} />)
               ) : (
-                <ListRow title="Nothing else is planned yet." />
+                <View style={styles.empty}>
+                  <Text style={styles.emptyTitle}>No nights coming up.</Text>
+                  <Text style={styles.sub}>Plan the next one and it will lead this page, with its cover and the sentence members see.</Text>
+                  <Button title="Plan a night" onPress={() => go('/admin/event-form')} style={styles.primary} />
+                </View>
               )}
-              <ListRow symbol="plus.circle" title="Plan a night" onPress={() => go('/admin/event-form')} />
-            </ListGroup>
 
-            <ListGroup title="Tools">
-              <ListRow symbol="calendar" title="Nights" subtitle="Every night, drafts and past nights included." onPress={() => go('/admin/events')} />
-              {nextDoor ? (
+              <ListGroup title={night?.phase === 'tonight' ? 'Needs you tonight' : 'Needs you'} sub={needsYouSub(todo.length)}>
+                {todo.length ? todo.map((t) => <TaskRow key={t.key} text={t.text} action={t.action} onPress={() => go(t.href)} />) : null}
+              </ListGroup>
+
+              <ListGroup title="Coming up" sub={night ? `After ${night.event.title}.` : 'Drafts and nights still to come.'}>
+                {data.upcoming.length ? (
+                  data.upcoming.map((e) => <NightRow key={e.id} event={e} line={comingUpLine(e, undefined, coverOf(e))} onPress={() => go(`/admin/event/${e.id}`)} />)
+                ) : (
+                  <ListRow title="Nothing else is planned yet." />
+                )}
+                <ListRow symbol="plus.circle" title="Plan a night" onPress={() => go('/admin/event-form')} />
+              </ListGroup>
+
+              <ListGroup title="Tools">
+                <ListRow symbol="calendar" title="Nights" subtitle="Every night, drafts and past nights included." onPress={() => go('/admin/events')} />
+                {nextDoor ? (
+                  <ListRow
+                    symbol="checkmark.circle"
+                    title="On the door"
+                    subtitle={`The door list for ${nextDoor.title}.`}
+                    onPress={() => go(`/admin/door?eventId=${nextDoor.id}`)}
+                  />
+                ) : null}
                 <ListRow
-                  symbol="checkmark.circle"
-                  title="On the door"
-                  subtitle={`The door list for ${nextDoor.title}.`}
-                  onPress={() => go(`/admin/door?eventId=${nextDoor.id}`)}
+                  symbol="person.2"
+                  title="Members"
+                  subtitle={`${data.overview.memberCount} members. Details, admins, and profiles we added for people not signed up yet.`}
+                  onPress={() => go('/admin/members')}
                 />
-              ) : null}
-              <ListRow
-                symbol="person.2"
-                title="Members"
-                subtitle={`${data.overview.memberCount} members. Details, admins, and profiles we added for people not signed up yet.`}
-                onPress={() => go('/admin/members')}
-              />
-              <ListRow symbol="megaphone" title="Messages" subtitle="Tell members something: sent to phones, and by email if you like." onPress={() => go('/admin/announce')} />
-              <ListRow
-                symbol="bell.badge"
-                title="Reminder to people who haven’t replied"
-                subtitle="About the next night, sent to phones or by email."
-                onPress={() => go('/admin/reminders')}
-              />
-              <ListRow
-                symbol="flag"
-                title="Reports"
-                subtitle={data.reportCount ? `${countWords(data.reportCount, { capital: true })} waiting.` : 'Messages, members, photos and group chats that were reported.'}
-                onPress={() => go('/admin/reports')}
-              />
-              <ListRow
-                symbol="person.badge.plus"
-                title="App access"
-                subtitle={
-                  data.betaCount
-                    ? `${countWords(data.betaCount, { capital: true })} ${data.betaCount === 1 ? 'gent is' : 'gents are'} waiting for the app.`
-                    : 'Requests to test the app.'
-                }
-                onPress={() => go('/admin/beta')}
-              />
-              <ListRow symbol="lock.shield" title="Settings" subtitle="The photography notice, the coming-soon page and sign-ins." onPress={() => go('/admin/settings')} />
-            </ListGroup>
-          </>
-        ) : null}
-      </Content>
-    </ScrollView>
+                <ListRow symbol="megaphone" title="Messages" subtitle="Tell members something: sent to phones, and by email if you like." onPress={() => go('/admin/announce')} />
+                <ListRow
+                  symbol="bell.badge"
+                  title="Reminder to people who haven’t replied"
+                  subtitle="About the next night, sent to phones or by email."
+                  onPress={() => go('/admin/reminders')}
+                />
+                <ListRow
+                  symbol="flag"
+                  title="Reports"
+                  subtitle={data.reportCount ? `${countWords(data.reportCount, { capital: true })} waiting.` : 'Messages, members, photos and group chats that were reported.'}
+                  onPress={() => go('/admin/reports')}
+                />
+                <ListRow
+                  symbol="person.badge.plus"
+                  title="App access"
+                  subtitle={
+                    data.betaCount
+                      ? `${countWords(data.betaCount, { capital: true })} ${data.betaCount === 1 ? 'gent is' : 'gents are'} waiting for the app.`
+                      : 'Requests to test the app.'
+                  }
+                  onPress={() => go('/admin/beta')}
+                />
+                <ListRow symbol="lock.shield" title="Settings" subtitle="The photography notice, the coming-soon page and sign-ins." onPress={() => go('/admin/settings')} />
+              </ListGroup>
+            </>
+          ) : null}
+        </Content>
+      </ScrollView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.xl, paddingBottom: 140 },
+  content: { padding: space.lg, gap: space.xl, paddingBottom: space.tabBarClearance },
   card: { minHeight: 300, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.navyDeep, justifyContent: 'flex-end' },
   cardBody: { padding: space.xl, paddingTop: 96, gap: space.md },
-  sub: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
-  meter: { height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden', maxWidth: 320 },
+  sub: { ...type.subhead, color: colors.textMuted },
+  meter: { height: 4, borderRadius: radius.xxs, backgroundColor: colors.border, overflow: 'hidden', maxWidth: 320 },
   meterFill: { height: 4, backgroundColor: colors.gold },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.lg, marginTop: space.xs },
   primary: { alignSelf: 'flex-start' },
   empty: { gap: space.md, paddingVertical: space.md },
-  emptyTitle: { color: colors.text, fontSize: 22, fontWeight: '600' }
+  emptyTitle: { ...type.title2, color: colors.text, fontWeight: '600' }
 });

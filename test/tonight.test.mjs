@@ -47,7 +47,9 @@ test('time words', () => {
   // Summer time: 18:30 UTC is 7.30pm in London.
   assert.equal(timeWords('2027-07-08T18:30:00Z'), 'half past seven');
   assert.equal(clockTime('2027-07-08T18:30:00Z'), '7.30pm');
-  assert.equal(clockTime('2027-07-08T11:00:00Z'), '12pm');
+  assert.equal(clockTime('2027-07-08T11:00:00Z'), 'midday');
+  assert.equal(clockTime('2027-07-08T23:00:00Z'), 'midnight');
+  assert.equal(clockTime('2027-07-08T23:57:00Z'), '12.57am');
 });
 
 test('venue short name and night name', () => {

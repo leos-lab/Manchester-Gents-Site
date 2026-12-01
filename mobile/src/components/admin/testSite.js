@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { StyleSheet, Text } from 'react-native';
 import { API_URL } from '../../config';
-import { colors } from '../../theme';
+import { colors, type } from '../../theme';
 
 // Dev and UAT builds talk to sites that hold the real member table and send
 // real notifications and emails, so the admin send buttons say so.
@@ -21,5 +21,5 @@ export function TestSiteNote({ style }) {
 }
 
 const styles = StyleSheet.create({
-  note: { color: colors.danger, fontSize: 14, fontWeight: '600', lineHeight: 19 }
+  note: { ...type.subhead, color: colors.danger, fontWeight: '600' }
 });

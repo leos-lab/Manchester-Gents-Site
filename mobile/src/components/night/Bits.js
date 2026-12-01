@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, DISPLAY_MAX_SCALE, radius, shadows, space, type } from '../../theme';
+import { colors, radius, shadows, space, type } from '../../theme';
 
 // A section under a cover: a plain heading, an optional line under it, then
 // its content.
@@ -50,7 +50,7 @@ export function NightPanel({ sections }) {
     <View style={styles.panel}>
       {shown.map((s) => (
         <View key={s.key} style={styles.panelSection}>
-          <Text style={styles.panelTitle} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
+          <Text style={styles.panelTitle} accessibilityRole="header">
             {s.title}
           </Text>
           <Text style={styles.panelText}>
@@ -106,14 +106,14 @@ const styles = StyleSheet.create({
   bandBody: { marginTop: space.md },
   timeline: { borderLeftWidth: 1.5, borderLeftColor: colors.gold, marginLeft: 5 },
   tlItem: { paddingLeft: space.gutter, paddingBottom: space.lg },
-  tlLast: { paddingBottom: 2 },
+  tlLast: { paddingBottom: space.xxs },
   tlDot: {
     position: 'absolute',
     left: -6.5,
     top: 5,
     width: 11,
     height: 11,
-    borderRadius: 6,
+    borderRadius: radius.xs,
     backgroundColor: colors.navy,
     borderWidth: 1.5,
     borderColor: colors.gold
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     boxShadow: shadows.goldEdge
   },
   panelSection: { gap: space.xs + space.xxs },
-  panelTitle: { ...type.displayS, color: colors.gold },
+  panelTitle: { ...type.headline, color: colors.text },
   panelText: { ...type.subhead, lineHeight: 23, color: colors.textMuted },
   link: { color: colors.gold, fontWeight: '600' },
   facts: { gap: space.lg },

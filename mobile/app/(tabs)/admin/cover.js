@@ -10,6 +10,8 @@ import { normalise, uploadPhotos } from '../../../src/lib/gallery';
 import { COMPATIBLE_PHOTOS } from '../../../src/lib/filePart';
 import { useSheetPadding } from '../../../src/lib/layout';
 import { Button } from '../../../src/components/Button';
+import { SheetCancel } from '../../../src/components/SheetCancel';
+import { useCoverResolver } from '../../../src/lib/useCovers';
 import { Chip } from '../../../src/components/Chip';
 import { loadCoverPhotos } from '../../../src/components/admin/coverPhotos';
 import {
@@ -25,7 +27,7 @@ import {
   tapToPoint
 } from '../../../src/components/admin/coverFocus';
 import { adminColors } from '../../../src/components/admin/tokens';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 
 const COLUMNS = 3;
 const GAP = 6;
@@ -35,7 +37,7 @@ const SHOWN = 15;
 // the chosen photo with a focus point for each crop (wide on computers, tall
 // on phones), then photos to choose from: this night, earlier nights at this
 // venue, and the night's promo photos (where an upload goes). Nothing changes
-// until "Save the cover".
+// until Save (top right).
 //
 // From the night's photos (admin/photos), ?photo=<url> (with photoWidth and
 // photoHeight when known) opens with that photo chosen.
@@ -59,6 +61,8 @@ export default function CoverPicker() {
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sheetWidth, setSheetWidth] = useState(null); // the sheet can be narrower than the window (iPad, iPhone Duo)
+  // What the night shows until a cover is chosen (as members see it).
+  const coverOf = useCoverResolver();
 
   const load = useCallback(
     async (night) => {
@@ -141,6 +145,7 @@ export default function CoverPicker() {
     return (
       <View style={[styles.screen, styles.center]}>
         <Stack.Screen options={{ title: 'The cover' }} />
+        <SheetCancel />
         {error ? <Text style={styles.hint}>{error}</Text> : <ActivityIndicator color={colors.gold} />}
       </View>
     );
@@ -152,6 +157,8 @@ export default function CoverPicker() {
   const list = (source && found?.photos[source]) || [];
   const shown = showAll ? list : list.slice(0, SHOWN);
   const tile = Math.floor((inner - GAP * (COLUMNS - 1)) / COLUMNS);
+  // Without a cover of its own: what members see meanwhile (src/lib/cover.js).
+  const meanwhile = coverOf({ ...event, coverImageUrl: null, cover: null });
   const previewHeight = 132;
 
   return (
@@ -162,6 +169,7 @@ export default function CoverPicker() {
       onLayout={(e) => setSheetWidth(e.nativeEvent.layout.width)}
     >
       <Stack.Screen options={{ title: 'The cover' }} />
+      <SheetCancel done={{ label: 'Save', onPress: save, disabled: !changed || saving }} />
       {cover?.url ? (
         <>
           <Pressable
@@ -210,9 +218,11 @@ export default function CoverPicker() {
       ) : (
         <View style={styles.noCover}>
           <Text style={styles.noCoverText}>
-            {found?.venueCover
-              ? `No photo chosen yet. Choose one below, or leave it and the home page uses the cover from ${found.venueCover.title}.`
-              : 'No photo chosen yet. Choose one below, or leave it and the home page shows the night-time placeholder.'}
+            {meanwhile?.source === 'venue' && meanwhile.from?.title
+              ? `No photo chosen yet. Until you choose one, it uses the cover from ${meanwhile.from.title}.`
+              : meanwhile?.source === 'club'
+                ? 'No photo chosen yet. Until you choose one, it uses the home page photo.'
+                : 'No photo chosen yet. Until you choose one, the night shows a plain night-time picture.'}
           </Text>
         </View>
       )}
@@ -224,7 +234,7 @@ export default function CoverPicker() {
         {SOURCES.map((s) => (
           <Chip
             key={s.key}
-            label={`${s.label} (${found ? found.photos[s.key].length : '…'})`}
+            label={found ? `${s.label} ${found.photos[s.key].length}` : s.label}
             tone={source === s.key ? 'gold' : 'default'}
             onPress={() => {
               setSource(s.key);
@@ -262,7 +272,6 @@ export default function CoverPicker() {
         </Pressable>
       ) : null}
 
-      <Button title="Save the cover" onPress={save} loading={saving} disabled={!changed} style={styles.save} />
     </ScrollView>
   );
 }
@@ -273,10 +282,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   center: { alignItems: 'center', justifyContent: 'center', padding: space.xl },
   content: { paddingTop: space.md, paddingBottom: space.xxl, gap: space.md },
-  heading: { color: colors.text, fontSize: 17, fontWeight: '600', marginTop: space.sm },
-  hint: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
-  error: { color: colors.danger, fontSize: 14 },
-  link: { color: colors.gold, fontSize: 15, fontWeight: '600' },
+  heading: { ...type.headline, color: colors.text, marginTop: space.sm },
+  hint: { ...type.subhead, color: colors.textMuted },
+  error: { ...type.subhead, color: colors.danger },
+  link: { ...type.subhead, color: colors.gold, fontWeight: '600' },
   remove: { color: colors.danger, fontWeight: '600' },
   loading: { marginVertical: space.lg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
@@ -289,7 +298,7 @@ const styles = StyleSheet.create({
     height: 22,
     marginLeft: -11,
     marginTop: -11,
-    borderRadius: 11,
+    borderRadius: radius.pill,
     backgroundColor: colors.gold,
     borderWidth: 2,
     borderColor: colors.navyDeep
@@ -297,10 +306,9 @@ const styles = StyleSheet.create({
   previews: { flexDirection: 'row', gap: space.md, justifyContent: 'center' },
   preview: { borderRadius: radius.sm, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.card },
   noCover: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', padding: space.lg },
-  noCoverText: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
+  noCoverText: { ...type.subhead, color: colors.textMuted },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   tile: { borderRadius: radius.sm, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.card },
   selected: { borderWidth: 2, borderColor: colors.gold },
-  pressed: { opacity: 0.7 },
-  save: { marginTop: space.md }
+  pressed: { opacity: 0.7 }
 });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
 import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { usePreventRemove, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api } from '../src/lib/api';
 import { useContent } from '../src/lib/content';
@@ -42,6 +43,16 @@ export default function Register() {
   const [agreed, setAgreed] = useState({});
   const [noticeAgreed, setNoticeAgreed] = useState(false);
   const [adult, setAdult] = useState(false);
+  const [joined, setJoined] = useState(false);
+
+  // Leaving with something typed asks first (finding 19); joining doesn't.
+  const typed = Object.entries(form).some(([k, v]) => typeof v === 'string' && v.trim() && k !== 'shareFirstName') || Boolean(photo);
+  usePreventRemove(typed && !joined, ({ repeat }) => {
+    Alert.alert('Leave without joining?', 'What you’ve typed won’t be saved.', [
+      { text: 'Keep going', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: repeat }
+    ]);
+  });
 
   // Each red error goes as soon as its field is right (not only on Continue).
   const set = (key) => (value) => {
@@ -86,7 +97,7 @@ export default function Register() {
   const choosePhoto = async () => {
     const asset = await pickImage({
       title: 'Reference photo',
-      message: 'A clear photo that shows your face, or something that makes you easy to recognise. Only the team sees it.'
+      message: REFERENCE_PHOTO_TEXT
     });
     if (!asset) return;
     setBusy(true);
@@ -145,6 +156,8 @@ export default function Register() {
         photoNoticeAgreed: true,
         ageConfirmed: true
       });
+      // The account exists: signing in moves on from this screen without asking.
+      setJoined(true);
     } catch (e) {
       Alert.alert('Couldn’t create your account', e.message);
       setBusy(false);
@@ -173,6 +186,10 @@ export default function Register() {
               <View key={s} style={[styles.progressBar, i <= step && styles.progressDone]} />
             ))}
           </View>
+          {/* The step in words, as on the website (finding 11). */}
+          <Text style={styles.stepCount} accessibilityElementsHidden importantForAccessibility="no">
+            Step {step + 1} of {STEPS.length}
+          </Text>
           <Text style={styles.title} accessibilityRole="header">
             {STEPS[step]}
           </Text>
@@ -194,7 +211,7 @@ export default function Register() {
               )}
               <Field
                 label="Email"
-                hint="We’ll email you about your nights and club news. Turn it off any time in your profile."
+                hint="We’ll email you about new nights and club news. Turn that off any time in your profile; emails about your account and the nights you’re going to always arrive."
                 value={form.email}
                 onChangeText={set('email')}
                 autoCapitalize="none"
@@ -223,9 +240,7 @@ export default function Register() {
           ) : step === 2 ? (
             <>
               <Text style={styles.text}>
-                A clear photo that shows your face, or something that makes you easy to recognise. Suit or no suit, either is fine. Only the
-                organisers see it: it helps us find you in a night’s photos, for example if you ask us to take one down. Next, you choose a
-                public photo.
+                {REFERENCE_PHOTO_TEXT} Next, you choose a public photo.
               </Text>
               <Pressable onPress={choosePhoto} disabled={busy} style={styles.photo} accessibilityRole="button" accessibilityLabel={photo ? 'Change reference photo' : 'Add reference photo'}>
                 {photo ? <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
@@ -331,8 +346,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
   progress: { flexDirection: 'row', gap: space.xs },
-  progressBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.card },
+  progressBar: { flex: 1, height: 4, borderRadius: radius.xxs, backgroundColor: colors.card },
   progressDone: { backgroundColor: colors.gold },
+  stepCount: { ...type.subhead, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   title: { ...type.title1, color: colors.text },
   row: { flexDirection: 'row', gap: space.md },
   text: { ...type.callout, color: colors.text },
@@ -355,7 +371,7 @@ const styles = StyleSheet.create({
   },
   photoLabel: { ...type.subhead, color: colors.gold, fontWeight: '600', marginBottom: 72 },
   photoLabelOnImage: { marginBottom: 0, backgroundColor: colors.scrim, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, overflow: 'hidden' },
-  avatar: { width: 120, height: 120, borderRadius: 60, alignSelf: 'center', borderWidth: 2, borderColor: colors.gold },
+  avatar: { width: 120, height: 120, borderRadius: radius.pill, alignSelf: 'center', borderWidth: 2, borderColor: colors.gold },
   choices: { gap: space.md },
   actions: { gap: space.sm, marginTop: space.md }
 });

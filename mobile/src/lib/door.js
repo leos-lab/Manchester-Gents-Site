@@ -14,8 +14,9 @@ export function doorCount(guests) {
   return { here: guests.filter((g) => g.checkedInAt).length, total: guests.length };
 }
 
-// "22 of 34 here"
+// "22 of 34 here", or "Nobody to tick off yet" before anyone's going.
 export function doorCountLabel({ here, total }) {
+  if (!total) return 'Nobody to tick off yet';
   return `${here} of ${total} here`;
 }
 

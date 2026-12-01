@@ -14,6 +14,7 @@ import { PressableScale } from '../../src/components/Motion';
 import { openInstagram } from '../../src/components/ProfileBits';
 import { BigPortrait, CoverImage, coverOf } from '../../src/components/night';
 import { reportHref } from '../../src/lib/report';
+import { useTabHref } from '../../src/lib/useNightActions';
 import { colors, DISPLAY_MAX_SCALE, fonts, radius, space, type } from '../../src/theme';
 
 // A member's profile: the gent first (portrait, name, bio, Instagram and a
@@ -35,6 +36,8 @@ export default function MemberProfile() {
   const { id } = useLocalSearchParams();
   const { client } = useChat();
   const router = useRouter();
+  // Chats, nights and photos open inside the tab this profile is in (N10).
+  const href = useTabHref();
   const { width } = useWindowDimensions();
   const headerHeight = useHeaderHeight();
   const [member, setMember] = useState(null);
@@ -96,7 +99,7 @@ export default function MemberProfile() {
   return (
     <>
       <Stack.Screen options={{ title: '', headerTransparent: true, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }} />
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="never">
+      <ScrollView style={styles.screen} contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="never">
         <View style={[styles.band, { height: headerHeight + (wide ? 200 : 120) }]}>
           <CoverImage cover={coverOf(lastShared)} seed={lastShared?.id || member.id} tone="band" />
           {lastShared ? (
@@ -125,7 +128,7 @@ export default function MemberProfile() {
             {member.canMessage ? (
               <Button
                 title={`Message ${first}`}
-                onPress={() => router.push(`/chat/new?userId=${encodeURIComponent(member.id)}`)}
+                onPress={() => router.push(href(`/chat/new?userId=${encodeURIComponent(member.id)}`))}
                 style={styles.message}
               />
             ) : null}
@@ -143,7 +146,7 @@ export default function MemberProfile() {
                 {shared.map((n) => (
                   <PressableScale
                     key={n.id}
-                    onPress={() => router.push(n.isPast ? `/gallery/${n.id}` : `/event/${n.id}`)}
+                    onPress={() => router.push(href(n.isPast ? `/gallery/${n.id}` : `/event/${n.id}`))}
                     style={styles.night}
                     accessibilityRole="button"
                     accessibilityLabel={`${n.title}, ${shelfDate(n)}. ${n.isPast ? 'Open its photos' : 'You’re both going'}`}
@@ -188,6 +191,8 @@ export default function MemberProfile() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
+  // Room at the foot for the tab bar, which stays on this screen in a tab.
+  scroll: { paddingBottom: space.xxxl },
   band: { overflow: 'hidden' },
   credit: { position: 'absolute', right: space.gutter, maxWidth: '70%', ...type.caption, color: colors.textMuted, textAlign: 'right' },
   content: { paddingHorizontal: space.gutter, marginTop: -64, gap: space.lg },

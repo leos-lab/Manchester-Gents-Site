@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
 import { useSheetPadding } from '../src/lib/layout';
 import { Button } from '../src/components/Button';
+import { SheetCancel } from '../src/components/SheetCancel';
 import { colors, radius, space, type } from '../src/theme';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
 
@@ -13,7 +14,9 @@ export default function ForgotPassword() {
   const keyboard = useKeyboardDone();
   const router = useRouter();
   const gutter = useSheetPadding(space.xl);
-  const [identifier, setIdentifier] = useState('');
+  // ?identifier= prefills it (from Change password, the member's email).
+  const params = useLocalSearchParams();
+  const [identifier, setIdentifier] = useState(typeof params.identifier === 'string' ? params.identifier : '');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState(null);
@@ -37,6 +40,7 @@ export default function ForgotPassword() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]} keyboardShouldPersistTaps="handled">
+      <SheetCancel />
       {sent ? (
         <View style={styles.done}>
           <Text style={styles.text}>

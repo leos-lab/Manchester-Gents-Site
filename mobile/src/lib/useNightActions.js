@@ -5,6 +5,8 @@ import { api } from './api';
 // The add-to-calendar sheet lives in the legacy API since SDK 58.
 import * as Calendar from 'expo-calendar/legacy';
 import { directionsUrl } from './nights';
+import { tabHref } from './tabRoutes';
+import { notifyNightsChanged } from './nightEvents';
 
 export async function addNightToCalendar(event) {
   try {
@@ -40,6 +42,13 @@ export function useTab() {
   return segments[0] === '(tabs)' ? segments[1] || null : null;
 }
 
+// A function from a path to the same screen inside this tab, when the tab
+// has it (src/lib/tabRoutes.js): `router.push(href('/member/12'))`.
+export function useTabHref() {
+  const tab = useTab();
+  return useCallback((path) => tabHref(path, tab), [tab]);
+}
+
 // Gives a place back, or leaves the waiting list (the same request), after
 // asking. `onDone` runs once it's done.
 export function confirmGiveBack(event, { going, onDone, onBusy } = {}) {
@@ -55,7 +64,10 @@ export function confirmGiveBack(event, { going, onDone, onBusy } = {}) {
           onBusy?.(true);
           try {
             await api.cancelRsvp(event.id);
+            notifyNightsChanged(event.id);
             await onDone?.();
+            // Say it worked: the screen just changes back otherwise.
+            Alert.alert('Done', going ? 'Your place is free for someone else.' : 'You’re off the waiting list.');
           } catch (e) {
             Alert.alert('Couldn’t do that', e.message);
           } finally {
@@ -77,7 +89,7 @@ export function useNightActions(tab) {
         case 'rsvp':
           return router.push({ pathname: '/rsvp', params: { id: event.id } });
         case 'chat':
-          return router.push(`/chat/new?eventId=${encodeURIComponent(event.id)}`);
+          return router.push(tabHref(`/chat/new?eventId=${encodeURIComponent(event.id)}`, tab));
         case 'calendar':
           return addNightToCalendar(event);
         case 'directions':

@@ -7,11 +7,13 @@ import { loadContent } from '../src/lib/content';
 import { useAuth } from '../src/context/AuthContext';
 import { useSheetPadding } from '../src/lib/layout';
 import { addNightToCalendar } from '../src/lib/useNightActions';
+import { notifyNightsChanged } from '../src/lib/nightEvents';
 import { nightDateLabel } from '../src/lib/tonight';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
 import { SheetCancel } from '../src/components/SheetCancel';
+import { fitSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
 import { colors, radius, shadows, space } from '../src/theme';
 
@@ -29,7 +31,6 @@ export default function CountMeIn() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [done, setDone] = useState(null); // 'CONFIRMED' | 'WAITLISTED'
-  const [showTerms, setShowTerms] = useState(false);
 
   useEffect(() => {
     loadContent()
@@ -46,7 +47,8 @@ export default function CountMeIn() {
   // Shown (and agreed to by confirming) when it's on and they haven't
   // accepted this version of it yet.
   const needsNotice = Boolean(notice?.required) && !(agreedAt && (!notice.updatedAt || agreedAt >= new Date(notice.updatedAt)));
-  // Members who've already agreed to the terms see them folded away.
+  // Members who've already agreed to the community guidelines see one line
+  // about them instead of the list.
   const termsAgreed = Boolean(user?.termsSignedAt) && user?.termsAgreed !== false;
   const guidelines = content?.guidelines || [];
 
@@ -60,6 +62,8 @@ export default function CountMeIn() {
       const reply = await api.rsvp(id, note.trim());
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setDone(reply?.rsvp?.status === 'WAITLISTED' ? 'WAITLISTED' : 'CONFIRMED');
+      // Home, What's on and the night's page update now, not on a pull.
+      notifyNightsChanged(id);
     } catch (e) {
       Alert.alert('Couldn’t save your place', e.message);
     } finally {
@@ -70,7 +74,7 @@ export default function CountMeIn() {
   if (done) {
     const going = done === 'CONFIRMED';
     return (
-      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never">
+      <ScrollView style={fitSheet} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never">
         <Stack.Screen options={{ title: going ? 'You’re going' : 'On the waiting list' }} />
         <View style={styles.done}>
           <Icon name={going ? 'checkmark.seal.fill' : 'clock'} size={44} color={colors.gold} />
@@ -91,7 +95,7 @@ export default function CountMeIn() {
 
   return (
     <ScrollView
-      style={styles.screen}
+      style={fitSheet}
       contentContainerStyle={[styles.content, gutter]}
       contentInsetAdjustmentBehavior="never"
       keyboardShouldPersistTaps="handled"
@@ -99,11 +103,12 @@ export default function CountMeIn() {
     >
       <Stack.Screen options={{ title: 'Before you come' }} />
       <SheetCancel />
-      {termsAgreed && !showTerms ? (
+      {/* One link to the community guidelines on this sheet (N6). */}
+      {termsAgreed ? (
         <ThemedText variant="callout" tone="muted">
-          You’ve agreed to the community terms: respect, consent and a welcoming room for everyone.{' '}
-          <ThemedText variant="callout" tone="gold" weight="600" onPress={() => setShowTerms(true)} accessibilityRole="button">
-            Show them
+          You’ve agreed to the community guidelines.{' '}
+          <ThemedText variant="callout" tone="gold" weight="600" onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
+            Read them again
           </ThemedText>
         </ThemedText>
       ) : (
@@ -124,6 +129,9 @@ export default function CountMeIn() {
               </View>
             </View>
           ))}
+          <ThemedText variant="subhead" tone="gold" style={styles.link} onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
+            Read the full community guidelines
+          </ThemedText>
         </>
       )}
       {needsNotice ? (
@@ -140,24 +148,20 @@ export default function CountMeIn() {
       ) : null}
       <Field
         label="Anything we should know?"
-        hint="Optional: dietary needs, access, or a friend you’d like to bring along."
+        hint="For example, you need step-free access, or it’s your first night. Please don’t share medical details."
         value={note}
         onChangeText={setNote}
         multiline
         maxLength={500}
       />
-      <ThemedText variant="subhead" tone="gold" style={styles.link} onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
-        Read the full community guidelines
-      </ThemedText>
+      {/* Cancel (top left) is the way out; no second "Not now" (N11). */}
       <Button title="Count me in" onPress={countMeIn} loading={busy} disabled={!content} />
-      <Button title="Not now" variant="ghost" onPress={() => router.back()} disabled={busy} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.navy },
-  content: { paddingTop: space.lg, paddingBottom: space.xxl * 2, gap: space.md },
+  content: { paddingTop: space.lg, paddingBottom: space.xxl, gap: space.md },
   item: { flexDirection: 'row', gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.md },
   icon: { marginTop: space.xxs },
   itemText: { flex: 1, gap: space.xs },

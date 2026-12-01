@@ -6,12 +6,19 @@ import { colors, radius, space, type } from '../theme';
 import { clockTime } from '../lib/format';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
+import { MessageMenu, NATIVE_MESSAGE_MENU } from './MessageMenu';
 
 // One message. Inside a chat the day dividers say the day, so a message
 // shows its time ("8.52pm"), and only once under the last of a run from one
 // member (`showTime`). The text isn't selectable: a long press opens the
 // message's actions (Copy among them), which selection would swallow.
-function MessageBubbleBase({ message, mine, showSender, showTime = true, onLongPress, onPressSender, onRetry }) {
+//   actions     [{ key, label, icon, destructive, onPress }]: on iOS a native
+//               context menu on the bubble (MessageMenu.ios.js); elsewhere
+//               `onLongPress` shows them
+//   bubbleMax   the bubble's widest, in points (the menu sizes to it)
+//   showName    the sender's name and face beside a run (not in a
+//               one-to-one chat, where it's always the same person)
+function MessageBubbleBase({ message, mine, showSender, showName = true, showTime = true, actions, bubbleMax, onLongPress, onPressSender, onRetry }) {
   // Group events: "Leo created the group", "Leo added Sam", "Sam left".
   if (message.kind === 'SYSTEM') {
     return (
@@ -36,37 +43,43 @@ function MessageBubbleBase({ message, mine, showSender, showTime = true, onLongP
 
   const failed = message.status === 'failed';
   const pending = message.status === 'pending';
+  const nativeMenu = NATIVE_MESSAGE_MENU && Boolean(actions?.length) && !failed && !pending;
+  const bubble = (
+    <Pressable
+      onLongPress={nativeMenu ? undefined : onLongPress}
+      onPress={failed ? onRetry : undefined}
+      delayLongPress={300}
+      style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, pending && styles.pending, nativeMenu && bubbleMax ? { maxWidth: bubbleMax } : null]}
+      accessibilityHint={failed ? 'Not sent. Tap to retry.' : 'Long press for options'}
+    >
+      {!message.deleted && message.kind === 'LOCATION' && message.location ? <LocationBody location={message.location} mine={mine} /> : null}
+      {!message.deleted && (message.imageUrl || message.localUri) ? <ChatImage message={message} /> : null}
+      {message.deleted || message.body ? (
+        <Text style={[styles.body, mine && styles.bodyMine, message.deleted && styles.deleted]}>{message.deleted ? 'Message deleted' : message.body}</Text>
+      ) : null}
+    </Pressable>
+  );
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]}>
-      {!mine ? (
+      {!mine && showName ? (
         <Pressable onPress={onPressSender} style={[styles.avatarSlot, !showTime && styles.avatarSlotTight]} accessibilityLabel={`View ${message.sender?.name || 'member'}'s profile`}>
           {showSender ? <Avatar name={message.sender?.name} uri={message.sender?.photoUrl} size={30} /> : null}
         </Pressable>
       ) : null}
       <View style={[styles.column, mine && styles.columnMine]}>
-        {showSender && !mine ? (
+        {showSender && showName && !mine ? (
           <Text style={styles.sender}>
             {message.sender?.name || 'Former member'}
             {message.sender?.isAdmin ? <Text style={styles.adminTag}>  Organiser</Text> : null}
           </Text>
         ) : null}
-        <Pressable
-          onLongPress={onLongPress}
-          onPress={failed ? onRetry : undefined}
-          delayLongPress={300}
-          style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, pending && styles.pending]}
-          accessibilityHint={failed ? 'Not sent. Tap to retry.' : 'Long press for options'}
-        >
-          {!message.deleted && message.kind === 'LOCATION' && message.location ? (
-            <LocationBody location={message.location} mine={mine} />
-          ) : null}
-          {!message.deleted && (message.imageUrl || message.localUri) ? <ChatImage message={message} /> : null}
-          {message.deleted || message.body ? (
-            <Text style={[styles.body, mine && styles.bodyMine, message.deleted && styles.deleted]}>
-              {message.deleted ? 'Message deleted' : message.body}
-            </Text>
-          ) : null}
-        </Pressable>
+        {nativeMenu ? (
+          <MessageMenu items={actions} preview={{ text: previewText(message), mine }} align={mine ? 'flex-end' : 'flex-start'}>
+            {bubble}
+          </MessageMenu>
+        ) : (
+          bubble
+        )}
         {failed || pending || showTime ? (
           <Text style={[styles.time, mine && styles.timeMine, failed && styles.failed]}>
             {failed ? 'Not sent. Tap to try again' : pending ? 'Sending…' : clockTime(message.createdAt)}
@@ -77,6 +90,13 @@ function MessageBubbleBase({ message, mine, showSender, showTime = true, onLongP
       </View>
     </View>
   );
+}
+
+// What the lifted bubble says in the context menu.
+function previewText(message) {
+  if (message.kind === 'LOCATION' && message.location) return message.location.name || 'Shared location';
+  if (message.imageUrl || message.localUri) return message.body ? `Photo: ${message.body}` : 'Photo';
+  return message.body || '';
 }
 
 // Chat photos are private: loaded through the website, which checks the viewer
@@ -128,7 +148,7 @@ const styles = StyleSheet.create({
   columnMine: { alignItems: 'flex-end' },
   sender: { ...type.footnote, color: colors.gold, fontWeight: '600', marginBottom: 3, marginLeft: space.xs },
   adminTag: { ...type.caption, color: colors.textFaint, fontWeight: '400' },
-  bubble: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderCurve: 'continuous' },
+  bubble: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.bubble, borderCurve: 'continuous' },
   bubbleMine: { backgroundColor: colors.bubbleMine, borderBottomRightRadius: radius.xs + 2 },
   bubbleTheirs: { backgroundColor: colors.bubbleTheirs, borderBottomLeftRadius: radius.xs + 2 },
   pending: { opacity: 0.6 },

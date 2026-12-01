@@ -17,7 +17,7 @@ import { ListGroup, ListRow } from '../src/components/ListGroup';
 import { showActions } from '../src/lib/actionSheet';
 import { roomTitle } from '../src/lib/chatNames';
 import { reportHref } from '../src/lib/report';
-import { colors, DISPLAY_MAX_SCALE, space, type } from '../src/theme';
+import { colors, DISPLAY_MAX_SCALE, space, type, radius } from '../src/theme';
 
 const choose = (title, actions) => showActions({ title, items: actions.map((a) => ({ label: a.label, destructive: a.destructive, onPress: a.run })) });
 
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingVertical: space.xl, gap: space.lg, paddingBottom: 80 },
   photoWrap: { alignItems: 'center', gap: space.sm },
-  photo: { width: 120, height: 120, borderRadius: 60 },
+  photo: { width: 120, height: 120, borderRadius: radius.pill },
   photoEmpty: { backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
   photoHint: { ...type.subhead, color: colors.gold, fontWeight: '600' },
   rename: { gap: space.sm },

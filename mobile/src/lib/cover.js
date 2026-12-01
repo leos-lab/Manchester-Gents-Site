@@ -2,11 +2,13 @@
 // a night shows the same cover in the app as on the website. In order:
 //   1. the night's own cover (coverImageUrl, cropped around coverFocus)
 //   2. its first featured photo, when the caller has the gallery photos
-//   3. the cover of the last earlier night at the same venue (from the nights
-//      the app has loaded)
+//   3. for a night still to come: the cover of the last earlier night at the
+//      same venue (from the nights the app has loaded). A night that has
+//      happened keeps its own look, so two past nights never share a cover.
 //   4. for a night still to come: the club's own cover (the website's home
 //      page photo, from /api/v1/content `hero`)
 //   5. null: CoverImage draws the night-time placeholder.
+// Test nights (isTest) never lend their cover to another night.
 // `credit` is the line a cover shows in its corner ("Cover: December Social at The Lodge").
 // A cover the API sends with a night (`event.cover`, e.g. /me/chat-nights)
 // wins over all of these. Pure functions: test/cover.test.mjs runs them
@@ -89,7 +91,7 @@ function venueCover(event, candidates) {
   const start = time(event?.startTime);
   if (!venue || Number.isNaN(start)) return null;
   const earlier = (candidates || [])
-    .filter((c) => c && c.id !== event.id && c.coverImageUrl && time(c.startTime) < start && normaliseLocation(c.location) === venue)
+    .filter((c) => c && c.id !== event.id && !c.isTest && c.coverImageUrl && time(c.startTime) < start && normaliseLocation(c.location) === venue)
     .sort((a, b) => time(b.startTime) - time(a.startTime))[0];
   if (!earlier) return null;
   const short = venueShortName(earlier.location);
@@ -131,12 +133,11 @@ const isUpcoming = (event, now) => time(event?.startTime) >= now.getTime();
 //   club        clubCoverFromHero(content.hero), for nights still to come
 export function coverFor(event, { candidates = [], photos, club = null, now = new Date() } = {}) {
   if (!event) return null;
-  return (
-    ownCover(event) ||
-    featuredCover(event, photos) ||
-    venueCover(event, candidates) ||
-    (club && isUpcoming(event, now) ? club : null)
-  );
+  const own = ownCover(event) || featuredCover(event, photos);
+  if (own) return own;
+  // A night that has happened: its own cover or featured photo, else the placeholder.
+  if (!isUpcoming(event, now)) return null;
+  return venueCover(event, candidates) || club || null;
 }
 
 // Covers for many nights at once: Map of event id -> cover (or null).

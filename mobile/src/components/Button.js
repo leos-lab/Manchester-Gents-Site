@@ -20,17 +20,28 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', loadi
         size === 'sm' && styles.small,
         v.container,
         pressed && styles.pressed,
-        (disabled || loading) && styles.disabled,
+        loading && styles.disabled,
+        disabled && !loading && (v.disabled ? v.disabled.container : styles.disabled),
         style
       ]}
     >
-      {loading ? <ActivityIndicator color={v.text.color} /> : <Text style={[styles.label, v.text]}>{title}</Text>}
+      {loading ? (
+        <ActivityIndicator color={v.text.color} />
+      ) : (
+        <Text style={[styles.label, v.text, disabled && v.disabled?.text]}>{title}</Text>
+      )}
     </Pressable>
   );
 }
 
 const VARIANTS = {
-  primary: { container: { backgroundColor: colors.gold }, text: { color: colors.navy } },
+  // Disabled, the gold button keeps its shape as a faint gold outline with
+  // faint gold words: a see-through gold fill over navy read as muddy olive.
+  primary: {
+    container: { backgroundColor: colors.gold },
+    text: { color: colors.navy },
+    disabled: { container: { backgroundColor: 'transparent', boxShadow: shadows.goldEdge }, text: { color: colors.goldFaint } }
+  },
   secondary: {
     container: { backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
     text: { color: colors.text }

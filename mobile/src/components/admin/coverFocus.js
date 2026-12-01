@@ -44,7 +44,7 @@ export function tapToPoint(x, y, width, height) {
 export const SOURCES = [
   { key: 'night', label: 'This night' },
   { key: 'venue', label: 'At this venue' },
-  { key: 'promo', label: 'Promo' }
+  { key: 'promo', label: 'Promo photos' }
 ];
 
 // The first source with photos, else Promo (where uploads go).

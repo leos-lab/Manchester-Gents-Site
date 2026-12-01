@@ -7,6 +7,7 @@ import { useSheetPadding } from '../src/lib/layout';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { SheetCancel } from '../src/components/SheetCancel';
+import { fitSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
 import { colors, space } from '../src/theme';
 
@@ -18,7 +19,7 @@ const MIN_LENGTH = 8;
 export default function ChangePassword() {
   const router = useRouter();
   const gutter = useSheetPadding(space.xl);
-  const { replaceToken } = useAuth();
+  const { replaceToken, user } = useAuth();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
@@ -67,7 +68,7 @@ export default function ChangePassword() {
 
   return (
     <ScrollView
-      style={styles.screen}
+      style={fitSheet}
       contentContainerStyle={[styles.content, gutter]}
       contentInsetAdjustmentBehavior="never"
       keyboardShouldPersistTaps="handled"
@@ -86,6 +87,18 @@ export default function ChangePassword() {
         textContentType="password"
         error={errors.current}
       />
+      <ThemedText variant="subhead" tone="muted">
+        Forgotten it?{' '}
+        <ThemedText
+          variant="subhead"
+          tone="gold"
+          weight="600"
+          onPress={() => router.push({ pathname: '/forgot-password', params: { identifier: user?.email || '' } })}
+          accessibilityRole="link"
+        >
+          Reset by email
+        </ThemedText>
+      </ThemedText>
       <Field
         label="New password"
         hint={`At least ${MIN_LENGTH} characters.`}
@@ -111,6 +124,5 @@ export default function ChangePassword() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.navy },
-  content: { paddingTop: space.xl, gap: space.lg }
+  content: { paddingTop: space.xl, paddingBottom: space.xl, gap: space.lg }
 });

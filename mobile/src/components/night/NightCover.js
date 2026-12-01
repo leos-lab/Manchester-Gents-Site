@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../Avatar';
 import { Button } from '../Button';
 import { colors, DISPLAY_MAX_SCALE, fonts, space, type } from '../../theme';
-import { CoverImage, coverOf } from './CoverImage';
+import { CoverImage, coverOf, WIDE_COVER } from './CoverImage';
 
 // Thelorin's capitals sit high; a line height a little over the size keeps
 // them from being clipped on iOS while reading as tight as the mock-up.
@@ -98,7 +98,8 @@ export const COVER_SIDE_BY_SIDE = 320 + 240 + 40 + 80;
 //   height         the cover's least height (it grows with its words)
 //   width          the space it fills (window or pane)
 //   aside          <CoverAside …/> (right-hand column when there's room)
-//   credit         "Cover: …", top right (defaults to the cover's own credit;
+//   credit         "Cover: …", at the foot on the right, clear of the status
+//                  bar and the bars (defaults to the cover's own credit;
 //                  false for none)
 //   children       the sentence, sub line and buttons
 export function NightCover({ event, cover, height, width, aside, credit, children, topInset = 0 }) {
@@ -110,9 +111,9 @@ export function NightCover({ event, cover, height, width, aside, credit, childre
   const pad = wide ? space.gutterWide : space.gutter;
   return (
     <View style={[styles.cover, { minHeight: height }]}>
-      <CoverImage cover={picture} seed={event?.id || event?.title} tall={!wide} side={wide} />
+      <CoverImage cover={picture} seed={event?.id || event?.title} tall={!wide} side={usable >= WIDE_COVER} />
       {line ? (
-        <Text style={[styles.credit, { top: topInset + space.sm, right: pad + insets.right }]} numberOfLines={1}>
+        <Text style={[styles.credit, { bottom: space.sm, right: pad + insets.right }]} numberOfLines={1}>
           {line}
         </Text>
       ) : null}
@@ -143,8 +144,8 @@ export function NightSub({ children, style }) {
 const styles = StyleSheet.create({
   cover: { position: 'relative', justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: colors.navyDeep },
   credit: { position: 'absolute', ...type.caption, color: colors.textMuted, maxWidth: '70%', textAlign: 'right' },
-  body: { gap: space.lg, paddingBottom: 30 },
-  bodyWide: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.xxxl, paddingBottom: 44 },
+  body: { gap: space.lg, paddingBottom: space.xxxl },
+  bodyWide: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.xxxl, paddingBottom: 48 },
   words: { gap: 0 },
   asideColumn: { width: 240, alignItems: 'flex-end' },
   sentence: { fontFamily: fonts.heading, color: colors.text, maxWidth: 680 },

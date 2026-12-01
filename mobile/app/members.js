@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../src/lib/api';
 import { nightName } from '../src/lib/tonight';
 import { useSplit } from '../src/lib/duo';
+import { useTabHref } from '../src/lib/useNightActions';
 import { Chip } from '../src/components/Chip';
 import { PreviewLink } from '../src/components/PreviewLink';
 import { NightSentence, Portrait } from '../src/components/night';
@@ -26,6 +27,8 @@ export default function Members() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const split = useSplit();
+  // A profile opens inside the tab the wall is in (N10).
+  const href = useTabHref();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(FILTERS.includes(params.filter) ? params.filter : 'everyone');
   const [page, setPage] = useState(null); // { members, total, nextCursor, ... } for the current filter + search
@@ -187,7 +190,7 @@ export default function Members() {
         }
         renderItem={({ item }) => (
           // Press and hold for a preview of their profile.
-          <PreviewLink href={`/member/${item.id}`}>
+          <PreviewLink href={href(`/member/${item.id}`)}>
             <Portrait member={item} met={item.met} note={item.note} width={tile} />
           </PreviewLink>
         )}

@@ -10,7 +10,7 @@ import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { ThemedText } from '../src/components/ThemedText';
 import { CoverImage, NightSentence, NightSub } from '../src/components/night';
-import { colors, space, MAX_CONTENT_WIDTH } from '../src/theme';
+import { colors, space, FORM_MAX_WIDTH, MAX_CONTENT_WIDTH } from '../src/theme';
 
 // Signing in, as on the website: the club's cover with "Good to see you
 // again.", then the form with labels that stay visible while typing. The
@@ -61,49 +61,52 @@ export default function SignIn() {
       </View>
 
       <View style={[styles.form, side, { paddingBottom: insets.bottom + space.xxl }]}>
-        <Field
-          label="Email or Instagram username"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="username"
-          textContentType="username"
-          keyboardType="email-address"
-          value={identifier}
-          onChangeText={(value) => {
-            setIdentifier(value);
-            if (error) setError(null);
-          }}
-          returnKeyType="next"
-          submitBehavior="submit"
-          onSubmitEditing={() => passwordRef.current?.focus()}
-        />
-        <Field
-          ref={passwordRef}
-          label="Password"
-          secureTextEntry
-          autoComplete="current-password"
-          textContentType="password"
-          value={password}
-          onChangeText={(value) => {
-            setPassword(value);
-            if (error) setError(null);
-          }}
-          returnKeyType="go"
-          onSubmitEditing={submit}
-        />
-        {error ? (
-          <ThemedText variant="subhead" tone="danger" accessibilityLiveRegion="polite" selectable>
-            {error}
+        {/* As wide as the welcome screen's buttons, at most (FORM_MAX_WIDTH). */}
+        <View style={styles.fields}>
+          <Field
+            label="Email or Instagram username"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
+            textContentType="username"
+            keyboardType="email-address"
+            value={identifier}
+            onChangeText={(value) => {
+              setIdentifier(value);
+              if (error) setError(null);
+            }}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
+          />
+          <Field
+            ref={passwordRef}
+            label="Password"
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              if (error) setError(null);
+            }}
+            returnKeyType="go"
+            onSubmitEditing={submit}
+          />
+          {error ? (
+            <ThemedText variant="subhead" tone="danger" accessibilityLiveRegion="polite" selectable>
+              {error}
+            </ThemedText>
+          ) : null}
+          <Button title="Sign in" onPress={submit} loading={busy} />
+          <Button title="Forgot your password?" variant="ghost" onPress={() => router.push('/forgot-password')} />
+          <ThemedText variant="subhead" tone="muted" style={styles.footer}>
+            New here?{' '}
+            <ThemedText variant="subhead" tone="gold" weight="600" onPress={() => router.replace('/register')} accessibilityRole="link">
+              Join the club
+            </ThemedText>
           </ThemedText>
-        ) : null}
-        <Button title="Sign in" onPress={submit} loading={busy} />
-        <Button title="Forgot your password?" variant="ghost" onPress={() => router.push('/forgot-password')} />
-        <ThemedText variant="subhead" tone="muted" style={styles.footer}>
-          New here?{' '}
-          <ThemedText variant="subhead" tone="gold" weight="600" onPress={() => router.replace('/register')} accessibilityRole="link">
-            Join the club
-          </ThemedText>
-        </ThemedText>
+        </View>
       </View>
     </ScrollView>
   );
@@ -114,6 +117,7 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1 },
   band: { justifyContent: 'flex-end', overflow: 'hidden', paddingBottom: space.lg },
   sub: { marginBottom: 0 },
-  form: { gap: space.md, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', paddingTop: space.lg },
+  form: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', paddingTop: space.lg },
+  fields: { gap: space.md, width: '100%', maxWidth: FORM_MAX_WIDTH },
   footer: { textAlign: 'center', marginTop: space.lg }
 });

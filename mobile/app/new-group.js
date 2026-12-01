@@ -102,7 +102,7 @@ export default function NewGroup() {
                   autoFocus
                 />
                   {keyboard.bar}
-                <Text style={styles.label}>About an event? (optional)</Text>
+                <Text style={styles.label}>About a night? (optional)</Text>
                 <FlatList
                   horizontal
                   data={[{ id: null, title: 'General' }, ...events]}
@@ -170,9 +170,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingVertical: space.lg, gap: space.xs },
   header: { gap: space.md, marginBottom: space.sm },
-  input: { ...type.callout, backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, paddingHorizontal: space.lg, paddingVertical: 12 },
+  input: { ...type.callout, backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, paddingHorizontal: space.lg, paddingVertical: space.md },
   label: { ...type.subhead, color: colors.textMuted },
-  chip: { paddingHorizontal: space.md, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card, maxWidth: 260 },
+  chip: { paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: colors.card, maxWidth: 260 },
   chipOn: { backgroundColor: colors.gold },
   chipText: { ...type.subhead, color: colors.text, fontWeight: '600' },
   chipTextOn: { color: colors.navy },

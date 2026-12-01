@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { firstName } from '../../../src/lib/format';
 import { api, request } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { clockTime } from '../../../src/lib/tonight';
@@ -10,7 +11,7 @@ import { EmptyState } from '../../../src/components/EmptyState';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { Heading } from '../../../src/components/admin/AdminUI';
 import { chatPlace, dayLabel, reportSubject } from '../../../src/components/admin/overview';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 
 const capitalised = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const KIND = { member: 'A member', photo: 'A photo', room: 'A group chat' };
@@ -108,7 +109,13 @@ export default function AdminReports() {
               <Button title="Remove" variant="danger" style={styles.flex} onPress={() => act(item, 'remove')} />
             </View>
             {item.message.author && !item.message.author.chatBanned ? (
-              <Button title="Remove and ban from chat" variant="ghost" onPress={() => act(item, 'remove_and_ban')} />
+              <>
+                <Button title="Remove and ban from chat" variant="ghost" onPress={() => act(item, 'remove_and_ban')} />
+                {/* What a ban does, before anyone chooses it. */}
+                <Text style={styles.report}>
+                  A ban stops {firstName(item.message.author.name) || 'him'} posting in any chat until you lift it. He can still read chats and come to nights.
+                </Text>
+              </>
             ) : null}
           </View>
         ))}
@@ -163,16 +170,16 @@ export default function AdminReports() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.lg, paddingBottom: 140 },
+  content: { padding: space.lg, gap: space.lg, paddingBottom: space.tabBarClearance },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.lg, gap: space.sm },
   headPress: { gap: space.sm, borderRadius: radius.sm },
   pressed: { opacity: 0.7 },
-  where: { color: colors.textMuted, fontSize: 13 },
-  author: { color: colors.gold, fontSize: 15, fontWeight: '700' },
-  body: { color: colors.text, fontSize: 16, lineHeight: 22 },
+  where: { ...type.footnote, color: colors.textMuted },
+  author: { ...type.subhead, color: colors.gold, fontWeight: '700' },
+  body: { ...type.callout, color: colors.text },
   removed: { color: colors.textFaint, fontStyle: 'italic' },
-  report: { color: colors.textMuted, fontSize: 14 },
-  link: { color: colors.gold, fontSize: 14, fontWeight: '600' },
+  report: { ...type.subhead, color: colors.textMuted },
+  link: { ...type.subhead, color: colors.gold, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: space.md, marginTop: space.sm },
   flex: { flex: 1 }
 });

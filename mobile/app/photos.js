@@ -89,22 +89,22 @@ export default function PhotoViewer() {
         <>
           {/* Top right: the secondary toolbar (on the folded iPhone Duo's rail). */}
           <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button onPress={() => router.back()} tintColor={colors.gold} variant="done">
+            <Stack.Toolbar.Button onPress={() => router.back()} variant="prominent" tintColor={colors.headerTint}>
               Done
             </Stack.Toolbar.Button>
           </Stack.Toolbar>
           {/* Words, not bare icons: which one saves is the question people had. */}
           <Stack.Toolbar placement="bottom">
-            <Stack.Toolbar.Button onPress={share} tintColor={colors.gold}>
+            <Stack.Toolbar.Button onPress={share} variant="prominent" tintColor={colors.headerTint}>
               <Stack.Toolbar.Icon sf="square.and.arrow.up" />
               <Stack.Toolbar.Label>Share</Stack.Toolbar.Label>
             </Stack.Toolbar.Button>
             <Stack.Toolbar.Spacer />
-            <Stack.Toolbar.Button onPress={save} disabled={saving} tintColor={colors.gold}>
+            <Stack.Toolbar.Button onPress={save} disabled={saving} variant="prominent" tintColor={colors.headerTint}>
               <Stack.Toolbar.Label>{saving ? 'Saving…' : 'Save photo'}</Stack.Toolbar.Label>
             </Stack.Toolbar.Button>
             <Stack.Toolbar.Spacer />
-            <Stack.Toolbar.Button onPress={report} tintColor={colors.gold}>
+            <Stack.Toolbar.Button onPress={report} variant="prominent" tintColor={colors.headerTint}>
               <Stack.Toolbar.Label>Report</Stack.Toolbar.Label>
             </Stack.Toolbar.Button>
           </Stack.Toolbar>

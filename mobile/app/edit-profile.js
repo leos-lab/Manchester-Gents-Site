@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useAuth } from '../src/context/AuthContext';
@@ -35,7 +36,7 @@ export default function EditProfile() {
   const changePhoto = async () => {
     const asset = await pickImage({
       title: 'Reference photo',
-      message: 'A clear photo that shows your face, or something that makes you easy to recognise. Only the team sees it.'
+      message: REFERENCE_PHOTO_TEXT
     });
     if (!asset) return;
     setUploading(true);
@@ -118,7 +119,7 @@ export default function EditProfile() {
 
         <SectionTitle>Reference photo</SectionTitle>
         <Text style={styles.hint}>
-          A clear photo that shows your face, or something that makes you easy to recognise. The team uses it to recognise you if there’s ever a question about a photo or a review. Only the team sees it; your public photo is separate.
+          {REFERENCE_PHOTO_TEXT}
         </Text>
         <Pressable onPress={changePhoto} disabled={uploading} style={styles.photo} accessibilityRole="button" accessibilityLabel={photoSource ? 'Change reference photo' : 'Add a reference photo'}>
           {photoSource ? <Image source={photoSource} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}

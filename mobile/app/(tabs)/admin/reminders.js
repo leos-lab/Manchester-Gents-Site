@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { dayLabel, lines } from '../../../src/components/admin/overview';
+import { firstName } from '../../../src/lib/format';
 import { TestSiteNote } from '../../../src/components/admin/testSite';
 import { MemberAvatar } from '../../../src/components/MemberAvatar';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, shadows, space, type } from '../../../src/theme';
 
 // A reminder to people who haven't replied about the next night. It's sent
 // to the phones of members with the app, and by email to everyone else.
@@ -21,11 +22,25 @@ export default function AdminReminders() {
   const term = q.trim().toLowerCase();
   const members = (data?.members || []).filter((m) => !term || m.name.toLowerCase().includes(term));
 
+  // Only the Remind button sends, and only after saying how it will go: a
+  // mis-tap on a row while scrolling must never message a real member.
+  const confirmRemind = (member) => {
+    const name = firstName(member.name) || member.name;
+    Alert.alert(
+      `Send a reminder to ${name}?`,
+      `He’ll get ${member.hasApp ? 'a notification on his phone' : 'an email'} about ${data.event.title}.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Send', onPress: () => remind(member) }
+      ]
+    );
+  };
+
   const remind = async (member) => {
     setSent((s) => ({ ...s, [member.id]: 'Sending…' }));
     try {
       const result = await api.admin.sendReminder(data.event.id, member.id);
-      setSent((s) => ({ ...s, [member.id]: result.via === 'push' ? 'Sent to phone' : 'Emailed' }));
+      setSent((s) => ({ ...s, [member.id]: result.via === 'push' ? 'Sent' : 'Sent by email' }));
     } catch (e) {
       setSent((s) => ({ ...s, [member.id]: undefined }));
       Alert.alert('Couldn’t send', e.message);
@@ -46,7 +61,7 @@ export default function AdminReminders() {
           <>
             <Text style={styles.intro}>
               {data.members.length} {data.members.length === 1 ? 'member hasn’t' : 'members haven’t'} replied about {data.event.title} on{' '}
-              {dayLabel(data.event.startTime)}.
+              {dayLabel(data.event.startTime)}. Tap Remind next to someone to send him a nudge; you’ll be asked first.
             </Text>
             {data.members.length > 8 ? (
               <>
@@ -64,7 +79,7 @@ export default function AdminReminders() {
               </>
             ) : null}
             <TestSiteNote />
-            <ListGroup footer="Tap someone to remind him. It’s sent to his phone if he has the app, or by email if not.">
+            <ListGroup footer="A reminder goes to his phone if he has the app, or by email if not.">
               {term && !members.length ? <ListRow title={`No one matches “${q.trim()}”`} /> : null}
               {members.map((m) => (
                 <ListRow
@@ -73,11 +88,24 @@ export default function AdminReminders() {
                   title={m.name}
                   subtitle={lines(
                     m.eventsSignedUp ? `${m.eventsSignedUp} ${m.eventsSignedUp === 1 ? 'night' : 'nights'} with us` : 'No nights yet',
-                    m.hasApp ? 'Sent to his phone' : 'Sent by email'
+                    sent[m.id] ? null : m.hasApp ? 'Will get a notification' : 'Will get an email'
                   )}
-                  right={sent[m.id] || <Text style={styles.remind}>Remind</Text>}
+                  right={
+                    sent[m.id] ? (
+                      <Text style={styles.sent}>{sent[m.id]}</Text>
+                    ) : (
+                      <Pressable
+                        onPress={() => confirmRemind(m)}
+                        hitSlop={8}
+                        style={({ pressed }) => [styles.remindButton, pressed && styles.pressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remind ${m.name}`}
+                      >
+                        <Text style={styles.remind}>Remind</Text>
+                      </Pressable>
+                    )
+                  }
                   chevron={false}
-                  onPress={sent[m.id] ? undefined : () => remind(m)}
                 />
               ))}
             </ListGroup>
@@ -90,8 +118,11 @@ export default function AdminReminders() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.lg, paddingBottom: 140 },
-  remind: { color: colors.gold, fontSize: 15, fontWeight: '600' },
-  intro: { color: colors.text, fontSize: 16, lineHeight: 23 },
-  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 12 }
+  content: { padding: space.lg, gap: space.lg, paddingBottom: space.tabBarClearance },
+  remind: { ...type.subhead, color: colors.gold, fontWeight: '600' },
+  remindButton: { paddingHorizontal: space.md, paddingVertical: space.xs + space.xxs, borderRadius: radius.pill, boxShadow: shadows.goldEdge },
+  pressed: { opacity: 0.6 },
+  sent: { ...type.subhead, color: colors.textMuted },
+  intro: { ...type.callout, color: colors.text },
+  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: type.callout.fontSize, paddingHorizontal: space.lg, paddingVertical: space.md }
 });

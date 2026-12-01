@@ -6,23 +6,25 @@ import { CoverImage, coverOf } from './CoverImage';
 
 // One past night as a 3:4 cover: its name at the top in Thelorin, the date
 // and how many photos at the foot. With `href` it's a link (press and hold
-// for a preview of its photos on iOS); else `onPress`.
-export function Issue({ event, date, detail, width = 150, href, onPress }) {
+// for a preview of its photos on iOS); else `onPress` (`action` says what
+// that does, for VoiceOver). `selected`: open beside the list.
+export function Issue({ event, date, detail, width = 150, href, onPress, selected = false, action }) {
   return (
     <PreviewLink href={href}>
-      <IssueCover event={event} date={date} detail={detail} width={width} {...(href ? null : { onPress })} />
+      <IssueCover event={event} date={date} detail={detail} width={width} selected={selected} action={action} {...(href ? null : { onPress })} />
     </PreviewLink>
   );
 }
 
-function IssueCover({ event, date, detail, width, ...press }) {
+function IssueCover({ event, date, detail, width, selected, action = 'Open its photos', ...press }) {
   const nameSize = width >= 170 ? 30 : width >= 130 ? 26 : 22;
   return (
     <PressableScale
       {...press}
       accessibilityRole="button"
-      accessibilityLabel={[event.title, date, detail, 'Open its photos'].filter(Boolean).join('. ')}
-      style={[styles.issue, { width }]}
+      accessibilityLabel={[event.title, date, detail, action].filter(Boolean).join('. ')}
+      accessibilityState={selected ? { selected: true } : undefined}
+      style={[styles.issue, { width }, selected && styles.selected]}
     >
       <CoverImage cover={coverOf(event)} seed={event.id} tone="issue" tall scale={0.45} />
       <Text style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 0.98) }]} numberOfLines={3} maxFontSizeMultiplier={1.2}>
@@ -40,9 +42,11 @@ function IssueCover({ event, date, detail, width, ...press }) {
 // to the screen edges inside `gutter`), 'grid' wraps into columns.
 //   items    [{ event, date, detail }]
 //   hrefFor  (event) => where a cover opens (a link with a preview), or
-//   onOpen   (event) => what a tap does
-export function CoverShelf({ items, onOpen, hrefFor, layout = 'row', width, columns = 3, gutter }) {
-  const press = (event) => (hrefFor ? { href: hrefFor(event) } : { onPress: () => onOpen?.(event) });
+//   onOpen   (event) => what a tap does (`openLabel` says what, for VoiceOver)
+//   selectedId  the night open beside the list, if any
+export function CoverShelf({ items, onOpen, openLabel, hrefFor, selectedId, layout = 'row', width, columns = 3, gutter }) {
+  const press = (event) =>
+    hrefFor ? { href: hrefFor(event) } : { onPress: () => onOpen?.(event), action: openLabel, selected: selectedId === event.id };
   if (!items?.length) return null;
   if (layout === 'grid') {
     const gap = space.md;
@@ -71,6 +75,7 @@ export function CoverShelf({ items, onOpen, hrefFor, layout = 'row', width, colu
 
 const styles = StyleSheet.create({
   issue: { aspectRatio: 3 / 4, borderRadius: radius.xs, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.navyDeep },
+  selected: { boxShadow: `inset 0 0 0 2px ${colors.gold}` },
   name: { position: 'absolute', top: space.md, left: space.md, right: space.md, fontFamily: fonts.heading, color: colors.gold },
   meta: { position: 'absolute', left: space.md, right: space.md, bottom: 10, flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
   metaText: { ...type.caption, color: colors.text },

@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { colors, radius, space, type } from '../theme';
+import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../theme';
 import { eventDay } from '../lib/format';
 import { Chip } from './Chip';
 import { PressableScale } from './Motion';
@@ -63,7 +63,7 @@ function DateStamp({ day, accent, style }) {
 function Details({ event, status, style }) {
   return (
     <View style={[styles.body, style]}>
-      <Text style={styles.title} numberOfLines={2}>{event.title}</Text>
+      <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>{event.title}</Text>
       {event.subtitle ? <Text style={styles.subtitle} numberOfLines={1}>{event.subtitle}</Text> : null}
       <View style={styles.meta}>
         {event.location ? <Text style={styles.location} numberOfLines={1}>{event.location}</Text> : <View />}
@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
   dateMonth: { ...type.caption, color: colors.gold, fontWeight: '700' },
   dateDay: { ...type.title2, color: colors.text, fontWeight: '700' },
   dateWeekday: { ...type.caption, color: colors.textMuted },
-  body: { padding: space.lg, gap: 4 },
+  body: { padding: space.lg, gap: space.xs },
   title: { ...type.displayS, color: colors.gold },
   subtitle: { ...type.subhead, color: colors.text },
   meta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.sm, gap: space.sm },

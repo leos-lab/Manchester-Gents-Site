@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
 import { messageTime } from '../src/lib/format';
 import { groupByDay } from '../src/lib/dayGroups';
+import { useTabHref } from '../src/lib/useNightActions';
 import { useGutter } from '../src/lib/layout';
 import { EmptyState } from '../src/components/EmptyState';
 import { colors, radius, space, MAX_CONTENT_WIDTH, type } from '../src/theme';
@@ -14,6 +15,8 @@ import { colors, radius, space, MAX_CONTENT_WIDTH, type } from '../src/theme';
 // Both are grouped under Today, Yesterday, weekdays and older headings.
 export default function NotificationsScreen() {
   const router = useRouter();
+  // What a notification opens stays in the tab the inbox is in (N10).
+  const href = useTabHref();
   const gutter = useGutter(space.lg);
   const [items, setItems] = useState(null);
   const [tab, setTab] = useState(null); // 'new' | 'read', chosen on first load
@@ -84,7 +87,7 @@ export default function NotificationsScreen() {
       }
       renderItem={({ item }) => (
         <Pressable
-          onPress={() => item.path && router.push(item.path, { withAnchor: true })}
+          onPress={() => item.path && router.push(href(item.path), { withAnchor: true })}
           style={({ pressed }) => [styles.row, pressed && item.path && styles.pressed]}
           accessibilityRole={item.path ? 'button' : 'text'}
         >
@@ -104,7 +107,7 @@ export default function NotificationsScreen() {
           tab === 'new' ? (
             <EmptyState symbol="checkmark.circle" title="You’re all caught up" message="Earlier notifications are under Read." />
           ) : (
-            <EmptyState symbol="bell" title="Nothing yet" message="Announcements, reminders and new events will appear here." />
+            <EmptyState symbol="bell" title="Nothing yet" message="Announcements, reminders and new nights will appear here." />
           )
         ) : null
       }
@@ -117,7 +120,7 @@ const styles = StyleSheet.create({
   content: { paddingVertical: space.md, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   row: { flexDirection: 'row', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.sm, borderRadius: radius.md, borderCurve: 'continuous' },
   pressed: { backgroundColor: colors.cardPressed },
-  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.gold, marginTop: 7 },
+  dot: { width: 9, height: 9, borderRadius: radius.pill, backgroundColor: colors.gold, marginTop: 7 },
   dotSpace: { width: 9 },
   text: { flex: 1, gap: 3 },
   topLine: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
@@ -126,7 +129,7 @@ const styles = StyleSheet.create({
   time: { ...type.footnote, color: colors.textFaint },
   body: { ...type.subhead, color: colors.textMuted, lineHeight: 21 },
   tabs: { flexDirection: 'row', gap: space.sm, marginBottom: space.sm },
-  tab: { paddingHorizontal: space.md, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card },
+  tab: { paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: colors.card },
   tabActive: { backgroundColor: colors.gold },
   tabText: { ...type.subhead, color: colors.textMuted, fontWeight: '600' },
   tabTextActive: { color: colors.navy },

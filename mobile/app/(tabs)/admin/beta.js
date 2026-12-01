@@ -10,7 +10,7 @@ import { Chip } from '../../../src/components/Chip';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 
 const PHONE = { IOS: 'iPhone', ANDROID: 'Android' };
 
@@ -115,14 +115,14 @@ export default function AdminBeta() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.lg, paddingBottom: 140 },
+  content: { padding: space.lg, gap: space.lg, paddingBottom: space.tabBarClearance },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: space.lg, gap: space.sm },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  handle: { color: colors.gold, fontSize: 17, fontWeight: '700', flexShrink: 1 },
-  email: { color: colors.text, fontSize: 15, textDecorationLine: 'underline' },
-  account: { color: colors.gold, fontSize: 14 },
-  message: { color: colors.text, fontSize: 16, lineHeight: 22, fontStyle: 'italic' },
-  when: { color: colors.textFaint, fontSize: 13 },
+  handle: { ...type.headline, color: colors.gold, fontWeight: '700', flexShrink: 1 },
+  email: { ...type.subhead, color: colors.text, textDecorationLine: 'underline' },
+  account: { ...type.subhead, color: colors.gold },
+  message: { ...type.callout, color: colors.text, fontStyle: 'italic' },
+  when: { ...type.footnote, color: colors.textFaint },
   actions: { flexDirection: 'row', gap: space.md, marginTop: space.sm },
   flex: { flex: 1 }
 });

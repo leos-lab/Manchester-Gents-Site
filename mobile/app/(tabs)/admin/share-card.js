@@ -9,7 +9,7 @@ import { useSheetPadding } from '../../../src/lib/layout';
 import { Button } from '../../../src/components/Button';
 import { Field } from '../../../src/components/Form';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 
 const FIELDS = [
   ['photosOgTitle', 'Title'],
@@ -43,7 +43,7 @@ export default function ShareCard() {
   const defaults = event
     ? {
         photosOgTitle: event.title,
-        photosOgSubtitle: event.subtitle || 'Club socials for well-dressed gents',
+        photosOgSubtitle: event.subtitle || 'Relaxed nights out at The Lodge', // as app/events/[slug]/opengraph-image.js
         // As the share image itself writes it when this is left empty.
         photosOgDetail: `${new Date(event.startTime).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} at ${event.location || 'The Lodge, Manchester'}`
       }
@@ -58,7 +58,7 @@ export default function ShareCard() {
       setVersion(String(Date.now()));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {
-      Alert.alert('Couldn’t save the share card', e.message);
+      Alert.alert('Couldn’t save the link preview', e.message);
     } finally {
       setBusy(false);
     }
@@ -104,7 +104,7 @@ export default function ShareCard() {
             cachePolicy="none"
             transition={200}
             onError={() => setPreviewFailed(true)}
-            accessibilityLabel="Share card preview"
+            accessibilityLabel="Link preview"
           />
         )}
       </View>
@@ -121,7 +121,7 @@ export default function ShareCard() {
           multiline={key === 'photosOgSubtitle'}
         />
       ))}
-      <Button title="Save the share card" onPress={save} loading={busy} disabled={!changed} />
+      <Button title="Save the link preview" onPress={save} loading={busy} disabled={!changed} />
       <ListGroup title="Promo photos" footer="Photos for posters and posts about the night. Only admins see them, and one can be the cover.">
         <ListRow symbol="photo.on.rectangle" title="Open the promo photos" onPress={() => router.push(`/gallery/${event.id}?assets=1`)} />
       </ListGroup>
@@ -134,9 +134,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   center: { alignItems: 'center', justifyContent: 'center' },
   content: { paddingTop: space.md, gap: space.md },
-  hint: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
+  hint: { ...type.subhead, color: colors.textMuted },
   preview: { aspectRatio: 1200 / 630, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.card, justifyContent: 'center' },
   previewError: { alignItems: 'center', padding: space.lg },
-  previewErrorText: { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
-  note: { color: colors.textFaint, fontSize: 13 }
+  previewErrorText: { ...type.subhead, color: colors.textMuted, textAlign: 'center' },
+  note: { ...type.footnote, color: colors.textFaint }
 });

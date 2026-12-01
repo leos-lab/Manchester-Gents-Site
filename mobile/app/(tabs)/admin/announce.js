@@ -10,7 +10,7 @@ import { dayLabel, lines } from '../../../src/components/admin/overview';
 import { TestSiteNote } from '../../../src/components/admin/testSite';
 import { adminColors } from '../../../src/components/admin/tokens';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 
 const AUDIENCES = [
   { key: 'ALL', label: 'All members', needsEvent: false },
@@ -24,9 +24,13 @@ const AUDIENCE_LABEL = { ALL: 'To all members', GOING: 'To everyone going', NOT_
 // community chat (all members) or the night's chat (those going).
 export default function Announce() {
   const { data, refreshing, refresh, reload } = useLoader(async () => {
-    const [{ events }, { announcements }] = await Promise.all([api.admin.events(), api.admin.announcements()]);
+    const [{ events }, { announcements }, overview] = await Promise.all([
+      api.admin.events(),
+      api.admin.announcements(),
+      api.admin.overview().catch(() => null)
+    ]);
     const recent = Date.now() - 14 * 24 * 3600 * 1000;
-    return { events: events.filter((e) => new Date(e.startTime) >= recent).reverse(), announcements };
+    return { events: events.filter((e) => new Date(e.startTime) >= recent).reverse(), announcements, memberCount: overview?.memberCount ?? null };
   });
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -35,6 +39,19 @@ export default function Announce() {
   const [email, setEmail] = useState(false);
   const [busy, setBusy] = useState(false);
   const event = data?.events.find((e) => e.id === eventId);
+
+  // Who it goes to, with the number where the screen knows it (finding 6).
+  const going = event?.confirmed ?? null;
+  const sendLabel =
+    audience === 'ALL'
+      ? data?.memberCount
+        ? `Send to all ${data.memberCount} members`
+        : 'Send to all members'
+      : audience === 'GOING'
+        ? going
+          ? `Send to the ${going} going`
+          : 'Send to everyone going'
+        : 'Send to everyone who hasn’t replied';
 
   const regarding = (id) => {
     setEventId(id);
@@ -76,7 +93,7 @@ export default function Announce() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
       >
         <Content style={styles.content}>
-          <Field label="Title" value={title} onChangeText={setTitle} maxLength={80} placeholder="Doors open at 7pm" />
+          <Field label="Title" value={title} onChangeText={setTitle} maxLength={80} placeholder="e.g. Doors open at 7pm" />
           <Field label="Message" value={body} onChangeText={setBody} maxLength={1000} multiline placeholder="What do members need to know?" />
 
           <Heading>What it’s about</Heading>
@@ -118,7 +135,7 @@ export default function Announce() {
           </ListGroup>
 
           <TestSiteNote />
-          <Button title="Send to phones" onPress={send} loading={busy} disabled={title.trim().length < 2 || body.trim().length < 2} />
+          <Button title={sendLabel} onPress={send} loading={busy} disabled={title.trim().length < 2 || body.trim().length < 2} />
 
           {data?.announcements.length ? (
             <ListGroup title="Sent before">
@@ -157,13 +174,13 @@ function Option({ label, detail, selected, disabled, onPress }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.lg, paddingBottom: 140 },
+  content: { padding: space.lg, gap: space.lg, paddingBottom: space.tabBarClearance },
   options: { gap: space.sm },
   option: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: space.lg, paddingVertical: space.md, borderWidth: 1, borderColor: 'transparent' },
   optionSelected: { backgroundColor: adminColors.goldWash, borderColor: colors.gold },
   optionDisabled: { opacity: 0.45 },
-  optionLabel: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  optionLabel: { ...type.callout, color: colors.text, fontWeight: '600' },
   optionLabelSelected: { color: colors.gold },
-  optionDetail: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
-  hint: { color: colors.textMuted, fontSize: 14 }
+  optionDetail: { ...type.footnote, color: colors.textMuted, marginTop: space.xxs },
+  hint: { ...type.subhead, color: colors.textMuted }
 });

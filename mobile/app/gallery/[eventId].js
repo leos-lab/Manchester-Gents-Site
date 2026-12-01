@@ -24,9 +24,10 @@ import { askUploaderName } from '../../src/lib/uploadCredit';
 import { nightHref, useTab } from '../../src/lib/useNightActions';
 import { EmptyState } from '../../src/components/EmptyState';
 import { Button } from '../../src/components/Button';
+import { HeaderActions } from '../../src/components/HeaderActions';
 import { Glass } from '../../src/components/Glass';
 import { Icon } from '../../src/components/Icon';
-import { colors, radius, space, type, WIDE_BREAKPOINT } from '../../src/theme';
+import { colors, PHOTO_TILE_POSITION, radius, space, type, WIDE_BREAKPOINT } from '../../src/theme';
 import { BackupImage } from '../../src/components/BackupImage';
 import { CoverImage, coverOf, NightSentence } from '../../src/components/night';
 import { nightWhere, photosLine } from '../../src/lib/nights';
@@ -228,27 +229,16 @@ export default function Gallery() {
       <Stack.Screen
         options={{
           // The night's name is on its cover band; the bar only shows the buttons.
-          title: assets ? 'Sharing' : '',
-          headerRight: gallery
-            ? () =>
-                selecting ? (
-                  <Pressable onPress={stopSelecting} hitSlop={12} accessibilityRole="button">
-                    <Text style={styles.navButton}>Cancel</Text>
-                  </Pressable>
-                ) : (
-                  <View style={styles.headerActions}>
-                    {photos.length ? (
-                      <Pressable onPress={() => startSelecting(null)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Select photos to save">
-                        <Text style={styles.navButton}>Select</Text>
-                      </Pressable>
-                    ) : null}
-                    <Pressable onPress={addPhotos} disabled={uploading} hitSlop={12} accessibilityRole="button">
-                      {uploading ? <ActivityIndicator color={colors.text} /> : <Text style={styles.navButton}>Add photos</Text>}
-                    </Pressable>
-                  </View>
-                )
-            : undefined
+          title: assets ? 'Sharing' : ''
         }}
+      />
+      {/* Navy prominent toolbar buttons, as every header action (N1). */}
+      <HeaderActions
+        actions={[
+          { key: 'cancel', label: 'Cancel', onPress: stopSelecting, hidden: !gallery || !selecting },
+          { key: 'select', label: 'Select', onPress: () => startSelecting(null), hidden: !gallery || selecting || !photos.length },
+          { key: 'add', label: 'Add photos', onPress: addPhotos, busy: uploading, hidden: !gallery || selecting }
+        ]}
       />
       <FlatList
         key={columns}
@@ -295,6 +285,7 @@ export default function Gallery() {
               backupUri={sharp ? item.backupMedium : item.backupThumb}
               style={{ width: tile, height: tile }}
               contentFit="cover"
+              contentPosition={PHOTO_TILE_POSITION}
               recyclingKey={item.id}
               transition={120}
             />
@@ -361,7 +352,7 @@ export default function Gallery() {
 function NightBandHeader({ night, title, total, topInset, width, onOpenNight }) {
   const sub = [night ? nightWhere(night) : null, photosLine(total)].filter(Boolean).join('. ');
   return (
-    <View style={[styles.band, { paddingTop: topInset + 70, paddingHorizontal: 20 }]}>
+    <View style={[styles.band, { paddingTop: topInset + 70, paddingHorizontal: space.lgx }]}>
       <CoverImage cover={coverOf(night)} seed={night?.id || title} tone="band" />
       <NightSentence gold size={width >= 600 ? 64 : 48} onPress={night ? onOpenNight : undefined} accessibilityHint="Opens the night">
         {title}
@@ -374,10 +365,6 @@ function NightBandHeader({ night, title, total, topInset, width, onOpenNight }) 
 const styles = StyleSheet.create({
   band: { paddingBottom: space.gutter, gap: space.sm, overflow: 'hidden', marginBottom: space.xs },
   bandSub: { ...type.callout, color: colors.textMuted },
-  // Header buttons drawn like iOS bar items (white, 17pt regular), since this
-  // screen's native toolbar items don't render. Words, not a bare "+".
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.lgx, paddingHorizontal: space.xs },
-  navButton: { ...type.body, color: colors.text },
   tileSelected: { backgroundColor: colors.scrim, borderWidth: 3, borderColor: colors.gold },
   check: {
     position: 'absolute',
@@ -385,7 +372,7 @@ const styles = StyleSheet.create({
     right: 6,
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: radius.pill,
     borderWidth: 2,
     borderColor: colors.text,
     backgroundColor: colors.scrim,

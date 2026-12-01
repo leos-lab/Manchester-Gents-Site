@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
-import { colors, radius, space } from '../theme';
+import { colors, radius, space, type } from '../theme';
 
 // Grouped list in the style of iOS Settings, used across the admin screens
 // and chat info. The title is a plain sentence-case heading (system font,
@@ -58,11 +58,11 @@ export function ListRow({ title, subtitle, symbol, symbolColor, left, right, onP
 
 const styles = StyleSheet.create({
   wrap: { gap: space.sm },
-  head: { gap: 2, marginHorizontal: space.xs },
-  title: { color: colors.text, fontSize: 17, fontWeight: '600' },
-  sub: { color: colors.textMuted, fontSize: 14, lineHeight: 19 },
+  head: { gap: space.xxs, marginHorizontal: space.xs },
+  title: { ...type.headline, color: colors.text },
+  sub: { ...type.subhead, color: colors.textMuted },
   group: { backgroundColor: colors.card, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' },
-  footer: { color: colors.textFaint, fontSize: 13, marginHorizontal: space.xs, lineHeight: 18 },
+  footer: { ...type.footnote, color: colors.textFaint, marginHorizontal: space.xs },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -75,10 +75,10 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: colors.cardPressed },
   icon: { width: 24, height: 24 },
-  text: { flex: 1, gap: 2 },
-  rowTitle: { color: colors.text, fontSize: 16 },
-  subtitle: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
-  right: { color: colors.textMuted, fontSize: 15, fontVariant: ['tabular-nums'] },
+  text: { flex: 1, gap: space.xxs },
+  rowTitle: { ...type.callout, color: colors.text },
+  subtitle: { ...type.footnote, color: colors.textMuted },
+  right: { ...type.subhead, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   chevron: { width: 13, height: 13 },
   destructive: { color: colors.danger }
 });

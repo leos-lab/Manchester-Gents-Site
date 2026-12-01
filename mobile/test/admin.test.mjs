@@ -8,6 +8,7 @@ import {
   comingUp,
   comingUpLine,
   countWords,
+  coverNote,
   goingLabel,
   lines,
   needsYou,
@@ -40,13 +41,14 @@ test('lines and counts never use middle dots', () => {
   assert.equal(countWords(40), '40');
   assert.equal(goingLabel({ confirmed: 1 }), '1 going');
   assert.equal(goingLabel({ confirmed: 34, capacity: 40 }), '34 of 40 going');
+  assert.equal(goingLabel({ confirmed: 0 }), 'Nobody going yet');
 });
 
 test('the night line reads as a sentence, like the website', () => {
   const event = night();
   assert.equal(
     nightLine(event, 'announced', { going: 34, waiting: 3 }, { now: NOW }),
-    'Saturday 16 January at The Lodge, 3 Hardman Square. 34 of 40 places are taken and three gents are on the waiting list. Reminders haven’t gone out yet.'
+    'At The Lodge, 3 Hardman Square. 34 of 40 places are taken and three gents are on the waiting list. Reminders haven’t gone out yet.'
   );
   assert.match(nightLine(night({ capacity: null }), 'announced', { going: 0 }, { now: NOW }), /No one has said they’re coming yet\./);
   assert.equal(nightLine(event, 'tonight', { going: 34, arrived: 12, waiting: 1 }), '12 of 34 are here. One is on the waiting list.');
@@ -145,4 +147,15 @@ test('cover sources: the first with photos, and why one is empty', () => {
   assert.equal(firstSource({ night: [], venue: [1], promo: [] }), 'venue');
   assert.equal(firstSource({ night: [], venue: [], promo: [] }), 'promo');
   assert.match(emptySourceText('venue', { location: '' }), /Add the venue/);
+});
+
+test('what a night without its own cover uses meanwhile (N3)', () => {
+  const bare = night({ id: 'n3', title: 'Burns Night', coverImageUrl: null, startTime: '2027-01-24T19:00:00Z' });
+  assert.equal(coverNote(night(), null), null);
+  assert.equal(coverNote(bare, null), 'No cover yet.');
+  assert.equal(coverNote(bare, { source: 'club' }), 'Using the home page photo until you choose one.');
+  assert.equal(coverNote(bare, { source: 'venue', from: { title: 'January Social' } }), 'Using the cover from January Social until you choose one.');
+  const todo = needsYou({ events: [bare], coverOf: () => ({ source: 'club' }), now: NOW });
+  assert.equal(todo[0].text, 'Burns Night doesn’t have a cover yet. Until you choose one, it uses the home page photo.');
+  assert.match(comingUpLine(bare, NOW, { source: 'club' }), /Using the home page photo until you choose one\.$/);
 });

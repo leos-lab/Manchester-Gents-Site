@@ -3,8 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { api } from '../lib/api';
+import { useTabHref } from '../lib/useNightActions';
 import { Icon } from './Icon';
-import { colors, space, type } from '../theme';
+import { colors, space, type, radius } from '../theme';
 
 function useUnreadNotifications() {
   const [unread, setUnread] = useState(0);
@@ -35,9 +36,11 @@ function useUnreadNotifications() {
 // there they're plain header buttons.
 export function NotificationToolbar({ actions = [] }) {
   const router = useRouter();
+  const href = useTabHref();
   const unread = useUnreadNotifications();
   const label = unread ? `Notifications, ${unread} unread` : 'Notifications';
-  const openInbox = () => router.push('/notifications');
+  // The inbox opens inside the tab, so the tab bar stays (N10).
+  const openInbox = () => router.push(href('/notifications'));
 
   if (process.env.EXPO_OS === 'android') {
     return (
@@ -92,7 +95,7 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     paddingHorizontal: 3,
-    borderRadius: 8,
+    borderRadius: radius.pill,
     backgroundColor: colors.danger,
     alignItems: 'center',
     justifyContent: 'center'

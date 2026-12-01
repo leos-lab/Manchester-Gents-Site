@@ -4,6 +4,17 @@ import * as SecureStore from 'expo-secure-store';
 const TOKEN_KEY = 'mg.session.token';
 const USER_KEY = 'mg.session.user';
 const CHAT_URL_KEY = 'mg.session.chatUrl';
+// Set once anyone has signed in on this device, and kept after signing out,
+// so the welcome screen greets a returning member and a newcomer differently.
+const SIGNED_IN_BEFORE_KEY = 'mg.device.signedInBefore';
+
+export async function hasSignedInBefore() {
+  try {
+    return (await SecureStore.getItemAsync(SIGNED_IN_BEFORE_KEY)) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export async function loadSession() {
   const [token, user, chatUrl] = await Promise.all([
@@ -22,6 +33,7 @@ export async function loadSession() {
 export async function saveSession({ token, user, chatUrl }) {
   await SecureStore.setItemAsync(TOKEN_KEY, token);
   await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user ?? null));
+  await SecureStore.setItemAsync(SIGNED_IN_BEFORE_KEY, '1').catch(() => {});
   if (chatUrl) await SecureStore.setItemAsync(CHAT_URL_KEY, chatUrl);
 }
 

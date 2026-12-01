@@ -10,6 +10,7 @@ import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
 import { SheetCancel } from '../src/components/SheetCancel';
+import { fitSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
 import { colors, radius, space } from '../src/theme';
 
@@ -61,7 +62,7 @@ export default function Report() {
 
   return (
     <ScrollView
-      style={styles.screen}
+      style={fitSheet}
       contentContainerStyle={[styles.content, gutter]}
       contentInsetAdjustmentBehavior="never"
       keyboardShouldPersistTaps="handled"
@@ -98,8 +99,7 @@ export default function Report() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.navy },
-  content: { paddingTop: space.lg, paddingBottom: space.xxl * 2, gap: space.lg },
+  content: { paddingTop: space.lg, paddingBottom: space.xxl, gap: space.lg },
   flex: { flex: 1 },
   reasons: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden' },
   reason: {

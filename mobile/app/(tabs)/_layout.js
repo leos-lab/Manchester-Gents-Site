@@ -12,7 +12,9 @@ export default function TabsLayout() {
   const { user } = useAuth();
   const { unreadTotal } = useChat();
   return (
-    <NativeTabs tintColor={colors.gold} minimizeBehavior="onScrollDown">
+    // The bar stays full size: shrunk to one icon on scroll, organisers didn't
+    // know to tap it, and it covered the Messages screen's Send button.
+    <NativeTabs tintColor={colors.gold} minimizeBehavior="never">
       {/* Home and Profile lead with a full-bleed cover under the bars, so they
           handle their own insets (otherwise iOS insets their first scroll view). */}
       <NativeTabs.Trigger name="home" disableAutomaticContentInsets>

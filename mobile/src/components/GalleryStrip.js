@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api } from '../lib/api';
 import { loadPhotos } from '../lib/gallery';
 import { BackupImage } from './BackupImage';
-import { colors, radius, space, type } from '../theme';
+import { colors, PHOTO_TILE_POSITION, radius, space, type } from '../theme';
 
 // A row of the event's latest photos that opens the full gallery.
 export function GalleryStrip({ eventId, onOpen }) {
@@ -45,7 +45,7 @@ export function GalleryStrip({ eventId, onOpen }) {
           contentContainerStyle={styles.row}
           renderItem={({ item }) => (
             <Pressable onPress={onOpen} accessibilityRole="imagebutton" accessibilityLabel="Open gallery">
-              <BackupImage uri={item.thumb} backupUri={item.backupThumb} style={styles.thumb} contentFit="cover" transition={120} />
+              <BackupImage uri={item.thumb} backupUri={item.backupThumb} style={styles.thumb} contentFit="cover" contentPosition={PHOTO_TILE_POSITION} transition={120} />
             </Pressable>
           )}
         />

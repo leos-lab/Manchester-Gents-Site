@@ -9,7 +9,7 @@ import { useGutter } from '../src/lib/layout';
 import { Avatar } from '../src/components/Avatar';
 import { Button } from '../src/components/Button';
 import { Icon } from '../src/components/Icon';
-import { colors, radius, space, type } from '../src/theme';
+import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../src/theme';
 
 const UPGRADES = [
   { symbol: 'house.fill', text: 'A new Home tab with your next night, unread chats and the latest photos.' },
@@ -59,7 +59,7 @@ export default function WhatsNew() {
   if (step === 'news') {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
-        <Text style={styles.title}>The app has had an upgrade</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>The app has had an upgrade</Text>
         <Text style={styles.text}>Here’s what’s new for Manchester Gents members.</Text>
         <View style={styles.list}>
           {UPGRADES.map((u) => (
@@ -76,7 +76,7 @@ export default function WhatsNew() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
-      <Text style={styles.title}>Add a profile photo</Text>
+      <Text style={styles.title} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>Add a profile photo</Text>
       <Text style={styles.text}>
         Members see it on your profile and next to your messages. Your reference photo is private to the team unless you
         choose to use it here.
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
   itemText: { ...type.subhead, color: colors.text, lineHeight: 21, flex: 1 },
   photos: { flexDirection: 'row', justifyContent: 'center', gap: space.xl },
   photo: { alignItems: 'center', gap: space.sm },
-  reference: { width: 96, height: 96, borderRadius: 48 },
+  reference: { width: 96, height: 96, borderRadius: radius.pill },
   caption: { ...type.footnote, color: colors.textMuted },
   actions: { gap: space.md },
   small: { ...type.footnote, color: colors.textFaint, textAlign: 'center' }

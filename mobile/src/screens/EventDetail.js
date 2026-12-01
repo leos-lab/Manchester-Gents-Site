@@ -17,6 +17,8 @@ import { clockTime, nightDateLabel, nightPhase, londonParts } from '../lib/tonig
 import { coverActions, coverAside, lastTimeHere, nightWhen, rsvpStatus } from '../lib/nights';
 import { coverHeight } from '../lib/useNights';
 import { confirmGiveBack, galleryHref, openDirections, useNightActions, useTab } from '../lib/useNightActions';
+import { tabHref } from '../lib/tabRoutes';
+import { useNightsChanged } from '../lib/nightEvents';
 import { DISPLAY_MAX_SCALE, colors, radius, shadows, space, type } from '../theme';
 
 // The main column and the "Getting there" aside sit side by side only when
@@ -82,6 +84,7 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
       load();
     }, [load])
   );
+  useNightsChanged((eventId) => (!eventId || eventId === id ? load() : null));
 
   // "Last time here" (the last earlier night at the same venue) and the
   // night's cover, chosen as the website chooses it (src/lib/cover.js).
@@ -125,8 +128,16 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
   const started = new Date(event.startTime) <= now;
   const closed = Boolean(event.signupDeadline) && new Date(event.signupDeadline) < now;
   const full = event.spotsLeft === 0 && !going;
-  const actions = coverActions(event, { now, status, canChat: event.canChat });
-  const aside = coverAside(event, { now, status, photos: event.photoCount ?? null });
+  // Going to a night still to come: the panel below is the one "You're
+  // going" block, with the one "Open the event chat" (finding 15), so the
+  // cover doesn't say either again.
+  const placeBelow = going && !started;
+  const aside = placeBelow
+    ? event.attendeeCount
+      ? { title: `${event.attendeeCount} going` }
+      : null
+    : coverAside(event, { now, status, photos: event.photoCount ?? null });
+  const actions = coverActions(event, { now, status, canChat: event.canChat }).filter((a) => !(placeBelow && a.key === 'chat'));
   const guests = event.attendees || [];
   const count = event.attendeeCount || 0;
   // Before the body has been measured, the width between the side insets.
@@ -221,7 +232,7 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
               }
             >
               {guests.length ? (
-                <Faces people={guests} max={wide ? 12 : 8} total={Math.max(count, guests.length)} onPress={(p) => router.push(`/member/${p.id}`)} />
+                <Faces people={guests} max={wide ? 12 : 8} total={Math.max(count, guests.length)} onPress={(p) => router.push(tabHref(`/member/${p.id}`, tab))} />
               ) : null}
             </NightBand>
           </View>
@@ -268,8 +279,8 @@ function PlacePanel({ event, status, closed, full, busy, onChat, onGiveBack }) {
   let text;
   let buttons = null;
   if (status === 'CONFIRMED') {
-    title = 'You’re on the guest list';
-    text = event.canChat ? 'You’re in the event chat with everyone else who’s going.' : 'We’ll see you there.';
+    title = 'You’re going';
+    text = event.canChat ? 'You’re in the night’s chat with everyone else who’s going.' : 'We’ll see you there.';
     buttons = (
       <>
         {event.canChat ? <Button title="Open the event chat" onPress={onChat} style={styles.panelButton} /> : null}

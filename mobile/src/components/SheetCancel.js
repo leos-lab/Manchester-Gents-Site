@@ -6,6 +6,10 @@ import { colors, type } from '../theme';
 // Delete account…), so it can be closed without knowing to drag it down.
 // `onPress` replaces closing (e.g. to ask about unsaved changes). `done`
 // adds the sheet's main action at the top right: { label, onPress, disabled }.
+// On iOS both are `prominent` toolbar buttons with the navy header tint, as
+// the bell is (NotificationBell.js): the glass is filled navy with a light
+// label, instead of the default glass, which went light grey over navy and
+// left gold text at about 1.5:1.
 export function SheetCancel({ onPress, label = 'Cancel', done }) {
   const router = useRouter();
   const close = onPress || (() => router.back());
@@ -13,13 +17,13 @@ export function SheetCancel({ onPress, label = 'Cancel', done }) {
     return (
       <>
         <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button onPress={close} tintColor={colors.gold}>
+          <Stack.Toolbar.Button onPress={close} variant="prominent" tintColor={colors.headerTint}>
             {label}
           </Stack.Toolbar.Button>
         </Stack.Toolbar>
         {done ? (
           <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button onPress={done.onPress} disabled={done.disabled} variant="done" tintColor={colors.gold}>
+            <Stack.Toolbar.Button onPress={done.onPress} disabled={done.disabled} variant="prominent" tintColor={colors.headerTint}>
               {done.label}
             </Stack.Toolbar.Button>
           </Stack.Toolbar>

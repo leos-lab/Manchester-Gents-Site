@@ -54,7 +54,7 @@ export default function Events() {
       {(gutter) => (
         <ScrollView
           ref={kept.ref}
-          onScroll={kept.onScroll}
+          {...kept.scrollProps}
           scrollEventThrottle={32}
           style={styles.list}
           contentInsetAdjustmentBehavior="automatic"
@@ -104,7 +104,12 @@ export default function Events() {
                   width={width}
                   columns={columns}
                   items={past.map((e) => ({ event: e, date: shelfDate(e, now), detail: shelfDetail(e) }))}
-                  hrefFor={(e) => galleryHref(e.id, TAB)}
+                  // One pane: a cover opens the night's photos. Two panes:
+                  // the night's page opens beside the list (with "See all"
+                  // for its photos), so the list stays in view (D10).
+                  {...(split
+                    ? { onOpen: (e) => select({ id: e.id }), openLabel: 'Open the night beside the list', selectedId: selected?.id }
+                    : { hrefFor: (e) => galleryHref(e.id, TAB) })}
                 />
               </NightBand>
             ) : null}
@@ -140,7 +145,7 @@ export default function Events() {
 const styles = StyleSheet.create({
   list: { flex: 1, backgroundColor: colors.navy },
   noEvent: { flex: 1, justifyContent: 'center', backgroundColor: colors.navy },
-  container: { paddingTop: space.md, paddingBottom: 140, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+  container: { paddingTop: space.md, paddingBottom: space.tabBarClearance, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   inner: { gap: space.xxxl },
   strips: { gap: space.md }
 });

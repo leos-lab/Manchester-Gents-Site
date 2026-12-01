@@ -9,7 +9,7 @@ import { Button } from '../../../src/components/Button';
 import { Field } from '../../../src/components/Form';
 import { Icon } from '../../../src/components/Icon';
 import { ListRow } from '../../../src/components/ListGroup';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
 
 // Add a gent: search members (and people not signed up yet) and add them to
@@ -221,10 +221,10 @@ export default function AddGuests() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy, paddingTop: space.lg, gap: space.md },
-  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 12 },
+  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: type.callout.fontSize, paddingHorizontal: space.lg, paddingVertical: space.md },
   list: { flex: 1, backgroundColor: colors.card, borderRadius: radius.lg },
   add: { color: colors.gold, fontWeight: '600' },
-  hint: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
+  hint: { ...type.subhead, color: colors.textMuted },
   button: { marginBottom: space.xl },
   paste: { minHeight: 160 }
 });

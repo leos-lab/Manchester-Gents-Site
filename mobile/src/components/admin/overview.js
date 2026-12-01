@@ -35,22 +35,36 @@ export function nightWhenLine(event, now = new Date()) {
   return `${dayLabel(event.startTime, now)}, ${clockTime(event.startTime)}${short ? `, at ${short}` : ''}`;
 }
 
-// "1 going", "34 of 40 going" (the admin events list's `confirmed`).
+// "1 going", "34 of 40 going" (the admin events list's `confirmed`), or
+// "Nobody going yet" rather than a bare 0.
 export function goingLabel(event) {
   const going = event?.confirmed ?? 0;
+  if (!going) return 'Nobody going yet';
   return event?.capacity ? `${going} of ${event.capacity} going` : `${going} going`;
+}
+
+// What a night without its own cover shows meanwhile, as the website admin
+// says it (app/admin/page.js). `cover` is src/lib/cover.js's result for it.
+export function coverNote(event, cover) {
+  if (event?.coverImageUrl) return null;
+  if (cover?.source === 'venue' && cover.from?.title) return `Using the cover from ${cover.from.title} until you choose one.`;
+  if (cover?.source === 'club') return 'Using the home page photo until you choose one.';
+  if (cover?.source === 'featured') return 'Using a featured photo until you choose one.';
+  return 'No cover yet.';
 }
 
 const isPast = (event, now) => new Date(event.startTime) < now;
 
 // A row in the Nights list: when and where, then how it stands.
-export function nightRowLines(event, now = new Date()) {
+//   cover  the night's resolved cover (src/lib/cover.js), for what it shows
+//          until one is chosen
+export function nightRowLines(event, now = new Date(), cover = null) {
   const going = event.confirmed ?? 0;
   const waiting = event.waitlisted ?? 0;
   let status;
   if (!event.published) status = 'A draft, so only admins can see it.';
   else if (isPast(event, now)) status = `${going} ${going === 1 ? 'was' : 'were'} going.`;
-  else status = `${goingLabel(event)}${waiting ? `, ${countWords(waiting)} waiting` : ''}.${event.coverImageUrl ? '' : ' No cover yet.'}`;
+  else status = `${goingLabel(event)}${waiting ? `, ${countWords(waiting)} waiting` : ''}.${event.coverImageUrl ? '' : ` ${coverNote(event, cover)}`}`;
   return lines(nightWhenLine(event, now), status);
 }
 
@@ -78,7 +92,8 @@ export function nightLine(event, phase, counts, { lastReminder = null, now = new
     const came = arrived ? `${arrived} came.` : `${going} ${going === 1 ? 'was' : 'were'} going.`;
     return `${came} Choose the best photos for the gallery and the next cover.`;
   }
-  const place = event.location ? ` at ${event.location.trim()}` : '';
+  // The sentence above already says the day, so this starts with the place.
+  const place = event.location ? `At ${event.location.trim()}. ` : '';
   const taken = event.capacity
     ? `${going} of ${event.capacity} places are taken`
     : going
@@ -88,7 +103,7 @@ export function nightLine(event, phase, counts, { lastReminder = null, now = new
   const reminders = lastReminder
     ? ` Reminders went out on ${dayLabel(lastReminder, now)}.`
     : ' Reminders haven’t gone out yet.';
-  return `${dayLabel(event.startTime, now)}${place}. ${taken}${waitingText}.${reminders}`;
+  return `${place}${taken}${waitingText}.${reminders}`;
 }
 
 // The cover's buttons for the night at the top: one gold button, then a link.
@@ -126,7 +141,8 @@ const firstWord = (name) => (name || '').trim().split(/\s+/)[0] || '';
 //   events    GET /api/v1/admin/events
 //   night     adminNight() result
 //   newMembers  the overview's newMembers (memberSince, referencePhotoUrl)
-export function needsYou({ reports, beta = [], events = [], night = null, newMembers = [], now = new Date() }) {
+//   coverOf   event -> its resolved cover, to say what it uses meanwhile
+export function needsYou({ reports, beta = [], events = [], night = null, newMembers = [], coverOf = null, now = new Date() }) {
   const todo = [];
 
   const items = reports?.items || [];
@@ -190,7 +206,14 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
 
   const uncovered = events.filter((e) => e.published && new Date(e.startTime) > now && !e.coverImageUrl);
   for (const e of uncovered.slice(0, 2)) {
-    todo.push({ key: `cover-${e.id}`, text: `${e.title} doesn’t have a cover yet.`, action: 'Choose a cover', href: `/admin/cover?eventId=${e.id}` });
+    const fallback = coverOf?.(e);
+    const from =
+      fallback?.source === 'venue' && fallback.from?.title
+        ? ` Until you choose one, it uses the cover from ${fallback.from.title}.`
+        : fallback?.source === 'club'
+          ? ' Until you choose one, it uses the home page photo.'
+          : '';
+    todo.push({ key: `cover-${e.id}`, text: `${e.title} doesn’t have a cover yet.${from}`, action: 'Choose a cover', href: `/admin/cover?eventId=${e.id}` });
   }
 
   const weekAgo = now.getTime() - 7 * DAY;
@@ -234,11 +257,11 @@ export function comingUp(events, night, now = new Date(), limit = 4) {
     .slice(0, limit);
 }
 
-export function comingUpLine(event, now = new Date()) {
+export function comingUpLine(event, now = new Date(), cover = null) {
   const short = venueShortName(event.location);
   const when = dayLabel(event.startTime, now);
   if (!event.published) return `${when}${short ? ` at ${short}` : ''}. A draft, so only admins can see it.`;
-  return `${when}${short ? ` at ${short}` : '. No venue yet'}. ${goingLabel(event)}.${event.coverImageUrl ? '' : ' No cover yet.'}`;
+  return `${when}${short ? ` at ${short}` : '. No venue yet'}. ${goingLabel(event)}.${event.coverImageUrl ? '' : ` ${coverNote(event, cover)}`}`;
 }
 
 // The night page's line under its name (as components/admin/NightHeader.js).
@@ -248,7 +271,7 @@ export function nightHeaderLine(event, counts, now = new Date()) {
   const { going = 0, waiting = 0, arrived = 0 } = counts || {};
   const parts = [];
   if (past) parts.push(arrived ? `${arrived} came` : `${going} ${going === 1 ? 'was' : 'were'} going`);
-  else parts.push(event.capacity ? `${going} of ${event.capacity} places taken` : `${going} going`);
+  else parts.push(event.capacity ? `${going} of ${event.capacity} places taken` : going ? `${going} going` : 'nobody going yet');
   if (waiting && !past) parts.push(`${countWords(waiting)} waiting`);
   return `${nightWhenLine(event, now)}. ${capitalise(parts.join(', '))}.${event.published ? '' : ' A draft, so only admins can see it.'}`;
 }

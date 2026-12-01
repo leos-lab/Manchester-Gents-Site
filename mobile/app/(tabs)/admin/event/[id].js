@@ -12,11 +12,12 @@ import { Avatar } from '../../../../src/components/Avatar';
 import { Button } from '../../../../src/components/Button';
 import { Content } from '../../../../src/components/Content';
 import { ListGroup, ListRow } from '../../../../src/components/ListGroup';
-import { CoverImage, coverOf } from '../../../../src/components/night/CoverImage';
+import { CoverImage } from '../../../../src/components/night/CoverImage';
+import { useCoverResolver } from '../../../../src/lib/useCovers';
 import { NightSentence } from '../../../../src/components/night/NightCover';
-import { lines, nightHeaderLine } from '../../../../src/components/admin/overview';
+import { coverNote, lines, nightHeaderLine } from '../../../../src/components/admin/overview';
 import { adminColors } from '../../../../src/components/admin/tokens';
-import { colors, radius, space } from '../../../../src/theme';
+import { colors, radius, space, type } from '../../../../src/theme';
 
 const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLED: 'Gave his place back' };
 
@@ -31,6 +32,7 @@ export default function AdminEvent() {
   const { width } = useWindowDimensions();
   const headerHeight = useHeaderHeight();
   const { data, refreshing, refresh, reload } = useLoader(() => api.admin.event(id));
+  const coverOf = useCoverResolver();
   const [busy, setBusy] = useState(false);
   const [titleBottom, setTitleBottom] = useState(null);
   const [scrolled, setScrolled] = useState(false);
@@ -172,7 +174,7 @@ export default function AdminEvent() {
           </View>
 
           {onTheNight ? (
-            <Button title={`Open the door list: ${doorCountLabel(door)}`} onPress={openDoor} />
+            <Button title={door.total ? `Open the door list: ${doorCountLabel(door)}` : 'Open the door list'} onPress={openDoor} />
           ) : (
             <Button title="Add a gent" onPress={addGent} />
           )}
@@ -189,18 +191,18 @@ export default function AdminEvent() {
             <ListRow
               symbol="photo.on.rectangle"
               title="The cover"
-              subtitle={event.coverImageUrl ? 'Chosen. Change the photo or where it’s cropped.' : 'No cover yet.'}
+              subtitle={event.coverImageUrl ? 'Chosen. Change the photo or where it’s cropped.' : coverNote(event, coverOf(event))}
               onPress={() => router.push({ pathname: '/admin/cover', params: { eventId: event.id } })}
             />
-            <ListRow symbol="square.and.arrow.up" title="Sharing" subtitle="The share card and promo photos." onPress={() => router.push(`/admin/share-card?eventId=${event.id}`)} />
+            <ListRow symbol="square.and.arrow.up" title="Sharing" subtitle="The link preview and promo photos." onPress={() => router.push(`/admin/share-card?eventId=${event.id}`)} />
             <ListRow symbol="photo.on.rectangle.angled" title="Photos" subtitle="Feature photos, choose the cover, hide photos." onPress={() => router.push(`/admin/photos?eventId=${event.id}`)} />
             {onTheNight ? null : <ListRow symbol="checkmark.circle" title="On the door" subtitle={doorCountLabel(door)} onPress={openDoor} />}
             <ListRow symbol="info.circle" title="Open the night’s page" subtitle="As members see it." onPress={() => router.push(`/event/${event.id}`)} />
             {event.published ? null : <ListRow symbol="megaphone" title="Publish" subtitle="Members can then see it and sign up." onPress={publish} />}
           </ListGroup>
 
-          <ListGroup title={`${going.length} going`} footer={going.length ? 'Tap a gent to see his details or take him off the list.' : undefined}>
-            {going.length ? going.map(guest) : <ListRow title="No one has said they’re coming yet." />}
+          <ListGroup title={going.length ? `${going.length} going` : 'No one’s going yet'} footer={going.length ? 'Tap a gent to see his details or take him off the list.' : undefined}>
+            {going.length ? going.map(guest) : <ListRow symbol="person.badge.plus" title="Add a gent to start the guest list" onPress={addGent} />}
           </ListGroup>
           {waitlist.length ? <ListGroup title={`${waitlist.length} waiting`}>{waitlist.map(guest)}</ListGroup> : null}
 
@@ -222,12 +224,12 @@ export default function AdminEvent() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.xl, paddingBottom: 140 },
+  content: { padding: space.lg, gap: space.xl, paddingBottom: space.tabBarClearance },
   card: { minHeight: 240, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.navyDeep, justifyContent: 'flex-end' },
   cardBody: { padding: space.xl, paddingTop: 96, gap: space.sm },
-  sub: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
+  sub: { ...type.subhead, color: colors.textMuted },
   reference: { width: 48, height: 48, borderRadius: radius.sm, borderCurve: 'continuous' },
   move: { backgroundColor: adminColors.goldWash, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },
   movePressed: { opacity: 0.7 },
-  moveText: { color: colors.gold, fontSize: 13, fontWeight: '600' }
+  moveText: { ...type.footnote, color: colors.gold, fontWeight: '600' }
 });

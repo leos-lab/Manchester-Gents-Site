@@ -14,8 +14,7 @@ import { Chip } from '../components/Chip';
 import { Content } from '../components/Content';
 import { Field } from '../components/Form';
 import { ListGroup, ListRow } from '../components/ListGroup';
-import { PhotoViewer } from '../components/PhotoViewer';
-import { colors, radius, space } from '../theme';
+import { colors, radius, space, type } from '../theme';
 
 const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLED: 'Gave his place back' };
 
@@ -30,7 +29,8 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
   const { data, refreshing, refresh, reload } = useLoader(() => api.admin.member(id));
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [viewing, setViewing] = useState(null); // { source, label }
+  // A photo full size: a full-screen route in the Admin tab (app/(tabs)/admin/photo.js).
+  const openPhoto = (params) => router.push({ pathname: '/admin/photo', params });
 
   if (!data) return <View style={styles.screen} />;
   const { member, events } = data;
@@ -154,7 +154,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             {member.referencePhotoUrl ? (
               <Pressable
                 style={styles.photoBlock}
-                onPress={() => setViewing({ source: privateImage(member.referenceFullUrl), label: 'Reference photo' })}
+                onPress={() => openPhoto({ src: member.referenceFullUrl, private: '1', label: `${member.name}’s reference photo` })}
                 accessibilityRole="imagebutton"
                 accessibilityLabel="Reference photo. Open full size"
               >
@@ -165,7 +165,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             <Pressable
               style={styles.photoBlock}
               disabled={!member.avatarUrl}
-              onPress={() => setViewing({ source: { uri: member.avatarUrl }, label: 'Profile photo' })}
+              onPress={() => openPhoto({ src: member.avatarUrl, private: '0', label: `${member.name}’s profile photo` })}
               accessibilityRole="imagebutton"
               accessibilityLabel={member.avatarUrl ? 'Profile photo. Open full size' : 'No profile photo'}
             >
@@ -173,7 +173,6 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
               <Text style={styles.caption}>{member.avatarUrl ? 'Profile photo' : 'No profile photo'}</Text>
             </Pressable>
           </View>
-          <PhotoViewer source={viewing?.source} label={viewing?.label} onClose={() => setViewing(null)} />
 
           <View style={styles.header}>
             <Text style={styles.name}>{member.name}</Text>
@@ -299,15 +298,15 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.xl, paddingBottom: 140 },
+  content: { padding: space.lg, gap: space.xl, paddingBottom: space.tabBarClearance },
   photos: { flexDirection: 'row', justifyContent: 'center', gap: space.xl },
   photoBlock: { alignItems: 'center', gap: space.sm },
   reference: { width: 96, height: 96, borderRadius: radius.md },
-  caption: { color: colors.textFaint, fontSize: 12 },
+  caption: { ...type.caption, color: colors.textFaint },
   header: { alignItems: 'center', gap: space.sm },
-  name: { color: colors.text, fontSize: 26, fontWeight: '600', textAlign: 'center' },
+  name: { ...type.title1, color: colors.text, fontWeight: '600', textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm },
-  bio: { color: colors.text, fontSize: 15, textAlign: 'center', lineHeight: 21 },
+  bio: { ...type.subhead, color: colors.text, textAlign: 'center' },
   form: { gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, padding: space.lg },
   row: { flexDirection: 'row', gap: space.md },
   flex: { flex: 1 },

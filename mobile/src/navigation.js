@@ -18,8 +18,18 @@ export const sheetOptions = {
   presentation: 'formSheet',
   sheetGrabberVisible: true,
   headerTransparent: false,
-  headerStyle: { backgroundColor: colors.navy }
+  headerStyle: { backgroundColor: colors.navy },
+  // Full cream and semibold, so a sheet's title never reads dim beside its
+  // navy Cancel button.
+  headerTitleStyle: { color: colors.text, fontWeight: '600' }
 };
+
+// A short sheet sized to what's in it (Before you come, Change password,
+// Report), instead of opening full height with an empty lower half. Its
+// root scroll view uses `fitSheet` so it takes its contents' height, and
+// scrolls once that's more than the screen allows.
+export const fitSheetOptions = { ...sheetOptions, sheetAllowedDetents: 'fitToContents' };
+export const fitSheet = { flexGrow: 0, flexShrink: 1, backgroundColor: colors.navy };
 
 // A conversation (an inverted list with a composer): a solid header, so
 // nothing scrolls under it, and no scroll-edge effects (with the list

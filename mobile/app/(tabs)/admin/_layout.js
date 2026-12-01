@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { stackScreenOptions, sheetOptions } from '../../../src/navigation';
+import { colors } from '../../../src/theme';
 
 // Opening an admin screen from elsewhere (a notification, a push) keeps the
 // Admin home beneath it, so there's always a back button.
@@ -26,6 +27,13 @@ export default function AdminStack() {
       <Stack.Screen name="beta" options={{ title: 'App access' }} />
       <Stack.Screen name="reminders" options={{ title: 'Reminders' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      {/* A member's photo full size (src/screens/AdminMember.js). */}
+      <Stack.Screen
+        name="photo"
+        options={{ presentation: 'fullScreenModal', title: '', headerTransparent: true, contentStyle: { backgroundColor: colors.black } }}
+      />
+      {/* The bell's inbox, inside the tab (N10). */}
+      <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
     </Stack>
   );
 }

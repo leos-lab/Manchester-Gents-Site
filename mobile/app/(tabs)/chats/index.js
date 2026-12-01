@@ -47,7 +47,7 @@ export default function Chats() {
   // back (src/lib/duo.js).
   const split = useSplit();
   const [selected, select] = useSelection('chats');
-  const chatHref = (s) => ({ pathname: '/chat/[roomId]', params: { roomId: s.roomId, pane: 'chats' } });
+  const chatHref = (s) => ({ pathname: '/chats/chat/[roomId]', params: { roomId: s.roomId, pane: 'chats' } });
   useFoldToStack({ split, selected, href: chatHref });
   const openRoom = (roomId) => {
     select({ roomId });
@@ -70,7 +70,7 @@ export default function Chats() {
       {(gutter) => (
         <FlatList
           ref={kept.ref}
-          onScroll={kept.onScroll}
+          {...kept.scrollProps}
           scrollEventThrottle={32}
           style={styles.list}
           contentInsetAdjustmentBehavior="automatic"
@@ -259,7 +259,7 @@ function RoomRow({ room, night, selected, ...press }) {
 }
 
 const styles = StyleSheet.create({
-  roundThumb: { borderRadius: 27 },
+  roundThumb: { borderRadius: radius.pill },
   newMessage: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -299,6 +299,6 @@ const styles = StyleSheet.create({
   time: { ...type.footnote, color: colors.textFaint, fontVariant: ['tabular-nums'] },
   preview: { ...type.subhead, color: colors.textMuted, flexShrink: 1 },
   previewUnread: { color: colors.text },
-  badge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  badge: { minWidth: 22, height: 22, borderRadius: radius.pill, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   badgeText: { ...type.caption, color: colors.navy, fontWeight: '700', fontVariant: ['tabular-nums'] }
 });

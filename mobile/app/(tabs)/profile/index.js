@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { REFERENCE_PHOTO_TEXT } from '../../../src/lib/copy';
 import { Alert, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
@@ -23,6 +24,7 @@ import { nightsCount, nightWhere, photosLine, placesLine, rsvpStatus, shelfDate 
 import { loadEvenings } from '../../../src/lib/evenings';
 import { useNights } from '../../../src/lib/useNights';
 import { confirmGiveBack, galleryHref, useNightActions } from '../../../src/lib/useNightActions';
+import { useNightsChanged } from '../../../src/lib/nightEvents';
 import { useGutter } from '../../../src/lib/layout';
 import { colors, space, MAX_CONTENT_WIDTH } from '../../../src/theme';
 
@@ -93,6 +95,7 @@ function ProfileScreen() {
   useEffect(() => {
     loadNext();
   }, [loadNext]);
+  useNightsChanged(loadNext);
 
   const pickAvatar = async (source) => {
     const options = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85, ...COMPATIBLE_PHOTOS };
@@ -175,15 +178,16 @@ function ProfileScreen() {
     const alsoGoing = others.length ? ` ${others.length === 1 ? others[0] : `${others.slice(0, -1).join(', ')} and ${others[others.length - 1]}`} ${others.length === 1 ? 'is' : 'are'} going too.` : '';
     sub = `${nightWhere(booked, now)}.${alsoGoing}`;
     actions = [
-      ...(detail?.canChat ? [{ key: 'chat', label: 'Open the event chat' }] : []),
+      ...(detail?.canChat ? [{ key: 'chat', label: 'Open the night’s chat' }] : []),
       { key: 'night', label: 'See the night' }
     ];
   } else if (open) {
-    sentence = 'Nothing planned yet.';
+    // The website dashboard's words for the same state (Low 11).
+    sentence = 'No nights on your list yet.';
     sub = `${open.title} is ${nightWhere(open, now)}.${placesLine(open) ? ` ${placesLine(open)}.` : ''}`;
     actions = [{ key: 'night', label: 'Count me in' }];
   } else {
-    sentence = 'Nothing planned yet.';
+    sentence = 'No nights on your list yet.';
     sub = 'The next night is on its way. We’ll let you know as soon as it’s announced.';
   }
 
@@ -221,11 +225,47 @@ function ProfileScreen() {
           />
         }
       >
+        {/* You first (finding 9): your photo and name at the top, so Profile
+            never opens looking like Home; your next night comes after. */}
+        <View style={[styles.identity, gutter, { paddingTop: headerHeight + space.lg }]}>
+          <View style={styles.me}>
+            <Pressable onPress={changeAvatar} disabled={uploading} accessibilityRole="button" accessibilityLabel="Change your photo" style={styles.meAvatar}>
+              <Avatar name={user.name} uri={user.avatarUrl} size={wide ? 112 : 88} ring />
+              <ThemedText variant="footnote" tone="gold" weight="600">
+                {uploading ? 'Uploading…' : user.avatarUrl ? 'Change' : 'Add a photo'}
+              </ThemedText>
+            </Pressable>
+            <View style={styles.meText}>
+              <ThemedText variant="title1" accessibilityRole="header">
+                {user.name}
+              </ThemedText>
+              {user.memberSince ? <ThemedText variant="subhead" tone="muted">A member since {memberSince(user.memberSince)}.</ThemedText> : null}
+              {user.bio ? <ThemedText variant="callout">{user.bio}</ThemedText> : <ThemedText variant="subhead" tone="muted">No bio yet.</ThemedText>}
+              {user.instagram ? (
+                <ThemedText variant="subhead" tone="muted">
+                  On Instagram as{' '}
+                  <ThemedText variant="subhead" tone="gold" weight="600" onPress={() => openInstagram(user.instagram)} accessibilityRole="link">
+                    @{user.instagram.handle}
+                  </ThemedText>
+                </ThemedText>
+              ) : null}
+            </View>
+          </View>
+          <View style={styles.buttons}>
+            <Button title="Edit photo and bio" variant="outline" size="sm" onPress={() => router.push('/edit-profile')} style={styles.start} />
+            <Button title="See your profile as others do" variant="ghost" size="sm" onPress={() => router.push(`/profile/member/${user.id}`)} style={styles.start} />
+          </View>
+        </View>
+
+        <View style={[styles.nextTitle, gutter]}>
+          <ThemedText variant="title2" accessibilityRole="header">
+            Your next night
+          </ThemedText>
+        </View>
         <NightCover
           event={night || { id: user.id }}
           width={win.width}
-          height={Math.round(Math.max(340, Math.min(win.height * 0.46, 480)))}
-          topInset={headerHeight}
+          height={Math.round(Math.max(300, Math.min(win.height * 0.38, 420)))}
           aside={
             status === 'CONFIRMED' ? (
               <CoverAside title="You’re going" text="You’ll also leave the night’s chat if you give your place back." link={giveBack(true)} align={wide ? 'right' : 'left'} />
@@ -250,15 +290,15 @@ function ProfileScreen() {
                   : 'Once you’ve been to a night, the gents you met there will be here.'
             }
             action={met.length ? 'See all' : 'Find a member'}
-            onAction={() => router.push(met.length ? '/members?filter=met' : '/members')}
+            onAction={() => router.push(met.length ? '/profile/members?filter=met' : '/profile/members')}
           >
             {met.length ? (
               <Faces
                 people={met.map((g) => ({ ...g.member, note: nightsCount(g.nights) }))}
                 total={metCount}
                 max={wide ? 12 : 8}
-                onPress={(p) => router.push(`/member/${p.id}`)}
-                onMore={() => router.push('/members?filter=met')}
+                onPress={(p) => router.push(`/profile/member/${p.id}`)}
+                onMore={() => router.push('/profile/members?filter=met')}
               />
             ) : null}
           </NightBand>
@@ -274,33 +314,6 @@ function ProfileScreen() {
             </NightBand>
           ) : null}
 
-          <Section title="Your photo and bio" sub="Members see these on your profile and next to your messages.">
-            <View style={styles.me}>
-              <Pressable onPress={changeAvatar} disabled={uploading} accessibilityRole="button" accessibilityLabel="Change your photo" style={styles.meAvatar}>
-                <Avatar name={user.name} uri={user.avatarUrl} size={88} ring />
-                <ThemedText variant="footnote" tone="gold" weight="600">
-                  {uploading ? 'Uploading…' : user.avatarUrl ? 'Change' : 'Add a photo'}
-                </ThemedText>
-              </Pressable>
-              <View style={styles.meText}>
-                <ThemedText variant="title3">{user.name}</ThemedText>
-                {user.memberSince ? <ThemedText variant="subhead" tone="muted">A member since {memberSince(user.memberSince)}.</ThemedText> : null}
-                {user.bio ? <ThemedText variant="callout">{user.bio}</ThemedText> : <ThemedText variant="subhead" tone="muted">No bio yet.</ThemedText>}
-                {user.instagram ? (
-                  <ThemedText variant="subhead" tone="muted">
-                    On Instagram as{' '}
-                    <ThemedText variant="subhead" tone="gold" weight="600" onPress={() => openInstagram(user.instagram)} accessibilityRole="link">
-                      @{user.instagram.handle}
-                    </ThemedText>
-                  </ThemedText>
-                ) : null}
-              </View>
-            </View>
-            <View style={styles.buttons}>
-              <Button title="Edit photo and bio" variant="outline" size="sm" onPress={() => router.push('/edit-profile')} style={styles.start} />
-              <Button title="See your profile" variant="ghost" size="sm" onPress={() => router.push(`/member/${user.id}`)} style={styles.start} />
-            </View>
-          </Section>
 
           <Section title="Private details" sub="Only the organisers see these, to reach you about a night.">
             <Detail label="Name" value={[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name} onChange={() => router.push('/edit-profile')} />
@@ -309,7 +322,7 @@ function ProfileScreen() {
             <Detail label="Other way to reach you" value={user.preferredContactMethod || 'Not added'} onChange={() => router.push('/edit-profile')} />
             <Detail
               label="Reference photo"
-              value="A clear photo that shows your face, or something that makes you easy to recognise. Only the team sees it."
+              value={REFERENCE_PHOTO_TEXT}
               action="Replace"
               onChange={() => router.push('/edit-profile')}
             />
@@ -326,10 +339,10 @@ function ProfileScreen() {
             </ThemedText>
           </Section>
 
-          <Section title="Community terms" sub="What every member agrees to, so the nights and the chats stay welcoming.">
+          <Section title="Community guidelines" sub="What every member agrees to, so the nights and the chats stay welcoming.">
             {user.termsAgreed === false ? (
               <>
-                <ThemedText variant="callout">The terms have changed since you last agreed. Please read them before your next night.</ThemedText>
+                <ThemedText variant="callout">The guidelines have changed since you last agreed. Please read them before your next night.</ThemedText>
                 <Button title="Read and agree" size="sm" onPress={() => router.push('/info/guidelines?accept=1')} style={styles.start} />
               </>
             ) : (
@@ -346,7 +359,12 @@ function ProfileScreen() {
             <View style={styles.setting}>
               <NativeSwitch label="Emails about nights and club news" value={emailNews} onValueChange={changeEmailNews} disabled={savingEmail} />
               <ThemedText variant="footnote" tone="muted">
-                New nights, reminders before the ones you’re going to, and the odd bit of club news. Account emails, like password resets, always come.
+                {/* The website's words (components/profile/AccountSettings.js). Off stops
+                    announcements and "haven't replied yet" reminders; reminders for
+                    nights you're going to and account emails still come. */}
+                {emailNews
+                  ? 'New nights, reminders and news. Emails about your account and the nights you’re going to always arrive.'
+                  : 'Off. You’ll still get emails about your account and the nights you’re going to.'}
               </ThemedText>
             </View>
             <View style={styles.rows}>
@@ -424,12 +442,14 @@ function Row({ label, symbol, danger = false, onPress }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  scroll: { paddingBottom: 140 },
+  scroll: { paddingBottom: space.tabBarClearance },
   content: { gap: space.xxxl, paddingTop: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center' },
   flex: { flex: 1 },
   section: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline, paddingTop: 28, gap: space.xs + space.xxs },
   sectionSub: { lineHeight: 22 },
   sectionBody: { marginTop: space.md, gap: space.md },
+  identity: { gap: space.lg, paddingBottom: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center' },
+  nextTitle: { width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center', paddingBottom: space.sm },
   me: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
   meAvatar: { alignItems: 'center', gap: space.xs + space.xxs },
   meText: { flex: 1, gap: space.xs + space.xxs },
