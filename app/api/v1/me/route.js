@@ -154,6 +154,10 @@ export const DELETE = v1(async ({ request, user }) => {
   if (!account || !password || !(await verifyPassword(password, account.passwordHash))) {
     throw new ApiError('Enter your password to delete your account.', 403);
   }
+  // The club always keeps at least one admin.
+  if (user.role === 'ADMIN' && (await prisma.user.count({ where: { role: 'ADMIN' } })) <= 1) {
+    throw new ApiError('You’re the only admin. Make someone else an admin before you delete your account.', 409);
+  }
   await deleteAllMemberPhotos(user.id).catch((error) => {
     console.error('Deleting member photos failed', error);
     throw new ApiError('Could not delete your photos just now. Please try again.', 503);

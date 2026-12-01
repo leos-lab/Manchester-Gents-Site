@@ -1,6 +1,6 @@
+import { getSession } from '@/lib/session';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import Avatar from '@/components/ui/Avatar';
@@ -9,7 +9,6 @@ import SearchField from '@/components/ui/SearchField';
 import EmptyState from '@/components/ui/EmptyState';
 import { NightSentence } from '@/components/night';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, nightsAttendedCounts } from '@/lib/memberNights';
 import { nightName } from '@/lib/tonight';
@@ -37,7 +36,7 @@ function href(params) {
 // gents you've met, or who's going to the next night.
 export default async function MembersPage(props) {
   const searchParams = await props.searchParams;
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   if (!session?.user) redirect('/login?redirect=/members');
   const me = session.user.id;
   const now = new Date();

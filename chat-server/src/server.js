@@ -41,6 +41,7 @@ async function listen() {
       else if (payload.type === 'message_created') hub.onMessageCreated(payload).catch((e) => console.error(e));
       else if (payload.type === 'room_changed') hub.onRoomChanged(payload);
       else if (payload.type === 'user_changed') hub.onUserChanged(payload).catch((e) => console.error(e));
+      else if (payload.type === 'session_version_changed') hub.onSessionVersionChanged();
     } catch (e) {
       console.error('bad notification', e);
     }

@@ -6,7 +6,8 @@ import AdminModeProvider from '@/components/AdminModeProvider';
 
 export default function Providers({ children }) {
   return (
-    <SessionProvider>
+    // No refetch on window focus: every page load already reads the session.
+    <SessionProvider refetchOnWindowFocus={false}>
       <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
         <AdminModeProvider>{children}</AdminModeProvider>
       </ThemeProvider>

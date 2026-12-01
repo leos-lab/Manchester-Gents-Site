@@ -1,7 +1,6 @@
+import { getSession } from '@/lib/session';
 import { notFound } from 'next/navigation';
-import { getServerSession } from 'next-auth';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionHeading from '@/components/ui/SectionHeading';
 import PersonLine from '@/components/ui/PersonLine';
@@ -58,7 +57,7 @@ async function getMember(identifier) {
 
 export default async function MemberDetailPage(props) {
   const params = await props.params;
-  const [member, session, notice] = await Promise.all([getMember(params.handle), getServerSession(authOptions), getPhotoNoticeConfig()]);
+  const [member, session, notice] = await Promise.all([getMember(params.handle), getSession(), getPhotoNoticeConfig()]);
   if (!member) notFound();
   const now = new Date();
   const person = personFor(member);

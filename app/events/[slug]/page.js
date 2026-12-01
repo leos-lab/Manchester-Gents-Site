@@ -1,5 +1,5 @@
+import { getSession } from '@/lib/session';
 import Link from 'next/link';
-import { getServerSession } from 'next-auth';
 import { notFound } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
@@ -7,7 +7,6 @@ import EventSignupButton from '@/components/EventSignupButton';
 import { Cover, CoverAside, FaceStack, Faces, NightPanel, NightSentence, Timeline } from '@/components/night';
 import GalleryGrid from '@/components/ui/GalleryGrid';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { coverForEvent } from '@/lib/covers';
 import { clockTime, londonParts, nightDateLabel, nightPhase, venueShortName } from '@/lib/tonight';
@@ -90,7 +89,7 @@ export async function generateMetadata(props) {
 
 export default async function EventDetailPage(props) {
   const params = await props.params;
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   const event = await getEvent(params.slug);
 
   if (!event || !event.published) {

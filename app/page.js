@@ -1,4 +1,4 @@
-import { getServerSession } from 'next-auth';
+import { getSession } from '@/lib/session';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import { Cover, CoverAside, Faces, NightBand, NightSentence } from '@/components/night';
@@ -7,7 +7,6 @@ import { galleryEvents } from '@/lib/adminGallery';
 import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { AdminModeOnly, AdminModeProvider, EditButton } from '@/components/home/HomeAdmin';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
 import { coversForEvents } from '@/lib/covers';
 import { londonParts, nightDateLabel } from '@/lib/tonight';
 import MomentCover from './events/_components/MomentCover';
@@ -68,7 +67,7 @@ function seasonItem(event, status) {
 
 export default async function HomePage() {
   const now = new Date();
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   const signedIn = Boolean(session?.user);
   const isAdmin = session?.user?.role === 'ADMIN';
   const [data, home] = await Promise.all([getHomeData(session, now), getHomeContent()]);

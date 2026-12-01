@@ -1,11 +1,10 @@
+import { getSession } from '@/lib/session';
 import { notFound, redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import Avatar from '@/components/ui/Avatar';
 import { Cover, CoverShelf } from '@/components/night';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
 import { coversForEvents } from '@/lib/covers';
 import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib/publicProfile';
 import { londonParts, nightName, nightShortDate, numberWords, venueShortName } from '@/lib/tonight';
@@ -53,7 +52,7 @@ function togetherLine(name, count, upcoming) {
 // last night you shared. Only public fields (lib/publicProfile.js).
 export default async function MemberPage(props) {
   const params = await props.params;
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   if (!session?.user) redirect(`/login?redirect=${encodeURIComponent(`/members/${params.id}`)}`);
 
   const user = await prisma.user.findFirst({ where: { id: params.id, isPlaceholder: false }, select: PUBLIC_MEMBER_SELECT });

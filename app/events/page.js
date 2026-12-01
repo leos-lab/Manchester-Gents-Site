@@ -1,9 +1,8 @@
-import { getServerSession } from 'next-auth';
+import { getSession } from '@/lib/session';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import { Cover, CoverShelf, NightBand, NightSentence, NightStrip, NightStrips } from '@/components/night';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
 import { coversForEvents } from '@/lib/covers';
 import { nightDateLabel, nightShortDate, londonParts, venueShortName } from '@/lib/tonight';
 import MomentCover from './_components/MomentCover';
@@ -62,7 +61,7 @@ function stripStatus(event, status, now) {
 
 export default async function EventsPage() {
   const now = new Date();
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   const signedIn = Boolean(session?.user);
   const data = await getNights(session, now);
   const { upcoming, past, night, statuses } = data;

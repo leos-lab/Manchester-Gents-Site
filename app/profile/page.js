@@ -1,11 +1,10 @@
+import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import PageHeader from '@/components/ui/PageHeader';
 import Note from '@/components/ui/Note';
 import TextLink from '@/components/ui/TextLink';
-import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import ProfileHeader from '@/components/profile/ProfileHeader';
 import ProfileDetails from '@/components/profile/ProfileDetails';
@@ -26,7 +25,7 @@ const iso = (date) => (date ? date.toISOString() : null);
 // Profile and settings: one calm column. Each section says who sees it.
 export default async function ProfilePage(props) {
   const searchParams = await props.searchParams;
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   if (!session?.user?.id) {
     redirect(`/login?redirect=${encodeURIComponent('/profile')}`);
   }

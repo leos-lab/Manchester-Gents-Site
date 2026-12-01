@@ -1,6 +1,5 @@
+import { getSession } from '@/lib/session';
 import Link from 'next/link';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
 import { navCounts } from '@/lib/adminData';
 import { AdminSideNav, AdminTabBar } from './AdminNav';
 import styles from './AdminShell.module.css';
@@ -10,7 +9,7 @@ import styles from './AdminShell.module.css';
 // a bottom bar on a phone (Tonight, Door, Chat, More). Callers check the
 // visitor is an admin first.
 export default async function AdminShell({ children }) {
-  const [session, counts] = await Promise.all([getServerSession(authOptions), navCounts()]);
+  const [session, counts] = await Promise.all([getSession(), navCounts()]);
   const name = session?.user?.preferredName || session?.user?.firstName || session?.user?.name || null;
   return (
     <div className={styles.shell}>

@@ -1,13 +1,12 @@
+import { getSession } from '@/lib/session';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import { Cover } from '@/components/night';
 import PageHeader from '@/components/ui/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
 import { coversForEvents } from '@/lib/covers';
 import { clockTime, londonParts, nightDateLabel, numberWords, venueShortName } from '@/lib/tonight';
 import styles from './page.module.css';
@@ -62,7 +61,7 @@ function headline(unread, now) {
 // everything else. Opening it marks everything read; a gold dot marks what
 // was new on this visit.
 export default async function NotificationsPage() {
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   if (!session?.user?.id) redirect('/login?redirect=/notifications');
   const now = new Date();
   const all = await prisma.notification.findMany({

@@ -41,8 +41,12 @@ const allowedOriginsEnv = Array.from(new Set([primaryOrigin, ...(parsedOrigins.l
 // Ensure NextAuth sees a single canonical host (helps when NEXTAUTH_URL is comma-separated)
 process.env.NEXTAUTH_URL = primaryOrigin;
 
+// Kept in CommonJS form for next.config.js; see lib/securityHeaders.js.
+const { SECURITY_HEADERS } = require('./lib/securityHeaders.cjs');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
   // Only loaded on Cloudflare Workers (lib/email.js); it imports cloudflare:sockets.
   serverExternalPackages: ['worker-mailer'],
   experimental: {
@@ -54,6 +58,9 @@ const nextConfig = {
   // Test copies (dev, UAT, *.workers.dev) must not be indexed by search engines.
   async headers() {
     return [
+      { source: '/:path*', headers: SECURITY_HEADERS },
+      // Hashed build files never change.
+      { source: '/_next/static/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
       {
         source: '/:path*',
         has: [{ type: 'host', value: '(dev|uat)\\..*|.*\\.workers\\.dev' }],

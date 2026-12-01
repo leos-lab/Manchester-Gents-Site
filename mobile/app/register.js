@@ -50,7 +50,7 @@ export default function Register() {
       if (!form.lastName.trim()) e.lastName = 'Please provide your last name.';
       if (!form.shareFirstName && !form.preferredName.trim()) e.preferredName = 'Add the name you’d like members to see.';
       if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Enter a valid email address.';
-      if (form.password.length < 6) e.password = 'Use at least 6 characters.';
+      if (form.password.length < 8) e.password = 'Use at least 8 characters.';
     }
     if (step === 1) {
       if (form.hasInstagram && !HANDLE.test(form.instagramHandle.trim().replace(/^@/, ''))) {

@@ -54,7 +54,10 @@ export function api(baseUrl, token) {
 export async function login(baseUrl, identifier, password) {
   const { status, json } = await api(baseUrl)('POST', '/api/v1/auth/login', { identifier, password });
   if (status !== 200) throw new Error(`login ${identifier} → ${status} ${json?.error || ''}`);
-  return json; // { token, user, chatUrl }
+  // Like the app: chat takes a 1-hour chat token, not the sign-in token.
+  const chat = await api(baseUrl, json.token)('GET', '/api/v1/chat/token');
+  json.chatToken = chat.json?.token || null;
+  return json; // { token, chatToken, user, chatUrl }
 }
 
 // Minimal chat client: every reply/push is kept in `inbox`; `waitFor` resolves

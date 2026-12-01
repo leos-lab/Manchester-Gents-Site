@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { ChatClient } from '../lib/chatClient';
 import { useAuth } from './AuthContext';
+import { api, ApiError } from '../lib/api';
 
 const ChatContext = createContext(null);
 
@@ -26,7 +27,21 @@ export function ChatProvider({ children }) {
 
   useEffect(() => {
     if (!token || !chatUrl) return undefined;
-    const c = new ChatClient({ url: chatUrl, getToken: async () => token });
+    // Chat tokens last an hour; fetch a fresh one when this one is nearly up.
+    let cached = null;
+    const getToken = async () => {
+      if (cached && cached.until > Date.now()) return cached.token;
+      try {
+        const reply = await api.chatToken();
+        cached = { token: reply.token, until: Date.now() + 50 * 60 * 1000 };
+        return reply.token;
+      } catch (error) {
+        // Signed out (401) ends the session; anything else is a network blip.
+        if (error instanceof ApiError && error.status === 401) return null;
+        throw error;
+      }
+    };
+    const c = new ChatClient({ url: chatUrl, getToken });
     clientRef.current = c;
     setClient(c);
     const offs = [

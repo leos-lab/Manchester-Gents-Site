@@ -51,7 +51,7 @@ async function setup() {
   const connect = async (userId, sv = '7') => {
     const c = fakeConn();
     hub.attach(c);
-    await hub.handle(c, JSON.stringify({ type: 'auth', token: signChatToken({ sub: userId, sv }, SECRET, 60) }));
+    await hub.handle(c, JSON.stringify({ type: 'auth', token: signChatToken({ sub: userId, sv, kind: 'chat' }, SECRET, 60) }));
     return c;
   };
   const say = (c, msg) => hub.handle(c, JSON.stringify(msg));
@@ -64,6 +64,14 @@ test('tokens: valid, tampered and expired', () => {
   assert.equal(verifyChatToken(t + 'x', SECRET), null);
   assert.equal(verifyChatToken(t, 'other'), null);
   assert.equal(verifyChatToken(signChatToken({ sub: 'u' }, SECRET, -5), SECRET), null);
+});
+
+test('auth takes chat tokens only, not the app sign-in token', async () => {
+  const { hub } = await setup();
+  const c = fakeConn();
+  hub.attach(c);
+  await hub.handle(c, JSON.stringify({ type: 'auth', token: signChatToken({ sub: 'alex', sv: '7', kind: 'app' }, SECRET, 60) }));
+  assert.equal(c.last('error').code, 'bad_token');
 });
 
 test('auth rejects an old session version', async () => {
@@ -273,6 +281,9 @@ test('locations and private photos in DMs', async () => {
   await say(alex, { type: 'send', roomId, clientId: 'p1', imageUrl: 'pinstripe:abc123' });
   assert.equal(alex.last('sent').message.kind, 'IMAGE');
   await say(alex, { type: 'send', roomId, clientId: 'p2', imageUrl: 'javascript:alert(1)' });
+  assert.equal(alex.last('error').code, 'empty');
+  // Only uploaded photos: no images (or tracking pixels) from other sites.
+  await say(alex, { type: 'send', roomId, clientId: 'p3', imageUrl: 'https://tracker.example/pixel.gif' });
   assert.equal(alex.last('error').code, 'empty');
 });
 

@@ -1,5 +1,4 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getSession } from '@/lib/session';
 import prisma from '@/lib/prisma';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { photographyNotice } from '@/lib/consentContent';
@@ -7,6 +6,7 @@ import LongformPage, { LongformActions, LongformNote } from '@/components/longfo
 import { recentNightCover } from '@/components/longform/recentCover';
 import AgreeButton from './AgreeButton';
 import styles from './page.module.css';
+import { safeNext } from '@/lib/safeNext';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +17,6 @@ export const metadata = {
 const longDate = (value) =>
   value ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' }).format(new Date(value)) : null;
 
-// Only paths on this site, so ?next= can't send anyone elsewhere.
-const safeNext = (value) => (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/');
 
 // The photography notice. Signed-in members whose agreement is missing or
 // older than the notice (PhotoNoticeConfig.updatedAt) are sent here by the
@@ -27,7 +25,7 @@ const safeNext = (value) => (typeof value === 'string' && value.startsWith('/') 
 export default async function PhotoNoticePage(props) {
   const searchParams = await props.searchParams;
   const next = safeNext(searchParams?.next);
-  const [session, config, cover] = await Promise.all([getServerSession(authOptions), getPhotoNoticeConfig(), recentNightCover()]);
+  const [session, config, cover] = await Promise.all([getSession(), getPhotoNoticeConfig(), recentNightCover()]);
 
   let agreedAt = null;
   if (session?.user?.id) {

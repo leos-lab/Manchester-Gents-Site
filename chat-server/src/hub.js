@@ -106,8 +106,10 @@ export class ChatHub {
   }
 
   async auth(conn, req) {
+    // Chat tokens only (1 hour, from the website's /api/v1/chat/token). The
+    // app's long sign-in token is signed with a key this server doesn't hold.
     const claims = verifyChatToken(req.token, this.secret);
-    if (!claims) return this.fail(conn, req, 'bad_token', 'Sign in again.');
+    if (!claims || claims.kind !== 'chat') return this.fail(conn, req, 'bad_token', 'Sign in again.');
     const [user, version] = await Promise.all([
       this.store.getUser(claims.sub),
       this.store.getSessionVersion()
@@ -118,6 +120,8 @@ export class ChatHub {
       return this.fail(conn, req, 'bad_token', 'Sign in again.');
     }
     conn.state.user = user;
+    conn.state.uv = claims.uv ?? 0;
+    conn.state.sv = claims.sv;
     conn.state.blocked = new Set(await this.store.blockedIds(user.id));
     this.reply(conn, req, {
       type: 'ready',
@@ -326,7 +330,7 @@ export class ChatHub {
     // Photos are uploaded through the website first (stored privately on
     // Pinstripe as "pinstripe:<id>"; only people in the chat can load them).
     const imageUrl =
-      typeof req.imageUrl === 'string' && /^(https:\/\/|pinstripe:[A-Za-z0-9_-]+$)/.test(req.imageUrl) ? req.imageUrl : null;
+      typeof req.imageUrl === 'string' && /^pinstripe:[A-Za-z0-9_-]+$/.test(req.imageUrl) ? req.imageUrl : null;
     const location = parseLocation(req.location);
     if (!body && !imageUrl && !location) return this.fail(conn, req, 'empty', 'Message is empty.');
     if (body.length > MAX_BODY) return this.fail(conn, req, 'too_long', `Keep it under ${MAX_BODY} characters.`);
@@ -480,13 +484,16 @@ export class ChatHub {
     const conns = [...this.conns].filter((c) => c.state.user?.id === userId);
     if (!conns.length) return;
     const user = await this.store.getUser(userId);
-    if (!user) {
-      conns.forEach((c) => c.close());
-      return;
-    }
+    // Removed, or signed out everywhere (password reset): close their sockets.
     conns.forEach((c) => {
-      c.state.user = user;
+      if (!user || (user.sessionVersion ?? 0) !== (c.state.uv ?? 0)) c.close();
+      else c.state.user = user;
     });
+  }
+
+  // "Log everyone out" on the website: every socket has to sign in again.
+  onSessionVersionChanged() {
+    [...this.conns].forEach((c) => c.state.user && c.close());
   }
 
   // Called from Postgres NOTIFY when an RSVP is created, cancelled or removed.

@@ -94,7 +94,7 @@ test('event detail hides who is going until you RSVP', { skip }, async () => {
 });
 
 test('chat: no access to an event chat before RSVPing', { skip }, async () => {
-  ctx.chatB = await connectChat(ctx.b.chatUrl, ctx.b.token);
+  ctx.chatB = await connectChat(ctx.b.chatUrl, ctx.b.chatToken);
   const reply = await ctx.chatB.request({ type: 'join', eventId: ctx.event.id });
   assert.equal(reply.type, 'error');
   assert.equal(reply.code, 'forbidden');
@@ -121,7 +121,7 @@ test('RSVP: both members go; attendees and chat open up', { skip }, async () => 
 });
 
 test('event chat: live message, typing, no duplicate on retry, history, read', { skip }, async () => {
-  ctx.chatA = await connectChat(ctx.a.chatUrl, ctx.a.token);
+  ctx.chatA = await connectChat(ctx.a.chatUrl, ctx.a.chatToken);
   const ja = await ctx.chatA.request({ type: 'join', eventId: ctx.event.id });
   assert.equal(ja.type, 'joined', ja.message);
   assert.equal(ja.canPost, true);

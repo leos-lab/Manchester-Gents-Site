@@ -13,6 +13,9 @@ cd "$(dirname "$0")/.."
 ACTION=${1:?build|deploy}; STAGE=${2:?dev|uat|prod}
 ENV_FILE="cloudflare/$STAGE.build.env"
 [ -f "$ENV_FILE" ] || { echo "No $ENV_FILE" >&2; exit 1; }
+if [ "$STAGE" = prod ] && grep -q '"HYPERDRIVE_ID_PROD"' wrangler.jsonc; then
+  echo "wrangler.jsonc still has the HYPERDRIVE_ID_PROD placeholder: create the prod Hyperdrive config first." >&2; exit 1
+fi
 if [ -n "$(git status --porcelain)" ] && [ "${CF_ALLOW_DIRTY:-}" != 1 ]; then
   echo "Uncommitted changes: commit them first (or CF_ALLOW_DIRTY=1 for a local test build)." >&2
   git status --short >&2; exit 1

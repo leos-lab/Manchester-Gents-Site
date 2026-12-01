@@ -19,6 +19,7 @@ import StepProgress from './ui/StepProgress';
 import styles from './AuthForm.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
+import { safeNext } from '@/lib/safeNext';
 
 const goldButton = buttonClass({ variant: 'gold', block: true });
 const lineButton = buttonClass({ variant: 'line', block: true });
@@ -159,7 +160,7 @@ function buildRegisterPayload(formState) {
 function friendlyIssue(issue) {
   const field = issue.path[0];
   if (field === 'email' && issue.code !== 'custom') return 'Enter a valid email address.';
-  if (field === 'password' && issue.code === 'too_small') return 'Use at least 6 characters.';
+  if (field === 'password' && issue.code === 'too_small') return 'Use at least 8 characters.';
   if (field === 'instagramHandle' && issue.code === 'too_small') return 'Instagram username needs at least 2 characters.';
   return issue.message;
 }
@@ -315,7 +316,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
         password: data.password
       });
       resetAdminMode();
-      router.push(redirectTo || '/');
+      router.push(safeNext(redirectTo));
       router.refresh();
     } catch (err) {
       setFormError(err?.message && err.message !== 'Failed to fetch' ? err.message : 'Unable to create account. Check your connection and try again.');
@@ -471,7 +472,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           label="Password"
           type="password"
           autoComplete="new-password"
-          placeholder="At least 6 characters"
+          placeholder="At least 8 characters"
           value={formState.password}
           onChange={handleChange('password')}
           error={errorFor('password')}
@@ -646,10 +647,8 @@ function loginErrorMessage(error) {
   if (!error) return 'We couldn’t sign you in. Please try again.';
   if (/too many/i.test(error)) return RATE_LIMITED;
   switch (error) {
-    case 'Account not found.':
-      return 'We couldn’t find an account with that email or Instagram username.';
-    case 'Incorrect password.':
-      return 'That password isn’t right. Try again, or reset it below.';
+    case 'Your email, handle or password isn’t right.':
+      return 'Your email, Instagram username or password isn’t right. Try again, or reset your password below.';
     case 'Missing credentials.':
       return 'Please enter your email or Instagram username and your password.';
     case 'CredentialsSignin':
@@ -690,7 +689,7 @@ export function LoginForm({ redirectTo = '/', forgotLink = null }) {
         return;
       }
       resetAdminMode();
-      router.push(redirectTo || '/');
+      router.push(safeNext(redirectTo));
       router.refresh();
     } catch (err) {
       setError('We couldn’t sign you in right now. Please try again.');
@@ -986,7 +985,7 @@ export function ResetPasswordForm({ token = '' }) {
         id={`${uid}-password`}
         label="New password"
         type="password"
-        placeholder="At least 6 characters"
+        placeholder="At least 8 characters"
         value={formState.password}
         onChange={handleChange('password')}
         required

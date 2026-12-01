@@ -1,8 +1,7 @@
+import { getSession } from '@/lib/session';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import prisma from '@/lib/prisma';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
 import { notFound, redirect } from 'next/navigation';
 import { Cover, NightSentence } from '@/components/night';
 import { coverForEvent } from '@/lib/covers';
@@ -70,7 +69,7 @@ export async function generateMetadata(props) {
 
 export default async function EventPhotosPage(props) {
   const params = await props.params;
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   if (!session?.user) {
     redirect(`/login?redirect=${encodeURIComponent(`/events/${params.slug}/photos`)}`);
   }

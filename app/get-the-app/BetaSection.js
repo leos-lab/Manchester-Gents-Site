@@ -1,6 +1,5 @@
+import { getSession } from '@/lib/session';
 import Button, { ButtonRow } from '@/components/ui/Button';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import BetaRequestForm from './BetaRequestForm';
 import styles from './page.module.css';
@@ -12,7 +11,7 @@ const PHONE = { IOS: 'iPhone', ANDROID: 'Android' };
 // to join with the account's details filled in; once approved, the install
 // links. platform: 'IOS', 'ANDROID', or empty to let them choose.
 export default async function BetaSection({ platform = '', links }) {
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   const here = `/get-the-app${platform ? `/${platform === 'IOS' ? 'ios' : 'android'}` : ''}`;
 
   if (!session?.user?.id) {

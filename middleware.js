@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { requestHost, stageFromHost } from './lib/stage';
 import { maintenanceHtml, MAINTENANCE_TEXT } from './lib/maintenancePage';
+import { withSecurityHeaders } from './lib/securityHeaders';
 
 function parseDateToMs(value) {
   if (!value) return null;
@@ -53,54 +54,83 @@ const IS_PREVIEW = (process.env.VERCEL_ENV || process.env.NEXT_PUBLIC_VERCEL_ENV
 const FALLBACK_COMING_SOON_ENABLED = process.env.NEXT_PUBLIC_COMING_SOON !== 'false';
 const FALLBACK_DISABLE_AT_MS = parseDateToMs(process.env.NEXT_PUBLIC_COMING_SOON_DISABLE_AT);
 
-function getComingSoonState(req) {
-  return cachedSetting(req, 'coming-soon', () => loadComingSoonState(req));
+// One internal call (/api/gate) for all three settings. On Workers the reply
+// is also kept in the colo's cache for SETTINGS_TTL_MS, so a cold isolate
+// usually doesn't need to call back into the Worker at all.
+const GATE_CACHE_SECONDS = SETTINGS_TTL_MS / 1000;
+const colocache = () => (typeof caches !== 'undefined' && caches.default ? caches.default : null);
+
+function getGate(req) {
+  return cachedSetting(req, 'gate', () => loadGate(req));
 }
 
-async function loadComingSoonState(req) {
+async function loadGate(req) {
+  const cache = colocache();
+  const cacheKey = cache ? new Request(`https://${req.nextUrl.host}/__mg-gate`) : null;
+  try {
+    if (cache) {
+      const hit = await cache.match(cacheKey);
+      if (hit) return await hit.json();
+    }
+    const res = await internalFetch(req, '/api/gate');
+    if (!res.ok) return { unavailable: true };
+    const data = await res.json();
+    if (cache && !data.unavailable) {
+      await cache.put(
+        cacheKey,
+        new Response(JSON.stringify(data), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${GATE_CACHE_SECONDS}` }
+        })
+      );
+    }
+    return data;
+  } catch (error) {
+    return { unavailable: true };
+  }
+}
+
+async function getComingSoonState(req) {
+  const gate = await getGate(req);
   const fallback = {
     enabled: IS_PREVIEW ? false : FALLBACK_COMING_SOON_ENABLED,
-    disableAtMs: FALLBACK_DISABLE_AT_MS,
-    // The settings couldn't be read: usually the database is down.
-    unavailable: true
+    disableAtMs: FALLBACK_DISABLE_AT_MS
   };
-  try {
-    const res = await internalFetch(req, '/api/coming-soon');
-    if (!res.ok) {
-      return fallback;
-    }
-    const data = await res.json();
-    const disableAtMs = data?.disableAt ? parseDateToMs(data.disableAt) : null;
-    return {
-      enabled: typeof data?.enabled === 'boolean' ? data.enabled : fallback.enabled,
-      disableAtMs: Number.isNaN(disableAtMs) ? fallback.disableAtMs : disableAtMs,
-      // The route answers from env defaults when its database read failed.
-      unavailable: data?.source === 'env-fallback'
-    };
-  } catch (error) {
-    return fallback;
-  }
+  if (!gate?.comingSoon) return { ...fallback, unavailable: true };
+  const disableAtMs = gate.comingSoon.disableAt ? parseDateToMs(gate.comingSoon.disableAt) : null;
+  return {
+    enabled: typeof gate.comingSoon.enabled === 'boolean' ? gate.comingSoon.enabled : fallback.enabled,
+    disableAtMs: Number.isNaN(disableAtMs) ? fallback.disableAtMs : disableAtMs,
+    unavailable: Boolean(gate.unavailable)
+  };
 }
 
-function getPhotoNoticeState(req) {
-  return cachedSetting(req, 'photo-notice', () => loadPhotoNoticeState(req));
+async function getPhotoNoticeState(req) {
+  const gate = await getGate(req);
+  if (!gate?.photoNotice) return { enabled: !IS_PREVIEW, updatedAtMs: null, unavailable: true };
+  return {
+    enabled: typeof gate.photoNotice.enabled === 'boolean' ? gate.photoNotice.enabled : !IS_PREVIEW,
+    updatedAtMs: gate.photoNotice.updatedAt ? parseDateToMs(gate.photoNotice.updatedAt) : null
+  };
 }
 
-async function loadPhotoNoticeState(req) {
-  const fallback = { enabled: !IS_PREVIEW, updatedAtMs: null, unavailable: true };
-  try {
-    const res = await internalFetch(req, '/api/photo-notice');
-    if (!res.ok) {
-      return fallback;
+// Cross-site request forgery: a browser request that changes something and
+// carries the sign-in cookie must come from this site. The app (bearer token)
+// and server-to-server callers (no Origin or Sec-Fetch-Site) aren't affected.
+const SESSION_COOKIE = /(^|;\s*)(__Secure-)?next-auth\.session-token=/;
+function isCrossSiteWrite(req) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return false;
+  if (req.headers.get('authorization')) return false;
+  if (!SESSION_COOKIE.test(req.headers.get('cookie') || '')) return false;
+  const origin = req.headers.get('origin');
+  if (origin) {
+    try {
+      return new URL(origin).host !== requestHost(req.headers);
+    } catch {
+      return true;
     }
-    const data = await res.json();
-    return {
-      enabled: typeof data?.enabled === 'boolean' ? data.enabled : fallback.enabled,
-      updatedAtMs: data?.updatedAt ? parseDateToMs(data.updatedAt) : null
-    };
-  } catch (error) {
-    return fallback;
   }
+  const site = req.headers.get('sec-fetch-site');
+  return Boolean(site) && site !== 'same-origin' && site !== 'none';
 }
 
 // Maintenance (see lib/health.js; middleware can't import Prisma, so the
@@ -137,7 +167,7 @@ const STATIC_PUBLIC_PATH =
 // These must bail out before any network call, or a request to one of them re-enters
 // middleware, which fetches them again, recursing exponentially.
 const INTERNAL_STATUS_PATH =
-  /^\/api\/(auth|session-version|coming-soon|photo-notice|beta-access|health)(\/|$)/;
+  /^\/api\/(auth|gate|session-version|coming-soon|photo-notice|beta-access|health)(\/|$)/;
 
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
@@ -156,7 +186,15 @@ async function hasBetaAccess(req) {
 }
 
 export async function middleware(req) {
+  return withSecurityHeaders(await gateRequest(req));
+}
+
+async function gateRequest(req) {
   const { pathname, searchParams } = req.nextUrl;
+
+  if (pathname.startsWith('/api/') && isCrossSiteWrite(req)) {
+    return NextResponse.json({ error: 'This request came from another site.' }, { status: 403 });
+  }
 
   // manchestergents.com → www.manchestergents.com (sign-in cookies live on www).
   if (requestHost(req.headers).split(':')[0] === 'manchestergents.com') {
@@ -196,18 +234,7 @@ export async function middleware(req) {
     pathname.startsWith('/api/coming-soon') ||
     STATIC_PUBLIC_PATH.test(pathname);
 
-  const currentSessionVersion = (
-    await cachedSetting(req, 'session-version', async () => {
-      try {
-        const versionRes = await internalFetch(req, '/api/session-version');
-        if (!versionRes.ok) return { version: null, unavailable: true };
-        const data = await versionRes.json();
-        return data?.version ? { version: data.version } : { version: null, unavailable: true };
-      } catch (error) {
-        return { version: null, unavailable: true };
-      }
-    })
-  ).version;
+  const currentSessionVersion = (await getGate(req))?.sessionVersion || null;
 
   let token = null;
   if (process.env.NEXTAUTH_SECRET) {

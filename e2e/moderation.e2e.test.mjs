@@ -24,8 +24,8 @@ before(async () => {
   assert.ok(ctx.event, 'test event missing: run node e2e/setup.mjs');
   await ctx.A('POST', `/api/v1/events/${ctx.event.id}/rsvp`, {});
   await ctx.B('POST', `/api/v1/events/${ctx.event.id}/rsvp`, {});
-  ctx.chatA = await connectChat(ctx.a.chatUrl, ctx.a.token);
-  ctx.chatB = await connectChat(ctx.b.chatUrl, ctx.b.token);
+  ctx.chatA = await connectChat(ctx.a.chatUrl, ctx.a.chatToken);
+  ctx.chatB = await connectChat(ctx.b.chatUrl, ctx.b.chatToken);
   const joined = await ctx.chatA.request({ type: 'join', eventId: ctx.event.id });
   ctx.roomId = joined.roomId;
   await ctx.chatB.request({ type: 'join', roomId: ctx.roomId });

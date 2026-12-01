@@ -1,5 +1,5 @@
+import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import {
@@ -14,7 +14,6 @@ import {
   NightStrips
 } from '@/components/night';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
 import { coversForEvents } from '@/lib/covers';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, nightPhotoCount, pastNightsWhere } from '@/lib/memberNights';
@@ -237,7 +236,7 @@ function Lead({ data }) {
 // Your evenings: the next night you're going to, the gents you've met, and
 // every night you've been to.
 export default async function DashboardPage() {
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   if (!session?.user?.id) {
     redirect(`/login?redirect=${encodeURIComponent('/dashboard')}`);
   }

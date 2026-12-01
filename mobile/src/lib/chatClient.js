@@ -79,7 +79,14 @@ export class ChatClient {
     }
     this.socket = socket;
     socket.onopen = async () => {
-      const token = await this.getToken();
+      let token;
+      try {
+        token = await this.getToken();
+      } catch {
+        // Couldn't get a token (offline): drop this socket and retry later.
+        socket.close();
+        return;
+      }
       if (!token) return this.close('unauthorized');
       this.raw({ type: 'auth', token, ref: 'auth' });
     };

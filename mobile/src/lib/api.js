@@ -57,6 +57,8 @@ export const api = {
   login: (identifier, password) =>
     request('/api/v1/auth/login', { method: 'POST', body: { identifier, password }, token: null }),
   // `token`: check a token that isn't the session's yet (app/dev-sign-in.js).
+  // A 1-hour token for the chat server; the sign-in token never leaves this API.
+  chatToken: () => request('/api/v1/chat/token'),
   me: ({ token } = {}) => request('/api/v1/me', token ? { token } : undefined),
   updateMe: (changes) => request('/api/v1/me', { method: 'PATCH', body: changes }),
   deleteAccount: (password) => request('/api/v1/me', { method: 'DELETE', body: { password } }),
