@@ -31,7 +31,9 @@ async function webSignIn(identifier, password) {
     redirect: 'manual'
   });
   keep(res);
-  return { cookie: cookie(), location: res.headers.get('location') || '' };
+  // With json=true NextAuth answers { url } (the error is in its query) rather than redirecting.
+  const body = await res.json().catch(() => null);
+  return { cookie: cookie(), location: res.headers.get('location') || body?.url || '' };
 }
 
 before(async () => {
@@ -115,7 +117,7 @@ test('reports: a member reports another, once; admins see it and deal with it', 
   const self = await ctx.A('POST', '/api/v1/reports', { kind: 'member', targetId: ctx.a.user.id, reason: 'E2E' });
   assert.equal(self.status, 400, JSON.stringify(self.json));
   const first = await ctx.A('POST', '/api/v1/reports', { kind: 'member', targetId: ctx.b.user.id, reason: 'Something else: E2E test report' });
-  assert.ok([200, 409].includes(first.status), JSON.stringify(first.json)); // 409 if a run was interrupted
+  assert.ok([200, 409].includes(first.status), JSON.stringify(first.json)); // 409 if an interrupted run left it open
   const again = await ctx.A('POST', '/api/v1/reports', { kind: 'member', targetId: ctx.b.user.id, reason: 'again' });
   assert.equal(again.status, 409);
 

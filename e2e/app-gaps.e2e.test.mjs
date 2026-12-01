@@ -105,9 +105,10 @@ test('members wall: everyone by name, public fields only, private cache', { skip
     assert.match(m.joined || '', /^[A-Z][a-z]+ \d{4}$/);
     assert.equal(typeof m.note, 'string');
   }
-  const names = json.members.map((m) => m.name);
-  const sorted = [...names].sort((x, y) => x.localeCompare(y, 'en-GB', { sensitivity: 'base' }));
-  assert.deepEqual(names, sorted, 'sorted by name');
+  // Members with a photo first (the wall reads as faces), then by name.
+  const order = (list) =>
+    [...list].sort((x, y) => Number(Boolean(y.avatarUrl)) - Number(Boolean(x.avatarUrl)) || x.name.localeCompare(y.name, 'en-GB', { sensitivity: 'base' }));
+  assert.deepEqual(json.members.map((m) => m.id), order(json.members).map((m) => m.id), 'photos first, then by name');
 });
 
 test('members wall: pages follow on without repeats', { skip }, async () => {
@@ -143,8 +144,9 @@ test('members wall: New and Been-to-a-night-with-you filters', { skip }, async (
   assert.equal(fresh.json.filter, 'new');
   const month = Date.now() - 31 * 86_400_000;
   for (const m of fresh.json.members) assert.ok(new Date(m.memberSince).getTime() >= month, 'joined in the last 30 days');
-  const times = fresh.json.members.map((m) => new Date(m.memberSince).getTime());
-  assert.deepEqual(times, [...times].sort((x, y) => y - x), 'newest first');
+  const newest = (list) =>
+    [...list].sort((x, y) => Number(Boolean(y.avatarUrl)) - Number(Boolean(x.avatarUrl)) || new Date(y.memberSince) - new Date(x.memberSince));
+  assert.deepEqual(fresh.json.members.map((m) => m.id), newest(fresh.json.members).map((m) => m.id), 'photos first, then newest first');
 
   const met = await ctx.A('GET', '/api/v1/members?filter=met&limit=100');
   assert.equal(met.status, 200);

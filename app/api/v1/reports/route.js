@@ -33,14 +33,17 @@ export const POST = v1(async ({ request, user }) => {
     const room = await prisma.chatRoom.findUnique({ where: { id: body.targetId }, select: { id: true } });
     if (!room) throw new ApiError('That chat wasn’t found.', 404);
   }
-  try {
-    await prisma.contentReport.create({
-      data: { kind, targetId: body.targetId, eventId: body.eventId || null, reporterId: user.id, reason: body.reason || null }
-    });
-  } catch (error) {
-    if (error?.code === 'P2002') throw new ApiError('You’ve already reported this. The team will look at it.', 409);
-    throw error;
-  }
+  // One report per member per thing: still open → "already reported"; dealt
+  // with or dismissed earlier → reopened, as it's happened again.
+  const key = { kind_targetId_reporterId: { kind, targetId: body.targetId, reporterId: user.id } };
+  const earlier = await prisma.contentReport.findUnique({ where: key, select: { status: true } });
+  if (earlier?.status === 'OPEN') throw new ApiError('You’ve already reported this. The team will look at it.', 409);
+  const data = { eventId: body.eventId || null, reason: body.reason || null, status: 'OPEN', resolvedAt: null, createdAt: new Date() };
+  await prisma.contentReport.upsert({
+    where: key,
+    update: data,
+    create: { ...data, kind, targetId: body.targetId, reporterId: user.id }
+  });
   await notifyAdmins({
     title: 'New report',
     body: `Someone reported ${WHAT[kind]}${body.reason ? `: ${body.reason.slice(0, 120)}` : '.'}`,
