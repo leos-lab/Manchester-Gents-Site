@@ -262,6 +262,7 @@ export function comingUp(events, night, now = new Date(), limit = 4) {
 export function comingUpLine(event, now = new Date(), cover = null) {
   const short = venueShortName(event.location);
   const when = dayLabel(event.startTime, now);
+  if (event.isTest) return `${when}${short ? ` at ${short}` : ''}. A test night: members can see it, but it never leads.`;
   if (!event.published) return `${when}${short ? ` at ${short}` : ''}. A draft, so only admins can see it.`;
   return `${when}${short ? ` at ${short}` : '. No venue yet'}. ${goingLabel(event)}.${event.coverImageUrl ? '' : ` ${coverNote(event, cover)}`}`;
 }

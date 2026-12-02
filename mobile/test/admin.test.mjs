@@ -181,3 +181,7 @@ test('a test night never leads the overview or asks for a cover', async () => {
   assert.ok(!needsYou({ events: marked, now: NOW }).some((t) => t.key === 'cover-e2e'));
   assert.deepEqual(markTestNights([real], new Set()), [real]);
 });
+
+test('Coming up says when a night is a test night (round 3 L-R1)', () => {
+  assert.match(comingUpLine(night({ isTest: true }), NOW), /A test night: members can see it, but it never leads\.$/);
+});

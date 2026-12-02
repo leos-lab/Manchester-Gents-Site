@@ -81,11 +81,15 @@ export default function AdminMembers() {
         ? `${shown.length} joined this week. ${shown.filter((m) => !m.referencePhotoUrl).length} without a reference photo, shown first.`
         : `${shown.length} ${shown.length === 1 ? 'member' : 'members'}`;
 
-  // Two panes: a search that no longer matches the open member closes him.
+  // Two panes: never an empty "No member open" pane, and never a member the
+  // list no longer shows (after a search or a filter): the first one in the
+  // list opens instead (M-R2).
+  const firstShown = shown[0]?.id;
+  const selectedShown = Boolean(selected && shown.some((m) => m.id === selected.id));
   useEffect(() => {
-    if (!split || !selected || !members || !q.trim()) return;
-    if (!members.some((m) => m.id === selected.id)) select(null);
-  }, [members]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!split || !members || selectedShown) return;
+    select(firstShown ? { id: firstShown } : null);
+  }, [split, members, filter, selectedShown, firstShown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = (
     <Gutter base={space.lg}>
@@ -194,6 +198,10 @@ export default function AdminMembers() {
             onClose: () => setQ(''),
             barTintColor: colors.card,
             hideWhenScrolling: false,
+            // Under the title, with a Cancel that tells the app: the iOS 26
+            // toolbar search's close button emptied the field without any
+            // event, leaving the results filtered (F3).
+            placement: 'stacked',
             tintColor: colors.gold,
             textColor: colors.text,
             headerIconColor: colors.textMuted,

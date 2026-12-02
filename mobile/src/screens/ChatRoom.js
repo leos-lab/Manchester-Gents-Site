@@ -25,6 +25,7 @@ import { EmptyState } from '../components/EmptyState';
 import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
 import { PaneHeader } from '../components/PaneHeader';
+import { PaneMenu } from '../components/PaneMenu';
 import { usePane } from '../components/SplitView';
 import { colors, DISPLAY_MAX_SCALE, radius, shadows, space, type, MAX_CONTENT_WIDTH } from '../theme';
 import { CoverImage, coverOf } from '../components/night';
@@ -535,17 +536,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           : null
       ].filter(Boolean)
     : [];
-  const actions = room ? (
-    <Pressable
-      onPress={() => showActions({ title, items: menu })}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel="More"
-      style={styles.more}
-    >
-      <Icon name="ellipsis.circle" size={22} color={colors.gold} />
-    </Pressable>
-  ) : null;
+  // In a pane: a real pull-down menu, as the toolbar's is full screen (M9).
+  const actions = room ? <PaneMenu items={menu} title={title} /> : null;
 
   return (
     <View style={styles.screen}>

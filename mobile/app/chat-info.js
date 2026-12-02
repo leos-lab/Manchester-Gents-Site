@@ -206,7 +206,7 @@ export default function ChatInfo() {
             symbol="flag"
             title={isGroup ? 'Report this group' : 'Report something in this chat'}
             subtitle={isGroup ? undefined : 'For one message, press and hold it in the chat instead.'}
-            onPress={() => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title }))}
+            onPress={() => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title, what: isGroup ? 'this group' : 'this chat' }))}
           />
           {others.length ? (
             <ListRow

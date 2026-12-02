@@ -1,5 +1,6 @@
 import { RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { markTestNights, testNightIds } from '../../../src/lib/testNights';
@@ -33,6 +34,10 @@ import { colors, radius, space, type } from '../../../src/theme';
 export default function AdminHome() {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // Open landscape: Needs you and Coming up beside Tools, instead of one
+  // capped column with a wide empty band beside the rail (L-R3).
+  const twoColumns = width - insets.left - insets.right >= 860;
   // The same cover members see, a borrowed one included (N3).
   const coverOf = useCoverResolver();
   const { data, error, refreshing, refresh } = useLoader(async () => {
@@ -94,7 +99,9 @@ export default function AdminHome() {
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
       >
-        <Content style={styles.content} align="leading">
+        {/* Wider, but clear of the floating tab rail, which in landscape sits
+            over the content rather than in the safe area. */}
+        <Content style={[styles.content, twoColumns && { maxWidth: Math.min(1100, width - insets.left - insets.right - RAIL_CLEARANCE) }]} align="leading">
           {error && !data ? (
             <EmptyState symbol="exclamationmark.triangle" title="Can’t load the overview" message={error}>
               <Button title="Try again" variant="secondary" onPress={refresh} />
@@ -129,66 +136,93 @@ export default function AdminHome() {
                 </View>
               ) : (
                 <View style={styles.empty}>
-                  <Text style={styles.emptyTitle}>No nights coming up.</Text>
-                  <Text style={styles.sub}>Plan the next one and it will lead this page, with its cover and the sentence members see.</Text>
+                  {/* Only test nights to come: say so, rather than "No nights"
+                      above a Coming up list that shows one (L-R1). */}
+                  <Text style={styles.emptyTitle}>{data.upcoming.some((e) => e.isTest) ? 'No real nights coming up.' : 'No nights coming up.'}</Text>
+                  <Text style={styles.sub}>
+                    {data.upcoming.some((e) => e.isTest) ? 'Test nights never lead this page. ' : ''}Plan the next one and it will lead this page, with its
+                    cover and the sentence members see.
+                  </Text>
                   <Button title="Plan a night" onPress={() => go('/admin/event-form')} style={styles.primary} />
                 </View>
               )}
 
-              <ListGroup title={night?.phase === 'tonight' ? 'Needs you tonight' : 'Needs you'} sub={needsYouSub(todo.length)}>
-                {todo.length ? todo.map((t) => <TaskRow key={t.key} text={t.text} action={t.action} onPress={() => go(t.href)} />) : null}
-              </ListGroup>
+              <View style={twoColumns ? styles.columns : styles.stack}>
+                <View style={twoColumns ? styles.column : styles.stack}>
+                  <ListGroup title={night?.phase === 'tonight' ? 'Needs you tonight' : 'Needs you'} sub={needsYouSub(todo.length)}>
+                    {todo.length ? todo.map((t) => <TaskRow key={t.key} text={t.text} action={t.action} onPress={() => go(t.href)} />) : null}
+                  </ListGroup>
 
-              <ListGroup title="Coming up" sub={night ? `After ${night.event.title}.` : 'Drafts and nights still to come.'}>
-                {data.upcoming.length ? (
-                  data.upcoming.map((e) => <NightRow key={e.id} event={e} line={comingUpLine(e, undefined, coverOf(e))} onPress={() => go(`/admin/event/${e.id}`)} />)
-                ) : (
-                  <ListRow title="Nothing else is planned yet." />
-                )}
-                <ListRow symbol="plus.circle" title="Plan a night" onPress={() => go('/admin/event-form')} />
-              </ListGroup>
+                  <ListGroup title="Coming up" sub={night ? `After ${night.event.title}.` : 'Drafts and nights still to come.'}>
+                    {data.upcoming.length ? (
+                      data.upcoming.map((e) => (
+                        <NightRow key={e.id} event={e} line={comingUpLine(e, undefined, coverOf(e))} onPress={() => go(`/admin/event/${e.id}`)} />
+                      ))
+                    ) : (
+                      <ListRow title="Nothing else is planned yet." />
+                    )}
+                    <ListRow symbol="plus.circle" title="Plan a night" onPress={() => go('/admin/event-form')} />
+                  </ListGroup>
+                </View>
 
-              <ListGroup title="Tools">
-                <ListRow symbol="calendar" title="Nights" subtitle="Every night, drafts and past nights included." onPress={() => go('/admin/events')} />
-                {nextDoor ? (
-                  <ListRow
-                    symbol="checkmark.circle"
-                    title="On the door"
-                    subtitle={`The door list for ${nextDoor.title}.`}
-                    onPress={() => go(`/admin/door?eventId=${nextDoor.id}`)}
-                  />
-                ) : null}
-                <ListRow
-                  symbol="person.2"
-                  title="Members"
-                  subtitle={`${data.overview.memberCount} members. Details, admins, and profiles we added for people not signed up yet.`}
-                  onPress={() => go('/admin/members')}
-                />
-                <ListRow symbol="megaphone" title="Messages" subtitle="Tell members something: sent to phones, and by email if you like." onPress={() => go('/admin/announce')} />
-                <ListRow
-                  symbol="bell.badge"
-                  title="Reminder to people who haven’t replied"
-                  subtitle="About the next night, sent to phones or by email."
-                  onPress={() => go('/admin/reminders')}
-                />
-                <ListRow
-                  symbol="flag"
-                  title="Reports"
-                  subtitle={data.reportCount ? `${countWords(data.reportCount, { capital: true })} waiting.` : 'Messages, members, photos and group chats that were reported.'}
-                  onPress={() => go('/admin/reports')}
-                />
-                <ListRow
-                  symbol="person.badge.plus"
-                  title="App access"
-                  subtitle={
-                    data.betaCount
-                      ? `${countWords(data.betaCount, { capital: true })} ${data.betaCount === 1 ? 'gent is' : 'gents are'} waiting for the app.`
-                      : 'Requests to test the app.'
-                  }
-                  onPress={() => go('/admin/beta')}
-                />
-                <ListRow symbol="lock.shield" title="Settings" subtitle="The photography notice, the coming-soon page and sign-ins." onPress={() => go('/admin/settings')} />
-              </ListGroup>
+                <View style={twoColumns ? styles.column : styles.stack}>
+                  <ListGroup title="Tools">
+                    <ListRow symbol="calendar" title="Nights" subtitle="Every night, drafts and past nights included." onPress={() => go('/admin/events')} />
+                    {nextDoor ? (
+                      <ListRow
+                        symbol="checkmark.circle"
+                        title="On the door"
+                        subtitle={`The door list for ${nextDoor.title}.`}
+                        onPress={() => go(`/admin/door?eventId=${nextDoor.id}`)}
+                      />
+                    ) : null}
+                    <ListRow
+                      symbol="person.2"
+                      title="Members"
+                      subtitle={`${data.overview.memberCount} members. Details, admins, and profiles we added for people not signed up yet.`}
+                      onPress={() => go('/admin/members')}
+                    />
+                    <ListRow
+                      symbol="megaphone"
+                      title="Messages"
+                      subtitle="Tell members something: sent to phones, and by email if you like."
+                      onPress={() => go('/admin/announce')}
+                    />
+                    <ListRow
+                      symbol="bell.badge"
+                      title="Reminder to people who haven’t replied"
+                      subtitle="About the next night, sent to phones or by email."
+                      onPress={() => go('/admin/reminders')}
+                    />
+                    <ListRow
+                      symbol="flag"
+                      title="Reports"
+                      subtitle={
+                        data.reportCount
+                          ? `${countWords(data.reportCount, { capital: true })} waiting.`
+                          : 'Messages, members, photos and group chats that were reported.'
+                      }
+                      onPress={() => go('/admin/reports')}
+                    />
+                    <ListRow
+                      symbol="person.badge.plus"
+                      title="App access"
+                      subtitle={
+                        data.betaCount
+                          ? `${countWords(data.betaCount, { capital: true })} ${data.betaCount === 1 ? 'gent is' : 'gents are'} waiting for the app.`
+                          : 'Requests to test the app.'
+                      }
+                      onPress={() => go('/admin/beta')}
+                    />
+                    <ListRow
+                      symbol="lock.shield"
+                      title="Settings"
+                      subtitle="The photography notice, the coming-soon page and sign-ins."
+                      onPress={() => go('/admin/settings')}
+                    />
+                  </ListGroup>
+                </View>
+              </View>
             </>
           ) : null}
         </Content>
@@ -200,10 +234,22 @@ export default function AdminHome() {
   );
 }
 
+const RAIL_CLEARANCE = 112;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.lg, gap: space.xl, paddingBottom: space.tabBarClearance },
-  card: { minHeight: 300, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.navyDeep, justifyContent: 'flex-end' },
+  stack: { gap: space.xl },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xl },
+  column: { flex: 1, minWidth: 0, gap: space.xl },
+  card: {
+    minHeight: 300,
+    borderRadius: radius.lg,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    backgroundColor: colors.navyDeep,
+    justifyContent: 'flex-end'
+  },
   cardBody: { padding: space.xl, paddingTop: 96, gap: space.md },
   sub: { ...type.subhead, color: colors.textMuted },
   meter: { height: 4, borderRadius: radius.xxs, backgroundColor: colors.border, overflow: 'hidden', maxWidth: 320 },

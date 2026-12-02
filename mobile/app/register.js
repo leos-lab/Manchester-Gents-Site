@@ -184,7 +184,9 @@ export default function Register() {
           leaving: the native one started hiding the header before the
           question, and "Keep going" left the screen with no header (F1). The
           swipe back is off for the same reason. */}
-      <Stack.Screen options={{ headerBackVisible: !guarded, gestureEnabled: !guarded }} />
+      {/* The step is in the header too, so it stays in view when the form
+          scrolls to the field being typed in (N3). */}
+      <Stack.Screen options={{ title: `Join: step ${step + 1} of ${STEPS.length}`, headerBackVisible: !guarded, gestureEnabled: !guarded }} />
       {guarded && process.env.EXPO_OS === 'ios' ? (
         <Stack.Toolbar placement="left">
           <Stack.Toolbar.Button icon="chevron.left" onPress={() => router.back()} variant="prominent" tintColor={colors.headerTint} accessibilityLabel="Back" />

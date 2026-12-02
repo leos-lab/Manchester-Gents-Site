@@ -27,7 +27,9 @@ const WHAT = {
 // groups go to POST /api/v1/reports; messages through the chat server, as
 // they always have.
 export default function Report() {
-  const { kind = 'member', targetId, eventId, name } = useLocalSearchParams();
+  const { kind = 'member', targetId, eventId, name, what: whatParam } = useLocalSearchParams();
+  // A night's chat is "this chat", not "this group" (N7).
+  const what = whatParam || WHAT[kind];
   const router = useRouter();
   const { client } = useChat();
   const gutter = useSheetPadding(space.lg);
@@ -68,10 +70,10 @@ export default function Report() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Stack.Screen options={{ title: name ? `Report ${name}` : `Report ${WHAT[kind] || 'this'}` }} />
+      <Stack.Screen options={{ title: name ? `Report ${name}` : `Report ${what || 'this'}` }} />
       <SheetCancel />
       <ThemedText variant="callout" tone="muted">
-        What’s wrong with {WHAT[kind] || 'it'}? The team reads every report within 24 hours.
+        What’s wrong with {what || 'it'}? The team reads every report within 24 hours.
       </ThemedText>
       <View style={styles.reasons} accessibilityRole="radiogroup">
         {reasonsFor(kind).map((r) => {

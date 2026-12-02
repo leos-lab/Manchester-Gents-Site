@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
@@ -90,16 +90,33 @@ export default function EditProfile() {
 
   // ?focus=phone (and so on) from a "Change" on Profile: open at that field,
   // with the keyboard up for it (M7).
+  // The jump waits for the sheet to finish opening: done during the first
+  // layout, the native switch kept its old frame, 80pt below its row (N1).
+  // The field is focused from code after that, not with autoFocus, so its
+  // keyboard Done bar is there too (N2: the phone pad has no other way out).
   const { focus } = useLocalSearchParams();
   const scroller = useRef(null);
-  const jumped = useRef(false);
-  const at = (key) => ({
-    onLayout: (e) => {
-      if (key !== focus || jumped.current) return;
-      jumped.current = true;
-      scroller.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - space.lg), animated: false });
-    }
-  });
+  const positions = useRef({});
+  const inputs = { name: useRef(null), phone: useRef(null), contact: useRef(null) };
+  const at = (key) => ({ onLayout: (e) => (positions.current[key] = e.nativeEvent.layout.y) });
+  useEffect(() => {
+    if (!focus) return undefined;
+    const timer = setTimeout(() => {
+      const y = positions.current[focus];
+      if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y - space.lg), animated: false });
+      requestAnimationFrame(() => inputs[focus]?.current?.focus());
+    }, 450);
+    return () => clearTimeout(timer);
+    // inputs holds refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+  // A field being typed in, kept clear of the keyboard and its Done bar (F4):
+  // in a form sheet the automatic keyboard inset doesn't cover the bar.
+  const reveal = (key) => () =>
+    setTimeout(() => {
+      const y = positions.current[key];
+      if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y - space.xxl * 2), animated: true });
+    }, 320);
 
   return (
     // In a form sheet, KeyboardAvoidingView mis-measures and leaves the sheet
@@ -116,7 +133,7 @@ export default function EditProfile() {
       >
         <SectionTitle>About you</SectionTitle>
         <View style={styles.row} {...at('name')}>
-          <Field style={styles.flex} label="First name" value={form.firstName} onChangeText={set('firstName')} maxLength={60} autoFocus={focus === 'name'} />
+          <Field ref={inputs.name} style={styles.flex} label="First name" value={form.firstName} onChangeText={set('firstName')} maxLength={60} />
           <Field style={styles.flex} label="Last name" value={form.lastName} onChangeText={set('lastName')} maxLength={60} />
         </View>
         <ToggleRow
@@ -125,13 +142,37 @@ export default function EditProfile() {
           value={form.shareFirstName}
           onValueChange={set('shareFirstName')}
         />
-        <Field label="Preferred name" hint="What other members call you." value={form.preferredName} onChangeText={set('preferredName')} maxLength={60} />
-        <Field label="Bio" hint={`Members see it on your profile. ${form.bio.length} of 300 characters.`} value={form.bio} onChangeText={set('bio')} maxLength={300} multiline placeholder="A line about you" />
+        <View {...at('preferred')}>
+          <Field label="Preferred name" hint="What other members call you." value={form.preferredName} onChangeText={set('preferredName')} maxLength={60} onFocus={reveal('preferred')} />
+        </View>
+        <View {...at('bio')}>
+          <Field
+            label="Bio"
+            hint={`Members see it on your profile. ${form.bio.length} of 300 characters.`}
+            value={form.bio}
+            onChangeText={set('bio')}
+            maxLength={300}
+            multiline
+            placeholder="A line about you"
+            onFocus={reveal('bio')}
+          />
+        </View>
 
         <SectionTitle>Staying in touch</SectionTitle>
-        <Field label="Instagram" value={form.instagram} onChangeText={set('instagram')} autoCapitalize="none" autoCorrect={false} placeholder="@yourhandle" />
+        <View {...at('instagram')}>
+          <Field label="Instagram" value={form.instagram} onChangeText={set('instagram')} autoCapitalize="none" autoCorrect={false} placeholder="@yourhandle" onFocus={reveal('instagram')} />
+        </View>
         <View {...at('phone')}>
-          <Field label="Phone number" hint="Only the team sees this." value={form.phoneNumber} onChangeText={set('phoneNumber')} keyboardType="phone-pad" autoComplete="tel" autoFocus={focus === 'phone'} />
+          <Field
+            ref={inputs.phone}
+            label="Phone number"
+            hint="Only the team sees this."
+            value={form.phoneNumber}
+            onChangeText={set('phoneNumber')}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            onFocus={reveal('phone')}
+          />
         </View>
         <View {...at('contact')}>
           <Field
@@ -139,7 +180,8 @@ export default function EditProfile() {
             hint="Optional. For example, if you’re not on Instagram."
             value={form.preferredContactMethod}
             onChangeText={set('preferredContactMethod')}
-            autoFocus={focus === 'contact'}
+            ref={inputs.contact}
+            onFocus={reveal('contact')}
           />
         </View>
         <Text style={styles.hint}>Email: {user?.email}. Contact the team to change it.</Text>

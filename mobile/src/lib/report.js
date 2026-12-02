@@ -24,8 +24,10 @@ export function reportReason(reason, note = '') {
 
 // Where the report sheet opens (app/report.js).
 //   kind  'member' | 'photo' | 'room' | 'message'
-export function reportHref({ kind, targetId, eventId, name }) {
+//   what  how the sheet refers to it ("this chat" for a night's chat)
+export function reportHref({ kind, targetId, eventId, name, what }) {
   const params = { kind, targetId: String(targetId) };
+  if (what) params.what = what;
   if (eventId) params.eventId = String(eventId);
   if (name) params.name = name;
   return { pathname: '/report', params };

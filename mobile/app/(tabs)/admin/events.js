@@ -119,13 +119,17 @@ export default function AdminNights() {
           )
         }
       />
-      {/* Navy prominent toolbar button, as every header action (N1). */}
+      {/* Navy prominent toolbar button, as every header action (N1). Only on
+          the open screen: in the folded screen's side bar it sat half under
+          the tab rail (M-R1), and "Plan a night" is a row in the list anyway.
+          Hidden, not unmounted: a removed toolbar leaves its items behind. */}
       <HeaderActions
         actions={[
           {
             key: 'plan',
             label: 'Plan a night',
             icon: 'plus',
+            hidden: !split,
             onPress: () => router.push('/admin/event-form')
           }
         ]}

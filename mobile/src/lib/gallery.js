@@ -124,6 +124,18 @@ export async function downloadPhoto(photo) {
   });
 }
 
+// The photo under a readable name for the share sheet ("Manchester Gents
+// photo 9.jpg"), not the photo server's id (N4).
+export async function photoToShare(photo, number) {
+  const file = await downloadPhoto(photo);
+  const ext = (file.uri.match(/\.(\w+)$/)?.[1] || 'jpg').toLowerCase();
+  const dir = new Directory(Paths.cache, 'mg-share');
+  dir.create({ idempotent: true });
+  const named = new File(dir, `Manchester Gents photo ${number}.${ext}`);
+  await file.copy(named, { overwrite: true });
+  return named;
+}
+
 export async function savePhotoToLibrary(photo) {
   const permission = await MediaLibrary.requestPermissionsAsync(true);
   if (!permission.granted) throw new SaveBlockedError();

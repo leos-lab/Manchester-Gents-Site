@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Host, Switch } from '@expo/ui';
 import { colors, radius, space, type } from '../theme';
@@ -5,12 +6,28 @@ import { useKeyboardDone } from './KeyboardDone';
 
 // Labelled text field used by the join, profile and admin forms. The label
 // stays above the field while typing; `error` replaces the hint in red.
-export function Field({ label, hint, error, style, inputStyle, ...input }) {
+//
+// `autoFocus` focuses the field once it's on screen, not as it mounts: a
+// field focused before its keyboard Done bar existed came up without the bar,
+// and the phone pad then had no way to close (N2).
+export function Field({ label, hint, error, style, inputStyle, autoFocus, ref, ...input }) {
   const keyboard = useKeyboardDone();
+  const own = useRef(null);
+  const setRef = (node) => {
+    own.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  };
+  useEffect(() => {
+    if (!autoFocus) return undefined;
+    const timer = setTimeout(() => own.current?.focus(), 350);
+    return () => clearTimeout(timer);
+  }, [autoFocus]);
   return (
     <View style={[styles.field, style]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <TextInput
+        ref={setRef}
         style={[styles.input, input.multiline && styles.multiline, error && styles.inputError, inputStyle]}
         placeholderTextColor={colors.textFaint}
         accessibilityLabel={label}

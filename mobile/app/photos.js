@@ -8,7 +8,7 @@ import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue,
 import { scheduleOnRN } from 'react-native-worklets';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { downloadPhoto, getViewerSession, savePhotoToLibrary } from '../src/lib/gallery';
+import { getViewerSession, photoToShare, savePhotoToLibrary } from '../src/lib/gallery';
 import { reportHref } from '../src/lib/report';
 import { explainSaveBlocked, isSaveBlocked } from '../src/lib/saveBlocked';
 import { BackupImage } from '../src/components/BackupImage';
@@ -91,7 +91,7 @@ export default function PhotoViewer() {
     if (!photo || sharing) return;
     setSharing(true);
     try {
-      const file = await downloadPhoto(photo);
+      const file = await photoToShare(photo, current + 1);
       await Share.share(IOS ? { url: file.uri } : { message: photo.uploaderName ? `Photo by ${photo.uploaderName}` : 'A photo from Manchester Gents', url: file.uri });
     } catch (e) {
       Alert.alert('Couldn’t share the photo', e.message);
@@ -206,7 +206,7 @@ export default function PhotoViewer() {
             chrome ? (
             // A navy pill, like the Done button, so it reads over a bright
             // ceiling; a fixed width, so a long credit doesn't move it (F5).
-            <View style={[styles.title, styles.titleSolid, { maxWidth: Math.min(260, width - 180) }]}>
+            <View style={[styles.title, styles.titleSolid, { width: Math.min(260, width - 180) }]}>
               <Text style={styles.count} numberOfLines={1}>
                 {counter}
               </Text>

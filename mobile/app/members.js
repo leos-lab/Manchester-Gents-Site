@@ -147,6 +147,10 @@ export default function Members() {
             onClose: () => setQuery(''),
             barTintColor: colors.card,
             hideWhenScrolling: false,
+            // Under the title, with a Cancel that tells the app: the iOS 26
+            // toolbar search's close button emptied the field without any
+            // event, leaving the results filtered (F3).
+            placement: 'stacked',
             tintColor: colors.gold,
             textColor: colors.text,
             headerIconColor: colors.textMuted,

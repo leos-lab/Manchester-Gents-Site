@@ -1,11 +1,12 @@
 // Hooks for the list + detail layout (see src/lib/duoLayout.js for the rules
 // and src/components/SplitView.js for the layout itself).
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import { useWindowDimensions } from 'react-native';
-import { useIsFocused, useRouter } from 'expo-router';
+import { View, useWindowDimensions } from 'react-native';
+import { useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { canSplit, listFoldStep, shouldCollapseDetail } from './duoLayout';
+import { colors } from '../theme';
 
 // Whether this window has room for list and detail side by side. Call it from
 // a screen, not from inside a pane (panes get their own insets).
@@ -69,18 +70,31 @@ export function useFoldToStack({ split, selected, href }) {
 // so it reopens in the detail pane beside the list.
 export function useCollapseIntoSplit({ pane, selection }) {
   const router = useRouter();
+  const navigation = useNavigation();
   const focused = useIsFocused();
   const split = useSplit();
   const done = useRef(false);
+  // Worked out while rendering, so the screen can draw nothing at full width
+  // for the moment before it's popped (unfolding flashed the pushed chat
+  // across the whole open display, then animated a pop: round 3 M2).
+  const collapsing = done.current || shouldCollapseDetail({ split, focused, fromList: Boolean(pane), canGoBack: router.canGoBack() });
   useEffect(() => {
     if (done.current) return;
     if (!shouldCollapseDetail({ split, focused, fromList: Boolean(pane), canGoBack: router.canGoBack() })) return;
     done.current = true;
     setSelection(pane, selection);
-    router.back();
+    // No pop animation: the item is already showing in the pane beside the list.
+    navigation.setOptions({ animation: 'none' });
+    requestAnimationFrame(() => router.back());
     // selection is a fresh object each render; the item doesn't change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [split, focused, pane, router]);
+  return collapsing;
+}
+
+// What a pushed detail draws while it's moving back into the pane.
+export function CollapsingPlaceholder() {
+  return <View style={{ flex: 1, backgroundColor: colors.navy }} />;
 }
 
 // A list's scroll position across a posture change (iPhone Duo folding,
@@ -100,6 +114,7 @@ export function useCollapseIntoSplit({ pane, selection }) {
 //   const kept = useKeptScroll('events', split);
 //   <ScrollView ref={kept.ref} {...kept.scrollProps} scrollEventThrottle={32} …/>
 const keptScroll = new Map();
+const LARGE_TITLE_BAND = 52;
 const restingInsets = new Map(); // `${key}:${split}` -> the inset seen at rest
 
 export function useKeptScroll(key, split) {
@@ -115,7 +130,10 @@ export function useKeptScroll(key, split) {
   const touched = useRef(false);
   const restoring = useRef(false);
 
-  const inset = () => restingInsets.get(layoutRef.current) ?? header.current;
+  // Not seen yet: the header, plus the large title's band in one pane (the
+  // lists using this show a large title only when not split), which
+  // useHeaderHeight() leaves out (round 3 M1: "Coming up" landed under it).
+  const inset = () => restingInsets.get(layoutRef.current) ?? header.current + (layoutRef.current.endsWith(':single') ? LARGE_TITLE_BAND : 0);
 
   const onScroll = useCallback(
     (event) => {
@@ -149,7 +167,9 @@ export function useKeptScroll(key, split) {
       return undefined;
     }
     const saved = keptScroll.get(key);
-    if (saved == null) return undefined;
+    // At (or within a few points of) the top: leave it where iOS puts a list
+    // at rest, under its own title, rather than guessing an offset.
+    if (saved == null || saved < 24) return undefined;
     touched.current = false;
     // Two frames: the header and insets settle after the new layout (and
     // iOS's own settling event, if any, teaches this layout's inset).
