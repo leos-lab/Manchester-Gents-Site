@@ -104,6 +104,16 @@ export function createStore(pool) {
       );
     },
 
+    // Automated test accounts (the e2e members). Their reports don't alert
+    // admins. Reads false where the column doesn't exist yet (an older DB).
+    async isTestUser(userId) {
+      try {
+        return Boolean((await one(`SELECT "isTest" FROM "User" WHERE "id" = $1`, [userId]))?.isTest);
+      } catch {
+        return false;
+      }
+    },
+
     async eventRoom(eventId) {
       const event = await one(`SELECT "id" FROM "Event" WHERE "id" = $1`, [eventId]);
       if (!event) return null;
@@ -322,7 +332,7 @@ export function createStore(pool) {
                 o."preferredName" AS "otherPreferredName", o."shareFirstName" AS "otherShareFirstName",
                 o."name" AS "otherName", o."instagramHandle" AS "otherInstagramHandle",
                 o."avatarUrl" AS "otherAvatarUrl",
-                lm."body" AS "lastBody", lm."kind" AS "lastKind",
+                lm."body" AS "lastBody", lm."kind" AS "lastKind", lm."createdAt" AS "lastShownAt",
                 (SELECT count(*)::int FROM "ChatMessage" m
                   WHERE m."roomId" = v."id" AND m."deletedAt" IS NULL
                     AND (m."userId" IS NULL OR m."userId" <> $1)
@@ -334,11 +344,11 @@ export function createStore(pool) {
            LEFT JOIN "User" o ON v."kind" = 'DIRECT'
                 AND o."id" = (SELECT x FROM unnest(string_to_array(v."directKey", ':')) x WHERE x <> $1 LIMIT 1)
            LEFT JOIN LATERAL (
-             SELECT m."body", m."kind" FROM "ChatMessage" m
+             SELECT m."body", m."kind", m."createdAt" FROM "ChatMessage" m
               WHERE m."roomId" = v."id" AND m."deletedAt" IS NULL
               ORDER BY m."createdAt" DESC LIMIT 1
            ) lm ON true
-          ORDER BY (v."kind" = 'COMMUNITY') DESC, COALESCE(v."lastMessageAt", e."startTime", v."createdAt") DESC`,
+          ORDER BY (v."kind" = 'COMMUNITY') DESC, COALESCE(lm."createdAt", v."lastMessageAt", e."startTime", v."createdAt") DESC`,
         [user.id, isAdmin, Boolean(user.isPlaceholder)]
       );
       const now = new Date();
@@ -362,7 +372,9 @@ export function createStore(pool) {
         coverImageUrl: r.coverImageUrl,
         other: r.kind === 'DIRECT' ? shapePerson(r, 'other') : null,
         muted: Boolean(r.muted),
-        lastMessageAt: r.lastMessageAt,
+        // The newest message still showing: a deleted one shouldn't leave its
+        // time (or its place in the order) behind in the chat list.
+        lastMessageAt: r.lastShownAt ?? null,
         lastBody: r.lastBody,
         lastKind: r.lastKind,
         unread: r.unread

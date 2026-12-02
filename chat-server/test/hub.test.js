@@ -248,6 +248,39 @@ test('reports alert admins without quoting the message', async () => {
   assert.equal(await sql(`SELECT count(*) FROM "Notification" WHERE "userId" = 'admin' AND "path" = '/admin/reports'`), '1');
 });
 
+test('reports from test accounts are kept but alert nobody', async () => {
+  const { connect, say, pushes } = await setup();
+  await sql(`UPDATE "User" SET "isTest" = true WHERE "id" = 'sam'`);
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  await say(alex, { type: 'send', roomId, clientId: 't1', body: 'hello' });
+  const before = pushes.length;
+  await say(sam, { type: 'report', messageId: alex.last('sent').message.id, reason: 'test' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sam.last('ok')?.type, 'ok');
+  assert.equal(pushes.length, before);
+  assert.equal(await sql(`SELECT count(*) FROM "ChatReport"`), '1');
+  assert.equal(await sql(`SELECT count(*) FROM "Notification" WHERE "path" = '/admin/reports'`), '0');
+});
+
+test('chat list: a deleted message leaves no time behind', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  await sql(`INSERT INTO "ChatMessage" ("id","roomId","userId","body","createdAt") VALUES ('old','${roomId}','alex','first','2026-01-01 10:00')`);
+  await say(alex, { type: 'send', roomId, clientId: 'd1', body: 'oops' });
+  const sent = alex.last('sent').message;
+  await say(alex, { type: 'delete', messageId: sent.id });
+  await say(sam, { type: 'rooms' });
+  const room = sam.last('rooms').rooms.find((r) => r.id === roomId);
+  assert.equal(room.lastBody, 'first');
+  assert.equal(new Date(room.lastMessageAt).toISOString(), new Date('2026-01-01T10:00:00Z').toISOString());
+});
+
 test('community chat: every member, listed first, no push except announcements', async () => {
   const { connect, say, pushes, hub } = await setup();
   const outsider = await connect('outsider');
@@ -310,7 +343,7 @@ test('a password reset signs out only that member', async () => {
   assert.ok((await connect('sam')).last('ready'), 'other members unaffected');
   const c = fakeConn();
   hub.attach(c);
-  await hub.handle(c, JSON.stringify({ type: 'auth', token: signChatToken({ sub: 'alex', sv: '7', uv: 1 }, SECRET, 60) }));
+  await hub.handle(c, JSON.stringify({ type: 'auth', token: signChatToken({ sub: 'alex', sv: '7', uv: 1, kind: 'chat' }, SECRET, 60) }));
   assert.ok(c.last('ready'), 'new token after the reset works');
 });
 

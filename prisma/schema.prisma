@@ -97,6 +97,9 @@ model User {
   // Emails about nights and club news (announcements, reminders). Account
   // emails (password reset) are always sent.
   emailNews               Boolean              @default(true)
+  // An automated test account (the e2e members). Their reports don't alert
+  // admins, and a guest list of only test members doesn't warn about real ones.
+  isTest                  Boolean              @default(false)
   contentReportsFiled     ContentReport[]      @relation("ContentReportReporter")
   createdAt               DateTime             @default(now())
   updatedAt               DateTime             @updatedAt

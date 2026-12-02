@@ -37,6 +37,7 @@ async function member(m, firstName, role = 'MEMBER') {
     photoNoticeAgreedAt: now,
     avatarPromptDoneAt: now,
     bio: 'Automated test account. Please ignore.',
+    isTest: true,
     role
   };
   return prisma.user.upsert({

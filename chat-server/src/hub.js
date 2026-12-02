@@ -428,6 +428,8 @@ export class ChatHub {
     if (!access.canRead) return this.fail(conn, req, 'forbidden', 'Not in this chat.');
     await this.store.report(msg.id, conn.state.user.id, req.reason);
     this.reply(conn, req, { type: 'ok' });
+    // Reports from the automated test accounts are kept, but don't alert anyone.
+    if (await this.store.isTestUser?.(conn.state.user.id)) return;
     // Alert admins without quoting the message: it may be a private DM.
     const alert = {
       title: 'Message reported',
