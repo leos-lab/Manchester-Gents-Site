@@ -18,6 +18,13 @@ import { SplitView } from '../../../src/components/SplitView';
 import { AdminMember } from '../../../src/screens/AdminMember';
 import { useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
 
+// Beside a side rail the list's gutter is the rail plus our own, a gutter
+// wider than the header's search bar leaves; trim it so the two line up.
+const railTrim = (gutter) => ({
+  paddingLeft: gutter.paddingLeft > space.lg ? gutter.paddingLeft - space.lg : gutter.paddingLeft,
+  paddingRight: gutter.paddingRight > space.lg ? gutter.paddingRight - space.lg : gutter.paddingRight
+});
+
 // Member directory with search, and profiles we added for people not signed
 // up yet (someone who came along before joining, recorded by Instagram handle).
 // With room (iPhone Duo unfolded), the chosen member opens beside the list;
@@ -97,7 +104,9 @@ export default function AdminMembers() {
         <FlatList
           style={styles.screen}
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.content, gutter]}
+          // Beside the folded Duo's side rail the header's search ends a
+          // gutter short of the rail; the list ends there too (L-R2).
+          contentContainerStyle={[styles.content, gutter, !split && railTrim(gutter)]}
           data={shown}
           keyboardDismissMode="on-drag"
           keyExtractor={(m) => m.id}
@@ -116,15 +125,32 @@ export default function AdminMembers() {
           ListHeaderComponent={
             <View style={styles.header}>
               {filter === 'new' ? (
-                <Chip label="Joined this week" symbol="xmark" tone="gold" onPress={() => setFilter(null)} accessibilityLabel="Joined this week. Tap to show everyone." />
+                <Chip
+                  label="Joined this week"
+                  symbol="xmark"
+                  tone="gold"
+                  onPress={() => setFilter(null)}
+                  accessibilityLabel="Joined this week. Tap to show everyone."
+                />
               ) : null}
               <ListGroup>
-                <SwitchRow title="Include people not signed up yet" description="Profiles we added for gents who came before joining." value={placeholders} onValueChange={setPlaceholders} />
+                <SwitchRow
+                  title="Include people not signed up yet"
+                  description="Profiles we added for gents who came before joining."
+                  value={placeholders}
+                  onValueChange={setPlaceholders}
+                />
               </ListGroup>
               {adding ? (
                 <View style={styles.addForm}>
                   <Field label="First name" value={draft.firstName} onChangeText={(firstName) => setDraft((d) => ({ ...d, firstName }))} />
-                  <Field label="Instagram handle" value={draft.instagramHandle} onChangeText={(instagramHandle) => setDraft((d) => ({ ...d, instagramHandle }))} autoCapitalize="none" autoCorrect={false} />
+                  <Field
+                    label="Instagram handle"
+                    value={draft.instagramHandle}
+                    onChangeText={(instagramHandle) => setDraft((d) => ({ ...d, instagramHandle }))}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
                   <Button title="Add him" onPress={addPlaceholder} disabled={!draft.firstName.trim() || draft.instagramHandle.trim().length < 2} />
                   <Button
                     title="Cancel"
@@ -160,12 +186,7 @@ export default function AdminMembers() {
           extraData={split && selected?.id}
           renderItem={({ item: m, index }) => (
             <View
-              style={[
-                styles.cell,
-                index === 0 && styles.first,
-                index === shown.length - 1 && styles.last,
-                split && selected?.id === m.id && styles.selected
-              ]}
+              style={[styles.cell, index === 0 && styles.first, index === shown.length - 1 && styles.last, split && selected?.id === m.id && styles.selected]}
             >
               <ListRow
                 left={<MemberAvatar member={m} size={40} />}
@@ -178,8 +199,8 @@ export default function AdminMembers() {
                 onPress={() => openMember(m.id)}
               />
             </View>
-      )}
-    />
+          )}
+        />
       )}
     </Gutter>
   );
@@ -188,8 +209,13 @@ export default function AdminMembers() {
     <>
       {/* The search lives in the header, as on the members wall: a field just
           under the see-through header lost taps on its top half (H3). */}
+      {/* Two panes: a solid header across both, so its blurred band doesn't
+          cover only the list while the title sits over both (L12). */}
       <Stack.Screen
         options={{
+          ...(split
+            ? { headerTransparent: false, headerStyle: { backgroundColor: colors.navy } }
+            : { headerTransparent: process.env.EXPO_OS === 'ios', headerStyle: process.env.EXPO_OS === 'ios' ? undefined : { backgroundColor: colors.navy } }),
           headerSearchBarOptions: {
             ref: searchBar,
             placeholder: 'Search name, @handle or email',
@@ -210,26 +236,26 @@ export default function AdminMembers() {
         }}
       />
       <SplitView
-      split={split}
-      list={list}
-      detail={
-        selected ? (
-          <AdminMember
-            key={selected.id}
-            id={selected.id}
-            embedded
-            onRemoved={() => {
-              select(null);
-              load();
-            }}
-          />
-        ) : (
-          <View style={styles.noMember}>
-            <EmptyState symbol="person.2" title="No member open" message="Choose a member from the list." />
-          </View>
-        )
-      }
-    />
+        split={split}
+        list={list}
+        detail={
+          selected ? (
+            <AdminMember
+              key={selected.id}
+              id={selected.id}
+              embedded
+              onRemoved={() => {
+                select(null);
+                load();
+              }}
+            />
+          ) : (
+            <View style={styles.noMember}>
+              <EmptyState symbol="person.2" title="No member open" message="Choose a member from the list." />
+            </View>
+          )
+        }
+      />
     </>
   );
 }

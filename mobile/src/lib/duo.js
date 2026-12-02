@@ -1,6 +1,6 @@
 // Hooks for the list + detail layout (see src/lib/duoLayout.js for the rules
 // and src/components/SplitView.js for the layout itself).
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -78,13 +78,17 @@ export function useCollapseIntoSplit({ pane, selection }) {
   // for the moment before it's popped (unfolding flashed the pushed chat
   // across the whole open display, then animated a pop: round 3 M2).
   const collapsing = done.current || shouldCollapseDetail({ split, focused, fromList: Boolean(pane), canGoBack: router.canGoBack() });
-  useEffect(() => {
+  // A layout effect, so the placeholder and the options go in the same
+  // commit; the pop waits a frame for the options (popping straight away
+  // still slid, with the back chevron over the list's title: M2).
+  useLayoutEffect(() => {
     if (done.current) return;
     if (!shouldCollapseDetail({ split, focused, fromList: Boolean(pane), canGoBack: router.canGoBack() })) return;
     done.current = true;
     setSelection(pane, selection);
-    // No pop animation: the item is already showing in the pane beside the list.
-    navigation.setOptions({ animation: 'none' });
+    // No pop animation: the item is already showing in the pane beside the
+    // list. No back button either, so none shows over the list's title.
+    navigation.setOptions({ animation: 'none', headerBackVisible: false });
     requestAnimationFrame(() => router.back());
     // selection is a fresh object each render; the item doesn't change.
     // eslint-disable-next-line react-hooks/exhaustive-deps

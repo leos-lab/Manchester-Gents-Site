@@ -10,6 +10,7 @@ import { Button } from '../components/Button';
 import { Content } from '../components/Content';
 import { EmptyState } from '../components/EmptyState';
 import { GalleryStrip } from '../components/GalleryStrip';
+import { firstPhotoCover } from '../lib/gallery';
 import Animated from 'react-native-reanimated';
 import { ScreenInsets, ScrollEdgeFade, useScrollEdge } from '../components/ScreenInsets';
 import { usePane } from '../components/SplitView';
@@ -100,7 +101,13 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
         if (cancelled) return;
         const candidates = [...(past.events || []), ...(upcoming.events || [])];
         if (event.location) setPrevious(lastTimeHere({ id, location: event.location, startTime: event.startTime }, past.events));
-        setCover(coverFor(event, { candidates, club: clubCoverFromHero(content?.hero) }));
+        const own = coverFor(event, { candidates, club: clubCoverFromHero(content?.hero) });
+        setCover(own);
+        // A past night with photos but no cover or featured photo: its first
+        // photo, as on the shelf and the gallery (L17).
+        if (!own && event.hasGallery && new Date(event.startTime) <= new Date()) {
+          firstPhotoCover(event.id, api.gallery).then((first) => !cancelled && first && setCover(first));
+        }
       })
       .catch(() => {});
     return () => {
@@ -157,7 +164,11 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
 
   return (
     <>
-      {embedded ? null : <Stack.Screen options={{ title: '', headerTransparent: true, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }} />}
+      {embedded ? null : (
+        <Stack.Screen
+          options={{ title: '', headerTransparent: true, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }}
+        />
+      )}
       <Animated.ScrollView
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
@@ -237,7 +248,12 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
               }
             >
               {guests.length ? (
-                <Faces people={guests} max={wide ? 12 : 8} total={Math.max(count, guests.length)} onPress={(p) => router.push(tabHref(`/member/${p.id}`, tab))} />
+                <Faces
+                  people={guests}
+                  max={wide ? 12 : 8}
+                  total={Math.max(count, guests.length)}
+                  onPress={(p) => router.push(tabHref(`/member/${p.id}`, tab))}
+                />
               ) : null}
             </NightBand>
           </View>

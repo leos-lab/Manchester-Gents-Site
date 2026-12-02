@@ -57,10 +57,22 @@ test('the night line reads as a sentence, like the website', () => {
 
 test('reminders only lead in the week of the night', () => {
   const event = night();
-  assert.deepEqual(nightActions(event, 'announced').map((a) => a.key), ['guests']);
-  assert.deepEqual(nightActions(event, 'thisWeek').map((a) => a.key), ['remind', 'guests']);
-  assert.deepEqual(nightActions(event, 'tonight').map((a) => a.key), ['door', 'guests']);
-  assert.deepEqual(nightActions(event, 'after').map((a) => a.key), ['photos', 'guests']);
+  assert.deepEqual(
+    nightActions(event, 'announced').map((a) => a.key),
+    ['guests']
+  );
+  assert.deepEqual(
+    nightActions(event, 'thisWeek').map((a) => a.key),
+    ['remind', 'guests']
+  );
+  assert.deepEqual(
+    nightActions(event, 'tonight').map((a) => a.key),
+    ['door', 'guests']
+  );
+  assert.deepEqual(
+    nightActions(event, 'after').map((a) => a.key),
+    ['photos', 'guests']
+  );
 });
 
 test('needs you: reports, app requests, free places, covers and new members', () => {
@@ -72,7 +84,10 @@ test('needs you: reports, app requests, free places, covers and new members', ()
       items: [{ message: { id: 'm1', author: { name: 'Bertie Wooster' }, where: 'January Social' }, reports: [{ id: 'r1' }, { id: 'r2' }] }],
       contentReports: [{ id: 'c1', kind: 'member', status: 'OPEN', reporter: { name: 'Alfie E2E' }, target: { name: 'Sam', handle: 'sam' } }]
     },
-    beta: [{ instagramHandle: 'a', platform: 'IOS' }, { instagramHandle: 'b', platform: 'ANDROID' }],
+    beta: [
+      { instagramHandle: 'a', platform: 'IOS' },
+      { instagramHandle: 'b', platform: 'ANDROID' }
+    ],
     events,
     night: current,
     newMembers: [
@@ -116,14 +131,23 @@ test('report subjects for members, photos and group chats', () => {
 test('coming up lists the nights after the one at the top, drafts included', () => {
   const events = [night(), night({ id: 'd', title: 'Valentine’s Drinks', startTime: '2027-02-13T20:00:00Z', published: false })];
   const list = comingUp(events, { event: events[0] }, NOW);
-  assert.deepEqual(list.map((e) => e.id), ['d']);
+  assert.deepEqual(
+    list.map((e) => e.id),
+    ['d']
+  );
   assert.equal(comingUpLine(list[0], NOW), 'Saturday 13 February at The Lodge. A draft, so only admins can see it.');
-  assert.equal(comingUpLine(night({ location: null, coverImageUrl: null, capacity: null, confirmed: 1 }), NOW), 'Saturday 16 January. No venue yet. 1 going. No cover yet.');
+  assert.equal(
+    comingUpLine(night({ location: null, coverImageUrl: null, capacity: null, confirmed: 1 }), NOW),
+    'Saturday 16 January. No venue yet. 1 going. No cover yet.'
+  );
 });
 
 test('the night page line and the Nights list rows', () => {
   assert.equal(nightHeaderLine(night(), { going: 34, waiting: 3 }, NOW), 'Saturday 16 January, 7pm, at The Lodge. 34 of 40 places taken, three waiting.');
-  assert.equal(nightHeaderLine(night({ published: false, capacity: null }), { going: 1 }, NOW), 'Saturday 16 January, 7pm, at The Lodge. 1 going. A draft, so only admins can see it.');
+  assert.equal(
+    nightHeaderLine(night({ published: false, capacity: null }), { going: 1 }, NOW),
+    'Saturday 16 January, 7pm, at The Lodge. 1 going. A draft, so only admins can see it.'
+  );
   assert.equal(nightRowLines(night(), NOW), 'Saturday 16 January, 7pm, at The Lodge\n34 of 40 going, three waiting.');
 });
 
@@ -172,11 +196,19 @@ test('a test night never leads the overview or asks for a cover', async () => {
   const { markTestNights, realNights, testNightIds } = await import('../src/lib/testNights.js');
   const e2e = night({ id: 'e2e', title: 'E2E test event (ignore)', startTime: '2027-01-05T19:00:00Z', published: true, coverImageUrl: null });
   const real = night({ id: 'real', startTime: '2027-01-16T19:00:00Z', published: true });
-  const ids = testNightIds({ events: [{ id: 'e2e', isTest: true }, { id: 'real', isTest: false }] });
+  const ids = testNightIds({
+    events: [
+      { id: 'e2e', isTest: true },
+      { id: 'real', isTest: false }
+    ]
+  });
   const marked = markTestNights([e2e, real], ids);
   assert.equal(marked[0].isTest, true);
   assert.equal(marked[1].isTest, undefined);
-  assert.deepEqual(realNights(marked).map((e) => e.id), ['real']);
+  assert.deepEqual(
+    realNights(marked).map((e) => e.id),
+    ['real']
+  );
   assert.equal(adminNight(marked, NOW)?.event.id, 'real');
   assert.ok(!needsYou({ events: marked, now: NOW }).some((t) => t.key === 'cover-e2e'));
   assert.deepEqual(markTestNights([real], new Set()), [real]);
@@ -184,4 +216,18 @@ test('a test night never leads the overview or asks for a cover', async () => {
 
 test('Coming up says when a night is a test night (round 3 L-R1)', () => {
   assert.match(comingUpLine(night({ isTest: true }), NOW), /A test night: members can see it, but it never leads\.$/);
+});
+
+test('the test-site warning only goes when everyone is a test member', async () => {
+  const { isTestMember, onlyTestMembers } = await import('../src/components/admin/testMembers.js');
+  assert.equal(isTestMember({ user: { isTest: true } }), true);
+  assert.equal(isTestMember({ isTest: true }), true);
+  assert.equal(isTestMember({ member: { isTest: true } }), true);
+  assert.equal(isTestMember({ user: { isTest: false }, isTest: true }), false);
+  assert.equal(isTestMember({ member: { isTest: false }, user: { isTest: true } }), false);
+  assert.equal(isTestMember({ user: {} }), false);
+  assert.equal(onlyTestMembers([{ user: { isTest: true } }, { isTest: true }]), true);
+  assert.equal(onlyTestMembers([{ user: { isTest: true } }, { user: { isTest: false } }]), false);
+  assert.equal(onlyTestMembers([]), false);
+  assert.equal(onlyTestMembers(undefined), false);
 });

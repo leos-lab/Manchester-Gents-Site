@@ -54,18 +54,40 @@ async function json(res) {
   return body.data;
 }
 
-export async function loadPhotos(gallery, page = 1) {
+export async function loadPhotos(gallery, page = 1, limit = PAGE_SIZE) {
   const params = new URLSearchParams({
     status: 'uploaded',
     page: String(page),
-    limit: String(PAGE_SIZE),
+    limit: String(limit),
     createIfMissing: 'true',
     eventTitle: gallery.eventTitle,
     eventDate: gallery.eventDate
   });
   const data = await json(await fetch(`${galleryPath(gallery)}/photos?${params}`));
   const photos = (data.photos || []).map(normalise).filter((p) => p.thumb && p.full);
-  return { photos, total: Number(data.total) || photos.length, hasMore: page * PAGE_SIZE < (Number(data.total) || 0) };
+  return { photos, total: Number(data.total) || photos.length, hasMore: page * limit < (Number(data.total) || 0) };
+}
+
+// A past night with photos but no cover or featured photo shows its first
+// photo on the shelf instead of the placeholder (L17). One small request per
+// night, kept for the session.
+const firstPhotos = new Map();
+export function firstPhotoCover(eventId, getGallery) {
+  if (!firstPhotos.has(eventId)) {
+    firstPhotos.set(
+      eventId,
+      getGallery(eventId)
+        .then(({ gallery }) => loadPhotos(gallery, 1, 1))
+        .then(({ photos }) =>
+          photos[0] ? { url: photos[0].medium, focus: { x: 50, y: 50 }, mobileFocus: null, credit: null, source: 'featured', from: null } : null
+        )
+        .catch(() => {
+          firstPhotos.delete(eventId);
+          return null;
+        })
+    );
+  }
+  return firstPhotos.get(eventId);
 }
 
 // Members can add photos, like on the website: a short-lived upload token
@@ -81,10 +103,7 @@ export async function uploadPhotos(gallery, assets, onProgress, uploaderName) {
   onProgress?.(0.2);
   const form = new FormData();
   assets.forEach((asset, i) =>
-    form.append(
-      'images[]',
-      filePart({ uri: asset.uri, mimeType: asset.mimeType || 'image/jpeg', fileName: asset.fileName || `photo-${Date.now()}-${i}.jpg` })
-    )
+    form.append('images[]', filePart({ uri: asset.uri, mimeType: asset.mimeType || 'image/jpeg', fileName: asset.fileName || `photo-${Date.now()}-${i}.jpg` }))
   );
   form.append('uploaderName', uploaderName || gallery.uploaderName || 'Manchester Gents member');
   form.append('source', 'app');
@@ -126,12 +145,22 @@ export async function downloadPhoto(photo) {
 
 // The photo under a readable name for the share sheet ("Manchester Gents
 // photo 9.jpg"), not the photo server's id (N4).
-export async function photoToShare(photo, number) {
+// "2026 Summer Event 9.jpg": named after the night and the photo's number (N4).
+export function shareFileName(title, number, ext = 'jpg') {
+  const name = String(title || '')
+    .replace(/[\/\\:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  return `${name || 'Manchester Gents photo'} ${number}.${ext}`;
+}
+
+export async function photoToShare(photo, number, title) {
   const file = await downloadPhoto(photo);
   const ext = (file.uri.match(/\.(\w+)$/)?.[1] || 'jpg').toLowerCase();
   const dir = new Directory(Paths.cache, 'mg-share');
   dir.create({ idempotent: true });
-  const named = new File(dir, `Manchester Gents photo ${number}.${ext}`);
+  const named = new File(dir, shareFileName(title, number, ext));
   await file.copy(named, { overwrite: true });
   return named;
 }
@@ -147,9 +176,9 @@ export async function savePhotoToLibrary(photo) {
 // screen that opens it: the ones loaded so far, the gallery's total (so the
 // viewer counts "1 of 79", not of the 60 loaded), a way to load the next
 // page, and the night, for reporting a photo.
-let viewerSession = { photos: [], index: 0, total: 0, loadMore: null, eventId: null };
-export function openViewerSession(photos, index, { total, loadMore = null, eventId = null } = {}) {
-  viewerSession = { photos, index, total: Math.max(total || 0, photos.length), loadMore, eventId };
+let viewerSession = { photos: [], index: 0, total: 0, loadMore: null, eventId: null, title: null };
+export function openViewerSession(photos, index, { total, loadMore = null, eventId = null, title = null } = {}) {
+  viewerSession = { photos, index, total: Math.max(total || 0, photos.length), loadMore, eventId, title };
 }
 export function getViewerSession() {
   return viewerSession;

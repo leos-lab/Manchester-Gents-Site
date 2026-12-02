@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
@@ -39,6 +39,21 @@ export default function Announce() {
   const [email, setEmail] = useState(false);
   const [busy, setBusy] = useState(false);
   const event = data?.events.find((e) => e.id === eventId);
+  // Who's going, so the test-site warning can stay away when it only goes to
+  // test members (the e2e night).
+  const [goingGuests, setGoingGuests] = useState(null);
+  useEffect(() => {
+    setGoingGuests(null);
+    if (!eventId || audience !== 'GOING') return undefined;
+    let live = true;
+    api.admin
+      .event(eventId)
+      .then((reply) => live && setGoingGuests((reply.attendees || reply.guests || []).filter((a) => !a.status || a.status === 'CONFIRMED')))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [eventId, audience]);
 
   // Who it goes to, with the number where the screen knows it (finding 6).
   const going = event?.confirmed ?? null;
@@ -80,8 +95,7 @@ export default function Announce() {
           : count != null
             ? `the ${people(count)} who haven’t replied about ${event.title}`
             : `everyone who hasn’t replied about ${event.title}`;
-    const where =
-      audience === 'ALL' ? ' It’s also posted in the community chat.' : audience === 'GOING' ? ' It’s also posted in the night’s chat.' : '';
+    const where = audience === 'ALL' ? ' It’s also posted in the community chat.' : audience === 'GOING' ? ' It’s also posted in the night’s chat.' : '';
     const firstLine = body.trim().split('\n')[0];
     const preview = firstLine.length > 140 ? `${firstLine.slice(0, 137)}…` : firstLine;
     Alert.alert(
@@ -96,7 +110,10 @@ export default function Announce() {
             try {
               const result = await api.admin.announce({ title: title.trim(), body: body.trim(), eventId, audience, email });
               const emailed = result.email ? ` ${result.email.sent + (result.email.queued || 0)} emailed.` : '';
-              Alert.alert('Message sent', `To ${result.recipients} ${result.recipients === 1 ? 'member' : 'members'}. ${result.delivered} got it on their phone.${emailed}`);
+              Alert.alert(
+                'Message sent',
+                `To ${result.recipients} ${result.recipients === 1 ? 'member' : 'members'}. ${result.delivered} got it on their phone.${emailed}`
+              );
               setTitle('');
               setBody('');
               await reload();
@@ -120,7 +137,7 @@ export default function Announce() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
       >
         <Content style={styles.content} align="leading">
-          <Field label="Title" value={title} onChangeText={setTitle} maxLength={80} placeholder="e.g. Doors open at 7pm" />
+          <Field label="Title" value={title} onChangeText={setTitle} maxLength={80} placeholder="For example, Doors open at 7pm" />
           <Field label="Message" value={body} onChangeText={setBody} maxLength={1000} multiline placeholder="What do members need to know?" />
 
           <Heading>What it’s about</Heading>
@@ -161,7 +178,7 @@ export default function Announce() {
             />
           </ListGroup>
 
-          <TestSiteNote />
+          <TestSiteNote recipients={audience === 'GOING' ? goingGuests : null} />
           <Button title={sendLabel} onPress={send} loading={busy} disabled={title.trim().length < 2 || body.trim().length < 2} />
 
           {data?.announcements.length ? (
@@ -193,7 +210,9 @@ function Option({ label, detail, selected, disabled, onPress }) {
       accessibilityRole="radio"
       accessibilityState={{ selected, disabled }}
     >
-      <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]} numberOfLines={1}>{label}</Text>
+      <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]} numberOfLines={1}>
+        {label}
+      </Text>
       {detail ? <Text style={[styles.optionDetail, selected && styles.optionLabelSelected]}>{detail}</Text> : null}
     </Pressable>
   );
@@ -203,7 +222,15 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.lg, gap: space.lg, paddingBottom: space.tabBarClearance },
   options: { gap: space.sm },
-  option: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: space.lg, paddingVertical: space.md, borderWidth: 1, borderColor: 'transparent' },
+  option: {
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    borderCurve: 'continuous',
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderWidth: 1,
+    borderColor: 'transparent'
+  },
   optionSelected: { backgroundColor: adminColors.goldWash, borderColor: colors.gold },
   optionDisabled: { opacity: 0.45 },
   optionLabel: { ...type.callout, color: colors.text, fontWeight: '600' },

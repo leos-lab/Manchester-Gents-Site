@@ -21,11 +21,28 @@ test('everything else is left alone', () => {
 });
 
 test('every tab route has its screen file', () => {
-  const file = { event: 'event/[id].js', gallery: 'gallery/[eventId].js', member: 'member/[id].js', members: 'members.js', chat: 'chat/[roomId].js', notifications: 'notifications.js' };
+  const file = {
+    event: 'event/[id].js',
+    gallery: 'gallery/[eventId].js',
+    member: 'member/[id].js',
+    members: 'members.js',
+    chat: 'chat/[roomId].js',
+    notifications: 'notifications.js'
+  };
   for (const [tab, routes] of Object.entries(TAB_ROUTES)) {
     for (const route of routes) {
       const path = new URL(`../app/(tabs)/${tab}/${file[route]}`, import.meta.url);
       assert.ok(existsSync(path), `app/(tabs)/${tab}/${file[route]} is missing`);
     }
   }
+});
+
+test('links from outside open nights and galleries in What’s on (L15)', async () => {
+  const { deepLinkPath } = await import('../src/lib/tabRoutes.js');
+  assert.equal(deepLinkPath('mcrgents://gallery/abc'), '/events/gallery/abc');
+  assert.equal(deepLinkPath('mcrgents.dev://event/abc?x=1'), '/events/event/abc?x=1');
+  assert.equal(deepLinkPath('/gallery/abc'), '/events/gallery/abc');
+  assert.equal(deepLinkPath('mcrgents.dev://dev-sign-in?token=t'), 'mcrgents.dev://dev-sign-in?token=t');
+  assert.equal(deepLinkPath('mcrgents://chat/community'), 'mcrgents://chat/community');
+  assert.equal(deepLinkPath('/events/gallery/abc'), '/events/gallery/abc');
 });

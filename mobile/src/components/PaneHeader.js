@@ -3,6 +3,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, space, type } from '../theme';
 
 export const PANE_HEADER_HEIGHT = 52;
+// Header titles stop growing here at large text sizes, as iOS's own do, so
+// they aren't clipped top and bottom (F9).
+export const HEADER_MAX_SCALE = 1.35;
 
 // Title bar for a detail pane beside a list (see SplitView). The screen's own
 // header belongs to the list, so the pane's title and actions sit at the top
@@ -14,7 +17,7 @@ export function PaneHeader({ title, right }) {
     <View style={[styles.bar, { paddingLeft: space.lg + insetLeft, paddingRight: space.lg + insetRight }]}>
       <View style={styles.title}>
         {typeof title === 'string' ? (
-          <Text style={styles.titleText} numberOfLines={1} accessibilityRole="header">
+          <Text style={styles.titleText} numberOfLines={1} accessibilityRole="header" maxFontSizeMultiplier={HEADER_MAX_SCALE}>
             {title}
           </Text>
         ) : (
@@ -28,7 +31,7 @@ export function PaneHeader({ title, right }) {
 
 const styles = StyleSheet.create({
   bar: {
-    height: PANE_HEADER_HEIGHT,
+    minHeight: PANE_HEADER_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -13,7 +14,7 @@ import { api } from '../lib/api';
 import { Avatar } from '../components/Avatar';
 import { useAuth } from '../context/AuthContext';
 import { setActiveRoom } from '../lib/push';
-import { dayDivider, firstName } from '../lib/format';
+import { clockTime, dayDivider, firstName } from '../lib/format';
 import { showActions } from '../lib/actionSheet';
 import { roomTitle } from '../lib/chatNames';
 import { reportHref } from '../lib/report';
@@ -24,9 +25,8 @@ import { NATIVE_MESSAGE_MENU } from '../components/MessageMenu';
 import { EmptyState } from '../components/EmptyState';
 import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
-import { PaneHeader } from '../components/PaneHeader';
+import { HEADER_MAX_SCALE, PaneHeader } from '../components/PaneHeader';
 import { PaneMenu } from '../components/PaneMenu';
-import { usePane } from '../components/SplitView';
 import { colors, DISPLAY_MAX_SCALE, radius, shadows, space, type, MAX_CONTENT_WIDTH } from '../theme';
 import { CoverImage, coverOf } from '../components/night';
 import { nightForRoom } from '../lib/chatNights';
@@ -42,8 +42,15 @@ const snippet = (m) => {
   return text.length > 40 ? `${text.slice(0, 39)}…` : text;
 };
 
+// "Bertie at 2.53am: “See you there”" (a day before the time when it isn't today).
+const reportLabel = (m) => {
+  const day = dayDivider(m.createdAt);
+  const when = day === 'Today' ? '' : day === 'Yesterday' ? 'yesterday ' : `on ${day} `;
+  return `${firstName(m.sender?.name) || 'A member'} ${when}at ${clockTime(m.createdAt)}: “${snippet(m)}”`;
+};
+
 // Drafts are kept per chat (src/lib/drafts.js).
-const draftKey = (params) => params.roomId && params.roomId !== 'new' ? params.roomId : `${params.userId || ''}:${params.eventId || ''}`;
+const draftKey = (params) => (params.roomId && params.roomId !== 'new' ? params.roomId : `${params.userId || ''}:${params.eventId || ''}`);
 
 // A conversation. Opened as /chat/<roomId>, /chat/new?eventId=<id> for an
 // event's chat, or /chat/new?userId=<id> for a DM (app/chat/[roomId].js), or
@@ -54,7 +61,6 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // Profiles and other chats open inside the tab this chat is in (N10).
   const href = useTabHref();
   const insets = useSafeAreaInsets();
-  const pane = usePane();
   const { client, status, refreshRooms, configured } = useChat();
   const { user } = useAuth();
   const [room, setRoom] = useState(null); // joined reply
@@ -83,20 +89,23 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const lastTypingSent = useRef(0);
   const roomId = room?.roomId;
   const myId = client?.user?.id || user?.id;
-  const headerHeight = useHeaderHeight();
-  // While the keyboard is up the composer sits on it: the bottom inset (the
-  // home indicator, or the tab bar when the chat is open inside a tab) is
-  // under the keyboard then, so it isn't added as well.
-  const [keyboardUp, setKeyboardUp] = useState(false);
+  // The composer rides the keyboard frame by frame (react-native-keyboard-
+  // controller, on the UI thread): the old keyboardWillShow state flipped
+  // after the keyboard had started moving, so it was hidden for ~270ms and
+  // then jumped (M3). While the keyboard is up the bottom inset (the home
+  // indicator, or the tab bar when the chat is inside a tab) is under it, so
+  // the composer's bottom padding eases from the inset to a small gap.
+  const keyboard = useReanimatedKeyboardAnimation();
+  // A shared value, so the style follows the inset when it changes after
+  // the first render (a screen's own insets arrive a moment later).
+  const restingBottom = useSharedValue(Math.max(insets.bottom, space.sm));
   useEffect(() => {
-    const ios = process.env.EXPO_OS === 'ios';
-    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardUp(true));
-    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardUp(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+    restingBottom.set(Math.max(insets.bottom, space.sm));
+  }, [insets.bottom, restingBottom]);
+  const composerPadding = useAnimatedStyle(() => ({
+    paddingBottom: interpolate(keyboard.progress.value, [0, 1], [restingBottom.get(), space.sm])
+  }));
+  const inputRef = useRef(null);
   // The list's width, for the widest a bubble gets (a native context menu
   // sizes to its bubble, so the bubble needs a width in points).
   const [listWidth, setListWidth] = useState(null);
@@ -121,11 +130,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     if (!client) return undefined;
     let cancelled = false;
     const target =
-      params.roomId && params.roomId !== 'new'
-        ? { roomId: params.roomId }
-        : params.userId
-          ? { userId: params.userId }
-          : { eventId: params.eventId };
+      params.roomId && params.roomId !== 'new' ? { roomId: params.roomId } : params.userId ? { userId: params.userId } : { eventId: params.eventId };
     client
       .join(target)
       .then((reply) => {
@@ -144,7 +149,10 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // DMs: load the other member for the header.
   useEffect(() => {
     if (room?.kind !== 'DIRECT' || !room.otherUserId) return;
-    api.member(room.otherUserId).then(({ member }) => setOther(member)).catch(() => {});
+    api
+      .member(room.otherUserId)
+      .then(({ member }) => setOther(member))
+      .catch(() => {});
   }, [room?.kind, room?.otherUserId]);
 
   useEffect(() => {
@@ -222,7 +230,10 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     useCallback(() => {
       if (!client || !roomId) return undefined;
       setActiveRoom(roomId);
-      client.request('read', { roomId }).then(refreshRooms).catch(() => {});
+      client
+        .request('read', { roomId })
+        .then(refreshRooms)
+        .catch(() => {});
       return () => {
         setActiveRoom(null);
         refreshRooms();
@@ -302,8 +313,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const sendPhoto = async (source) => {
     const options = { mediaTypes: ['images'], quality: 0.8, ...COMPATIBLE_PHOTOS };
     if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return;
-    const result =
-      source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+    const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     const asset = result.assets?.[0];
     if (result.canceled || !asset) return;
     setAttaching(true);
@@ -335,7 +345,12 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const { latitude, longitude } = position.coords;
       const place = (await Location.reverseGeocodeAsync({ latitude, longitude }).catch(() => []))[0];
-      const name = place ? [place.name, place.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') : null;
+      const name = place
+        ? [place.name, place.city]
+            .filter(Boolean)
+            .filter((v, i, a) => a.indexOf(v) === i)
+            .join(', ')
+        : null;
       const confirmed = await new Promise((resolve) =>
         Alert.alert('Share your location?', name || 'Your current location', [
           { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
@@ -389,9 +404,14 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const options = [];
     if (message.body) options.push({ key: 'copy', label: 'Copy', icon: 'doc.on.doc', onPress: () => Clipboard.setStringAsync(message.body || '') });
     if (message.sender && !mine) {
-      options.push({ key: 'view', label: `View ${message.sender.name}`, icon: 'person.crop.circle', onPress: () => router.push(href(`/member/${message.sender.id}`)) });
-      options.push({ key: 'report', label: 'Report this message', icon: 'flag', destructive: true, onPress: () => report(message) });
-      options.push({ key: 'block', label: `Block ${message.sender.name}`, icon: 'nosign', destructive: true, onPress: () => block(message.sender) });
+      options.push({
+        key: 'view',
+        label: `View ${message.sender.name}`,
+        icon: 'person.crop.circle',
+        onPress: () => router.push(href(`/member/${message.sender.id}`))
+      });
+      options.push({ key: 'report', label: 'Report this message', icon: 'flag', onPress: () => report(message) });
+      options.push({ key: 'block', label: `Block ${message.sender.name}`, icon: 'nosign', onPress: () => block(message.sender) });
     }
     if (mine || (isAdmin && room?.kind === 'EVENT')) {
       options.push({ key: 'delete', label: 'Delete message', icon: 'trash', destructive: true, onPress: () => remove(message) });
@@ -427,15 +447,24 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       }
     ]);
 
-  const remove = (message) =>
+  // The keyboard is put away first: after the menu and the alert closed,
+  // iOS gave the message field back its focus and the keyboard came up again.
+  const remove = (message) => {
+    inputRef.current?.blur();
+    Keyboard.dismiss();
     Alert.alert('Delete this message?', undefined, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => client.request('delete', { messageId: message.id }).catch((e) => Alert.alert('Couldn’t delete', e.message))
+        onPress: () =>
+          client
+            .request('delete', { messageId: message.id })
+            .then(() => refreshRooms())
+            .catch((e) => Alert.alert('Couldn’t delete', e.message))
       }
     ]);
+  };
 
   const retry = (message) => {
     setMessages((list) => list.map((m) => (m.clientId === message.clientId ? { ...m, status: 'pending' } : m)));
@@ -476,16 +505,29 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   if (!configured) {
     return (
       <View style={styles.screen}>
-        <EmptyState symbol="bubble.left.and.exclamationmark.bubble.right" title="Chat isn’t set up" message="The chat server address is missing from the app’s settings." />
+        <EmptyState
+          symbol="bubble.left.and.exclamationmark.bubble.right"
+          title="Chat isn’t set up"
+          message="The chat server address is missing from the app’s settings."
+        />
       </View>
     );
   }
 
   const dmTitle =
     isDm && other ? (
-      <Pressable onPress={() => router.push(href(`/member/${other.id}?fromDm=1`))} style={styles.dmHeader} accessibilityRole="button" accessibilityLabel={`View ${other.name}'s profile`}>
+      <Pressable
+        onPress={() => router.push(href(`/member/${other.id}?fromDm=1`))}
+        style={styles.dmHeader}
+        accessibilityRole="button"
+        accessibilityLabel={`View ${other.name}'s profile`}
+      >
         <Avatar name={other.name} uri={other.avatarUrl} size={28} />
-        <Text style={styles.dmHeaderName} numberOfLines={1}>{other.name}</Text>
+        {/* Header titles don't grow past this (as iOS's own), so the name
+            isn't cut off top and bottom at the largest text sizes (F9). */}
+        <Text style={styles.dmHeaderName} numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
+          {other.name}
+        </Text>
       </Pressable>
     ) : null;
   // Everything about this chat, behind one "More" button in the header (the
@@ -499,7 +541,14 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const menu = room
     ? [
         !isDm ? { key: 'info', label: 'Chat info and members', icon: 'info.circle', onPress: openInfo } : null,
-        isDm && other ? { key: 'profile', label: `See ${other.name}’s profile`, icon: 'person.crop.circle', onPress: () => router.push(href(`/member/${other.id}?fromDm=1`)) } : null,
+        isDm && other
+          ? {
+              key: 'profile',
+              label: `See ${other.name}’s profile`,
+              icon: 'person.crop.circle',
+              onPress: () => router.push(href(`/member/${other.id}?fromDm=1`))
+            }
+          : null,
         {
           key: 'mute',
           label: room.muted ? 'Turn notifications on' : 'Mute notifications',
@@ -507,11 +556,21 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           onPress: toggleMute
         },
         isDm && other
-          ? { key: 'report', label: `Report ${other.name}`, icon: 'flag', destructive: true, onPress: () => router.push(reportHref({ kind: 'member', targetId: other.id, name: other.name })) }
+          ? {
+              key: 'report',
+              label: `Report ${other.name}`,
+              icon: 'flag',
+              onPress: () => router.push(reportHref({ kind: 'member', targetId: other.id, name: other.name }))
+            }
           : null,
-        isDm && other ? { key: 'block', label: `Block ${other.name}`, icon: 'nosign', destructive: true, onPress: () => block(other) } : null,
+        isDm && other ? { key: 'block', label: `Block ${other.name}`, icon: 'nosign', onPress: () => block(other) } : null,
         isGroup
-          ? { key: 'report', label: 'Report this group', icon: 'flag', destructive: true, onPress: () => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title })) }
+          ? {
+              key: 'report',
+              label: 'Report this group',
+              icon: 'flag',
+              onPress: () => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title }))
+            }
           : null,
         // A visible way to report a message (not only press and hold): the
         // recent messages from other members, to pick from.
@@ -521,15 +580,12 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                 key: 'report-message',
                 label: 'Report a message',
                 icon: 'flag',
-                items: reportable.map((m) => ({
-                  key: m.id,
-                  label: `${firstName(m.sender?.name) || 'A member'}: “${snippet(m)}”`,
-                  onPress: () => report(m)
-                })),
+                // With when it was sent, so repeated messages can be told apart (L10).
+                items: reportable.map((m) => ({ key: m.id, label: reportLabel(m), onPress: () => report(m) })),
                 onPress: () =>
                   showActions({
                     title: 'Which message?',
-                    items: reportable.map((m) => ({ label: `${firstName(m.sender?.name) || 'A member'}: “${snippet(m)}”`, onPress: () => report(m) }))
+                    items: reportable.map((m) => ({ label: reportLabel(m), onPress: () => report(m) }))
                   })
               }
             : { key: 'how', label: 'Report a message', icon: 'flag', onPress: explainReporting }
@@ -577,13 +633,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           ) : null}
         </>
       )}
-      {/* In a pane this view doesn't start at the top of the window; the
-          offset is where it does, so the keyboard overlap comes out right. */}
-      <KeyboardAvoidingView
-        style={styles.screen}
-        behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={embedded && pane ? pane.top : headerHeight}
-      >
+      {/* automaticOffset measures where this view sits in the window (under
+          the header, or in a Duo pane), so the keyboard overlap comes out right. */}
+      <KeyboardAvoidingView style={styles.screen} behavior="padding" automaticOffset>
         {error ? (
           <EmptyState symbol="lock" title="Can’t open this chat" message={error} />
         ) : !room ? (
@@ -592,70 +644,74 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           </View>
         ) : (
           <>
-          {room.regarding ? (
-            // Groups can be about an event: open it.
-            <Pressable onPress={() => router.push(href(`/event/${room.regarding.id}`))} style={[styles.regarding, { top: space.sm }]} accessibilityRole="link">
-              <Icon name="calendar" size={14} color={colors.navy} />
-              <Text style={styles.regardingText} numberOfLines={1}>About: {room.regarding.title}</Text>
-            </Pressable>
-          ) : null}
-          {night && isTonight(night) ? (
-            <TonightBanner night={night} seed={nightId} />
-          ) : null}
-          <FlatList
-            ref={listRef}
-            inverted
-            extraData={fontScale}
-            style={styles.list}
-            onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
-            contentContainerStyle={[styles.listContent, { paddingLeft: insets.left, paddingRight: insets.right }]}
-            data={rows}
-            keyExtractor={(r) => r.key}
-            keyboardDismissMode="interactive"
-            onEndReached={loadOlder}
-            onEndReachedThreshold={0.3}
-            ListFooterComponent={loadingOlder ? <ActivityIndicator color={colors.gold} style={styles.older} /> : null}
-            ListEmptyComponent={
-              <View style={styles.flipped}>
-                <EmptyState
-                  symbol="hand.wave"
-                  title="Say hello"
-                  message={
-                    isDm
-                      ? `Only you and ${other?.name || 'this member'} can see these messages.`
-                      : isGroup
-                        ? 'Only the people in this group can see these messages.'
-                        : room.kind === 'COMMUNITY'
-                          ? 'Every member of Manchester Gents can see these messages.'
-                          : 'Messages here are seen by everyone going to this night.'
-                  }
-                />
-              </View>
-            }
-            renderItem={({ item }) =>
-              item.type === 'day' ? (
-                <Text style={styles.day}>{item.label}</Text>
-              ) : (
-                <MessageBubble
-                  message={item.message}
-                  mine={item.message.sender?.id === myId}
-                  showSender={item.showSender}
-                  showName={!isDm}
-                  showTime={item.showTime}
-                  actions={NATIVE_MESSAGE_MENU ? messageActions(item.message) : undefined}
-                  bubbleMax={bubbleMax}
-                  onLongPress={() => showMessageActions(item.message)}
-                  onPressSender={() => item.message.sender && router.push(href(`/member/${item.message.sender.id}`))}
-                  onRetry={() => retry(item.message)}
-                />
-              )
-            }
-          />
+            {room.regarding ? (
+              // Groups can be about an event: open it.
+              <Pressable
+                onPress={() => router.push(href(`/event/${room.regarding.id}`))}
+                style={[styles.regarding, { top: space.sm }]}
+                accessibilityRole="link"
+              >
+                <Icon name="calendar" size={14} color={colors.navy} />
+                <Text style={styles.regardingText} numberOfLines={1}>
+                  About: {room.regarding.title}
+                </Text>
+              </Pressable>
+            ) : null}
+            {night && isTonight(night) ? <TonightBanner night={night} seed={nightId} /> : null}
+            <FlatList
+              ref={listRef}
+              inverted
+              extraData={fontScale}
+              style={styles.list}
+              onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
+              contentContainerStyle={[styles.listContent, { paddingLeft: insets.left, paddingRight: insets.right }]}
+              data={rows}
+              keyExtractor={(r) => r.key}
+              keyboardDismissMode="interactive"
+              onEndReached={loadOlder}
+              onEndReachedThreshold={0.3}
+              ListFooterComponent={loadingOlder ? <ActivityIndicator color={colors.gold} style={styles.older} /> : null}
+              ListEmptyComponent={
+                <View style={styles.flipped}>
+                  <EmptyState
+                    symbol="hand.wave"
+                    title="Say hello"
+                    message={
+                      isDm
+                        ? `Only you and ${other?.name || 'this member'} can see these messages.`
+                        : isGroup
+                          ? 'Only the people in this group can see these messages.'
+                          : room.kind === 'COMMUNITY'
+                            ? 'Every member of Manchester Gents can see these messages.'
+                            : 'Messages here are seen by everyone going to this night.'
+                    }
+                  />
+                </View>
+              }
+              renderItem={({ item }) =>
+                item.type === 'day' ? (
+                  <Text style={styles.day}>{item.label}</Text>
+                ) : (
+                  <MessageBubble
+                    message={item.message}
+                    mine={item.message.sender?.id === myId}
+                    showSender={item.showSender}
+                    showName={!isDm}
+                    showTime={item.showTime}
+                    actions={NATIVE_MESSAGE_MENU ? messageActions(item.message) : undefined}
+                    bubbleMax={bubbleMax}
+                    onLongPress={() => showMessageActions(item.message)}
+                    onPressSender={() => item.message.sender && router.push(href(`/member/${item.message.sender.id}`))}
+                    onRetry={() => retry(item.message)}
+                  />
+                )
+              }
+            />
           </>
         )}
 
         {room ? (
-          <View style={[styles.composerWrap, { paddingBottom: keyboardUp ? space.sm : Math.max(insets.bottom, space.sm), paddingLeft: insets.left + space.md, paddingRight: insets.right + space.md }]}>
+          <Animated.View style={[styles.composerWrap, { paddingLeft: insets.left + space.md, paddingRight: insets.right + space.md }, composerPadding]}>
             {typing ? <Text style={styles.typing}>{typing} is typing…</Text> : null}
             {status !== 'ready' ? <Text style={styles.offline}>Reconnecting… messages will send when you’re back online.</Text> : null}
             {room.canPost ? (
@@ -667,11 +723,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                   accessibilityRole="button"
                   accessibilityLabel={isDm ? 'Send a photo or your location' : 'Send a photo'}
                 >
-                  {attaching ? (
-                    <ActivityIndicator color={colors.gold} />
-                  ) : (
-                    <Icon name="plus.circle.fill" size={24} color={colors.gold} />
-                  )}
+                  {attaching ? <ActivityIndicator color={colors.gold} /> : <Icon name="plus.circle.fill" size={24} color={colors.gold} />}
                 </Pressable>
                 {client?.user?.isAdmin && room.kind !== 'DIRECT' ? (
                   <Pressable
@@ -690,6 +742,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                   </Pressable>
                 ) : null}
                 <TextInput
+                  ref={inputRef}
                   style={styles.input}
                   placeholder={announce ? (room.kind === 'COMMUNITY' ? 'Announcement to every member…' : 'Announcement to everyone going…') : 'Message'}
                   placeholderTextColor={colors.textFaint}
@@ -712,17 +765,19 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
             ) : room.closed ? (
               // Event chats close 48 hours after the social.
               <View style={styles.closed}>
-                <Text style={styles.readOnly}>
-                  This chat closed 48 hours after the night. Keep talking in the community chat, or message someone directly.
-                </Text>
-                <Pressable onPress={() => (embedded ? onOpenRoom?.('community') : router.replace(href('/chat/community')))} accessibilityRole="button" style={styles.closedButton}>
+                <Text style={styles.readOnly}>This chat closed 48 hours after the night. Keep talking in the community chat, or message someone directly.</Text>
+                <Pressable
+                  onPress={() => (embedded ? onOpenRoom?.('community') : router.replace(href('/chat/community')))}
+                  accessibilityRole="button"
+                  style={styles.closedButton}
+                >
                   <Text style={styles.closedButtonText}>Go to the community chat</Text>
                 </Pressable>
               </View>
             ) : (
               <Text style={styles.readOnly}>{isDm ? 'You can’t message this member.' : 'This chat is read-only.'}</Text>
             )}
-          </View>
+          </Animated.View>
         ) : null}
       </KeyboardAvoidingView>
     </View>
@@ -743,7 +798,9 @@ function TonightBanner({ night, seed }) {
           <Text style={styles.tonightSentence} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
             {words.sentence}
           </Text>
-          <Text style={styles.tonightSub} numberOfLines={2}>{words.sub}</Text>
+          <Text style={styles.tonightSub} numberOfLines={2}>
+            {words.sub}
+          </Text>
         </View>
         {night.location ? (
           <Pressable

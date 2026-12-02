@@ -24,3 +24,15 @@ export function tabHref(href, tab) {
   if (href && typeof href === 'object') return { ...href, pathname: inTab(href.pathname, tab) };
   return inTab(href, tab);
 }
+
+// A link from outside the app (mcrgents://gallery/12, a share) to a night or
+// its photos opens in the What's on tab, as the same screens do from inside
+// the app: on the root stack the gallery had no tab bar and a shorter cover
+// band (L15). Other links are left alone. Used by app/+native-intent.js.
+export function deepLinkPath(path) {
+  if (typeof path !== 'string') return path;
+  const match = path.match(/^(?:[a-z][a-z0-9+.-]*:\/\/)?\/?(gallery|event)\/([^/?#]+)(.*)$/i);
+  if (!match) return path;
+  const [, screen, id, rest] = match;
+  return `/events/${screen.toLowerCase()}/${id}${rest}`;
+}

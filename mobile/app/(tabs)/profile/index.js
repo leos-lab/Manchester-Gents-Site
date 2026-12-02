@@ -66,7 +66,10 @@ function ProfileScreen() {
   const loadAll = useCallback(
     (fresh = false) => {
       refreshMe().catch(() => {});
-      if (user?.id) loadEvenings(user.id, { fresh }).then(setEvenings).catch(() => setEvenings({ nights: [], gentsMet: [] }));
+      if (user?.id)
+        loadEvenings(user.id, { fresh })
+          .then(setEvenings)
+          .catch(() => setEvenings({ nights: [], gentsMet: [] }));
     },
     [refreshMe, user?.id]
   );
@@ -79,9 +82,7 @@ function ProfileScreen() {
 
   // The next night you're going to (tonight's counts until the morning after).
   const now = new Date();
-  const upcoming = overview
-    ? [...(overview.lead && overview.lead.phase !== 'after' ? [overview.lead.event] : []), ...overview.later]
-    : [];
+  const upcoming = overview ? [...(overview.lead && overview.lead.phase !== 'after' ? [overview.lead.event] : []), ...overview.later] : [];
   const booked = upcoming.find((e) => rsvpStatus(e));
   // A test night is never offered as your next night (src/lib/testNights.js);
   // one you've said you're coming to still shows.
@@ -105,8 +106,7 @@ function ProfileScreen() {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) return;
     }
-    const result =
-      source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+    const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
     setUploading(true);
@@ -137,7 +137,11 @@ function ProfileScreen() {
           ? {
               label: 'Remove photo',
               destructive: true,
-              onPress: () => api.removeAvatar().then(refreshMe).catch((e) => Alert.alert('Couldn’t remove your photo', e.message))
+              onPress: () =>
+                api
+                  .removeAvatar()
+                  .then(refreshMe)
+                  .catch((e) => Alert.alert('Couldn’t remove your photo', e.message))
             }
           : null
       ]
@@ -170,19 +174,21 @@ function ProfileScreen() {
   const detail = booked && nextDetail?.id === booked.id ? { ...booked, ...nextDetail, cover: booked.cover } : night;
   const status = rsvpStatus(detail);
   const guests = (booked && nextDetail?.id === booked.id ? nextDetail.attendees : null) || [];
-  const others = guests.filter((g) => g.id !== user.id).slice(0, 3).map((g) => g.name.split(' ')[0]);
+  const others = guests
+    .filter((g) => g.id !== user.id)
+    .slice(0, 3)
+    .map((g) => g.name.split(' ')[0]);
   let sentence;
   let sub;
   let actions = [];
   if (booked) {
     const words = nightSentence(booked, now, { firstName: nightPhase(booked, now) === 'announced' ? firstNameOf(user) : undefined });
     sentence = words?.sentence || booked.title;
-    const alsoGoing = others.length ? ` ${others.length === 1 ? others[0] : `${others.slice(0, -1).join(', ')} and ${others[others.length - 1]}`} ${others.length === 1 ? 'is' : 'are'} going too.` : '';
+    const alsoGoing = others.length
+      ? ` ${others.length === 1 ? others[0] : `${others.slice(0, -1).join(', ')} and ${others[others.length - 1]}`} ${others.length === 1 ? 'is' : 'are'} going too.`
+      : '';
     sub = `${nightWhere(booked, now)}.${alsoGoing}`;
-    actions = [
-      ...(detail?.canChat ? [{ key: 'chat', label: 'Open the night’s chat' }] : []),
-      { key: 'night', label: 'See the night' }
-    ];
+    actions = [...(detail?.canChat ? [{ key: 'chat', label: 'Open the night’s chat' }] : []), { key: 'night', label: 'See the night' }];
   } else if (open) {
     // The website dashboard's words for the same state (Low 11).
     sentence = 'No nights on your list yet.';
@@ -203,10 +209,15 @@ function ProfileScreen() {
   const been = evenings?.nights || [];
   const beenCount = evenings?.nightsCount ?? been.length;
   const wide = win.width >= 640;
+  // Large accessibility text: the photo goes above the name, so the name and
+  // bio get the full width instead of a narrow column beside it (F9).
+  const stacked = win.fontScale >= 1.6;
 
   return (
     <>
-      <Stack.Screen options={{ title: '', headerLargeTitle: false, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }} />
+      <Stack.Screen
+        options={{ title: '', headerLargeTitle: false, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }}
+      />
       <NotificationToolbar />
       <Animated.ScrollView
         style={styles.screen}
@@ -220,7 +231,14 @@ function ProfileScreen() {
             progressViewOffset={headerHeight}
             onRefresh={async () => {
               setRefreshing(true);
-              await Promise.all([reload(), loadNext(), refreshMe().catch(() => {}), loadEvenings(user.id, { fresh: true }).then(setEvenings).catch(() => {})]);
+              await Promise.all([
+                reload(),
+                loadNext(),
+                refreshMe().catch(() => {}),
+                loadEvenings(user.id, { fresh: true })
+                  .then(setEvenings)
+                  .catch(() => {})
+              ]);
               setRefreshing(false);
             }}
             tintColor={colors.gold}
@@ -230,19 +248,29 @@ function ProfileScreen() {
         {/* You first (finding 9): your photo and name at the top, so Profile
             never opens looking like Home; your next night comes after. */}
         <View style={[styles.identity, gutter, { paddingTop: headerHeight + space.lg }]}>
-          <View style={styles.me}>
+          <View style={[styles.me, stacked && styles.meStacked]}>
             <Pressable onPress={changeAvatar} disabled={uploading} accessibilityRole="button" accessibilityLabel="Change your photo" style={styles.meAvatar}>
               <Avatar name={user.name} uri={user.avatarUrl} size={wide ? 112 : 88} ring />
               <ThemedText variant="footnote" tone="gold" weight="600">
                 {uploading ? 'Uploading…' : user.avatarUrl ? 'Change' : 'Add a photo'}
               </ThemedText>
             </Pressable>
-            <View style={styles.meText}>
+            <View style={[styles.meText, stacked && styles.meTextStacked]}>
               <ThemedText variant="title1" accessibilityRole="header">
                 {user.name}
               </ThemedText>
-              {user.memberSince ? <ThemedText variant="subhead" tone="muted">A member since {memberSince(user.memberSince)}.</ThemedText> : null}
-              {user.bio ? <ThemedText variant="callout">{user.bio}</ThemedText> : <ThemedText variant="subhead" tone="muted">No bio yet.</ThemedText>}
+              {user.memberSince ? (
+                <ThemedText variant="subhead" tone="muted">
+                  A member since {memberSince(user.memberSince)}.
+                </ThemedText>
+              ) : null}
+              {user.bio ? (
+                <ThemedText variant="callout">{user.bio}</ThemedText>
+              ) : (
+                <ThemedText variant="subhead" tone="muted">
+                  No bio yet.
+                </ThemedText>
+              )}
               {user.instagram ? (
                 <ThemedText variant="subhead" tone="muted">
                   On Instagram as{' '}
@@ -255,7 +283,13 @@ function ProfileScreen() {
           </View>
           <View style={styles.buttons}>
             <Button title="Edit your details" variant="outline" size="sm" onPress={() => router.push('/edit-profile')} style={styles.start} />
-            <Button title="See your profile as others do" variant="ghost" size="sm" onPress={() => router.push(`/profile/member/${user.id}`)} style={styles.start} />
+            <Button
+              title="See your profile as others do"
+              variant="ghost"
+              size="sm"
+              onPress={() => router.push(`/profile/member/${user.id}`)}
+              style={styles.start}
+            />
           </View>
         </View>
 
@@ -270,7 +304,12 @@ function ProfileScreen() {
           height={Math.round(Math.max(300, Math.min(win.height * 0.38, 420)))}
           aside={
             status === 'CONFIRMED' ? (
-              <CoverAside title="You’re going" text="You’ll also leave the night’s chat if you give your place back." link={giveBack(true)} align={wide ? 'right' : 'left'} />
+              <CoverAside
+                title="You’re going"
+                text="You’ll also leave the night’s chat if you give your place back."
+                link={giveBack(true)}
+                align={wide ? 'right' : 'left'}
+              />
             ) : status === 'WAITLISTED' ? (
               <CoverAside title="You’re on the waiting list" link={giveBack(false)} align={wide ? 'right' : 'left'} />
             ) : null
@@ -316,11 +355,19 @@ function ProfileScreen() {
             </NightBand>
           ) : null}
 
-
           <Section title="Private details" sub="Only the organisers see these, to reach you about a night.">
-            <Detail label="Name" value={[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name} onChange={() => router.push('/edit-profile?focus=name')} />
+            <Detail
+              label="Name"
+              value={[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name}
+              onChange={() => router.push('/edit-profile?focus=name')}
+            />
             <Detail label="Email" value={user.email} />
-            <Detail label="Phone" value={user.phoneNumber || 'Not added'} action={user.phoneNumber ? 'Change' : 'Add'} onChange={() => router.push('/edit-profile?focus=phone')} />
+            <Detail
+              label="Phone"
+              value={user.phoneNumber || 'Not added'}
+              action={user.phoneNumber ? 'Change' : 'Add'}
+              onChange={() => router.push('/edit-profile?focus=phone')}
+            />
             <Detail
               label="Other way to reach you"
               value={user.preferredContactMethod || 'Not added'}
@@ -366,12 +413,11 @@ function ProfileScreen() {
             <View style={styles.setting}>
               <NativeSwitch label="Emails about nights and club news" value={emailNews} onValueChange={changeEmailNews} disabled={savingEmail} />
               <ThemedText variant="footnote" tone="muted">
-                {/* The website's words (components/profile/AccountSettings.js). Off stops
-                    announcements and "haven't replied yet" reminders; reminders for
-                    nights you're going to and account emails still come. */}
-                {emailNews
-                  ? 'New nights, reminders and news. Emails about your account and the nights you’re going to always arrive.'
-                  : 'Off. You’ll still get emails about your account and the nights you’re going to.'}
+                {/* One line whatever the switch says: a shorter line when off
+                    moved the section under the finger (L5). Off stops
+                    announcements and "haven't replied yet" reminders; reminders
+                    for nights you're going to and account emails still come. */}
+                New nights, reminders and news. Emails about your account and the nights you’re going to always arrive.
               </ThemedText>
             </View>
             <View style={styles.rows}>
@@ -382,7 +428,10 @@ function ProfileScreen() {
             </View>
           </Section>
 
-          <Section title="Leaving the club?" sub="This removes your profile, your places at nights and your photos. Messages you’ve sent stay in chats without your name. It can’t be undone.">
+          <Section
+            title="Leaving the club?"
+            sub="This removes your profile, your places at nights and your photos. Messages you’ve sent stay in chats without your name. It can’t be undone."
+          >
             <View style={styles.rows}>
               <Row label="Delete your account" symbol="trash" danger onPress={() => router.push('/delete-account')} />
             </View>
@@ -458,6 +507,8 @@ const styles = StyleSheet.create({
   identity: { gap: space.lg, paddingBottom: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center' },
   nextTitle: { width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center', paddingBottom: space.sm },
   me: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
+  meStacked: { flexDirection: 'column' },
+  meTextStacked: { flex: 0, width: '100%' },
   meAvatar: { alignItems: 'center', gap: space.xs + space.xxs },
   meText: { flex: 1, gap: space.xs + space.xxs },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

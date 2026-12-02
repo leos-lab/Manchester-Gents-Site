@@ -50,6 +50,8 @@ export function ChatProvider({ children }) {
       c.on('ready', refreshRooms),
       c.on('rooms_changed', refreshRooms),
       c.on('message', refreshRooms),
+      // A deleted message can be the one the Chats list shows (M6).
+      c.on('deleted', refreshRooms),
       // The chat server refused the chat token (expired, or the member's
       // sessions changed, e.g. a new password). Get a fresh one and try once
       // more; if the website itself says we're signed out, the API client

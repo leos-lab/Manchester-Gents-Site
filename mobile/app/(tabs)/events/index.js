@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Button } from '../../../src/components/Button';
@@ -47,7 +47,10 @@ export default function Events() {
   // Two panes: open the next night beside the list rather than an empty pane.
   useDefaultSelection({ key: 'events', split, selected, select, candidate: (coming[0] || past[0]) && { id: (coming[0] || past[0]).id } });
   // Covers per row: four in a wide list, then three, then two; never one.
-  const columns = width >= 560 ? 4 : width >= 330 ? 3 : 2;
+  // Larger text needs wider covers for the date and photo count (F9, L16).
+  const { fontScale } = useWindowDimensions();
+  const minCover = 100 * Math.min(Math.max(fontScale, 1), 1.6);
+  const columns = Math.max(2, Math.min(4, Math.floor((width + space.md) / (minCover + space.md))));
 
   const list = (
     <Gutter base={space.lg}>
@@ -59,6 +62,9 @@ export default function Events() {
           style={styles.list}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={[styles.container, gutter]}
+          // With a chat's keyboard up in the pane beside it, a tap here acts
+          // straight away instead of only closing the keyboard (L21).
+          keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
         >
           <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))} style={styles.inner}>

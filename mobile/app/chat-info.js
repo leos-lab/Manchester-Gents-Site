@@ -94,8 +94,8 @@ export default function ChatInfo() {
     const actions = [{ label: 'View profile', run: () => router.push(`/member/${m.id}`) }];
     if (m.id !== user?.id) {
       actions.push(
-        { label: `Report ${m.name}`, destructive: true, run: () => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name })) },
-        { label: `Block ${m.name}`, destructive: true, run: () => block(m) }
+        { label: `Report ${m.name}`, run: () => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name })) },
+        { label: `Block ${m.name}`, run: () => block(m) }
       );
     }
     if (isGroup && canManage && m.id !== user?.id) {
@@ -134,30 +134,40 @@ export default function ChatInfo() {
   return (
     <>
       <Stack.Screen options={{ title: isGroup ? 'Group info' : 'Chat info' }} />
-      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, gutter]} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={canManage ? changePhoto : undefined} disabled={!canManage || busy === 'photo'} style={styles.photoWrap} accessibilityRole={canManage ? 'button' : 'image'} accessibilityLabel={canManage ? 'Change chat picture' : 'Chat picture'}>
+      <ScrollView
+        style={styles.screen}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[styles.content, gutter]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Pressable
+          onPress={canManage ? changePhoto : undefined}
+          disabled={!canManage || busy === 'photo'}
+          style={styles.photoWrap}
+          accessibilityRole={canManage ? 'button' : 'image'}
+          accessibilityLabel={canManage ? 'Change chat picture' : 'Chat picture'}
+        >
           {room.photoUrl ? (
             <Image source={{ uri: room.photoUrl }} style={styles.photo} contentFit="cover" transition={150} />
           ) : (
             <View style={[styles.photo, styles.photoEmpty]}>
-              {room.kind === 'COMMUNITY' ? (
-                <ClubMark size={64} />
-              ) : (
-                <Icon name={isGroup ? 'person.2.fill' : 'calendar'} size={40} color={colors.gold} />
-              )}
+              {room.kind === 'COMMUNITY' ? <ClubMark size={64} /> : <Icon name={isGroup ? 'person.2.fill' : 'calendar'} size={40} color={colors.gold} />}
             </View>
           )}
           {canManage ? <Text style={styles.photoHint}>{busy === 'photo' ? 'Uploading…' : room.photoUrl ? 'Change picture' : 'Add a picture'}</Text> : null}
         </Pressable>
-        {canManage && room.photoUrl ? (
-          <Button title="Remove picture" variant="ghost" onPress={() => act('photo', () => api.removeChatPhoto(roomId))} />
-        ) : null}
+        {canManage && room.photoUrl ? <Button title="Remove picture" variant="ghost" onPress={() => act('photo', () => api.removeChatPhoto(roomId))} /> : null}
 
         {isGroup && canManage ? (
           <View style={styles.rename}>
             <Field label="Group name" value={name} onChangeText={setName} maxLength={60} />
             {name.trim() && name.trim() !== room.title ? (
-              <Button title="Save name" variant="secondary" loading={busy === 'name'} onPress={() => act('name', () => client.request('rename_group', { roomId, title: name.trim() }))} />
+              <Button
+                title="Save name"
+                variant="secondary"
+                loading={busy === 'name'}
+                onPress={() => act('name', () => client.request('rename_group', { roomId, title: name.trim() }))}
+              />
             ) : null}
           </View>
         ) : (
@@ -166,7 +176,13 @@ export default function ChatInfo() {
           </Text>
         )}
         {room.regarding ? (
-          <Chip label={`About: ${room.regarding.title}`} tone="gold" symbol="calendar" style={{ alignSelf: 'center' }} onPress={() => router.push(`/event/${room.regarding.id}`)} />
+          <Chip
+            label={`About: ${room.regarding.title}`}
+            tone="gold"
+            symbol="calendar"
+            style={{ alignSelf: 'center' }}
+            onPress={() => router.push(`/event/${room.regarding.id}`)}
+          />
         ) : null}
 
         <ListGroup
@@ -196,10 +212,7 @@ export default function ChatInfo() {
         </ListGroup>
         {/* Reporting and blocking, out in the open (they used to need a long
             press on a message). */}
-        <ListGroup
-          title="Report or block"
-          footer="Reports go to the team, who read every one within 24 hours. Nobody else is told who sent it."
-        >
+        <ListGroup title="Report or block" footer="Reports go to the team, who read every one within 24 hours. Nobody else is told who sent it.">
           {/* A report about the chat itself, not a dead end (M5). A single
               message is reported by pressing and holding it. */}
           <ListRow

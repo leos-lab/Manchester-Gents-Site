@@ -77,6 +77,9 @@ export default function Chats() {
           contentContainerStyle={[styles.container, gutter]}
           data={shown}
           keyExtractor={(r) => r.id}
+          // With a chat's keyboard up in the pane beside it, a tap here acts
+          // straight away instead of only closing the keyboard (L21).
+          keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -122,18 +125,27 @@ export default function Chats() {
             </>
           }
           ListFooterComponent={
-            rooms.length ? (
+            // Not under Archived itself, and only once there's something there (L20).
+            rooms.length && folder !== 'archived' ? (
               <Text style={styles.footer}>
-                Looking for the chat from a past night? A night’s chat is archived 48 hours after the night.
-                You’ll find their history in Archived.
+                {counts.archived
+                  ? 'Looking for the chat from a past night? A night’s chat is archived 48 hours after the night. You’ll find it under Archived.'
+                  : 'A night’s chat is archived 48 hours after the night, and you’ll find it under Archived.'}
               </Text>
+            ) : folder === 'archived' && rooms.length ? (
+              <Text style={styles.footer}>A night’s chat moves here 48 hours after the night, so you can still read it.</Text>
             ) : null
           }
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           extraData={split && selected?.roomId}
           renderItem={({ item }) =>
             split ? (
-              <RoomRow room={item} night={item.eventId ? nights[item.eventId] : null} selected={selected?.roomId === item.id} onPress={() => openRoom(item.id)} />
+              <RoomRow
+                room={item}
+                night={item.eventId ? nights[item.eventId] : null}
+                selected={selected?.roomId === item.id}
+                onPress={() => openRoom(item.id)}
+              />
             ) : (
               // One pane: a link; press and hold for a preview and Mute.
               <PreviewLink
@@ -154,7 +166,11 @@ export default function Chats() {
                 {folder === 'unread' ? 'You’re all caught up.' : folder === 'archived' ? 'No archived chats yet.' : 'No active chats.'}
               </Text>
             ) : !configured ? (
-              <EmptyState symbol="bubble.left.and.bubble.right" title="Chat isn’t set up" message="The chat server address is missing from the app’s settings." />
+              <EmptyState
+                symbol="bubble.left.and.bubble.right"
+                title="Chat isn’t set up"
+                message="The chat server address is missing from the app’s settings."
+              />
             ) : status === 'ready' ? (
               <EmptyState
                 symbol="bubble.left.and.bubble.right"
@@ -182,7 +198,11 @@ export default function Chats() {
             <ChatRoom key={selected.roomId} params={selected} embedded onClose={() => select(null)} onOpenRoom={openRoom} />
           ) : (
             <View style={styles.noChat}>
-              <EmptyState symbol="bubble.left.and.bubble.right" title="No chats yet" message="Say you’re coming to a night to join its chat, or message any member." />
+              <EmptyState
+                symbol="bubble.left.and.bubble.right"
+                title="No chats yet"
+                message="Say you’re coming to a night to join its chat, or message any member."
+              />
             </View>
           )
         }
@@ -239,12 +259,14 @@ function RoomRow({ room, night, selected, ...press }) {
         <View style={styles.topLine}>
           <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
             {roomTitle(room)}
-            {room.closed ? <Text style={styles.closedTag}>  Closed</Text> : null}
+            {room.closed ? <Text style={styles.closedTag}> Closed</Text> : null}
           </Text>
           {room.lastMessageAt ? <Text style={styles.time}>{messageTime(room.lastMessageAt)}</Text> : null}
         </View>
         <View style={styles.topLine}>
-          <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={2}>{preview}</Text>
+          <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={2}>
+            {preview}
+          </Text>
           {room.muted ? (
             <Icon name="bell.slash.fill" size={14} color={colors.textFaint} />
           ) : unread ? (
@@ -299,6 +321,14 @@ const styles = StyleSheet.create({
   time: { ...type.footnote, color: colors.textFaint, fontVariant: ['tabular-nums'] },
   preview: { ...type.subhead, color: colors.textMuted, flexShrink: 1 },
   previewUnread: { color: colors.text },
-  badge: { minWidth: 22, height: 22, borderRadius: radius.pill, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  badge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6
+  },
   badgeText: { ...type.caption, color: colors.navy, fontWeight: '700', fontVariant: ['tabular-nums'] }
 });

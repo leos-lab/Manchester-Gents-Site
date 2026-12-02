@@ -5,6 +5,7 @@ import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { CoverImage } from '../night/CoverImage';
 import { Icon } from '../Icon';
 import { useCoverResolver } from '../../lib/useCovers';
+import { dayLabel } from '../../lib/tonight';
 import { colors, fonts, space, type, radius, DISPLAY_MAX_SCALE } from '../../theme';
 
 // Small pieces shared by the admin screens (app/(tabs)/admin/*).
@@ -93,40 +94,73 @@ export function SwitchRow({ title, description, value, onValueChange, disabled }
   );
 }
 
-const androidLabel = (d) => d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-
-// A date and time in a ListGroup row, with the @expo/ui picker: iOS shows the
-// compact native picker inline; Android opens the date dialog, then the time
-// dialog. Optional fields can be added and cleared.
+// A date and time in a ListGroup row, written the app's way ("Wednesday 16
+// December, 7pm"): the compact iOS picker wrote "16 Dec 2026, 19:00" for one
+// field and "16/12/2026, 23:00" for the next (L5). Tapping the date opens
+// the @expo/ui picker under the row on iOS (wheels, 12-hour); Android opens
+// the date dialog, then the time dialog. Optional fields can be added and
+// cleared.
 export function DateRow({ label, value, onChange, optional, fallback }) {
   const [step, setStep] = useState(null); // Android: 'date' | 'time'
   const [draft, setDraft] = useState(null);
+  const [editing, setEditing] = useState(false); // iOS: the wheels are open
   const ios = process.env.EXPO_OS === 'ios';
   const start = () => value || fallback?.() || new Date();
 
   const open = () => {
-    if (ios) onChange(start());
-    else {
+    if (ios) {
+      if (!value) onChange(start());
+      setEditing(true);
+    } else {
       setDraft(start());
       setStep('date');
     }
   };
 
   return (
-    <View style={styles.dateRow}>
-      <Text style={styles.switchTitle}>{label}</Text>
-      {value ? (
-        ios ? (
-          <DateTimePicker value={value} mode="datetime" display="compact" onValueChange={(_, d) => d && onChange(d)} themeVariant="dark" accentColor={colors.gold} locale="en_GB" />
-        ) : (
-          <Pressable onPress={open} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.dateValue}>{androidLabel(value)}</Text>
+    <View style={styles.dateRule}>
+      <View style={styles.dateRow}>
+        <Text style={styles.switchTitle}>{label}</Text>
+        {value ? (
+          <Pressable
+            onPress={ios ? () => setEditing((e) => !e) : open}
+            accessibilityRole="button"
+            accessibilityLabel={`${label}: ${dayLabel(value, { time: true })}`}
+            accessibilityHint={ios ? (editing ? 'Closes the date and time picker' : 'Opens the date and time picker') : 'Changes the date and time'}
+            hitSlop={8}
+            style={styles.dateValueWrap}
+          >
+            <Text style={styles.dateValue}>{dayLabel(value, { time: true })}</Text>
           </Pressable>
-        )
-      ) : (
-        <TextAction title="Add" onPress={open} />
-      )}
-      {optional && value ? <TextAction title="Clear" tone="cream" onPress={() => onChange(null)} /> : null}
+        ) : (
+          <TextAction title="Add" onPress={open} />
+        )}
+        {optional && value ? (
+          <TextAction
+            title="Clear"
+            tone="cream"
+            onPress={() => {
+              setEditing(false);
+              onChange(null);
+            }}
+          />
+        ) : null}
+      </View>
+      {ios && editing && value ? (
+        <DateTimePicker
+          value={value}
+          mode="datetime"
+          display="spinner"
+          onValueChange={(_, d) => d && onChange(d)}
+          themeVariant="dark"
+          accentColor={colors.gold}
+          // Day-month order with a 12-hour clock, like the label above ("en_GB"
+          // wheels are 24-hour).
+          locale="en_AU"
+          timeZoneName="Europe/London"
+          style={styles.wheels}
+        />
+      ) : null}
       {step && draft ? (
         <DateTimePicker
           key={step}
@@ -188,14 +222,16 @@ const styles = StyleSheet.create({
   },
   switchTitle: { ...type.callout, color: colors.text, flex: 1 },
   dim: { opacity: 0.5 },
+  dateRule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
     paddingHorizontal: space.lg,
-    minHeight: 52,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border
+    paddingVertical: space.sm,
+    minHeight: 52
   },
-  dateValue: { ...type.callout, color: colors.gold }
+  dateValueWrap: { flexShrink: 1 },
+  dateValue: { ...type.callout, color: colors.gold, textAlign: 'right' },
+  wheels: { height: 216, width: 320, maxWidth: '100%', alignSelf: 'center' }
 });

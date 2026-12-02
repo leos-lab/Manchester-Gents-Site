@@ -83,7 +83,8 @@ export default function CountMeIn() {
     const going = done === 'CONFIRMED';
     return (
       <ScrollView style={fitSheet} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never">
-        <Stack.Screen options={{ title: going ? 'You’re going' : 'On the waiting list' }} />
+        {/* The big sentence says it; the header doesn't repeat it (L9). */}
+        <Stack.Screen options={{ title: '' }} />
         <View style={styles.done}>
           <Icon name={going ? 'checkmark.seal.fill' : 'clock'} size={44} color={colors.gold} />
           <ThemedText variant="displayM" tone="gold" style={styles.center}>

@@ -16,5 +16,8 @@ export function filePart({ uri, mimeType = 'image/jpeg', fileName = 'photo.jpg' 
 }
 
 // Picker options so iPhone photos (often HEIC) arrive as JPEG, which every
-// upload accepts.
+// upload accepts. Every picker call also passes a quality below 1, so
+// expo-image-picker re-encodes the photo, which drops its EXIF data and with
+// it the location the picker's "Location Included" refers to (admin L13).
+// Keep quality below 1 on any new picker call.
 export const COMPATIBLE_PHOTOS = { preferredAssetRepresentationMode: 'compatible' };

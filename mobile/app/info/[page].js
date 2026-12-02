@@ -40,7 +40,7 @@ export default function InfoPage() {
     );
   }
 
-  const { title, intro, items, paragraphs, footer } = describe(page, content);
+  const { title, intro, items, sections, paragraphs, footer } = describe(page, content);
   return (
     <>
       <Stack.Screen options={{ title }} />
@@ -54,6 +54,9 @@ export default function InfoPage() {
             <Text style={styles.text}>{item.description}</Text>
           </View>
         ))}
+        {sections?.map((section) => (
+          <PolicySection key={section.id || section.title} section={section} />
+        ))}
         {paragraphs?.map((text) => (
           <Text key={text} style={styles.text}>
             {text}
@@ -66,8 +69,14 @@ export default function InfoPage() {
   );
 }
 
+// The privacy policy with its headings, lists and table, as on the website
+// (L8). Older API replies only had `paragraphs`.
 function describe(page, content) {
-  if (page === 'privacy') return { title: content.privacy.title, paragraphs: content.privacy.paragraphs };
+  if (page === 'privacy') {
+    const { title, sections, paragraphs, updated } = content.privacy;
+    if (!sections?.length) return { title, paragraphs };
+    return { title, intro: updated ? `Last updated ${updated}.` : null, sections };
+  }
   if (page === 'photography') {
     const { title, paragraphs, contact } = content.photographyNotice;
     return {
@@ -91,7 +100,78 @@ function describe(page, content) {
   };
 }
 
+// One section: a heading, then paragraphs, bulleted lists ({ list: [{ lead,
+// text } | string] }) and two-column tables ({ table: { columns, rows } }).
+function PolicySection({ section }) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.heading} accessibilityRole="header">
+        {section.title}
+      </Text>
+      {(section.body || []).map((block, i) => {
+        if (typeof block === 'string') {
+          return (
+            <Text key={i} style={styles.text}>
+              {block}
+            </Text>
+          );
+        }
+        if (block?.list) {
+          return (
+            <View key={i} style={styles.list}>
+              {block.list.map((item, j) => (
+                <View key={j} style={styles.bullet}>
+                  <Text style={styles.text} accessibilityElementsHidden importantForAccessibility="no">
+                    •
+                  </Text>
+                  <Text style={[styles.text, styles.flex]}>
+                    {typeof item === 'string' ? (
+                      item
+                    ) : (
+                      <>
+                        <Text style={styles.lead}>{item.lead}</Text>
+                        {item.text ? `: ${item.text}` : null}
+                      </>
+                    )}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          );
+        }
+        if (block?.table) {
+          const [first, second] = block.table.columns || [];
+          return (
+            <View key={i} style={styles.table}>
+              {(block.table.rows || []).map(([what, howLong], j) => (
+                <View key={j} style={[styles.tableRow, j > 0 && styles.tableRule]}>
+                  <Text style={styles.lead} accessibilityLabel={first ? `${first}: ${what}` : undefined}>
+                    {what}
+                  </Text>
+                  <Text style={styles.text} accessibilityLabel={second ? `${second}: ${howLong}` : undefined}>
+                    {howLong}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          );
+        }
+        return null;
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  section: { gap: space.md, marginTop: space.sm },
+  heading: { ...type.title3, color: colors.text, fontWeight: '600' },
+  list: { gap: space.sm },
+  bullet: { flexDirection: 'row', gap: space.sm },
+  flex: { flex: 1 },
+  lead: { ...type.callout, color: colors.text, fontWeight: '600', lineHeight: 24 },
+  table: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: space.lg },
+  tableRow: { paddingVertical: space.md, gap: space.xxs },
+  tableRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   screen: { flex: 1, backgroundColor: colors.navy },
   center: { alignItems: 'center', justifyContent: 'center' },
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },

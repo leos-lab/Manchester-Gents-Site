@@ -82,9 +82,7 @@ export default function AdminBeta() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
       <Content style={styles.content} align="leading">
-        {data && !data.pending.length ? (
-          <EmptyState symbol="checkmark.seal" title="All caught up" message="No one is waiting for the app." />
-        ) : null}
+        {data && !data.pending.length ? <EmptyState symbol="checkmark.seal" title="All caught up" message="No one is waiting for the app." /> : null}
         {data?.pending.map((item) => (
           <View key={item.id} style={styles.card}>
             <View style={styles.header}>
@@ -103,7 +101,7 @@ export default function AdminBeta() {
             ) : null}
             {item.message ? <Text style={styles.message}>“{item.message}”</Text> : null}
             <Text style={styles.when}>Asked on {dayLabel(item.createdAt)}</Text>
-            <TestSiteNote />
+            <TestSiteNote recipients={[item.user || item]} />
             <View style={styles.actions}>
               <Button title="Decline" variant="secondary" style={styles.flex} disabled={busy === item.id} onPress={() => act(item, 'decline')} />
               <Button title="Approve" style={styles.flex} loading={busy === item.id} onPress={() => act(item, 'approve')} />
@@ -117,7 +115,10 @@ export default function AdminBeta() {
               <ListRow
                 key={item.id}
                 title={`@${item.instagramHandle}`}
-                subtitle={lines(`${item.status === 'APPROVED' ? 'Approved' : 'Declined'} on ${dayLabel(item.decidedAt)}, for ${PHONE[item.platform]}.`, item.email)}
+                subtitle={lines(
+                  `${item.status === 'APPROVED' ? 'Approved' : 'Declined'} on ${dayLabel(item.decidedAt)}, for ${PHONE[item.platform]}.`,
+                  item.email
+                )}
                 // Not a link: the row only says what happened. Resending is
                 // its own small button, and still asks first (M15).
                 chevron={false}

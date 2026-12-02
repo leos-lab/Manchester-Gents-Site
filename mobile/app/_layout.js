@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications';
 import { useFonts } from 'expo-font';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { ChatProvider } from '../src/context/ChatContext';
 import { registerForPush, notificationPath } from '../src/lib/push';
@@ -15,7 +16,6 @@ import { useMaintenanceRecoveries } from '../src/lib/maintenance';
 import { chatScreenOptions, fitSheetOptions, stackScreenOptions, sheetOptions } from '../src/navigation';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
-
 
 function Navigator() {
   const { loading, signedIn, refreshMe } = useAuth();
@@ -34,7 +34,9 @@ function Navigator() {
       const path = notificationPath(response);
       if (path) router.push(path, { withAnchor: true });
     };
-    Notifications.getLastNotificationResponseAsync().then((response) => response && open(response)).catch(() => {});
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => response && open(response))
+      .catch(() => {});
     const sub = Notifications.addNotificationResponseReceivedListener(open);
     return () => sub.remove();
   }, [signedIn, router]);
@@ -69,7 +71,7 @@ function Navigator() {
         <Stack.Screen name="members" options={{ title: 'Members' }} />
         <Stack.Screen name="gallery/[eventId]" options={{ title: 'Photos' }} />
         <Stack.Screen name="edit-profile" options={{ ...sheetOptions, title: 'Edit profile' }} />
-        <Stack.Screen name="delete-account" options={{ ...sheetOptions, title: 'Delete account' }} />
+        <Stack.Screen name="delete-account" options={{ ...fitSheetOptions, title: 'Delete account' }} />
         <Stack.Screen name="new-message" options={{ ...sheetOptions, title: 'New message', sheetAllowedDetents: [0.6, 1] }} />
         <Stack.Screen name="whats-new" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
@@ -84,7 +86,13 @@ function Navigator() {
         <Stack.Screen
           name="photos"
           // Transparent, so dragging a photo down shows the gallery behind it.
-          options={{ presentation: 'transparentModal', animation: 'fade', title: '', headerTransparent: true, contentStyle: { backgroundColor: 'transparent' } }}
+          options={{
+            presentation: 'transparentModal',
+            animation: 'fade',
+            title: '',
+            headerTransparent: true,
+            contentStyle: { backgroundColor: 'transparent' }
+          }}
         />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
@@ -113,13 +121,17 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.navy }}>
       <SafeAreaProvider>
-        <AuthProvider>
-          <ChatProvider>
-            <StatusBar style="light" />
-            <Navigator key={recoveries} />
-            <MaintenanceOverlay />
-          </ChatProvider>
-        </AuthProvider>
+        {/* Keyboard frames on the UI thread, so the chat composer and form
+            fields move with the keyboard instead of after it. */}
+        <KeyboardProvider>
+          <AuthProvider>
+            <ChatProvider>
+              <StatusBar style="light" />
+              <Navigator key={recoveries} />
+              <MaintenanceOverlay />
+            </ChatProvider>
+          </AuthProvider>
+        </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

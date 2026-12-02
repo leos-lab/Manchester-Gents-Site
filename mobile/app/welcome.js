@@ -42,7 +42,7 @@ export default function Welcome() {
         <View style={[styles.words, side, { paddingBottom: insets.bottom + space.xl }]}>
           <NightSentence size={size}>{returning ? 'Good to see you.' : 'Welcome to Manchester Gents.'}</NightSentence>
           {/* A dark band behind the line, so it reads over faces in the photo. */}
-          <NightSub style={styles.subBand}>Nights out across Manchester, a chat for each one, and the photos afterwards.</NightSub>
+          <NightSub style={styles.subBand}>A quarterly suited social, with a chat for each night and the photos afterwards.</NightSub>
           <View style={styles.actions}>
             <Button title="Join the club" onPress={() => router.push('/register')} />
             <Button title="Sign in" variant="outline" onPress={() => router.push('/sign-in')} />

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Stack, usePreventRemove, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api } from '../src/lib/api';
@@ -10,7 +12,7 @@ import { useAuth } from '../src/context/AuthContext';
 import { Button } from '../src/components/Button';
 import { Content } from '../src/components/Content';
 import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
-import { colors, radius, space, type } from '../src/theme';
+import { colors, radius, space, type, FORM_MAX_WIDTH } from '../src/theme';
 
 const STEPS = ['About you', 'Staying in touch', 'Reference photo', 'Profile photo', 'Guidelines'];
 const HANDLE = /^[a-z0-9_.]{2,30}$/i;
@@ -53,6 +55,18 @@ export default function Register() {
       { text: 'Keep going', style: 'cancel' },
       { text: 'Leave', style: 'destructive', onPress: repeat }
     ]);
+  });
+
+  const goBack = () => router.back();
+  const edgeSwipe = usePanGesture({
+    maxPointers: 1,
+    activeOffsetX: 24,
+    failOffsetX: -10,
+    failOffsetY: [-24, 24],
+    onActivate: () => {
+      'worklet';
+      scheduleOnRN(goBack);
+    }
   });
 
   // Each red error goes as soon as its field is right (not only on Continue).
@@ -184,9 +198,16 @@ export default function Register() {
           leaving: the native one started hiding the header before the
           question, and "Keep going" left the screen with no header (F1). The
           swipe back is off for the same reason. */}
-      {/* The step is in the header too, so it stays in view when the form
-          scrolls to the field being typed in (N3). */}
-      <Stack.Screen options={{ title: `Join: step ${step + 1} of ${STEPS.length}`, headerBackVisible: !guarded, gestureEnabled: !guarded }} />
+      {/* A solid header, so the step band can stick right under it. */}
+      <Stack.Screen
+        options={{
+          title: 'Join',
+          headerBackVisible: !guarded,
+          gestureEnabled: !guarded,
+          headerTransparent: false,
+          headerStyle: { backgroundColor: colors.navy }
+        }}
+      />
       {guarded && process.env.EXPO_OS === 'ios' ? (
         <Stack.Toolbar placement="left">
           <Stack.Toolbar.Button icon="chevron.left" onPress={() => router.back()} variant="prominent" tintColor={colors.headerTint} accessibilityLabel="Back" />
@@ -205,177 +226,257 @@ export default function Register() {
       ) : null}
       {/* The scroll view keeps the field being typed in above the keyboard
           and its Done bar (F4), as Sign in does. */}
-      <ScrollView
-        style={styles.flex}
-        contentInsetAdjustmentBehavior="automatic"
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-      >
-        <Content style={styles.content}>
-          <View style={styles.progress} accessibilityLabel={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}>
-            {STEPS.map((s, i) => (
-              <View key={s} style={[styles.progressBar, i <= step && styles.progressDone]} />
-            ))}
-          </View>
-          {/* The step in words, as on the website (finding 11). */}
-          <Text style={styles.stepCount} accessibilityElementsHidden importantForAccessibility="no">
-            Step {step + 1} of {STEPS.length}
-          </Text>
-          <Text style={styles.title} accessibilityRole="header">
-            {STEPS[step]}
-          </Text>
-
-          {step === 0 ? (
-            <>
-              <View style={styles.row}>
-                <Field style={styles.flex} label="First name" value={form.firstName} onChangeText={set('firstName')} autoComplete="given-name" textContentType="givenName" error={errors.firstName} />
-                <Field style={styles.flex} label="Last name" value={form.lastName} onChangeText={set('lastName')} autoComplete="family-name" textContentType="familyName" error={errors.lastName} />
+      {/* The progress bar and "Step 1 of 5" stick under the header, so the
+          step stays in view when the form scrolls to the field being typed in
+          (N3); the header just says Join. */}
+      <View style={styles.flex}>
+        <ScrollView
+          style={styles.flex}
+          contentInsetAdjustmentBehavior="automatic"
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          stickyHeaderIndices={[0]}
+        >
+          <View style={styles.stepBand}>
+            <Content style={styles.stepInner}>
+              <View style={styles.progress} accessibilityLabel={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}>
+                {STEPS.map((s, i) => (
+                  <View key={s} style={[styles.progressBar, i <= step && styles.progressDone]} />
+                ))}
               </View>
-              <ToggleRow
-                title="Show my full name to members"
-                description="Off: members see only your preferred name."
-                value={form.shareFirstName}
-                onValueChange={set('shareFirstName')}
-              />
-              {form.shareFirstName ? null : (
-                <Field label="Preferred name" hint="The name members see." value={form.preferredName} onChangeText={set('preferredName')} error={errors.preferredName} />
-              )}
-              <Field
-                label="Email"
-                hint="We’ll email you about new nights and club news. Turn that off any time in your profile; emails about your account and the nights you’re going to always arrive."
-                value={form.email}
-                onChangeText={set('email')}
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                error={errors.email}
-              />
-            </>
-          ) : null}
-          {/* The password field stays mounted, out of sight, until the last
+              {/* The step in words, as on the website (finding 11). */}
+              <Text style={styles.stepCount} accessibilityElementsHidden importantForAccessibility="no">
+                Step {step + 1} of {STEPS.length}
+              </Text>
+            </Content>
+          </View>
+          <Content style={styles.content}>
+            <Text style={styles.title} accessibilityRole="header">
+              {STEPS[step]}
+            </Text>
+
+            {step === 0 ? (
+              <>
+                <View style={styles.row}>
+                  <Field
+                    style={styles.flex}
+                    label="First name"
+                    value={form.firstName}
+                    onChangeText={set('firstName')}
+                    autoComplete="given-name"
+                    textContentType="givenName"
+                    error={errors.firstName}
+                  />
+                  <Field
+                    style={styles.flex}
+                    label="Last name"
+                    value={form.lastName}
+                    onChangeText={set('lastName')}
+                    autoComplete="family-name"
+                    textContentType="familyName"
+                    error={errors.lastName}
+                  />
+                </View>
+                <ToggleRow
+                  title="Show my full name to members"
+                  description="Off: members see only your preferred name."
+                  value={form.shareFirstName}
+                  onValueChange={set('shareFirstName')}
+                />
+                {form.shareFirstName ? null : (
+                  <Field
+                    label="Preferred name"
+                    hint="The name members see."
+                    value={form.preferredName}
+                    onChangeText={set('preferredName')}
+                    error={errors.preferredName}
+                  />
+                )}
+                <Field
+                  label="Email"
+                  hint="We’ll email you about new nights and club news. Turn that off any time in your profile; emails about your account and the nights you’re going to always arrive."
+                  value={form.email}
+                  onChangeText={set('email')}
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  textContentType="emailAddress"
+                  error={errors.email}
+                />
+              </>
+            ) : null}
+            {/* The password field stays mounted, out of sight, until the last
               step: when it left the screen after step 1, iOS offered to save
               a password for an account that didn't exist yet (F7). */}
-          <View style={step === 0 ? null : styles.offstage} pointerEvents={step === 0 ? 'auto' : 'none'} accessibilityElementsHidden={step !== 0} importantForAccessibility={step === 0 ? 'auto' : 'no-hide-descendants'}>
-            <Field label="Password" hint="At least 8 characters." value={form.password} onChangeText={set('password')} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={errors.password} />
-          </View>
-          {step === 0 ? null : step === 1 ? (
-            <>
-              <ToggleRow
-                title="I’m on Instagram"
-                description="We use your username to recognise you. Not on Instagram? That’s fine: we’ll reach you by email."
-                value={form.hasInstagram}
-                onValueChange={set('hasInstagram')}
+            <View
+              style={step === 0 ? null : styles.offstage}
+              pointerEvents={step === 0 ? 'auto' : 'none'}
+              accessibilityElementsHidden={step !== 0}
+              importantForAccessibility={step === 0 ? 'auto' : 'no-hide-descendants'}
+            >
+              <Field
+                label="Password"
+                hint="At least 8 characters."
+                value={form.password}
+                onChangeText={set('password')}
+                secureTextEntry
+                autoComplete="new-password"
+                textContentType="newPassword"
+                error={errors.password}
               />
-              {form.hasInstagram ? (
-                <Field label="Instagram username" placeholder="@yourhandle" value={form.instagramHandle} onChangeText={set('instagramHandle')} autoCapitalize="none" autoCorrect={false} error={errors.instagramHandle} />
-              ) : (
-                <Field label="Other way to reach you (optional), for example WhatsApp" value={form.preferredContactMethod} onChangeText={set('preferredContactMethod')} error={errors.preferredContactMethod} />
-              )}
-              <Field label="Phone number" hint="Optional." value={form.phoneNumber} onChangeText={set('phoneNumber')} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" error={errors.phoneNumber} />
-            </>
-          ) : step === 2 ? (
-            <>
-              <Text style={styles.text}>
-                {REFERENCE_PHOTO_TEXT} Next, you choose a public photo.
-              </Text>
-              <Pressable onPress={choosePhoto} disabled={busy} style={styles.photo} accessibilityRole="button" accessibilityLabel={photo ? 'Change reference photo' : 'Add reference photo'}>
-                {photo ? <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-                <Text style={[styles.photoLabel, photo && styles.photoLabelOnImage]}>{busy ? 'Uploading…' : photo ? 'Change photo' : 'Add photo'}</Text>
-              </Pressable>
-              {errors.photo ? <Text style={styles.error}>{errors.photo}</Text> : null}
-            </>
-          ) : step === 3 ? (
-            <>
-              <Text style={styles.text}>
-                Members see it on your profile and next to your messages. Your reference photo stays private unless you
-                choose to use it here. You can change it any time.
-              </Text>
-              {avatarChoice === 'reference' && photo ? (
-                <Image source={{ uri: photo.uri }} style={styles.avatar} contentFit="cover" />
-              ) : avatarChoice === 'upload' && avatar ? (
-                <Image source={{ uri: avatar.uri }} style={styles.avatar} contentFit="cover" />
-              ) : null}
-              <View style={styles.choices}>
-                <Button
-                  title="Use my reference photo"
-                  variant={avatarChoice === 'reference' ? 'primary' : 'secondary'}
-                  onPress={() => {
-                    setAvatarChoice('reference');
-                    setErrors({});
-                  }}
-                  disabled={busy}
-                />
-                <Button
-                  title={avatarChoice === 'upload' && avatar ? 'Choose another photo' : 'Upload a different photo'}
-                  variant={avatarChoice === 'upload' ? 'primary' : 'secondary'}
-                  onPress={chooseAvatar}
-                  loading={busy}
-                  disabled={busy}
-                />
-                <Button
-                  title="Not now"
-                  variant={avatarChoice === 'none' ? 'primary' : 'ghost'}
-                  onPress={() => {
-                    setAvatarChoice('none');
-                    setErrors({});
-                  }}
-                  disabled={busy}
-                />
-              </View>
-              {errors.avatar ? <Text style={styles.error}>{errors.avatar}</Text> : null}
-            </>
-          ) : (
-            <>
-              <Text style={styles.text}>Please read and agree to each of these. They’re what keeps the nights and the chats safe and welcoming.</Text>
-              <ToggleRow
-                title="18 or over"
-                description="I’m 18 or over. Manchester Gents nights and this app are for adults only."
-                value={adult}
-                onValueChange={setAdult}
-              />
-              {guidelines.map((g) => (
+            </View>
+            {step === 0 ? null : step === 1 ? (
+              <>
                 <ToggleRow
-                  key={g.key}
-                  title={g.title}
-                  description={g.description}
-                  value={Boolean(agreed[g.key])}
-                  onValueChange={(v) => setAgreed((a) => ({ ...a, [g.key]: v }))}
+                  title="I’m on Instagram"
+                  description="We use your username to recognise you. Not on Instagram? That’s fine: we’ll reach you by email."
+                  value={form.hasInstagram}
+                  onValueChange={set('hasInstagram')}
                 />
-              ))}
-              {content ? (
-                <>
-                  <SectionTitle>{content.photographyNotice.title}</SectionTitle>
-                  {content.photographyNotice.paragraphs.map((p) => (
-                    <Text key={p} style={styles.small}>
-                      {p}
-                    </Text>
-                  ))}
-                  <ToggleRow title="I understand" value={noticeAgreed} onValueChange={setNoticeAgreed} />
-                </>
-              ) : null}
-              <Text style={styles.small}>
-                By joining you agree to our{' '}
-                <Text style={styles.link} onPress={() => router.push('/info/privacy')} accessibilityRole="link">
-                  privacy policy
+                {form.hasInstagram ? (
+                  <Field
+                    label="Instagram username"
+                    placeholder="@yourhandle"
+                    value={form.instagramHandle}
+                    onChangeText={set('instagramHandle')}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    error={errors.instagramHandle}
+                  />
+                ) : (
+                  <Field
+                    label="Other way to reach you (optional), for example WhatsApp"
+                    value={form.preferredContactMethod}
+                    onChangeText={set('preferredContactMethod')}
+                    error={errors.preferredContactMethod}
+                  />
+                )}
+                <Field
+                  label="Phone number"
+                  hint="Optional."
+                  value={form.phoneNumber}
+                  onChangeText={set('phoneNumber')}
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
+                  textContentType="telephoneNumber"
+                  error={errors.phoneNumber}
+                />
+              </>
+            ) : step === 2 ? (
+              <>
+                <Text style={styles.text}>{REFERENCE_PHOTO_TEXT} Next, you choose a public photo.</Text>
+                <Pressable
+                  onPress={choosePhoto}
+                  disabled={busy}
+                  style={styles.photo}
+                  accessibilityRole="button"
+                  accessibilityLabel={photo ? 'Change reference photo' : 'Add reference photo'}
+                >
+                  {photo ? <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+                  <Text style={[styles.photoLabel, photo && styles.photoLabelOnImage]}>{busy ? 'Uploading…' : photo ? 'Change photo' : 'Add photo'}</Text>
+                </Pressable>
+                {errors.photo ? <Text style={styles.error}>{errors.photo}</Text> : null}
+              </>
+            ) : step === 3 ? (
+              <>
+                <Text style={styles.text}>
+                  Members see it on your profile and next to your messages. Your reference photo stays private unless you choose to use it here. You can change
+                  it any time.
                 </Text>
-                .
-              </Text>
-            </>
-          )}
+                {avatarChoice === 'reference' && photo ? (
+                  <Image source={{ uri: photo.uri }} style={styles.avatar} contentFit="cover" />
+                ) : avatarChoice === 'upload' && avatar ? (
+                  <Image source={{ uri: avatar.uri }} style={styles.avatar} contentFit="cover" />
+                ) : null}
+                <View style={styles.choices}>
+                  <Button
+                    title="Use my reference photo"
+                    variant={avatarChoice === 'reference' ? 'primary' : 'secondary'}
+                    onPress={() => {
+                      setAvatarChoice('reference');
+                      setErrors({});
+                    }}
+                    disabled={busy}
+                  />
+                  <Button
+                    title={avatarChoice === 'upload' && avatar ? 'Choose another photo' : 'Upload a different photo'}
+                    variant={avatarChoice === 'upload' ? 'primary' : 'secondary'}
+                    onPress={chooseAvatar}
+                    loading={busy}
+                    disabled={busy}
+                  />
+                  <Button
+                    title="Not now"
+                    variant={avatarChoice === 'none' ? 'primary' : 'ghost'}
+                    onPress={() => {
+                      setAvatarChoice('none');
+                      setErrors({});
+                    }}
+                    disabled={busy}
+                  />
+                </View>
+                {errors.avatar ? <Text style={styles.error}>{errors.avatar}</Text> : null}
+              </>
+            ) : (
+              <>
+                <Text style={styles.text}>Please read and agree to each of these. They’re what keeps the nights and the chats safe and welcoming.</Text>
+                <ToggleRow
+                  title="18 or over"
+                  description="I’m 18 or over. Manchester Gents nights and this app are for adults only."
+                  value={adult}
+                  onValueChange={setAdult}
+                />
+                {guidelines.map((g) => (
+                  <ToggleRow
+                    key={g.key}
+                    title={g.title}
+                    description={g.description}
+                    value={Boolean(agreed[g.key])}
+                    onValueChange={(v) => setAgreed((a) => ({ ...a, [g.key]: v }))}
+                  />
+                ))}
+                {content ? (
+                  <>
+                    <SectionTitle>{content.photographyNotice.title}</SectionTitle>
+                    {content.photographyNotice.paragraphs.map((p) => (
+                      <Text key={p} style={styles.small}>
+                        {p}
+                      </Text>
+                    ))}
+                    <ToggleRow title="I understand" value={noticeAgreed} onValueChange={setNoticeAgreed} />
+                  </>
+                ) : null}
+                <Text style={styles.small}>
+                  By joining you agree to our{' '}
+                  <Text style={styles.link} onPress={() => router.push('/info/privacy')} accessibilityRole="link">
+                    privacy policy
+                  </Text>
+                  .
+                </Text>
+              </>
+            )}
 
-          <View style={styles.actions}>
-            <Button
-              title={step === STEPS.length - 1 ? 'Join Manchester Gents' : 'Continue'}
-              onPress={next}
-              loading={busy && step === STEPS.length - 1}
-              disabled={(step === STEPS.length - 1 && !allAgreed) || (busy && (step === 2 || step === 3))}
-            />
-            {step > 0 ? <Button title="Back" variant="ghost" onPress={() => setStep(step - 1)} /> : null}
-          </View>
-        </Content>
-      </ScrollView>
+            <View style={styles.actions}>
+              <Button
+                title={step === STEPS.length - 1 ? 'Join Manchester Gents' : 'Continue'}
+                onPress={next}
+                loading={busy && step === STEPS.length - 1}
+                disabled={(step === STEPS.length - 1 && !allAgreed) || (busy && (step === 2 || step === 3))}
+              />
+              {step > 0 ? <Button title="Back" variant="ghost" onPress={() => setStep(step - 1)} /> : null}
+            </View>
+          </Content>
+        </ScrollView>
+        {/* With something typed the system swipe back is off (it hid the header
+          before asking, F1). A swipe from the left edge still asks, so it
+          isn't silently ignored (N5). */}
+        {guarded ? (
+          <GestureDetector gesture={edgeSwipe}>
+            <View style={styles.edge} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+          </GestureDetector>
+        ) : null}
+      </View>
     </>
   );
 }
@@ -384,7 +485,11 @@ const styles = StyleSheet.create({
   offstage: { height: 0, overflow: 'hidden', opacity: 0, position: 'absolute' },
   headerBack: { ...type.body, color: colors.gold },
   flex: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
+  // One centred column as wide as Sign in's fields (L2).
+  content: { padding: space.xl, paddingTop: space.md, gap: space.lg, paddingBottom: space.xxl, maxWidth: FORM_MAX_WIDTH + 2 * space.xl },
+  stepBand: { backgroundColor: colors.navy },
+  stepInner: { paddingHorizontal: space.xl, paddingVertical: space.sm, gap: space.xs + space.xxs, maxWidth: FORM_MAX_WIDTH + 2 * space.xl },
+  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 16 },
   progress: { flexDirection: 'row', gap: space.xs },
   progressBar: { flex: 1, height: 4, borderRadius: radius.xxs, backgroundColor: colors.card },
   progressDone: { backgroundColor: colors.gold },
@@ -410,7 +515,14 @@ const styles = StyleSheet.create({
     padding: space.md
   },
   photoLabel: { ...type.subhead, color: colors.gold, fontWeight: '600', marginBottom: 72 },
-  photoLabelOnImage: { marginBottom: 0, backgroundColor: colors.scrim, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, overflow: 'hidden' },
+  photoLabelOnImage: {
+    marginBottom: 0,
+    backgroundColor: colors.scrim,
+    paddingHorizontal: space.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    overflow: 'hidden'
+  },
   avatar: { width: 120, height: 120, borderRadius: radius.pill, alignSelf: 'center', borderWidth: 2, borderColor: colors.gold },
   choices: { gap: space.md },
   actions: { gap: space.sm, marginTop: space.md }

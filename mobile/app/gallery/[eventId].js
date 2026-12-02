@@ -1,17 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  PixelRatio,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, PixelRatio, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { COMPATIBLE_PHOTOS } from '../../src/lib/filePart';
 import * as ImagePicker from 'expo-image-picker';
@@ -60,7 +49,10 @@ export default function Gallery() {
   const [night, setNight] = useState(null);
   useEffect(() => {
     if (assets) return;
-    api.event(eventId).then(({ event }) => setNight(event)).catch(() => {});
+    api
+      .event(eventId)
+      .then(({ event }) => setNight(event))
+      .catch(() => {});
   }, [eventId, assets]);
 
   const columns = width >= WIDE_BREAKPOINT ? 5 : 3;
@@ -251,15 +243,28 @@ export default function Gallery() {
         contentContainerStyle={{ gap: GAP, paddingBottom: 80, paddingLeft: insets.left, paddingRight: insets.right }}
         onEndReached={loadMore}
         onEndReachedThreshold={0.6}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await loadFirst(); setRefreshing(false); }} tintColor={colors.gold} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await loadFirst();
+              setRefreshing(false);
+            }}
+            tintColor={colors.gold}
+          />
+        }
         ListHeaderComponent={
           assets ? (
-            total ? <Text style={styles.count}>{total} photos</Text> : null
+            total ? (
+              <Text style={styles.count}>{total} photos</Text>
+            ) : null
           ) : (
             <NightBandHeader
               night={night}
               title={night?.title || gallery?.eventTitle || ''}
               total={total}
+              firstPhoto={photos[0]}
               topInset={headerHeight}
               width={width}
               onOpenNight={() => router.push(nightHref(eventId, tab))}
@@ -270,7 +275,7 @@ export default function Gallery() {
           <Pressable
             onPress={() => {
               if (selecting) return toggle(item);
-              openViewerSession(photos, index, { total, loadMore: hasMore ? morePhotosLoader() : null, eventId });
+              openViewerSession(photos, index, { total, loadMore: hasMore ? morePhotosLoader() : null, eventId, title: night?.title || gallery?.eventTitle });
               router.push('/photos');
             }}
             onLongPress={() => (selecting ? toggle(item) : startSelecting(item))}
@@ -348,12 +353,15 @@ export default function Gallery() {
 }
 
 // A night's photos open under its own cover: the name in Thelorin, then
-// when and where, and how many photos.
-function NightBandHeader({ night, title, total, topInset, width, onOpenNight }) {
+// when and where, and how many photos. A past night with photos but no cover
+// or featured photo shows its first photo rather than the placeholder (L17).
+function NightBandHeader({ night, title, total, firstPhoto, topInset, width, onOpenNight }) {
   const sub = [night ? nightWhere(night) : null, photosLine(total)].filter(Boolean).join('. ');
+  const cover =
+    coverOf(night) || (firstPhoto?.medium ? { url: firstPhoto.medium, focus: { x: 50, y: 50 }, mobileFocus: null, credit: null, source: 'featured' } : null);
   return (
     <View style={[styles.band, { paddingTop: topInset + 70, paddingHorizontal: space.lgx }]}>
-      <CoverImage cover={coverOf(night)} seed={night?.id || title} tone="band" />
+      <CoverImage cover={cover} seed={night?.id || title} tone="band" />
       <NightSentence gold size={width >= 600 ? 64 : 48} onPress={night ? onOpenNight : undefined} accessibilityHint="Opens the night">
         {title}
       </NightSentence>

@@ -98,7 +98,9 @@ export default function MemberProfile() {
 
   return (
     <>
-      <Stack.Screen options={{ title: '', headerTransparent: true, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }} />
+      <Stack.Screen
+        options={{ title: '', headerTransparent: true, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }}
+      />
       <ScrollView style={styles.screen} contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="never">
         <View style={[styles.band, { height: headerHeight + (wide ? 200 : 120) }]}>
           <CoverImage cover={coverOf(lastShared)} seed={lastShared?.id || member.id} tone="band" />
@@ -111,7 +113,11 @@ export default function MemberProfile() {
         <Content style={[styles.content, wide && styles.contentWide]}>
           <BigPortrait member={member} width={wide ? 260 : 148} />
           <View style={styles.text}>
-            <Text style={[styles.name, { fontSize: wide ? 72 : 52, lineHeight: wide ? 72 : 54 }]} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
+            <Text
+              style={[styles.name, { fontSize: wide ? 72 : 52, lineHeight: wide ? 72 : 54 }]}
+              accessibilityRole="header"
+              maxFontSizeMultiplier={DISPLAY_MAX_SCALE}
+            >
               {member.name}
             </Text>
             {meta ? <Text style={styles.meta}>{`${meta}.`}</Text> : null}
@@ -156,7 +162,9 @@ export default function MemberProfile() {
                     <View style={styles.thumb}>
                       <CoverImage cover={coverOf(n)} seed={n.id} tone="none" scale={0.25} />
                     </View>
-                    <Text style={styles.nightName} numberOfLines={1}>{n.title}</Text>
+                    <Text style={styles.nightName} numberOfLines={1}>
+                      {n.title}
+                    </Text>
                     <View style={styles.nightWhen}>
                       <Text style={styles.nightDate}>{shelfDate(n)}</Text>
                       {!n.isPast ? <Text style={[styles.nightDate, styles.bothGoing]}>Both going</Text> : null}
@@ -168,18 +176,21 @@ export default function MemberProfile() {
           </Content>
         ) : null}
 
+        {/* Report and Block are neutral, as in the menus: not gold like the
+            page's other actions, and not red, which didn't read on the menus'
+            glass (L19). */}
         {!member.isMe ? (
           <Content style={[styles.blockRow, wide && styles.wideSides]}>
             <Button
               title={`Report ${first}`}
-              variant="ghost"
+              variant="secondary"
               size="sm"
               onPress={() => router.push(reportHref({ kind: 'member', targetId: member.id, name: first }))}
               style={styles.block}
             />
             <Button
               title={member.blockedByMe ? `Unblock ${first}` : `Block ${first}`}
-              variant={member.blockedByMe ? 'outline' : 'ghost'}
+              variant={member.blockedByMe ? 'outline' : 'secondary'}
               size="sm"
               onPress={toggleBlock}
               style={styles.block}
@@ -222,7 +233,7 @@ const styles = StyleSheet.create({
   nightWhen: { alignItems: 'flex-end' },
   nightDate: { ...type.subhead, color: colors.textMuted },
   bothGoing: { color: colors.gold },
-  blockRow: { paddingHorizontal: space.gutter, paddingTop: 36, paddingBottom: 80, flexDirection: 'row', flexWrap: 'wrap', gap: space.lg },
-  block: { alignSelf: 'flex-start', paddingHorizontal: 0 },
+  blockRow: { paddingHorizontal: space.gutter, paddingTop: 36, paddingBottom: 80, flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  block: { alignSelf: 'flex-start' },
   wideSides: { paddingHorizontal: space.gutterWide }
 });

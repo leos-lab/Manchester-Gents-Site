@@ -1,4 +1,6 @@
+import { createElement } from 'react';
 import { colors } from './theme';
+import { SheetTitle } from './components/SheetTitle';
 
 // Shared native-stack header look. On iOS the header is transparent so the
 // system draws Liquid Glass behind it as content scrolls.
@@ -20,8 +22,10 @@ export const sheetOptions = {
   headerTransparent: false,
   headerStyle: { backgroundColor: colors.navy },
   // Full cream and semibold, so a sheet's title never reads dim beside its
-  // navy Cancel button.
-  headerTitleStyle: { color: colors.text, fontWeight: '600' }
+  // navy Cancel button. On iOS our own text: the system title went grey at a
+  // sheet's smaller detent (L9).
+  headerTitleStyle: { color: colors.text, fontWeight: '600' },
+  ...(process.env.EXPO_OS === 'ios' ? { headerTitle: ({ children }) => createElement(SheetTitle, null, children) } : null)
 };
 
 // A short sheet sized to what's in it (Before you come, Change password,

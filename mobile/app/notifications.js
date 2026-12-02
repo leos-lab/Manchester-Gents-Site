@@ -108,9 +108,10 @@ export default function NotificationsScreen() {
       ItemSeparatorComponent={() => <View style={styles.separator} />}
       ListEmptyComponent={
         items ? (
-          tab === 'new' ? (
+          // Only point at Earlier when there's something there (L12).
+          tab === 'new' && items.length ? (
             <EmptyState symbol="checkmark.circle" title="You’re all caught up" message="Notifications you’ve already seen are under Earlier." />
-          ) : newCount ? (
+          ) : tab === 'read' && newCount ? (
             <EmptyState symbol="bell" title="Nothing earlier" message="Everything so far is under New. Once you’ve seen them, they move here." />
           ) : (
             <EmptyState symbol="bell" title="Nothing yet" message="Announcements, reminders and new nights will appear here." />

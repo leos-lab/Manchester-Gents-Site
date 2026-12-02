@@ -61,7 +61,8 @@ export default function SignIn() {
       </View>
 
       <View style={[styles.form, side, { paddingBottom: insets.bottom + space.xxl }]}>
-        {/* As wide as the welcome screen's buttons, at most (FORM_MAX_WIDTH). */}
+        {/* As wide as the welcome screen's buttons, at most (FORM_MAX_WIDTH),
+            centred like Join's column (L2). */}
         <View style={styles.fields}>
           <Field
             label="Email or Instagram username"
@@ -70,7 +71,9 @@ export default function SignIn() {
             autoComplete="username"
             textContentType="username"
             keyboardType="email-address"
-            value={identifier}
+            // Uncontrolled: the field keeps its own text, so fast typing can't
+            // race a re-render of this screen and lose the last characters (N8).
+            defaultValue=""
             onChangeText={(value) => {
               setIdentifier(value);
               if (error) setError(null);
@@ -85,7 +88,7 @@ export default function SignIn() {
             secureTextEntry
             autoComplete="current-password"
             textContentType="password"
-            value={password}
+            defaultValue=""
             onChangeText={(value) => {
               setPassword(value);
               if (error) setError(null);
@@ -99,7 +102,11 @@ export default function SignIn() {
             </ThemedText>
           ) : null}
           <Button title="Sign in" onPress={submit} loading={busy} />
-          <Button title="Forgot your password?" variant="ghost" onPress={() => router.push({ pathname: '/forgot-password', params: identifier.trim() ? { identifier: identifier.trim() } : {} })} />
+          <Button
+            title="Forgot your password?"
+            variant="ghost"
+            onPress={() => router.push({ pathname: '/forgot-password', params: identifier.trim() ? { identifier: identifier.trim() } : {} })}
+          />
           <ThemedText variant="subhead" tone="muted" style={styles.footer}>
             New here?{' '}
             <ThemedText variant="subhead" tone="gold" weight="600" onPress={() => router.replace('/register')} accessibilityRole="link">
@@ -118,6 +125,6 @@ const styles = StyleSheet.create({
   band: { justifyContent: 'flex-end', overflow: 'hidden', paddingBottom: space.lg },
   sub: { marginBottom: 0 },
   form: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', paddingTop: space.lg },
-  fields: { gap: space.md, width: '100%', maxWidth: FORM_MAX_WIDTH },
+  fields: { gap: space.md, width: '100%', maxWidth: FORM_MAX_WIDTH, alignSelf: 'center' },
   footer: { textAlign: 'center', marginTop: space.lg }
 });

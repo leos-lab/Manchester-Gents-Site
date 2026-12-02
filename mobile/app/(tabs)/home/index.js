@@ -19,6 +19,7 @@ import { ScreenInsets, ScrollEdgeFade, useScrollEdge } from '../../../src/compon
 import { ThemedText } from '../../../src/components/ThemedText';
 import {
   CoverAside,
+  coverOf,
   CoverShelf,
   Faces,
   Facts,
@@ -89,7 +90,11 @@ function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (user?.isAdmin) api.admin.overview().then(setAdmin).catch(() => {});
+      if (user?.isAdmin)
+        api.admin
+          .overview()
+          .then(setAdmin)
+          .catch(() => {});
     }, [user?.isAdmin])
   );
 
@@ -119,6 +124,7 @@ function HomeScreen() {
   const later = (overview?.later || []).slice(0, lead?.phase === 'after' ? 4 : 3);
   const nextUp = lead?.phase === 'after' ? later[0] : null;
   const season = nextUp ? later.slice(1) : later;
+  const borrowedCover = season.some((e) => !['own', 'featured'].includes(coverOf(e)?.source));
   const past = (overview?.past || []).slice(0, 8);
   const unread = rooms.filter((r) => r.unread > 0 && !r.muted && !r.closed).slice(0, 3);
   const community = rooms.find((r) => r.kind === 'COMMUNITY');
@@ -154,7 +160,9 @@ function HomeScreen() {
     <>
       {/* The cover runs up under the bar: the system's scroll-edge band is off,
           and ScrollEdgeFade puts navy behind the bar once the page scrolls. */}
-      <Stack.Screen options={{ title: '', headerLargeTitle: false, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }} />
+      <Stack.Screen
+        options={{ title: '', headerLargeTitle: false, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }}
+      />
       <NotificationToolbar />
       <Animated.ScrollView
         style={styles.screen}
@@ -174,20 +182,13 @@ function HomeScreen() {
             height={coverHeight(win)}
             width={win.width}
             topInset={headerHeight}
-            aside={
-              aside ? (
-                <CoverAside {...aside} people={facesBelow ? null : guests.slice(0, 4)} link={giveBack} align={wide ? 'right' : 'left'} />
-              ) : null
-            }
+            aside={aside ? <CoverAside {...aside} people={facesBelow ? null : guests.slice(0, 4)} link={giveBack} align={wide ? 'right' : 'left'} /> : null}
           >
             <NightSentence gold={lead.phase === 'tonight'} size={size} onPress={() => router.push(nightHref(event.id, TAB))}>
               {words?.sentence || event.title}
             </NightSentence>
             <NightSub>{sub}</NightSub>
-            <NightActions
-              actions={actions.length ? actions : [{ key: 'night', label: 'See the night' }]}
-              onAction={(action) => runAction(action, info)}
-            />
+            <NightActions actions={actions.length ? actions : [{ key: 'night', label: 'See the night' }]} onAction={(action) => runAction(action, info)} />
           </NightCover>
         ) : (
           <NightCover event={{ id: 'next' }} height={coverHeight(win)} width={win.width} topInset={headerHeight}>
@@ -199,7 +200,12 @@ function HomeScreen() {
         <View style={[styles.content, gutter]}>
           {facesBelow ? (
             <NightBand title={whoYoullSee(event, now)} sub="Tap anyone to say hello first.">
-              <Faces people={others} max={8} onPress={(p) => router.push(tabHref(`/member/${p.id}`, TAB))} onMore={() => router.push(nightHref(event.id, TAB))} />
+              <Faces
+                people={others}
+                max={8}
+                onPress={(p) => router.push(tabHref(`/member/${p.id}`, TAB))}
+                onMore={() => router.push(nightHref(event.id, TAB))}
+              />
             </NightBand>
           ) : null}
 
@@ -236,10 +242,7 @@ function HomeScreen() {
           ) : null}
 
           {nextUp ? (
-            <NightBand
-              title={`Next up: ${nextUp.title}`}
-              sub={`${nightWhere(nextUp, now)}.${placesLine(nextUp) ? ` ${placesLine(nextUp)}.` : ''}`}
-            >
+            <NightBand title={`Next up: ${nextUp.title}`} sub={`${nightWhere(nextUp, now)}.${placesLine(nextUp) ? ` ${placesLine(nextUp)}.` : ''}`}>
               <View style={styles.row}>
                 {rsvpStatus(nextUp) === 'CONFIRMED' ? (
                   <Button title="You’re going: see the night" variant="outline" onPress={() => router.push(nightHref(nextUp.id, TAB))} />
@@ -292,7 +295,14 @@ function HomeScreen() {
           ) : null}
 
           {season.length ? (
-            <NightBand title="Later this season" sub="Every night gets its own cover once it’s announced." action="All nights" onAction={() => router.push('/events')}>
+            // "Further ahead", not "this season": the next one can be months away (L17).
+            // The cover note only shows when one of them is still borrowing a cover.
+            <NightBand
+              title="Further ahead"
+              sub={borrowedCover ? 'A night gets its own cover once it’s announced.' : null}
+              action="All nights"
+              onAction={() => router.push('/events')}
+            >
               <View style={styles.strips}>
                 {season.map((e) => (
                   <PreviewLink
@@ -369,7 +379,12 @@ function AdminTodo({ admin, onOpen }) {
         }
       : null,
     admin.newMembers?.length
-      ? { key: 'members', symbol: 'person.badge.plus', text: `${plural(admin.newMembers.length, 'new member', 'new members')} this week`, path: '/admin/members' }
+      ? {
+          key: 'members',
+          symbol: 'person.badge.plus',
+          text: `${plural(admin.newMembers.length, 'new member', 'new members')} this week`,
+          path: '/admin/members'
+        }
       : null,
     next
       ? {
@@ -414,10 +429,26 @@ const styles = StyleSheet.create({
   roomThumb: { width: 40, height: 40, borderRadius: radius.xs, borderCurve: 'continuous' },
   roomIcon: { backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
   rowIcon: { width: 22, height: 22 },
-  badge: { minWidth: 22, height: 22, borderRadius: radius.pill, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  badge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6
+  },
   count: { fontVariant: ['tabular-nums'] },
   community: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
-  communityIcon: { width: 44, height: 44, borderRadius: radius.xs, borderCurve: 'continuous', backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
+  communityIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.xs,
+    borderCurve: 'continuous',
+    backgroundColor: colors.steel,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   links: { flexDirection: 'row', justifyContent: 'center', gap: space.xl, flexWrap: 'wrap' },
   link: { ...type.subhead, textDecorationLine: 'underline' }
 });

@@ -39,14 +39,10 @@ export default function AdminReminders() {
   // mis-tap on a row while scrolling must never message a real member.
   const confirmRemind = (member) => {
     const name = firstName(member.name) || member.name;
-    Alert.alert(
-      `Send a reminder to ${name}?`,
-      `He’ll get ${member.hasApp ? 'a notification on his phone' : 'an email'} about ${data.event.title}.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Send', onPress: () => remind(member) }
-      ]
-    );
+    Alert.alert(`Send a reminder to ${name}?`, `He’ll get ${member.hasApp ? 'a notification on his phone' : 'an email'} about ${data.event.title}.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Send', onPress: () => remind(member) }
+    ]);
   };
 
   const remind = async (member) => {
@@ -102,7 +98,7 @@ export default function AdminReminders() {
                 {keyboard.bar}
               </>
             ) : null}
-            <TestSiteNote />
+            <TestSiteNote recipients={data.members} />
             <ListGroup footer="A reminder goes to his phone if he has the app, or by email if not.">
               {term && !members.length ? <ListRow title={`No one matches “${q.trim()}”`} /> : null}
               {members.map((m) => (
@@ -148,5 +144,12 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   sent: { ...type.subhead, color: colors.textMuted },
   intro: { ...type.callout, color: colors.text },
-  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: type.callout.fontSize, paddingHorizontal: space.lg, paddingVertical: space.md }
+  search: {
+    backgroundColor: colors.card,
+    borderRadius: radius.pill,
+    color: colors.text,
+    fontSize: type.callout.fontSize,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md
+  }
 });

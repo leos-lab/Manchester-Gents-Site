@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList as RNFlatList, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -14,6 +14,7 @@ import { explainSaveBlocked, isSaveBlocked } from '../src/lib/saveBlocked';
 import { BackupImage } from '../src/components/BackupImage';
 import { Icon } from '../src/components/Icon';
 import { colors, radius, space, type } from '../src/theme';
+import { HEADER_MAX_SCALE } from '../src/components/PaneHeader';
 
 const IOS = process.env.EXPO_OS === 'ios';
 
@@ -67,8 +68,7 @@ export default function PhotoViewer() {
     }
   };
 
-  const report = () =>
-    photo && router.push(reportHref({ kind: 'photo', targetId: photo.id, eventId: session.eventId }));
+  const report = () => photo && router.push(reportHref({ kind: 'photo', targetId: photo.id, eventId: session.eventId }));
 
   const save = async () => {
     if (!photo || saving) return;
@@ -91,8 +91,10 @@ export default function PhotoViewer() {
     if (!photo || sharing) return;
     setSharing(true);
     try {
-      const file = await photoToShare(photo, current + 1);
-      await Share.share(IOS ? { url: file.uri } : { message: photo.uploaderName ? `Photo by ${photo.uploaderName}` : 'A photo from Manchester Gents', url: file.uri });
+      const file = await photoToShare(photo, current + 1, session.title);
+      await Share.share(
+        IOS ? { url: file.uri } : { message: photo.uploaderName ? `Photo by ${photo.uploaderName}` : 'A photo from Manchester Gents', url: file.uri }
+      );
     } catch (e) {
       Alert.alert('Couldn’t share the photo', e.message);
     } finally {
@@ -101,13 +103,16 @@ export default function PhotoViewer() {
   };
 
   // ---- Which photo: the pages and the strip keep each other in step. ----
-  const select = useCallback((index, { fromStrip = false } = {}) => {
-    if (index === currentRef.current) return;
-    currentRef.current = index;
-    setCurrent(index);
-    if (fromStrip) pagesRef.current?.scrollToOffset({ offset: index * width, animated: false });
-    else if (!scrubbing.current) stripRef.current?.scrollToOffset({ offset: index * STEP, animated: true });
-  }, [width]);
+  const select = useCallback(
+    (index, { fromStrip = false } = {}) => {
+      if (index === currentRef.current) return;
+      currentRef.current = index;
+      setCurrent(index);
+      if (fromStrip) pagesRef.current?.scrollToOffset({ offset: index * width, animated: false });
+      else if (!scrubbing.current) stripRef.current?.scrollToOffset({ offset: index * STEP, animated: true });
+    },
+    [width]
+  );
 
   const onPagesScroll = (e) => {
     if (scrubbing.current) return;
@@ -175,10 +180,7 @@ export default function PhotoViewer() {
   // The photo follows the finger and shrinks a little; the black behind it
   // fades, showing the gallery underneath.
   const photoStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: dragY.value },
-      { scale: interpolate(dragY.value, [0, height], [1, 0.7], Extrapolation.CLAMP) }
-    ]
+    transform: [{ translateY: dragY.value }, { scale: interpolate(dragY.value, [0, height], [1, 0.7], Extrapolation.CLAMP) }]
   }));
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: interpolate(dragY.value, [0, height * 0.6], [1, 0], Extrapolation.CLAMP)
@@ -191,6 +193,11 @@ export default function PhotoViewer() {
 
   const bottomBar = IOS ? 52 : 56; // the toolbar (iOS) or the Share / Save / Report bar
   const stripPad = width / 2 - THUMB_W / 2;
+  // Where the strip starts, worked out once per width (the strip is rebuilt
+  // for a new width). A fresh object on every render made iOS apply it again
+  // after each photo change, on top of the scroll to the photo, so the strip
+  // ended up twice as far along with nothing to its right (L13).
+  const stripStart = useMemo(() => ({ x: currentRef.current * STEP, y: 0 }), [width]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A native modal sits outside the app's gesture root, so it has its own.
   return (
@@ -204,18 +211,19 @@ export default function PhotoViewer() {
           // The header stays (so nothing moves); its title hides with the bars.
           headerTitle: () =>
             chrome ? (
-            // A navy pill, like the Done button, so it reads over a bright
-            // ceiling; a fixed width, so a long credit doesn't move it (F5).
-            <View style={[styles.title, styles.titleSolid, { width: Math.min(260, width - 180) }]}>
-              <Text style={styles.count} numberOfLines={1}>
-                {counter}
-              </Text>
-              {photo?.uploaderName ? (
-                <Text style={styles.credit} numberOfLines={1}>
-                  {photo.uploaderName}
+              // A navy pill, like the Done button, so it reads over a bright
+              // ceiling; a fixed width, so a long credit doesn't move it (F5).
+              <View style={[styles.title, styles.titleSolid, { width: Math.min(260, width - 180) }]}>
+                {/* Header text stops growing at large sizes, as iOS's own (F9). */}
+                <Text style={styles.count} numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
+                  {counter}
                 </Text>
-              ) : null}
-            </View>
+                {photo?.uploaderName ? (
+                  <Text style={styles.credit} numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
+                    {photo.uploaderName}
+                  </Text>
+                ) : null}
+              </View>
             ) : null
         }}
       />
@@ -290,10 +298,7 @@ export default function PhotoViewer() {
 
       {/* The strip: every photo, the one you're on in the middle. */}
       {photos.length > 1 ? (
-        <Animated.View
-          style={[styles.strip, { bottom: insets.bottom + bottomBar + space.sm }, stripStyle]}
-          pointerEvents={chrome ? 'box-none' : 'none'}
-        >
+        <Animated.View style={[styles.strip, { bottom: insets.bottom + bottomBar + space.sm }, stripStyle]} pointerEvents={chrome ? 'box-none' : 'none'}>
           <RNFlatList
             ref={stripRef}
             key={`strip-${Math.round(width)}`}
@@ -302,7 +307,7 @@ export default function PhotoViewer() {
             keyExtractor={(p) => p.id}
             // Starts with the photo being viewed in the middle (offset i * STEP
             // centres thumbnail i, given the half-screen padding either side).
-            contentOffset={{ x: currentRef.current * STEP, y: 0 }}
+            contentOffset={stripStart}
             getItemLayout={(_, i) => ({ length: STEP, offset: stripPad + STEP * i, index: i })}
             contentContainerStyle={{ paddingHorizontal: stripPad }}
             showsHorizontalScrollIndicator={false}
@@ -319,7 +324,12 @@ export default function PhotoViewer() {
             onMomentumScrollEnd={stopScrubbing}
             onEndReached={loadMore}
             onEndReachedThreshold={3}
-            initialNumToRender={Math.max(currentRef.current + Math.ceil(width / STEP), 30)}
+            // Thumbnails are tiny: render them all, so the strip is never
+            // blank either side of the photo it has just centred on (L13).
+            initialNumToRender={Math.max(photos.length, 30)}
+            windowSize={31}
+            maxToRenderPerBatch={60}
+            removeClippedSubviews={false}
             renderItem={({ item, index }) => (
               <Pressable
                 onPress={() => jumpTo(index)}
@@ -411,7 +421,7 @@ function ZoomablePage({ width, height, dismiss, onZoomChange, onTap, children })
       scrollEventThrottle={32}
       onScroll={(e) => {
         const next = e.nativeEvent.zoomScale ?? 1;
-        if ((next > 1.01) !== (scale.current > 1.01)) {
+        if (next > 1.01 !== scale.current > 1.01) {
           onZoomChange(next > 1.01);
           setZoomedIn(next > 1.01);
         }
@@ -437,7 +447,17 @@ const styles = StyleSheet.create({
   count: { ...type.headline, color: colors.text, fontVariant: ['tabular-nums'] },
   credit: { ...type.caption, color: colors.textMuted },
   titleSolid: { backgroundColor: colors.headerTint, minWidth: 120 },
-  androidBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.xl, paddingTop: space.md, backgroundColor: colors.photoScrim },
+  androidBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.xl,
+    paddingTop: space.md,
+    backgroundColor: colors.photoScrim
+  },
   androidButton: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   androidAction: { ...type.callout, color: colors.gold, fontWeight: '600' }
 });
