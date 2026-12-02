@@ -51,7 +51,9 @@ export default async function Image({ params } = {}) {
 
     // The night's cover as every page shows it (its own, or for a night still
     // to come one borrowed from the venue or the club).
-    const cover = await coverForEvent(event, { prisma }).catch(() => null);
+    // fetchFeatured: a past night's cover is often its featured gallery photo,
+    // as on its photos page.
+    const cover = await coverForEvent(event, { prisma, fetchFeatured: true }).catch(() => null);
     const coverData = await fetchOgImageArrayBuffer(cover?.url || null);
 
     return renderOgCard({ logo, fonts, title, subtitle, detail, coverData });
