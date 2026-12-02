@@ -501,3 +501,24 @@ The copy item Leo needs to decide is "Monthly nights out across Manchester" on s
 - **Chat:** one letter typed in the DM box, then deleted. Nothing was sent.
 
 **Device state at the end:** Safari signed out, hinge open at 180°, portrait (669×951). The simulator clipboard holds "Relaxed".
+
+---
+
+## Recheck 4 after 7b71cc0 (2 December 2026, about 03:07–03:12)
+
+**How it was rechecked**
+- Same rules: MG Review Duo 3, Safari, test member B only.
+- The password reached the simulator through a temporary page on 127.0.0.1. It was deleted and its server stopped (the port then refused connections), and its tab was closed. The Mac clipboard wasn't touched.
+- I used a fresh tab so no earlier zoom could carry over.
+
+**Evidence** is in `/Volumes/claude/claude-501/-Users-leoleung--claude-spares-spare-ANNAy0/1d079569-6a51-460f-a809-20d58fadf0a0/scratchpad/review3/web-mobile/recheck4/`.
+
+| Check | Result |
+|---|---|
+| 1. Member page from the members search, closed posture | **Fixed.** Typing "Alfie" in the search no longer zooms the page (the field keeps its normal margins). The member page then opens at screen width, and a sideways swipe doesn't move it. `small/t01-search-typing.jpg`, `small/t02-member-from-search.jpg`, `small/t03-member-sideways.jpg` |
+| 2. Chat with the keyboard up | **Still open.** The site nav (logo, bell, "Bertie") is still there with the keyboard up. About one message shows, between the chat header and the composer. The chat header stays. `small/t04-dm-keyboard.jpg`<br>So the keyboard detection in `ChatApp.js` still doesn't fire in this Safari. Setting the flag on composer focus and blur would avoid depending on the viewport sizes. |
+| 3. "Saved." under its row | **Fixed.** After saving the first name, the Name row shows "Bertiex E2E", then "Saved." under it, with Change still there. After putting it back: "Bertie E2E", "Saved.", Change. `small/t05-saved-under-row.jpg`, `small/t06-name-restored.jpg` |
+
+**Changed and put back (test member B):** first name "Bertie" → "Bertiex" → "Bertie" (saved both times).
+
+**Device state at the end:** Safari signed out, hinge open at 180°, portrait (669×951). The simulator clipboard holds "Come".

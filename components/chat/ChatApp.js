@@ -303,16 +303,24 @@ export default function ChatApp({ me, initialOpen }) {
       // The keyboard is up (the visible part is much shorter than the page,
       // and not because of zooming): the site nav steps aside so more of the
       // conversation shows (app/chat/page.module.css).
-      const keyboard = vv.scale < 1.05 && window.innerHeight - vv.height > 150;
+      // iOS Safari doesn't always shrink the visual viewport, so a text field
+      // being selected on a touch screen counts too.
+      const field = document.activeElement?.matches?.('textarea, input:not([type="checkbox"]):not([type="radio"])');
+      const touch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+      const keyboard = (vv.scale < 1.05 && window.innerHeight - vv.height > 150) || (touch && field);
       if (keyboard) root.dataset.chatKeyboard = 'true';
       else delete root.dataset.chatKeyboard;
     };
     fit();
     vv.addEventListener('resize', fit);
     vv.addEventListener('scroll', fit);
+    document.addEventListener('focusin', fit);
+    document.addEventListener('focusout', fit);
     return () => {
       vv.removeEventListener('resize', fit);
       vv.removeEventListener('scroll', fit);
+      document.removeEventListener('focusin', fit);
+      document.removeEventListener('focusout', fit);
       root.style.removeProperty('--chat-top');
       root.style.removeProperty('--chat-height');
       delete root.dataset.chatKeyboard;
