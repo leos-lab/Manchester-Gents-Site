@@ -401,3 +401,32 @@ The simulator ends signed in as A, hinge open at 180°, portrait. Other sessions
 - **Low:** most remain.
 
 The fixes added two Medium regressions in Edit profile: a stranded switch (N1) and auto-focused fields with no Done bar (N2).
+
+## 5. Recheck 2 (build at commit 55c5530)
+
+A short recheck on 2 December 2026, 03:12–03:18, on the same Duo simulator as member A. Evidence: `s-r2-NN-*.jpg` and `clips/r2-unfold.mp4` (frames in `r2-unfold-detail.jpg`) in the scratch folder.
+
+**Undone:**
+- Counted A in on the e2e night to reach the night chat's report sheet, then gave the place back (`myRsvp: null`).
+- Opened Edit profile and cancelled; no fields changed.
+- Signed out to check Join without submitting, then signed back in as A.
+
+The simulator ends signed in as A, hinge open at 180°, portrait, text size `large`.
+
+| Item | Status | Evidence / note |
+|---|---|---|
+| F3 search X | **Fixed** | Search sits under the title. After typing "bert", the X restores all 135 members and the sentence (`s-r2-04`, `s-r2-05`). |
+| F4 Edit profile fields | **Fixed** | Bio scrolls clear of the Done bar, with its count visible (`s-r2-09`). |
+| N2 Done bar on the phone pad | **Fixed** | Add phone opens at the field with the number pad and a Done bar (`s-r2-07`). |
+| N1 switch out of its row | **Fixed** | After opening at Phone and scrolling up, the switch sits in its row (`s-r2-08`). |
+| F5 photo counter | **Fixed** | Same fixed-width navy pill for "1 of 17 @extremecutaway" and "6 of 17 Henry @man_and_the_earths_satellite" (`s-r2-10`, `s-r2-11`). It's anchored left at x 20–280 rather than centred, which is fine because it no longer moves. |
+| Join step indicator (N3) | **Fixed** | The header reads "Join: step 1 of 5" and stays visible when the form scrolls for the keyboard (`s-r2-25`, `s-r2-26`). See the new items below. |
+| N7 night-chat report wording | **Fixed** | "What's wrong with this chat?" (`s-r2-17`) |
+| M1 scroll after fold | **Fixed (mostly)** | Closed, What's on comes back at the same place as on the open screen, with the night card fully visible (`s-r2-20` vs `s-r2-22`). The "Coming up" label is under the title band in both, because the list was already scrolled past it. |
+| M2 unfold flash | **Partly** | No empty pane with a spinner any more, and no slide. The full-width chat still shows for about 300ms (3 frames at 10fps) before the split appears. For 1–2 frames a back chevron also sits over the Chats title (`clips/r2-unfold-detail.jpg`). |
+| M9 pane "…" | **Fixed** | Native pull-down menu in the split pane, the same as full screen (`s-r2-13`). |
+
+**New and remaining Low items** (nothing broken that was checked before):
+- **Repeated step count.** The Join header says "Join: step 1 of 5" while the body still shows "Step 1 of 5" under the progress bar, so it appears twice when not scrolled. The colon form is close to the "A · B" strings the house rules avoid. Use "Join" plus the step only in the header, or drop the body line (`s-r2-25`).
+- **Members search bar.** It's still light-grey glass with a light keyboard (L18, `s-r2-03`, `s-r2-04`). While searching, the back button and "Members" title are hidden (iOS's standard search behaviour).
+- **Pane menu legibility.** Its red Report and Block items sit on light glass over yellow bubbles, which is hard to read (`s-r2-13`).

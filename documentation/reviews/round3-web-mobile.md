@@ -522,3 +522,24 @@ The copy item Leo needs to decide is "Monthly nights out across Manchester" on s
 **Changed and put back (test member B):** first name "Bertie" → "Bertiex" → "Bertie" (saved both times).
 
 **Device state at the end:** Safari signed out, hinge open at 180°, portrait (669×951). The simulator clipboard holds "Come".
+
+---
+
+## Recheck 5 after 460ad0f (2 December 2026, about 03:13–03:16)
+
+**How it was rechecked**
+- Same rules: MG Review Duo 3, closed posture, Safari, test member B only.
+- The password reached the simulator through a temporary page on 127.0.0.1. It was deleted and its server stopped (the port then refused connections), and its tab was closed. The Mac clipboard wasn't touched.
+- I sent no messages.
+
+**Evidence** is in `/Volumes/claude/claude-501/-Users-leoleung--claude-spares-spare-ANNAy0/1d079569-6a51-460f-a809-20d58fadf0a0/scratchpad/review3/web-mobile/recheck5/`.
+
+**Chat with the message box selected: fixed.**
+- **Selected:** in the direct chat with test member A, tapping "Write a message" brings up the keyboard and the site nav steps aside. The chat header (back, Alfie E2E, Mute) moves to the top.
+- **Messages shown:** about one and a half messages are now visible above the composer. Before, only the bottom of one showed.
+- **Tapped away:** tapping the conversation closes the keyboard and the site nav comes back. About four messages show, as before.
+- Evidence: `small/u01-dm-before.jpg`, `small/u02-dm-focused.jpg`, `small/u03-dm-tapped-away.jpg`.
+
+**Changed:** nothing. The message box was selected and left empty.
+
+**Device state at the end:** Safari signed out (`small/u04-signed-out.jpg`), hinge open at 180°, portrait (669×951). The simulator clipboard holds "Chats".
