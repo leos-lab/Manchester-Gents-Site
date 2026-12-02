@@ -448,6 +448,26 @@ export default function ChatApp({ me, initialOpen }) {
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [open?.roomId]);
+  // When the list gets shorter (the phone keyboard comes up, the site nav
+  // steps aside), stay at the newest message if that's where you were,
+  // rather than leaving the latest ones hidden under the composer.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    let atEnd = true;
+    const onScroll = () => {
+      atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    };
+    const observer = new ResizeObserver(() => {
+      if (atEnd) el.scrollTop = el.scrollHeight;
+    });
+    el.addEventListener('scroll', onScroll, { passive: true });
+    observer.observe(el);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      observer.disconnect();
+    };
+  }, [open?.roomId]);
 
   const loadOlder = async () => {
     const client = clientRef.current;

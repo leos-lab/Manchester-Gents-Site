@@ -1465,6 +1465,39 @@ a.convWho:focus-visible {
   }
 }
 
+/* Typing on a phone (html[data-chat-keyboard], set by ChatApp while the
+   keyboard is up): a slimmer header and composer, so more of the
+   conversation shows above the keyboard. */
+@media (max-width: 760px) {
+  :global(html[data-chat-keyboard]) .convHead {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  :global(html[data-chat-keyboard]) .convText span {
+    display: none;
+  }
+
+  :global(html[data-chat-keyboard]) .convWho > :first-child {
+    --avatar-size: 32px !important;
+    --cover-thumb: 32px !important;
+  }
+
+  :global(html[data-chat-keyboard]) .tonight {
+    display: none;
+  }
+
+  :global(html[data-chat-keyboard]) .messages {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  :global(html[data-chat-keyboard]) .composer {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .composeButton,
   .menu {

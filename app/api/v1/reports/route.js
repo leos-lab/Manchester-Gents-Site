@@ -46,8 +46,9 @@ export const POST = v1(async ({ request, user }) => {
     update: data,
     create: { ...data, kind, targetId: body.targetId, reporterId: user.id }
   });
-  // About a test night (its photos, chat or guests): it's on the reports page,
-  // but no push to every admin's phone (the e2e runs report things there).
+  // About a test night (its photos, chat or guests), or from a test member
+  // (User.isTest, the e2e accounts): it's on the reports page, but no push to
+  // every admin's phone (notifyAdmins skips test members).
   const eventId = body.eventId || roomEventId;
   const testNight = eventId
     ? await prisma.event.findUnique({ where: { id: eventId }, select: { isTest: true } }).then((e) => Boolean(e?.isTest), () => false)
@@ -56,7 +57,8 @@ export const POST = v1(async ({ request, user }) => {
   await notifyAdmins({
     title: 'New report',
     body: `Someone reported ${WHAT[kind]}${body.reason ? `: ${body.reason.slice(0, 120)}` : '.'}`,
-    path: '/admin/chat-reports'
+    path: '/admin/chat-reports',
+    from: user.id
   });
   return { reported: true };
 });

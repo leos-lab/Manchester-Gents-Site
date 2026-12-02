@@ -160,7 +160,8 @@ export default function GuestList({ event, rows: initialRows, members, show, tes
           </Button>
         </div>
       </div>
-      {rows.some((r) => r.status === 'CONFIRMED' && !r.isPlaceholder) ? <TestSiteWarning show={testSite} /> : null}
+      {/* Only when a real member would hear: test members (User.isTest) and placeholders don't count. */}
+      {rows.some((r) => r.status === 'CONFIRMED' && !r.isPlaceholder && !r.isTest) ? <TestSiteWarning show={testSite} /> : null}
 
       {notice ? (
         <p className={a.status} role="status">

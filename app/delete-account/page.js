@@ -28,7 +28,7 @@ export default async function DeleteAccountPage() {
     <LongformPage
       title="Delete your account"
       cover={cover}
-      lede="You can delete your Manchester Gents account at any time, in the Manchester Gents app or on this website."
+      lede="You can delete your Manchester Gents account at any time, in the app or on this website."
       sections={SECTIONS}
       also={[
         { href: '/privacy', label: 'Privacy' },
@@ -41,8 +41,8 @@ export default async function DeleteAccountPage() {
             {
               list: [
                 {
-                  lead: 'In the MCR Gents app',
-                  text: 'open Profile, scroll to the bottom, choose Delete your account, then enter your password.'
+                  lead: 'In the app',
+                  text: 'open MCR Gents on your phone (it’s Manchester Gents in the App Store and Google Play), go to Profile, scroll to the bottom, choose Delete your account, then enter your password.'
                 },
                 {
                   lead: 'On the website',

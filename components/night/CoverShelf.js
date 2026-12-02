@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import CoverImage from './CoverImage';
+import { placeholderVariants } from './placeholder';
 import styles from './CoverShelf.module.css';
 
 // Split a name over two lines as evenly as possible ("January / Social",
@@ -31,6 +32,8 @@ export default function CoverShelf({ nights = [], columns = 4, size = 'default',
   if (!nights.length) return null;
   const cols = [2, 3, 4, 5, 6].includes(columns) ? columns : 4;
   const small = size === 'small' || cols >= 5;
+  // Nights without a cover: no two placeholders side by side look the same.
+  const variants = placeholderVariants(nights.map((night) => night.id ?? night.title), Math.min(cols, 4) - 1);
   return (
     <ul
       className={[styles.shelf, styles[`cols${cols}`], small ? styles.small : null, className].filter(Boolean).join(' ')}
@@ -40,7 +43,7 @@ export default function CoverShelf({ nights = [], columns = 4, size = 'default',
         const [first, second] = shelfTitleLines(night.title);
         const inner = (
           <>
-            <CoverImage cover={night.cover} seed={night.id ?? night.title} crop="tall" sizes="(max-width: 640px) 50vw, 25vw" className={styles.picture} />
+            <CoverImage cover={night.cover} seed={night.id ?? night.title} variant={variants[i]} crop="tall" sizes="(max-width: 640px) 50vw, 25vw" className={styles.picture} />
             <span className={styles.title}>
               {first}
               {second ? (

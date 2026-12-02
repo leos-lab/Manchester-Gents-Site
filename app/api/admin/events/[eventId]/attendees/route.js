@@ -124,6 +124,7 @@ const USER_SUMMARY_SELECT = {
   preferredName: true,
   shareFirstName: true,
   isPlaceholder: true,
+  isTest: true,
   generalPhotoConsent: true,
   groupFaceConsent: true,
   otherFaceConsent: true,

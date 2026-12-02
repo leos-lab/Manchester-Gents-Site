@@ -66,7 +66,7 @@ export default async function GetTheAppPage(props) {
               <b>Install it from the invite</b>: through TestFlight on iPhone, or Google Play testing on Android.
             </li>
             <li>
-              <b>Open the Manchester Gents app</b>, sign in, and allow notifications so you hear about new messages and nights.
+              <b>Open MCR Gents</b> (the app’s name on your home screen), sign in, and allow notifications so you hear about new messages and nights.
             </li>
           </AppSteps>
           <TestSiteNote />

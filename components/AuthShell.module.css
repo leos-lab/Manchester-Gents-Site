@@ -109,11 +109,13 @@
     min-height: 0;
   }
 
+  /* At least the old 250px band, growing for the line under the sentence
+     (room at the top for the nav over it). */
   .left {
     position: relative;
-    height: 250px;
-    min-height: 0;
-    padding: 0 22px 14px;
+    height: auto;
+    min-height: 250px;
+    padding: 112px 22px 14px;
   }
 
   .left::after {
@@ -126,7 +128,9 @@
   }
 
   .sub {
-    display: none;
+    margin-top: 8px;
+    font-size: 14px;
+    line-height: 1.45;
   }
 
   .right {

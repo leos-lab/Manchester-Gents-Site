@@ -40,7 +40,7 @@ export default async function IosPage() {
       <AppLayout
         night={night}
         sentence="Your nights, chats and photos, on your iPhone."
-        sub="Download the Manchester Gents app from the App Store, then sign in with your Manchester Gents email and password."
+        sub="Download Manchester Gents from the App Store. On your iPhone it’s called MCR Gents: open it and sign in with your Manchester Gents email and password."
         actions={
           <Button href={iosAppUrl} target="_blank" rel="noreferrer">
             Download on the App Store
@@ -78,7 +78,7 @@ export default async function IosPage() {
           Accept and Install.
         </li>
         <li>
-          <b>Open the Manchester Gents app</b>, sign in, and allow notifications so you hear about new messages and nights.
+          <b>Open MCR Gents</b> (the app’s name on your home screen), sign in, and allow notifications so you hear about new messages and nights.
         </li>
       </AppSteps>
       <TestSiteNote />

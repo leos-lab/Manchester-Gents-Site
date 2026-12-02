@@ -26,6 +26,7 @@ Stores member identity, authentication, and consent preferences.
 | `otherFaceConsent` | `Boolean?` | Consent for close-ups / individual shots (nullable). |
 | `taggingConsent` | `Boolean?` | OK to tag on social posts (nullable). |
 | `isPlaceholder` | `Boolean` | Marks lightweight records created for historical attendees. |
+| `isTest` | `Boolean` | An automated test account (the e2e members, set by `e2e/setup.mjs`). Their RSVPs, reports and beta requests don't push to admins, and a guest list holding only test members shows no test-site warning. Returned by admin APIs only. |
 | `termsConsentCulture`, `termsSafeSpace`, `termsNoHate`, `termsPrivacy`, `termsGuidelines` | `Boolean` | Individual agreements to key guidelines. |
 | `termsAgreed` | `Boolean` | Derived flag indicating all terms are acknowledged. |
 | `termsSignedAt` | `DateTime?` | Timestamp of the latest consent agreement. |

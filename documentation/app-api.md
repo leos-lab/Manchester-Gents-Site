@@ -26,7 +26,8 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   `PATCH /api/v1/me { emailNews }` turns them on or off. Emails carry a signed
   one-click unsubscribe link (`/api/email/unsubscribe?t=…`, GET or POST).
 - `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, reason? }`
-  → `{ reported: true }`; 409 if this member already reported it. Pushes the admins.
+  → `{ reported: true }`; 409 if this member already reported it. Pushes the admins, except
+  for reports about a test night or from a test member (`User.isTest`).
   (Chat messages are reported through the chat server's `report`.) Admins see them in
   `GET /api/v1/admin/reports` → `contentReports`, and act with
   `POST /api/v1/admin/content-reports/:id { action: 'resolve'|'dismiss' }`.

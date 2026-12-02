@@ -109,6 +109,7 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - **Response:** `200 { userId, checkedInAt: ISO string | null }`. Ticking twice keeps the first time; `arrived: false` clears it. Stored on `EventSignup.checkedInAt` / `checkedInById`.
 - **Errors:** `400` bad body, `403` not an admin, `404` not on the guest list (or no such event), `409` he's on the waiting list or gave his place back (move him to going first).
 - `GET /api/v1/admin/events/{eventId}` includes `checkedInAt` (ISO or null) on every attendee.
+- **2026-12-02:** the admin member shape (`member` on each attendee of `GET /api/v1/admin/events/{eventId}`, and in `/api/v1/admin/members`, `/api/v1/admin/members/{userId}` and `/api/v1/admin/overview`) has `isTest: boolean`, true for the automated test accounts (`User.isTest`, the e2e members). The user summaries in `POST /api/admin/events/{eventId}/attendees` `stats` carry it too. Admin APIs only: member-facing APIs never return it.
 
 ### `PATCH /api/v1/admin/members/{userId}` (make or remove an admin, 2026-12-01)
 - **Auth:** Admin only.

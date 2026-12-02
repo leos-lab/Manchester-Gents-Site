@@ -56,7 +56,8 @@ export const POST = v1(async ({ request, user }) => {
   await notifyAdmins({
     title: 'Beta request',
     body: `@${created.instagramHandle} wants to test the ${created.platform === 'IOS' ? 'iPhone' : 'Android'} app.`,
-    path: '/admin/beta'
+    path: '/admin/beta',
+    from: user.id
   });
   return { ok: true, status: 'PENDING' };
 });

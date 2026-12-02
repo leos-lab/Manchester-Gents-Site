@@ -48,7 +48,7 @@ export async function generateMetadata(props) {
 
   const title = event.photosOgTitle || `${event.title} photos | Manchester Gents`;
   const description =
-    event.photosOgSubtitle || event.description || 'Photos from a Manchester Gents event at The Lodge.';
+    event.photosOgSubtitle || event.description || 'Photos from a Manchester Gents night.';
 
   return {
     title,

@@ -46,9 +46,9 @@ export default async function Image({ params } = {}) {
     }
 
     const title = event?.photosOgTitle || event?.title || 'Manchester Gents Event';
-    const subtitle = event?.photosOgSubtitle || event?.subtitle || 'Relaxed nights out at The Lodge';
+    const subtitle = event?.photosOgSubtitle || event?.subtitle || 'A quarterly suited social in Manchester';
     const detail = event?.photosOgDetail || (event?.startTime
-      ? `${format(new Date(event.startTime), 'EEEE d MMMM yyyy')} at ${event.location || 'The Lodge, Manchester'}`
+      ? `${format(new Date(event.startTime), 'EEEE d MMMM yyyy')}${event.location ? ` at ${event.location}` : ', Manchester'}`
       : event?.location || 'Manchester, United Kingdom');
 
     // The night's cover as every page shows it (its own, or for a night still
