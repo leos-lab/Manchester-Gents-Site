@@ -59,9 +59,16 @@ export default function ProfileDetails({ user }) {
       <div ref={openRef}>
         <ProfileForm user={user} only={group} onDone={close} />
       </div>
-    ) : savedGroup === group ? (
-      <FormMessage>Saved.</FormMessage>
     ) : null;
+  // "Saved." under the row's value, keeping the value and its Change link.
+  const noteFor = (group, note = null) =>
+    savedGroup === group ? (
+      <span role="status">
+        Saved.{note ? ` ${note}` : ''}
+      </span>
+    ) : (
+      note
+    );
 
   return (
     <>
@@ -76,17 +83,18 @@ export default function ProfileDetails({ user }) {
             key: 'name',
             label: 'Name',
             value: fullName,
-            note: fullName && shownAs && shownAs !== fullName ? `Members see you as ${shownAs}.` : null,
+            note: noteFor('name', fullName && shownAs && shownAs !== fullName ? `Members see you as ${shownAs}.` : null),
             action: change('name', 'Change'),
             open: form('name')
           },
           { key: 'email', label: 'Email', value: user.email },
           { key: 'instagram', label: 'Instagram', value: hasInstagram ? `@${user.instagramHandle}` : null },
-          { key: 'phone', label: 'Phone', value: user.phoneNumber?.trim(), action: change('phone', user.phoneNumber?.trim() ? 'Change' : 'Add'), open: form('phone') },
+          { key: 'phone', label: 'Phone', value: user.phoneNumber?.trim(), note: noteFor('phone'), action: change('phone', user.phoneNumber?.trim() ? 'Change' : 'Add'), open: form('phone') },
           {
             key: 'contact',
             label: 'Other way to reach you',
             value: user.preferredContactMethod?.trim(),
+            note: noteFor('contact'),
             action: change('contact', user.preferredContactMethod?.trim() ? 'Change' : 'Add'),
             open: form('contact')
           },
@@ -94,7 +102,7 @@ export default function ProfileDetails({ user }) {
             key: 'photo',
             label: 'Reference photo',
             value: user.profilePhotoUrl ? REFERENCE_PHOTO_NOTE : null,
-            note: user.profilePhotoUrl ? null : REFERENCE_PHOTO_NOTE,
+            note: noteFor('photo', user.profilePhotoUrl ? null : REFERENCE_PHOTO_NOTE),
             action: change('photo', user.profilePhotoUrl ? 'Replace' : 'Add'),
             open: form('photo')
           }

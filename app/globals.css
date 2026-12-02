@@ -108,3 +108,14 @@ ul {
   outline: 2px solid var(--color-body);
   outline-offset: 2px;
 }
+
+/* iOS zooms in on any text field under 16px when it's tapped, and the zoom
+   carries over to the next page (a member page opened from the search came
+   out wider than the phone). Touch screens get 16px fields. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: max(16px, 1em) !important;
+  }
+}
