@@ -28,9 +28,10 @@ export default async function MessagesPage({ preset = {} }) {
   const nights = await prisma.event.findMany({
     where: { startTime: { gte: new Date(now.getTime() - 14 * 86_400_000) } },
     orderBy: { startTime: 'asc' },
-    select: { id: true, slug: true, title: true, startTime: true, location: true, capacity: true, published: true }
+    select: { id: true, slug: true, title: true, startTime: true, location: true, capacity: true, published: true, isTest: true }
   });
-  const upcoming = nights.find((n) => n.published && n.startTime >= now) || nights[0] || null;
+  // The next real night leads; a test night is only chosen on purpose.
+  const upcoming = nights.find((n) => n.published && !n.isTest && n.startTime >= now) || nights.find((n) => !n.isTest) || null;
   const audience = AUDIENCES.has(preset.audience) ? preset.audience : 'NOT_RSVPED';
   const nightId = nights.some((n) => n.id === preset.nightId) ? preset.nightId : audience === 'ALL' && !preset.nightId ? '' : upcoming?.id || '';
 
@@ -113,7 +114,8 @@ export default async function MessagesPage({ preset = {} }) {
           slug: n.slug,
           title: n.title,
           startTime: n.startTime.toISOString(),
-          label: `${n.title}, ${londonDateLabel(n.startTime, now)}${n.published ? '' : ' (draft)'}`,
+          label: `${n.title}, ${londonDateLabel(n.startTime, now)}${n.isTest ? ' (test night)' : n.published ? '' : ' (draft)'}`,
+          isTest: Boolean(n.isTest),
           venue: venueShortName(n.location),
           capacity: n.capacity,
           ...perNight[n.id]

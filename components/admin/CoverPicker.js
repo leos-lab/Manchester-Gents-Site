@@ -10,6 +10,7 @@ import SectionHeading from '@/components/ui/SectionHeading';
 import { call, cx } from './request';
 import a from './admin.module.css';
 import styles from './NightEditor.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Frame shapes the cover is cropped to: the home page on a computer (about
 // 1440 × 640) and on a phone (about 390 × 700).
@@ -28,6 +29,16 @@ function cropBox(ratio, frame, focus) {
 }
 
 const clamp = (n) => Math.round(Math.min(100, Math.max(0, n)));
+
+// What a night shows until it has a cover of its own, in the same words on
+// every admin page (the rule is lib/covers.js): a night still to come borrows
+// the last cover from the same venue, else the club's home page photo; a night
+// that has happened uses its first featured photo, else the night-time picture.
+export function untilCoverWords({ venueTitle = null, past = false } = {}) {
+  if (past) return 'Until you choose one, it uses its first featured photo, or a plain night-time picture if none is featured.';
+  if (venueTitle) return `Until you choose one, it uses the cover from ${venueTitle}, the last night at the same venue.`;
+  return 'Until you choose one, it uses the club’s home page photo.';
+}
 
 // The cover: a focus point for each crop, then the photo picker below it.
 // cover { url, focus, mobile, label } or null. onChange(cover | null).
@@ -50,7 +61,7 @@ export default function CoverPicker({ eventId, title, location, startTime, cover
       if (startTime) params.set('before', startTime);
       call(`/api/v1/admin/cover-options?${params}`)
         .then((json) => !cancelled && setOptions(json))
-        .catch((e) => !cancelled && setError(e.message));
+        .catch((e) => !cancelled && setError(friendlyError(e)));
     }, 500);
     return () => {
       cancelled = true;
@@ -180,7 +191,15 @@ export default function CoverPicker({ eventId, title, location, startTime, cover
         </>
       ) : (
         <div className={styles.noCover}>
-          <p>No photo chosen yet. Choose one below, or leave it and the home page uses the last cover from the same venue.</p>
+          <p>
+            No photo chosen yet.
+            {options
+              ? ` ${untilCoverWords({
+                  venueTitle: (options.venueNights || []).find((n) => n.coverImageUrl)?.title || null,
+                  past: Boolean(startTime) && new Date(startTime) < new Date()
+                })}`
+              : null}
+          </p>
         </div>
       )}
 

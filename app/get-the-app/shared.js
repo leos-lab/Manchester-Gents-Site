@@ -98,8 +98,8 @@ export function TestingNotice() {
           when that launches.
         </li>
         <li>
-          <strong>Sign in with your Manchester Gents email and password.</strong> If you can’t sign in, tell us in the community
-          chat.
+          <strong>Sign in with your Manchester Gents email and password.</strong> If you can’t sign in, email{' '}
+          <a href="mailto:hello@manchestergents.com">hello@manchestergents.com</a>.
         </li>
       </ul>
     </section>

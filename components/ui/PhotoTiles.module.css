@@ -63,6 +63,11 @@
   border-radius: 999px;
   background: rgba(20, 29, 41, 0.85);
   color: #f7f4ed;
+  /* A long name ends in an ellipsis; hovering shows it whole. */
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .marked .badge {

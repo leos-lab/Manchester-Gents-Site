@@ -1,9 +1,9 @@
-/* Only on phones. Pages using it need bottom padding (about 96px). */
+/* Phones and tablets in portrait (up to 900px, where the admin sidebar goes). Pages using it need bottom padding (about 96px). */
 .bar {
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .bar {
     position: fixed;
     z-index: 40;

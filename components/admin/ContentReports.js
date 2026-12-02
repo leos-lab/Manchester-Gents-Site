@@ -10,6 +10,7 @@ import { ago } from '@/lib/adminTime';
 import { call } from './request';
 import a from './admin.module.css';
 import styles from './ContentReports.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 const WHAT = { member: 'A member', photo: 'A photo', room: 'A group chat' };
 
@@ -27,7 +28,7 @@ export default function ContentReports() {
       setReports(data?.contentReports || []);
       setError(null);
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     }
   }, []);
 
@@ -42,7 +43,7 @@ export default function ContentReports() {
       await call(`/api/v1/admin/content-reports/${encodeURIComponent(id)}`, { method: 'POST', body: { action } });
       setReports((list) => list.filter((r) => r.id !== id));
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     } finally {
       setBusy(null);
     }

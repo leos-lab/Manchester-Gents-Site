@@ -8,6 +8,7 @@ import SettingRow from '@/components/ui/SettingRow';
 import Button from '@/components/ui/Button';
 import { call } from './request';
 import a from './admin.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // A member's names and contact details, as admins can correct them.
 export default function MemberDetailsForm({ member }) {
@@ -47,7 +48,7 @@ export default function MemberDetailsForm({ member }) {
       setStatus({ ok: 'Saved.' });
       router.refresh();
     } catch (e) {
-      setStatus({ error: e.message });
+      setStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
     }

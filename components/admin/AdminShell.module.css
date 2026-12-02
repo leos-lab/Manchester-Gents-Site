@@ -107,12 +107,12 @@
   min-width: 0;
 }
 
-/* Phone: no sidebar; the bottom bar (components/ui/BottomBar) and a "More" sheet. */
+/* Phone and tablet portrait (up to 900px): no sidebar; the bottom bar (components/ui/BottomBar) and a "More" sheet. */
 .sheet {
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
   }

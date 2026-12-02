@@ -3,6 +3,33 @@
   composes: dialog from './ConfirmDialog.module.css';
   width: min(460px, calc(100vw - 32px));
   text-align: left;
+  /* Centred in what the keyboard leaves free (--vv-top / --vv-bottom are set
+     from the visual viewport while it's open). */
+  inset-block-start: var(--vv-top, 0px);
+  inset-block-end: var(--vv-bottom, 0px);
+  max-height: calc(100% - var(--vv-top, 0px) - var(--vv-bottom, 0px) - 24px);
+}
+
+/* Open, it's a column: the title, a body that scrolls, then the buttons. */
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for focus rings at the edges of the scrolling part. */
+  margin: 0 -6px;
+  padding: 0 6px 4px;
+}
+
+.footer {
+  flex: none;
+  padding-top: 14px;
 }
 
 .title {

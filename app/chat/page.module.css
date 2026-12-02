@@ -1,8 +1,13 @@
-/* The chat fills the screen under the nav; the panes scroll, not the page. */
+/* The chat is pinned to the screen under the nav; the panes scroll, never
+   the page, so Safari's bars can't push the composer out of sight. On a
+   phone, ChatApp sizes it to what the keyboard leaves visible
+   (--chat-top, --chat-height from visualViewport). */
 .page {
-  height: 100vh;
-  height: 100dvh;
-  min-height: 520px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--chat-top, 0px);
+  height: var(--chat-height, 100%);
   display: flex;
   flex-direction: column;
 }

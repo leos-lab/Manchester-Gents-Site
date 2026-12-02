@@ -154,9 +154,9 @@ export default async function AdminOverviewPage() {
     const fallback = covers.get(e.id);
     const from =
       fallback?.source === 'venue'
-        ? ` Until you choose one, it uses the cover from ${fallback.from.title}.`
+        ? ` Until you choose one, it uses the cover from ${fallback.from.title}, the last night at the same venue.`
         : fallback?.source === 'club'
-          ? ' Until you choose one, it uses the home page photo.'
+          ? ' Until you choose one, it uses the club’s home page photo.'
           : '';
     todo.push({ text: `${e.title} doesn’t have a cover yet.${from}`, action: 'Choose a cover', href: `/events/${e.slug}/admin?tab=details` });
   }

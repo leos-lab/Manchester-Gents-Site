@@ -97,6 +97,9 @@ export default async function AdminNightsPage(props) {
   else if (show === 'all') groups = [['Coming up', future], ['Past nights', past]];
   else groups = [['Coming up', future]];
 
+  // While searching, leave out a section with no matches when another has some.
+  if (q && groups.some(([, events]) => events.length)) groups = groups.filter(([, events]) => events.length);
+
   const shown = groups.flatMap(([, events]) => events);
   const covers = await coversForEvents(shown);
 

@@ -14,8 +14,11 @@ import styles from './page.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import SectionHeading from '@/components/ui/SectionHeading';
+import { friendlyError } from '@/lib/friendlyError';
 
 const PAGE_LIMIT = 100;
+// Grid rows per column-width of height (see placements below).
+const ROW_UNITS = 100;
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 const ACCEPTED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
@@ -116,10 +119,16 @@ async function downloadPhoto(photo) {
   }
 }
 
+// How far a finger must travel before a swipe counts (px).
+const SWIPE_DISTANCE = 50;
+const DRAG_CLOSE_DISTANCE = 90;
+
 function PhotoModal({
   photo,
   // "Photo 3 of 79", for screen readers (not the file's name).
   photoLabel,
+  // "3 of 79", shown under the photo.
+  countLabel,
   // The night's date, "24 October 2026".
   dateLabel,
   eventId,
@@ -134,33 +143,135 @@ function PhotoModal({
   onUnsetCover,
   onDelete
 }) {
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+  const contentRef = useRef(null);
+  const closeRef = useRef(null);
+  const dragStartRef = useRef(null);
+  const swipedRef = useRef(false);
+  const [drag, setDrag] = useState(null);
 
+  // Focus moves into the viewer when it opens (the gallery behind it is inert).
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
+
+  // Hold the page still behind the viewer. overflow: hidden alone doesn't stop
+  // iOS Safari scrolling the body, so the body is pinned where it was and put
+  // back on close.
+  useEffect(() => {
+    const { body } = document;
+    const scrollY = window.scrollY;
+    const previous = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+      overflow: body.style.overflow
+    };
+    Object.assign(body.style, { position: 'fixed', top: `-${scrollY}px`, left: '0', right: '0', width: '100%', overflow: 'hidden' });
+    return () => {
+      Object.assign(body.style, previous);
+      window.scrollTo({ top: scrollY, left: 0, behavior: 'instant' });
+    };
+  }, []);
+
+  useEffect(() => {
     function handleKeyDown(event) {
-      // The report dialog handles its own keys.
+      // The report dialog and the "Are you sure?" dialog handle their own keys.
       if (document.querySelector('dialog[open]')) return;
       if (event.key === 'Escape') onClose();
       if (event.key === 'ArrowRight' && canGoNext) onNext();
       if (event.key === 'ArrowLeft' && canGoPrev) onPrev();
+      if (event.key === 'Tab') {
+        // Keep Tab inside the viewer.
+        const content = contentRef.current;
+        if (!content) return;
+        const focusable = Array.from(
+          content.querySelectorAll('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')
+        );
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const inside = content.contains(document.activeElement);
+        if (event.shiftKey && (document.activeElement === first || !inside)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !inside)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [canGoNext, canGoPrev, onClose, onNext, onPrev]);
 
+  // Swipe left or right for the next or previous photo; drag down to close.
+  function handlePointerDown(event) {
+    if (event.pointerType === 'mouse' || !event.isPrimary) return;
+    if (event.target.closest('button, a, dialog')) return;
+    dragStartRef.current = { x: event.clientX, y: event.clientY };
+    swipedRef.current = false;
+  }
+
+  function handlePointerMove(event) {
+    const start = dragStartRef.current;
+    if (!start) return;
+    setDrag({ x: event.clientX - start.x, y: event.clientY - start.y });
+  }
+
+  function handlePointerEnd(event) {
+    const start = dragStartRef.current;
+    dragStartRef.current = null;
+    setDrag(null);
+    if (!start || event.type === 'pointercancel') return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) > SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy)) {
+      swipedRef.current = true;
+      if (dx < 0 && canGoNext) onNext();
+      if (dx > 0 && canGoPrev) onPrev();
+    } else if (dy > DRAG_CLOSE_DISTANCE && dy > Math.abs(dx)) {
+      swipedRef.current = true;
+      onClose();
+    }
+  }
+
   function handleOverlayClick(event) {
+    // The click that ends a swipe isn't a tap on the backdrop.
+    if (swipedRef.current) {
+      swipedRef.current = false;
+      return;
+    }
     if (event.target === event.currentTarget) onClose();
   }
 
+  // The photo's box is sized from its shape before it loads (with the grid's
+  // thumbnail behind it), so the caption and buttons don't jump.
+  const ratio = photo.width && photo.height ? photo.width / photo.height : 0.8;
+  const horizontal = drag && Math.abs(drag.x) > Math.abs(drag.y);
+  const dragStyle = drag
+    ? {
+        transform: horizontal ? `translateX(${drag.x * 0.6}px)` : `translateY(${Math.max(0, drag.y)}px)`,
+        opacity: horizontal ? 1 : Math.max(0.4, 1 - Math.max(0, drag.y) / 400)
+      }
+    : undefined;
+
   return (
-    <div className={styles.modalOverlay} onClick={handleOverlayClick} role="dialog" aria-modal="true">
-      <div className={styles.modalContent}>
-        <button type="button" className={styles.modalCloseButton} onClick={onClose} aria-label="Close image">
+    <div
+      className={styles.modalOverlay}
+      onClick={handleOverlayClick}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      role="dialog"
+      aria-modal="true"
+      aria-label={photoLabel}
+    >
+      <div className={styles.modalContent} ref={contentRef}>
+        <button ref={closeRef} type="button" className={styles.modalCloseButton} onClick={onClose} aria-label="Close the photo">
           <FaTimes aria-hidden="true" />
         </button>
         <button
@@ -168,17 +279,33 @@ function PhotoModal({
           className={`${styles.modalNavButton} ${styles.modalPrevButton}`}
           onClick={onPrev}
           disabled={!canGoPrev}
-          aria-label="Previous image"
+          aria-label="Previous photo"
         >
           <span aria-hidden="true">&lsaquo;</span>
         </button>
-        <img src={photo.previewUrl || photo.fullUrl} alt={photoLabel} className={styles.modalImage} onError={(e) => swapToBackup(e, photo.backupFullUrl)} />
+        <div
+          className={`${styles.modalStage} ${drag ? styles.modalStageDragging : ''}`}
+          style={{
+            '--ratio': ratio,
+            backgroundImage: photo.thumbUrl ? `url(${JSON.stringify(photo.thumbUrl)})` : undefined,
+            ...dragStyle
+          }}
+        >
+          <img
+            key={photo.id}
+            src={photo.previewUrl || photo.fullUrl}
+            alt={photoLabel}
+            className={styles.modalImage}
+            draggable={false}
+            onError={(e) => swapToBackup(e, photo.backupFullUrl)}
+          />
+        </div>
         <button
           type="button"
           className={`${styles.modalNavButton} ${styles.modalNextButton}`}
           onClick={onNext}
           disabled={!canGoNext}
-          aria-label="Next image"
+          aria-label="Next photo"
         >
           <span aria-hidden="true">&rsaquo;</span>
         </button>
@@ -186,6 +313,11 @@ function PhotoModal({
         <div className={styles.modalMeta}>
           <p>{photo.uploaderName || 'Unknown uploader'}</p>
           {dateLabel ? <span>{dateLabel}</span> : null}
+          {countLabel ? (
+            <span className={styles.modalCount} aria-hidden="true">
+              {countLabel}
+            </span>
+          ) : null}
         </div>
 
         <div className={styles.modalActions}>
@@ -280,10 +412,28 @@ export default function EventPhotosClient({
   const showAdminActions =
     (adminMode || assetsMode) && sessionStatus === 'authenticated' && session?.user?.role === 'ADMIN';
 
+  // The name under each photo: the one this browser used last, else the
+  // signed-in member's own ("Alfie @alfie.mcr").
+  const sessionUser = session?.user;
+  const memberUploaderName = useMemo(() => {
+    if (!sessionUser) return '';
+    const name = sessionUser.preferredName || sessionUser.firstName || '';
+    const handle =
+      sessionUser.instagramHandle && !sessionUser.instagramHandle.startsWith('noinsta_')
+        ? `@${sessionUser.instagramHandle}`
+        : '';
+    return [name, handle].filter(Boolean).join(' ');
+  }, [sessionUser]);
+
   useEffect(() => {
-    const storedName = window.localStorage.getItem('pinstripeUploaderName') || '';
-    setUploaderName(storedName);
-  }, []);
+    let storedName = '';
+    try {
+      storedName = window.localStorage.getItem('pinstripeUploaderName') || '';
+    } catch {
+      storedName = '';
+    }
+    setUploaderName(storedName || memberUploaderName);
+  }, [memberUploaderName]);
 
   useEffect(() => {
     if (!showUploaderPrompt) return;
@@ -292,16 +442,27 @@ export default function EventPhotosClient({
     window.setTimeout(() => uploaderInputRef.current?.focus(), 0);
   }, [showUploaderPrompt, uploaderName]);
 
+  // The photos shown now, for a quiet refresh to compare against.
+  const photosRef = useRef(photos);
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+  const lastLoadRef = useRef(0);
+
+  // Load the first page (or the next one, appended). A quiet refresh (the
+  // window regaining focus, or "Check for new photos") keeps the grid on
+  // screen and merges in what's new; it returns how many photos are new.
   const loadPhotos = useCallback(
-    async ({ nextPage = 1, append = false } = {}) => {
+    async ({ nextPage = 1, append = false, quiet = false } = {}) => {
       if (!apiBase) {
         setLoading(false);
-        setError('NEXT_PUBLIC_PINSTRIPE_API_URL is not configured.');
-        return;
+        setError('The photos aren’t available right now.');
+        return 0;
       }
 
-      setError('');
-      if (!append) setLoading(true);
+      lastLoadRef.current = Date.now();
+      if (!quiet) setError('');
+      if (!append && !quiet) setLoading(true);
 
       try {
         const params = new URLSearchParams({
@@ -324,6 +485,27 @@ export default function EventPhotosClient({
         const nextPhotos = (data.photos || [])
           .map(normalisePhoto)
           .filter((photo) => photo.thumbUrl && photo.fullUrl);
+        const serverTotal = Number(data.total) || 0;
+
+        if (quiet) {
+          const current = photosRef.current;
+          const known = new Set(current.map((photo) => photo.id));
+          const fresh = nextPhotos.filter((photo) => !known.has(photo.id));
+          // The first page holds every photo: take it as is (so removed ones go).
+          // Otherwise keep what's loaded and add the new ones at the end.
+          const wholeSet = serverTotal <= nextPhotos.length;
+          const merged = wholeSet ? nextPhotos : [...current, ...fresh];
+          const same =
+            merged.length === current.length && merged.every((photo, i) => photo.id === current[i].id);
+          if (!same) {
+            setPhotos(merged);
+            const ids = new Set(merged.map((photo) => photo.id));
+            setSelectedIds((currentSelection) => new Set([...currentSelection].filter((id) => ids.has(id))));
+          }
+          if (wholeSet) setPage(1);
+          setTotal(serverTotal || merged.length);
+          return fresh.length;
+        }
 
         setPhotos((current) => (append ? [...current, ...nextPhotos] : nextPhotos));
         if (!append) {
@@ -333,11 +515,15 @@ export default function EventPhotosClient({
           );
         }
         setPage(Number(data.page) || nextPage);
-        setTotal(Number(data.total) || nextPhotos.length);
+        setTotal(serverTotal || nextPhotos.length);
+        return 0;
       } catch (err) {
-        setError(err.message || 'Could not load gallery.');
+        // A quiet refresh that fails leaves the grid as it was.
+        if (quiet) throw err;
+        setError(friendlyError(err, 'Couldn’t load the photos. Try again in a moment.'));
+        return 0;
       } finally {
-        setLoading(false);
+        if (!quiet) setLoading(false);
       }
     },
     [apiBase, encodedEventSlug, encodedSiteSlug, eventDate, eventTitle]
@@ -347,10 +533,29 @@ export default function EventPhotosClient({
     loadPhotos();
   }, [loadPhotos]);
 
+  // Coming back to the window picks up new photos without moving the page.
   useEffect(() => {
-    window.addEventListener('focus', loadPhotos);
-    return () => window.removeEventListener('focus', loadPhotos);
+    function refreshQuietly() {
+      if (document.hidden || Date.now() - lastLoadRef.current < 30000) return;
+      loadPhotos({ quiet: true }).catch(() => {});
+    }
+    window.addEventListener('focus', refreshQuietly);
+    return () => window.removeEventListener('focus', refreshQuietly);
   }, [loadPhotos]);
+
+  const [checking, setChecking] = useState(false);
+  async function checkForNewPhotos() {
+    setChecking(true);
+    try {
+      const fresh = await loadPhotos({ quiet: true });
+      if (fresh > 0) showFeedback('success', `${fresh} new ${fresh === 1 ? 'photo' : 'photos'}.`);
+      else showFeedback('info', 'No new photos yet.');
+    } catch (err) {
+      showFeedback('error', friendlyError(err, 'Couldn’t check for new photos. Try again in a moment.'));
+    } finally {
+      setChecking(false);
+    }
+  }
 
   function toggleSelect(photoId) {
     setSelectedIds((current) => {
@@ -436,9 +641,9 @@ export default function EventPhotosClient({
 
       setUploadProgress(100);
       showFeedback('success', `${files.length} ${files.length === 1 ? 'photo' : 'photos'} added.`);
-      await loadPhotos();
+      await loadPhotos({ quiet: true }).catch(() => {});
     } catch (err) {
-      showFeedback('error', err.message || 'Upload failed.');
+      showFeedback('error', friendlyError(err, 'Upload failed.'));
     } finally {
       setUploading(false);
       setUploadProgress(0);
@@ -448,11 +653,12 @@ export default function EventPhotosClient({
 
   async function handleDownloadSelected() {
     if (!selectedPhotos.length) return;
-    setFeedback({ type: 'info', message: 'Getting your downloads ready…' });
+    const count = selectedPhotos.length;
+    setFeedback({ type: 'info', message: `Saving ${count === 1 ? 'the photo' : `${count} photos`}…` });
     for (const photo of selectedPhotos) {
       await downloadPhoto(photo);
     }
-    showFeedback('success', `${selectedPhotos.length} download${selectedPhotos.length === 1 ? '' : 's'} started.`);
+    showFeedback('success', `${count === 1 ? 'Photo' : `${count} photos`} saved to your downloads.`);
   }
 
   async function handleSetCover(photo) {
@@ -477,7 +683,7 @@ export default function EventPhotosClient({
       }
       showFeedback('success', 'Cover image updated.');
     } catch (err) {
-      showFeedback('error', err.message || 'Could not set cover image.');
+      showFeedback('error', friendlyError(err, 'Could not set cover image.'));
     } finally {
       setBusyPhotoId('');
     }
@@ -504,7 +710,7 @@ export default function EventPhotosClient({
       }
       showFeedback('success', 'Cover image unset. Photos OG will use the standard background.');
     } catch (err) {
-      showFeedback('error', err.message || 'Could not unset cover image.');
+      showFeedback('error', friendlyError(err, 'Could not unset cover image.'));
     } finally {
       setBusyPhotoId('');
     }
@@ -541,7 +747,7 @@ export default function EventPhotosClient({
       setTotal((current) => Math.max(0, current - 1));
       showFeedback('success', 'Photo deleted.');
     } catch (err) {
-      showFeedback('error', err.message || 'Could not delete photo.');
+      showFeedback('error', friendlyError(err, 'Could not delete photo.'));
     } finally {
       setBusyPhotoId('');
     }
@@ -555,10 +761,15 @@ export default function EventPhotosClient({
     const trimmed = pendingUploaderName.trim();
     if (!trimmed) {
       setUploaderError('Add your name and Instagram handle.');
+      uploaderInputRef.current?.focus();
       return;
     }
     setUploaderName(trimmed);
-    window.localStorage.setItem('pinstripeUploaderName', trimmed);
+    try {
+      window.localStorage.setItem('pinstripeUploaderName', trimmed);
+    } catch {
+      // Private browsing: the name is only kept for this visit.
+    }
     setShowUploaderPrompt(false);
     window.setTimeout(() => fileInputRef.current?.click(), 0);
   }
@@ -576,16 +787,57 @@ export default function EventPhotosClient({
     if (canGoPrev) setSelectedPhoto(photos[selectedIndex - 1]);
   }
 
+  // Closing the viewer puts focus back on the photo it was showing.
+  const gridRef = useRef(null);
+  const returnFocusRef = useRef(null);
+  const closeViewer = useCallback(() => {
+    setSelectedPhoto((current) => {
+      returnFocusRef.current = current?.id || null;
+      return null;
+    });
+  }, []);
+  useEffect(() => {
+    if (selectedPhoto || !returnFocusRef.current) return;
+    const id = returnFocusRef.current;
+    returnFocusRef.current = null;
+    const tile = Array.from(gridRef.current?.querySelectorAll('[data-photo-id]') || []).find(
+      (el) => el.getAttribute('data-photo-id') === id
+    );
+    tile?.focus({ preventScroll: true });
+  }, [selectedPhoto]);
+
   // "Photo 3 of 79": each photo's place, for screen readers.
   const photoCount = total || photos.length;
   const photoNumber = useMemo(() => new Map(photos.map((photo, i) => [photo.id, i + 1])), [photos]);
   const photoLabel = (photo) => `Photo ${photoNumber.get(photo.id)} of ${Math.max(photoCount, photos.length)}`;
 
+  // Staggered columns: each photo goes in the shortest column so far. The
+  // tiles stay in the page in photo order (so Tab and screen readers go 1, 2,
+  // 3…) and CSS grid puts each one in its column. A column is ROW_UNITS rows
+  // per column-width of height.
+  const placements = useMemo(() => {
+    const heights = new Array(columnCount).fill(0);
+    const map = new Map();
+    for (const photo of photos) {
+      const column = heights.indexOf(Math.min(...heights));
+      const ratio = photo.width && photo.height ? photo.height / photo.width : 1.25;
+      const span = Math.max(20, Math.round(ratio * ROW_UNITS));
+      map.set(photo.id, { column: column + 1, row: heights[column] + 1, span });
+      heights[column] += span;
+    }
+    return map;
+  }, [photos, columnCount]);
+
   // One photo card in the grid.
   const renderCard = (photo) => {
     const isSelected = selectedIds.has(photo.id);
+    const place = placements.get(photo.id);
     return (
-      <article key={photo.id} className={styles.photoCard}>
+      <article
+        key={photo.id}
+        className={styles.photoCard}
+        style={place ? { gridColumn: place.column, gridRow: `${place.row} / span ${place.span}` } : undefined}
+      >
         <label className={styles.checkboxWrapper}>
           <input
             type="checkbox"
@@ -598,21 +850,21 @@ export default function EventPhotosClient({
         </label>
         <button
           type="button"
+          data-photo-id={photo.id}
           className={`${styles.photoImageButton} ${isSelected ? styles.photoSelected : ''}`}
           onClick={() => (selectedIds.size ? toggleSelect(photo.id) : setSelectedPhoto(photo))}
           aria-label={photoLabel(photo)}
         >
           <img
-                src={photo.thumbUrl}
-                alt=""
-                className={styles.photoImage}
-                loading="lazy"
-                decoding="async"
-                width={photo.width || undefined}
-                height={photo.height || undefined}
-                style={photo.width && photo.height ? { aspectRatio: `${photo.width} / ${photo.height}` } : undefined}
-                onError={(e) => swapToBackup(e, photo.backupThumbUrl)}
-              />
+            src={photo.thumbUrl}
+            alt=""
+            className={styles.photoImage}
+            loading="lazy"
+            decoding="async"
+            width={photo.width || undefined}
+            height={photo.height || undefined}
+            onError={(e) => swapToBackup(e, photo.backupThumbUrl)}
+          />
         </button>
         {showAdminActions && (
           <div className={styles.photoMeta}>
@@ -640,167 +892,211 @@ export default function EventPhotosClient({
         )}
       </article>
     );
-};
+  };
 
-  // Columns for the grid: 4, 3 or 2 by screen width.
-  const masonryColumns = useMemo(() => {
-    const columns = Array.from({ length: columnCount }, () => []);
-    const heights = new Array(columnCount).fill(0);
-    for (const photo of photos) {
-      const i = heights.indexOf(Math.min(...heights));
-      columns[i].push(photo);
-      heights[i] += photo.width && photo.height ? photo.height / photo.width : 1.25;
-    }
-    return columns;
-  }, [photos, columnCount]);
+  const selectedCount = selectedIds.size;
+  const viewerOpen = Boolean(selectedPhoto);
 
   return (
-    <section className={styles.galleryPage}>
-      {confirmDialog}
-      {uploading && (
-        <div className={styles.uploadOverlay} aria-live="polite">
-          <div className={styles.uploadProgressBox}>
-            <span>Adding your photos…</span>
-            <div className={styles.uploadBarWrapper}>
-              <div className={styles.uploadBar} style={{ width: `${uploadProgress}%` }} />
-            </div>
-            <div className={styles.uploadPercent}>{uploadProgress}%</div>
-          </div>
-        </div>
-      )}
-
-      <header className={styles.galleryHero}>
-        <div className={styles.heroCopy}>
-          {hideTitle ? null : <h1 className={styles.title}>{eventTitle}</h1>}
-          <p className={styles.galleryStats} aria-live="polite">
-            <span>{loading ? 'Loading the photos' : `${total || photos.length} ${(total || photos.length) === 1 ? 'photo' : 'photos'}`}</span>
-            {selectedIds.size > 0 && <span>{selectedIds.size} selected</span>}
-          </p>
-        </div>
-        <div className={styles.galleryButtons}>
-          {selectedIds.size > 0 ? (
-            <button type="button" onClick={handleDownloadSelected} className={buttonClass({ variant: 'gold', size: 'sm' })}>
-              <FaDownload aria-hidden="true" className={styles.buttonIcon} />
-              Download {selectedIds.size}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={openUploaderPrompt}
-            disabled={uploading}
-            className={buttonClass({ variant: 'line', size: 'sm' })}
-          >
-            <FaUpload aria-hidden="true" className={styles.buttonIcon} />
-            Add your photos
-          </button>
-          {showAdminActions && (
-            <button
-              type="button"
-              onClick={handleUnsetCover}
-              disabled={busyPhotoId === 'cover'}
-              className={buttonClass({ variant: 'line', size: 'sm', className: styles.adminButton })}
-            >
-              Clear the cover
-            </button>
-          )}
-          <button type="button" onClick={() => loadPhotos()} className={buttonClass({ variant: 'line', size: 'sm' })}>
-            <FaSyncAlt aria-hidden="true" className={styles.buttonIcon} />
-            Check for new photos
-          </button>
-          <TextLink tone="inline" href={eventPageHref} className={styles.back}>
-            Back to the night
-          </TextLink>
-        </div>
-      </header>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        className={styles.hiddenInput}
-        onChange={handleFileChange}
-      />
-
-      {showUploaderPrompt && (
-        <div className={styles.uploaderOverlay} role="dialog" aria-modal="true" aria-labelledby="uploader-title">
-          <div className={styles.uploaderModal}>
-            <SectionHeading id="uploader-title">Who’s adding these photos?</SectionHeading>
-            <p>Your name shows next to each photo. Add your Instagram handle too, like this: Alfie @alfie.mcr</p>
-            <Field
-              ref={uploaderInputRef}
-              label="Your name and Instagram handle"
-              type="text"
-              value={pendingUploaderName}
-              onChange={(event) => setPendingUploaderName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') confirmUploaderPrompt();
-                if (event.key === 'Escape') cancelUploaderPrompt();
-              }}
-              error={uploaderError || undefined}
-            />
-            <div className={styles.uploaderActions}>
-              <button type="button" className={buttonClass({ variant: 'gold', size: 'sm' })} onClick={confirmUploaderPrompt}>
-                Choose photos
-              </button>
-              <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={cancelUploaderPrompt}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {feedback && (
-        <div className={`${styles.feedbackMessage} ${styles[`feedback${feedback.type}`]}`} role="status">
-          {feedback.message}
-        </div>
-      )}
-
-      {error && <div className={`${styles.feedbackMessage} ${styles.feedbackerror}`}>{error}</div>}
-
-      {loading ? (
-        <EmptyState>Loading the photos…</EmptyState>
-      ) : photos.length ? (
-        <>
-          {/* Staggered columns, filled in order (each photo goes in the shortest
-              column) so the grid reads left to right, then down. */}
-          <section className={styles.masonryGrid} aria-label={`${eventTitle} photos`}>
-            {masonryColumns.map((column, i) => (
-              <div key={i} className={styles.masonryColumn}>
-                {column.map(renderCard)}
+    <>
+      {/* The gallery goes inert while a photo is open, so Tab stays in the viewer. */}
+      <section className={styles.galleryPage} inert={viewerOpen ? true : undefined}>
+        {uploading && (
+          <div className={styles.uploadOverlay} aria-live="polite">
+            <div className={styles.uploadProgressBox}>
+              <span>Adding your photos…</span>
+              <div className={styles.uploadBarWrapper}>
+                <div className={styles.uploadBar} style={{ width: `${uploadProgress}%` }} />
               </div>
-            ))}
-          </section>
-          {hasMore && (
+              <div className={styles.uploadPercent}>{uploadProgress}%</div>
+            </div>
+          </div>
+        )}
+
+        <header className={styles.galleryHero}>
+          <div className={styles.heroCopy}>
+            {hideTitle ? null : <h1 className={styles.title}>{eventTitle}</h1>}
+            <p className={styles.galleryStats} aria-live="polite">
+              {loading ? null : (
+                <span>{`${total || photos.length} ${(total || photos.length) === 1 ? 'photo' : 'photos'}`}</span>
+              )}
+            </p>
+            {/* What the circles on the photos are for. */}
+            {!loading && photos.length > 1 && selectedCount === 0 ? (
+              <p className={styles.selectHint}>
+                <span className={styles.hintPointer}>To save several, point at a photo and tick its circle.</span>
+                <span className={styles.hintTouch}>To save several, tick the circle on each photo.</span>
+              </p>
+            ) : null}
+          </div>
+          <div className={styles.galleryButtons}>
             <button
               type="button"
-              className={buttonClass({ variant: 'line', className: styles.loadMoreButton })}
-              onClick={() => loadPhotos({ nextPage: page + 1, append: true })}
+              onClick={openUploaderPrompt}
+              disabled={uploading}
+              className={buttonClass({ variant: 'line', size: 'sm' })}
             >
-              Load more
-            </button>
-          )}
-        </>
-      ) : (
-        <EmptyState
-          action={
-            <button type="button" className={buttonClass({ variant: 'gold' })} onClick={openUploaderPrompt}>
+              <FaUpload aria-hidden="true" className={styles.buttonIcon} />
               Add your photos
             </button>
-          }
-        >
-          No photos from this night yet. Took some? Add them here for everyone who was there.
-        </EmptyState>
-      )}
+            {showAdminActions && (
+              <button
+                type="button"
+                onClick={handleUnsetCover}
+                disabled={busyPhotoId === 'cover'}
+                className={buttonClass({ variant: 'line', size: 'sm', className: styles.adminButton })}
+              >
+                Clear the cover
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={checkForNewPhotos}
+              disabled={checking || loading}
+              className={buttonClass({ variant: 'line', size: 'sm' })}
+            >
+              <FaSyncAlt aria-hidden="true" className={styles.buttonIcon} />
+              {checking ? 'Checking…' : 'Check for new photos'}
+            </button>
+            <TextLink tone="inline" href={eventPageHref} className={styles.back}>
+              Back to the night
+            </TextLink>
+          </div>
+        </header>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          className={styles.hiddenInput}
+          onChange={handleFileChange}
+        />
+
+        {showUploaderPrompt && (
+          <div
+            className={styles.uploaderOverlay}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="uploader-title"
+            // Escape closes it wherever focus is inside (the field or a button).
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                cancelUploaderPrompt();
+              }
+            }}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) cancelUploaderPrompt();
+            }}
+          >
+            <div className={styles.uploaderModal}>
+              <SectionHeading id="uploader-title">Who’s adding these photos?</SectionHeading>
+              <p>Your name shows next to each photo. Add your Instagram handle too, like this: Alfie @alfie.mcr</p>
+              <Field
+                ref={uploaderInputRef}
+                label="Your name and Instagram handle"
+                type="text"
+                value={pendingUploaderName}
+                onChange={(event) => {
+                  setPendingUploaderName(event.target.value);
+                  if (uploaderError) setUploaderError('');
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') confirmUploaderPrompt();
+                }}
+                error={uploaderError || undefined}
+              />
+              <div className={styles.uploaderActions}>
+                <button type="button" className={buttonClass({ variant: 'gold', size: 'sm' })} onClick={confirmUploaderPrompt}>
+                  Choose photos
+                </button>
+                <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={cancelUploaderPrompt}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {feedback && (
+          <div className={`${styles.feedbackMessage} ${styles[`feedback${feedback.type}`]}`} role="status">
+            {feedback.message}
+          </div>
+        )}
+
+        {error && <div className={`${styles.feedbackMessage} ${styles.feedbackerror}`} role="alert">{error}</div>}
+
+        {loading ? (
+          <EmptyState>Loading the photos…</EmptyState>
+        ) : photos.length ? (
+          <>
+            {/* Staggered columns; the tiles stay in photo order in the page. */}
+            <div className={styles.gridFrame}>
+              <section
+                ref={gridRef}
+                className={styles.masonryGrid}
+                style={{ '--cols': columnCount }}
+                aria-label={`${eventTitle} photos`}
+              >
+                {photos.map(renderCard)}
+              </section>
+            </div>
+            {hasMore && (
+              <button
+                type="button"
+                className={buttonClass({ variant: 'line', className: styles.loadMoreButton })}
+                onClick={() => loadPhotos({ nextPage: page + 1, append: true })}
+              >
+                Load more
+              </button>
+            )}
+          </>
+        ) : (
+          <EmptyState
+            action={
+              <button type="button" className={buttonClass({ variant: 'gold' })} onClick={openUploaderPrompt}>
+                Add your photos
+              </button>
+            }
+          >
+            No photos from this night yet. Took some? Add them here for everyone who was there.
+          </EmptyState>
+        )}
+
+        {/* What's selected stays in reach while you scroll to choose more. */}
+        {selectedCount > 0 ? (
+          <div className={styles.selectionBar} role="region" aria-label="Selected photos">
+            <span className={styles.selectionCount} aria-live="polite">
+              {selectedCount} selected
+            </span>
+            <div className={styles.selectionActions}>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className={buttonClass({ variant: 'line', size: 'sm' })}
+              >
+                Clear
+              </button>
+              <button type="button" onClick={handleDownloadSelected} className={buttonClass({ variant: 'gold', size: 'sm' })}>
+                <FaDownload aria-hidden="true" className={styles.buttonIcon} />
+                Save {selectedCount}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {confirmDialog}
 
       {selectedPhoto && (
         <PhotoModal
           photo={selectedPhoto}
           photoLabel={photoLabel(selectedPhoto)}
+          countLabel={`${photoNumber.get(selectedPhoto.id)} of ${Math.max(photoCount, photos.length)}`}
           dateLabel={nightDate(eventDate)}
           eventId={eventId}
-          onClose={() => setSelectedPhoto(null)}
+          onClose={closeViewer}
           onNext={handleNextPhoto}
           onPrev={handlePrevPhoto}
           canGoNext={canGoNext}
@@ -812,6 +1108,6 @@ export default function EventPhotosClient({
           onDelete={handleDeletePhoto}
         />
       )}
-    </section>
+    </>
   );
 }

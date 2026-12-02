@@ -176,8 +176,9 @@ export default async function EventDetailPage(props) {
   const shownActions = actions.filter((a) => a.href).slice(0, 2);
 
   // The cover's aside: where things stand.
-  const anonymousStack = Array.from({ length: Math.min(4, going) }, (_, i) => ({ id: `anon-${i}` }));
-  const stack = guests?.length ? <FaceStack people={guests.slice(0, 4)} /> : going ? <FaceStack people={anonymousStack} /> : null;
+  // Faces only when we can show whose they are: blank circles read as broken
+  // pictures, so guests get the count on its own.
+  const stack = guests?.length ? <FaceStack people={guests.slice(0, 4)} /> : null;
   let aside = null;
   if (started) {
     const count = photosLine(gallery.total);
@@ -326,11 +327,12 @@ export default async function EventDetailPage(props) {
               </SectionHeading>
               {guests?.length ? (
                 <>
-                  <Faces people={guests} max={6} label={started ? 'Who came' : 'Who’s coming'} />
+                  <Faces people={guests} max={6} moreHref="#guest-list" label={started ? 'Who came' : 'Who’s coming'} />
                   {guests.length > 6 ? (
                     <details className={styles.everyone}>
                       <summary>{`All ${guests.length} on the guest list`}</summary>
-                      <ul>
+                      {/* "and N more" links here; going to it opens the list. */}
+                      <ul id="guest-list">
                         {guests.map((guest) => (
                           <li key={guest.id}>
                             <Link href={guest.href}>{guest.name}</Link>

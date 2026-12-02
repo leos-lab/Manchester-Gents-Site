@@ -38,8 +38,10 @@ textarea.control {
   resize: vertical;
 }
 
+/* Quieter than a value, so an empty box never looks filled in. */
 .control::placeholder {
-  color: rgba(247, 244, 237, 0.66);
+  color: rgba(247, 244, 237, 0.45);
+  font-style: italic;
 }
 
 .control:focus {

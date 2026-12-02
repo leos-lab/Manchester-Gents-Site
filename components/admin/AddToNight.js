@@ -6,6 +6,7 @@ import Field from '@/components/ui/Field';
 import Button from '@/components/ui/Button';
 import { call } from './request';
 import a from './admin.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Put a member on a night's guest list (from his member page).
 // nights [{ id, title, label }] he isn't on yet.
@@ -23,7 +24,7 @@ export default function AddToNight({ memberId, firstName, nights }) {
       setStatus({ ok: `${firstName} is going to ${nights.find((n) => n.id === nightId)?.title}.` });
       router.refresh();
     } catch (e) {
-      setStatus({ error: e.message });
+      setStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
     }

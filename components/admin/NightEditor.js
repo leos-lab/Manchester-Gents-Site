@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toLondonInputs, fromLondonInputs } from '@/lib/adminTime';
 import Field from '@/components/ui/Field';
@@ -11,11 +11,12 @@ import DangerZone from '@/components/ui/DangerZone';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionHeading from '@/components/ui/SectionHeading';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import CoverPicker from './CoverPicker';
+import CoverPicker, { untilCoverWords } from './CoverPicker';
 import MomentsPreview from './MomentsPreview';
 import { call } from './request';
 import a from './admin.module.css';
 import styles from './NightEditor.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 const COLOURS = [
   ['backgroundColor', 'Background', '#1c2837'],
@@ -23,6 +24,16 @@ const COLOURS = [
   ['accentColor', 'Accent', '#ffc62d'],
   ['secondaryColor', 'Second colour', '#3e587b'],
   ['textColor', 'Text', '#f7f4ed']
+];
+
+// Fields that can be wrong, in the order they appear, with their element ids.
+const FIELD_IDS = [
+  ['title', 'night-title'],
+  ['date', 'night-date'],
+  ['start', 'night-start'],
+  ['capacity', 'night-capacity'],
+  ['galleryUrl', 'night-gallery'],
+  ['slug', 'night-slug']
 ];
 
 const slugify = (text) =>
@@ -98,7 +109,10 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
   const [venueCover, setVenueCover] = useState(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [moreOpen, setMoreOpen] = useState(!event);
   const [dialog, confirm] = useConfirm();
+  const leaving = useRef(false);
 
   const set = (key) => (e) => {
     const value = e?.target ? e.target.value : e;
@@ -114,11 +128,56 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
       return next;
     });
     setStatus(null);
+    setErrors((errs) => (errs[key] ? { ...errs, [key]: null } : errs));
   };
 
+  const datePassed = useMemo(() => {
+    if (!form.date || form.date === saved.form.date) return false;
+    const iso = fromLondonInputs(form.date, form.start || '19:00');
+    return Boolean(iso) && new Date(iso) < new Date();
+  }, [form.date, form.start, saved.form.date]);
   const startIso = useMemo(() => (form.date ? fromLondonInputs(form.date, form.start || '19:00') : null), [form.date, form.start]);
   const coverChanged = JSON.stringify(cover && { u: cover.url, f: cover.focus, m: cover.mobile }) !== JSON.stringify(saved.cover && { u: saved.cover.url, f: saved.cover.focus, m: saved.cover.mobile });
   const dirty = JSON.stringify(form) !== JSON.stringify(saved.form) || coverChanged;
+
+  // Unsaved changes: ask before following a link away (the tabs, All nights,
+  // the sidebar) and let the browser ask before a reload or closing the tab.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const onBeforeUnload = (e) => {
+      if (leaving.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    const onClick = (e) => {
+      if (leaving.current || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
+      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      const here = window.location;
+      if (url.pathname === here.pathname && url.search === here.search) return;
+      e.preventDefault();
+      e.stopPropagation();
+      confirm({
+        title: 'Leave without saving?',
+        body: `Your changes to ${form.title.trim() || 'this night'} haven’t been saved.`,
+        action: 'Leave without saving',
+        cancel: 'Keep editing',
+        danger: true
+      }).then((ok) => {
+        if (!ok) return;
+        leaving.current = true;
+        router.push(`${url.pathname}${url.search}${url.hash}`, { scroll: url.pathname !== here.pathname });
+      });
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('click', onClick, true);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('click', onClick, true);
+    };
+  }, [dirty, confirm, router, form.title]);
 
   // What the home page shows if there's no cover of its own.
   const previewCover = cover?.url
@@ -129,19 +188,26 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
 
   const lead = (() => {
     const state = !event ? 'A new night.' : event.published ? `Published, and ${event.capacity ? `${going} of ${event.capacity}` : going} ${going === 1 && !event.capacity ? 'is' : 'are'} going.` : 'A draft, so only admins can see it.';
-    const coverLine = cover?.url
-      ? ''
-      : venueCover
-        ? ` It doesn’t have a cover yet, so the home page would use the cover from ${venueCover.title}.`
-        : ' It doesn’t have a cover yet, so the home page would show a plain night-time picture instead.';
+    const past = Boolean(startIso) && new Date(startIso) < new Date();
+    const coverLine = cover?.url ? '' : ` It doesn’t have a cover yet. ${untilCoverWords({ venueTitle: venueCover?.title || null, past })}`;
     return `${state}${coverLine}`;
   })();
 
+  // Every problem at once, keyed by field, in the order the form shows them.
+  function check() {
+    const errs = {};
+    if (form.title.trim().length < 3) errs.title = 'Give the night a name of at least three letters.';
+    if (!form.date) errs.date = 'Choose the date.';
+    else if (!startIso) errs.start = 'Choose the start time.';
+    const capacity = form.capacity.trim() ? Number(form.capacity) : null;
+    if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1)) errs.capacity = 'A whole number, or empty for no limit.';
+    if (form.galleryUrl.trim() && !/^https?:\/\//.test(form.galleryUrl.trim())) errs.galleryUrl = 'The link should start with https://.';
+    if (slugify(form.slug).length < 3) errs.slug = 'The web address needs at least three letters or numbers.';
+    return errs;
+  }
+
   function payload() {
-    if (form.title.trim().length < 3) throw new Error('Give the night a name of at least three letters.');
-    if (!startIso) throw new Error('Choose the date and start time.');
     const slug = slugify(form.slug);
-    if (slug.length < 3) throw new Error('The web address needs at least three letters or numbers.');
     let endIso = '';
     if (form.end) {
       endIso = fromLondonInputs(form.date, form.end);
@@ -149,8 +215,6 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
     }
     const deadline = form.deadlineDate ? fromLondonInputs(form.deadlineDate, form.deadlineTime || '18:00') : '';
     const capacity = form.capacity.trim() ? Number(form.capacity) : null;
-    if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1)) throw new Error('How many can come should be a whole number, or empty for no limit.');
-    if (form.galleryUrl.trim() && !/^https?:\/\//.test(form.galleryUrl.trim())) throw new Error('The gallery link should start with https://.');
     const body = {
       title: form.title.trim(),
       slug,
@@ -182,13 +246,15 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
 
   async function save() {
     setStatus(null);
-    let body;
-    try {
-      body = payload();
-    } catch (e) {
-      setStatus({ error: e.message });
+    const errs = check();
+    setErrors(errs);
+    const first = FIELD_IDS.find(([key]) => errs[key]);
+    if (first) {
+      if (first[0] === 'slug' || first[0] === 'galleryUrl') setMoreOpen(true);
+      requestAnimationFrame(() => document.getElementById(first[1])?.focus());
       return;
     }
+    const body = payload();
     setBusy(true);
     try {
       if (event) {
@@ -205,7 +271,7 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
         router.push(`/events/${created.slug}/admin?tab=details&created=1`);
       }
     } catch (e) {
-      setStatus({ error: e.message });
+      setStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
     }
@@ -224,7 +290,7 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
       await call(`/api/events/${event.id}`, { method: 'DELETE' });
       router.push('/admin/events');
     } catch (e) {
-      setStatus({ error: e.message });
+      setStatus({ error: friendlyError(e) });
       setBusy(false);
     }
   }
@@ -240,6 +306,7 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
             setForm(saved.form);
             setCover(saved.cover);
             setStatus(null);
+            setErrors({});
           }}
         >
           Discard changes
@@ -261,7 +328,7 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
       ) : (
         <PageHeader title={form.title.trim() || 'Plan a night'} back={{ href: '/admin/events', label: 'All nights' }} lead={lead} actions={buttons} />
       )}
-      {status ? (
+      {status && !dirty ? (
         <p className={status.error ? a.error : a.status} role="status">
           {status.error || status.ok}
         </p>
@@ -270,25 +337,38 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
       <div className={styles.ed}>
         <div className={styles.form}>
           <SectionHeading size="small">The night</SectionHeading>
-          <Field label="Name" value={form.title} onChange={set('title')} placeholder="Burns Night" required />
-          <Field label="A line under the name" value={form.subtitle} onChange={set('subtitle')} placeholder="Haggis, whisky and a ceilidh band" />
+          <Field id="night-title" label="Name" hint="For example, Burns Night." value={form.title} onChange={set('title')} error={errors.title} required />
+          <Field
+            label="A line under the name"
+            hint="For example, haggis, whisky and a ceilidh band."
+            value={form.subtitle}
+            onChange={set('subtitle')}
+          />
           <div className={a.row3}>
-            <Field label="Date" type="date" value={form.date} onChange={set('date')} required />
-            <Field label="Starts" type="time" value={form.start} onChange={set('start')} required />
+            <Field id="night-date" label="Date" type="date" value={form.date} onChange={set('date')} error={errors.date} required />
+            <Field id="night-start" label="Starts" type="time" value={form.start} onChange={set('start')} error={errors.start} required />
             <Field label="Ends" type="time" value={form.end} onChange={set('end')} />
           </div>
+          {datePassed ? <p className={styles.warn}>That date has passed. Save it anyway if you’re adding a night that’s already happened.</p> : null}
           <Field
             label="Venue"
-            hint="The venue’s name, then a comma and the address. The home page’s sentence uses the name."
+            hint="The venue’s name, then a comma and the address, for example The Lodge, 3 Hardman Square. The home page’s sentence uses the name."
             value={form.location}
             onChange={set('location')}
-            placeholder="The Lodge, 3 Hardman Square"
           />
           <Field as="textarea" label="What’s the night like?" value={form.description} onChange={set('description')} rows={5} />
 
           <SectionHeading size="small">Places</SectionHeading>
           <div className={a.row3}>
-            <Field label="How many can come" inputMode="numeric" value={form.capacity} onChange={set('capacity')} placeholder="No limit" />
+            <Field
+              id="night-capacity"
+              label="How many can come"
+              inputMode="numeric"
+              value={form.capacity}
+              onChange={set('capacity')}
+              placeholder="No limit"
+              error={errors.capacity}
+            />
             <Field label="Sign-ups close" type="date" value={form.deadlineDate} onChange={set('deadlineDate')} />
             <Field label="At" type="time" value={form.deadlineTime} onChange={set('deadlineTime')} disabled={!form.deadlineDate} />
           </div>
@@ -304,9 +384,11 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
             Everyone going can talk before the night.
           </SettingRow>
 
-          <details className={styles.more} open={!event}>
+          <details className={styles.more} open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
             <summary>More options</summary>
             <Field
+              id="night-slug"
+              error={errors.slug}
               label="Web address"
               hint={`manchestergents.com/events/${slugify(form.slug) || '…'}${event && form.slug !== saved.form.slug ? '. Links already shared to the old address will stop working.' : ''}`}
               value={form.slug}
@@ -315,7 +397,15 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
                 set('slug')(e.target.value.toLowerCase().replace(/\s+/g, '-'));
               }}
             />
-            <Field label="Link to an outside gallery, if there is one" type="url" value={form.galleryUrl} onChange={set('galleryUrl')} placeholder="Optional" />
+            <Field
+              id="night-gallery"
+              label="Link to an outside gallery, if there is one"
+              type="url"
+              value={form.galleryUrl}
+              onChange={set('galleryUrl')}
+              placeholder="Optional"
+              error={errors.galleryUrl}
+            />
             <div className={styles.colours}>
               <span id="colours-label">Colours for the night’s page</span>
               <div className={styles.sws} role="group" aria-labelledby="colours-label">
@@ -360,6 +450,14 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
       </div>
 
       <MomentsPreview night={{ title: form.title, location: form.location, startTime: startIso }} cover={previewCover} seed={event?.id || form.slug} />
+      {dirty ? (
+        <div className={styles.saveBar} role="region" aria-label="Unsaved changes">
+          <p className={status?.error ? a.error : styles.saveText} role="status">
+            {status?.error || (Object.values(errors).some(Boolean) ? 'Some details need a look. They’re marked above.' : 'You have changes that aren’t saved yet.')}
+          </p>
+          <div className={styles.buttons}>{buttons}</div>
+        </div>
+      ) : null}
       {dialog}
     </div>
   );

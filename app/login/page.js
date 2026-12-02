@@ -7,12 +7,26 @@ import { redirect } from 'next/navigation';
 import { redirectTarget } from '@/lib/safeNext';
 import shell from '@/components/AuthShell.module.css';
 import TextLink from '@/components/ui/TextLink';
+import prisma from '@/lib/prisma';
+import { signInReason, nightSlugFrom } from '@/lib/signInReason';
 
 export const metadata = {
   title: 'Sign in | Manchester Gents'
 };
 
 const getRedirectTarget = (searchParams) => redirectTarget(searchParams);
+
+// The name of the night a members-only link was for, if it's a published one.
+async function nightTitle(path) {
+  const slug = nightSlugFrom(path);
+  if (!slug) return null;
+  try {
+    const event = await prisma.event.findFirst({ where: { slug, published: true }, select: { title: true } });
+    return event?.title || null;
+  } catch {
+    return null;
+  }
+}
 
 export default async function LoginPage(props) {
   const searchParams = await props.searchParams;
@@ -23,13 +37,15 @@ export default async function LoginPage(props) {
   }
 
   const redirectQuery = redirectTo && redirectTo !== '/' ? `?redirect=${encodeURIComponent(redirectTo)}` : '';
-  const night = await getAuthNight();
+  const [night, title] = await Promise.all([getAuthNight(), nightTitle(redirectTo)]);
+  const reason = signInReason(redirectTo, title);
 
   return (
     <div className={shell.page}>
       <AuthShell night={night} page="login">
         <LoginForm
           redirectTo={redirectTo}
+          intro={reason}
           forgotLink={
             <TextLink tone="inline" href={`/forgot-password${redirectQuery}`}>
               Forgot your password?

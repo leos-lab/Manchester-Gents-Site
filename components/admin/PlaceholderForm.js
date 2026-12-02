@@ -8,6 +8,7 @@ import TextLink from '@/components/ui/TextLink';
 import { call } from './request';
 import a from './admin.module.css';
 import styles from './GuestList.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Make placeholder profiles for gents known from Instagram who haven't joined
 // yet, so they can be added to guest lists. One a line: "Name, @handle".
@@ -17,6 +18,12 @@ export default function PlaceholderForm() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
+
+  // Back to the button that opened it.
+  function close() {
+    setOpen(false);
+    setTimeout(() => document.getElementById('add-profiles')?.focus(), 0);
+  }
 
   async function submit() {
     const users = [];
@@ -46,7 +53,7 @@ export default function PlaceholderForm() {
       setText('');
       router.refresh();
     } catch (e) {
-      setStatus({ error: e.message });
+      setStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
     }
@@ -54,7 +61,7 @@ export default function PlaceholderForm() {
 
   if (!open) {
     return (
-      <Button variant="ghost" onClick={() => setOpen(true)} aria-expanded={false}>
+      <Button id="add-profiles" variant="ghost" onClick={() => setOpen(true)} aria-expanded={false}>
         Add profiles for people not signed up yet
       </Button>
     );
@@ -68,6 +75,7 @@ export default function PlaceholderForm() {
         rows={5}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        autoFocus
         placeholder={'Hugo Marsh, @hugo.marsh'}
       />
       {status ? <p className={status.error ? a.error : a.status}>{status.error || status.ok}</p> : null}
@@ -75,7 +83,7 @@ export default function PlaceholderForm() {
         <Button size="sm" onClick={submit} disabled={busy || !text.trim()}>
           {busy ? 'Making them…' : 'Make the profiles'}
         </Button>
-        <TextLink onClick={() => setOpen(false)}>Close</TextLink>
+        <TextLink onClick={close}>Close</TextLink>
       </div>
     </div>
   );

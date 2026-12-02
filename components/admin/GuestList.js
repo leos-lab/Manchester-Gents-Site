@@ -17,6 +17,7 @@ import { call } from './request';
 import TestSiteWarning from './TestSiteWarning';
 import a from './admin.module.css';
 import styles from './GuestList.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 const GROUPS = [
   ['CONFIRMED', 'Going'],
@@ -66,17 +67,24 @@ export default function GuestList({ event, rows: initialRows, members, show, tes
     try {
       await fn();
     } catch (e) {
-      setStatusFor(row.userId, e.message);
+      setStatusFor(row.userId, friendlyError(e));
     } finally {
       setBusy(null);
     }
   }
 
-  const remind = (row) =>
+  const remind = async (row) => {
+    const ok = await confirm({
+      title: `Remind ${row.firstName}?`,
+      body: `${row.name} gets a reminder about ${event.title}: a notification if he has the app, otherwise an email.`,
+      action: `Remind ${row.firstName}`
+    });
+    if (!ok) return;
     act(row, 'remind', async () => {
       const json = await call('/api/admin/rsvp-reminders/send', { method: 'POST', body: { userId: row.userId, eventId: event.id, kind: 'going' } });
       setStatusFor(row.userId, json.via === 'push' ? `Reminded ${row.firstName} on the app.` : `Emailed ${row.firstName}.`);
     });
+  };
 
   const move = (row, status) =>
     act(row, 'move', async () => {
@@ -269,7 +277,7 @@ function AddOne({ event, members, onList, onDone, onCancel }) {
       await call(`/api/admin/events/${event.id}/attendees`, { method: 'POST', body: { userIds: [member.id] } });
       onDone(`${member.name} is on the guest list for ${event.title}.`);
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
       setBusy(null);
     }
   }
@@ -318,7 +326,7 @@ function AddSeveral({ event, onDone, onCancel }) {
       if (stats.skipped.length) parts.push(`${stats.skipped.length} ${stats.skipped.length === 1 ? 'line was' : 'lines were'} skipped (no handle).`);
       onDone(parts.join(' '));
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
       setBusy(false);
     }
   }

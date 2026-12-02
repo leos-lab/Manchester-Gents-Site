@@ -69,9 +69,10 @@
   }
 }
 
+/* Above the credit (z-index 3, later in the page), so the open menu covers it. */
 .top {
   position: relative;
-  z-index: 3;
+  z-index: 4;
 }
 
 .credit {
@@ -143,6 +144,20 @@
 @media (max-width: 900px) {
   .withAside {
     grid-template-columns: minmax(0, 1fr) 220px;
+  }
+}
+
+/* stackAside (the admin night header, which sits beside the admin sidebar):
+   the aside goes under the words sooner, so a long night name keeps its width
+   and breaks between words, not inside one. */
+@media (max-width: 1100px) {
+  .stackAside {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .stackAside > .aside {
+    text-align: left;
   }
 }
 

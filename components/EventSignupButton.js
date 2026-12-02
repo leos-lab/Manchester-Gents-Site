@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { photographyNotice, termsChecklist } from '@/lib/consentContent';
@@ -13,6 +13,7 @@ import styles from './EventSignupButton.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import SectionHeading from '@/components/ui/SectionHeading';
 import TextLink from '@/components/ui/TextLink';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Saying you're coming, on a night's page (the panel at #rsvp under the
 // cover). One name all the way through, as in the app: "Count me in" on the
@@ -56,6 +57,8 @@ export default function EventSignupButton({
   // The open panel stays folded away until "Count me in" (a link to #rsvp)
   // or a return from signing in (?rsvpStep=) opens it.
   const [expanded, setExpanded] = useState(false);
+  // Just gave a place back (or left the waiting list) in this visit: say so.
+  const [leftWith, setLeftWith] = useState(null); // 'place' | 'waiting' | null
 
   // Back from signing in (?rsvpStep=1): open the panel.
   const redirectStep = Boolean(searchParams?.get('rsvpStep'));
@@ -74,9 +77,13 @@ export default function EventSignupButton({
   }, [redirectStep]);
 
   // Once it opens, bring the panel into view (the cover's link already
-  // scrolled there when the panel was empty).
+  // scrolled there when the panel was empty) and move focus to its heading,
+  // so a keyboard carries on from Before you come.
   useEffect(() => {
-    if (expanded) document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
+    if (!expanded) return;
+    setLeftWith(null);
+    document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
+    focusPanelHeading();
   }, [expanded]);
 
   // While the panel is open, the cover hides its own "Count me in"
@@ -98,6 +105,8 @@ export default function EventSignupButton({
     if (window.location.hash === '#rsvp') {
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
     }
+    // Back to the cover's Count me in, once it shows again.
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('a[href="#rsvp"]')?.focus()));
   };
 
   useEffect(() => {
@@ -107,10 +116,22 @@ export default function EventSignupButton({
     if (!existingSignup) setJustBooked(false);
   }, [existingSignup]);
 
+  const giveBackRef = useRef(null);
   const isLoggedIn = Boolean(session);
   const isWaitlisted = existingSignup?.status === 'WAITLISTED';
   const isRegistered = Boolean(existingSignup) && !isWaitlisted;
   const showReservedState = isRegistered || (!existingSignup && justBooked);
+
+  // Going now (or not any more): the heading that changed takes focus. Not
+  // on the first render, only when it changes in this visit.
+  const wasGoing = useRef(showReservedState);
+  useEffect(() => {
+    if (wasGoing.current === showReservedState) return;
+    wasGoing.current = showReservedState;
+    // Bring the confirmation (or what replaced it) to the top of the screen.
+    document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
+    focusPanelHeading();
+  }, [showReservedState]);
 
   const isClosed = useMemo(() => {
     if (closed) return true;
@@ -175,7 +196,7 @@ export default function EventSignupButton({
       setJustBooked(true);
       router.refresh();
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -196,9 +217,15 @@ export default function EventSignupButton({
         const data = await response.json().catch(() => null);
         throw new Error(data?.error || 'We couldn’t give your place back just now. Try again in a minute.');
       }
+      setLeftWith(isWaitlisted ? 'waiting' : 'place');
+      setExpanded(false);
+      if (window.location.hash === '#rsvp') {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      }
+      setJustBooked(false);
       router.refresh();
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setIsCancelling(false);
     }
@@ -234,18 +261,18 @@ export default function EventSignupButton({
               confirmLabel="Give it back"
               busyLabel="Giving it back…"
               busy={isCancelling}
-              onKeep={() => setShowCancelConfirm(false)}
+              onKeep={() => {
+                setShowCancelConfirm(false);
+                requestAnimationFrame(() => giveBackRef.current?.focus());
+              }}
               onConfirm={handleCancel}
             />
           ) : (
+            // The cover above already offers "Open the event chat".
             <div className={styles.actions}>
-              {chatHref ? (
-                <Link href={chatHref} className={buttonClass({ variant: 'gold', size: 'sm' })}>
-                  Open the event chat
-                </Link>
-              ) : null}
               <button
                 type="button"
+                ref={giveBackRef}
                 className={buttonClass({ variant: 'line', size: 'sm' })}
                 onClick={() => setShowCancelConfirm(true)}
               >
@@ -301,6 +328,20 @@ export default function EventSignupButton({
         <SectionHeading>This night is full</SectionHeading>
         <p className={styles.copy}>
           Every place is taken. Places sometimes come back when someone can’t make it, so check again nearer the night.
+        </p>
+      </NightPanel>
+    );
+  }
+
+  // Just gave a place back: a line to say it's done.
+  if (leftWith && !expanded) {
+    return (
+      <NightPanel as="div" className={styles.panel}>
+        <h2 className={styles.title}>{leftWith === 'waiting' ? 'You’ve left the waiting list.' : 'Your place is given back.'}</h2>
+        <p className={styles.copy} role="status">
+          {leftWith === 'waiting'
+            ? 'Changed your mind? Count me in is still on the cover.'
+            : 'Thanks for letting us know. Changed your mind? Count me in is on the cover while places last.'}
         </p>
       </NightPanel>
     );
@@ -444,7 +485,7 @@ export default function EventSignupButton({
       <div className={styles.actions}>
         <button
           type="button"
-          className={buttonClass({ variant: 'gold' })}
+          className={`${buttonClass({ variant: 'gold' })} ${styles.submit}`}
           onClick={handleReserve}
           disabled={isSubmitting || consentNeedsAttention}
         >
@@ -455,4 +496,16 @@ export default function EventSignupButton({
       {errorLine}
     </NightPanel>
   );
+}
+
+// The panel's heading, focused without scrolling (a heading takes focus only
+// when asked to, so it gets tabindex -1).
+function focusPanelHeading() {
+  requestAnimationFrame(() => {
+    const heading = document.querySelector('#rsvp h2');
+    if (!heading) return;
+    heading.setAttribute('tabindex', '-1');
+    heading.style.outline = 'none';
+    heading.focus({ preventScroll: true });
+  });
 }

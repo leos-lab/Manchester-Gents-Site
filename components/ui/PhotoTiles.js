@@ -27,7 +27,11 @@ export default function PhotoTiles({ photos = [], selectedId, onSelect, columns 
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={photo.thumb || photo.src} alt="" loading="lazy" decoding="async" />
-              {photo.badge ? <span className={styles.badge}>{photo.badge}</span> : null}
+              {photo.badge ? (
+                <span className={styles.badge} title={photo.badge}>
+                  {photo.badge}
+                </span>
+              ) : null}
             </button>
           </li>
         );

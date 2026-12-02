@@ -98,6 +98,7 @@
   flex-direction: column;
   gap: 10px;
   margin-bottom: 4px;
+  scroll-margin-top: 16px;
 }
 
 .panel {

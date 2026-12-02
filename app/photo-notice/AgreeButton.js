@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 
 import styles from './AgreeButton.module.css';
 import { buttonClass } from '@/components/ui/Button';
+import { friendlyError } from '@/lib/friendlyError';
 
 // "I agree": records the date (POST /api/photo-notice/acknowledge), moves the
 // session onto it so the middleware stops sending you here, then goes back
@@ -27,7 +28,7 @@ export default function AgreeButton({ next = '/' }) {
       router.replace(next);
       router.refresh();
     } catch (err) {
-      setError(err.message || 'Your agreement wasn’t saved. Please try again.');
+      setError(friendlyError(err, 'Your agreement wasn’t saved. Please try again.'));
       setSaving(false);
     }
   };

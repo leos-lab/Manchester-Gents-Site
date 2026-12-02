@@ -10,6 +10,7 @@ import { numberWords } from '@/lib/tonight';
 import styles from './profile.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
+import { friendlyError } from '@/lib/friendlyError';
 
 function formatDate(value) {
   if (!value) return null;
@@ -46,7 +47,7 @@ export default function CommunityTerms({ user }) {
       if (!res.ok) throw new Error(data?.error || 'Couldn’t save that. Please try again.');
       router.refresh();
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setSaving(false);
     }

@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatClient } from '@/lib/chatClient';
-import { clockTime, londonParts, nightDateLabel, nightName, nightSentence, nightShortDate } from '@/lib/tonight';
+import { clockTime, londonParts, nightDateLabel, nightSentence, nightShortDate } from '@/lib/tonight';
 import Cover from '@/components/night/Cover';
 import CoverImage from '@/components/night/CoverImage';
 import NightSentence from '@/components/night/NightSentence';
@@ -15,6 +15,8 @@ import { ChatInfoPanel, NewChatPanel, NewGroupPanel } from './GroupPanels';
 import styles from './ChatApp.module.css';
 import Button from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { friendlyError } from '@/lib/friendlyError';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 
@@ -112,7 +114,7 @@ function TonightBanner({ night, cover, seed }) {
   if (!said || said.phase !== 'tonight') return null;
   return (
     <div className={styles.tonight}>
-      <CoverImage cover={cover} seed={seed} crop="wide" />
+      <CoverImage cover={cover} seed={seed} crop="wide" sizes="(max-width: 760px) 100vw, 400px" />
       <div className={styles.tonightWords}>
         <NightSentence as="h2" size="compact" tone="gold" sub={said.sub} subClassName={styles.tonightSub}>
           {said.sentence}
@@ -183,7 +185,25 @@ export default function ChatApp({ me, initialOpen }) {
   const [typing, setTyping] = useState(null);
   const [error, setError] = useState(null);
   const [noMore, setNoMore] = useState(false);
-  const [panel, setPanel] = useState(null); // 'newChat' | 'newGroup' | 'info'
+  const [panel, setPanelState] = useState(null); // 'newChat' | 'newGroup' | 'info'
+  const [confirmDialog, confirmIt] = useConfirm();
+  const inputRef = useRef(null);
+  const [attachOpen, setAttachOpen] = useState(false);
+  // The button that opened a panel gets focus back when it closes.
+  const panelTrigger = useRef(null);
+  const panelRef = useRef(null);
+  panelRef.current = panel;
+  const setPanel = useCallback((next) => {
+    const current = panelRef.current;
+    if (next && !current) panelTrigger.current = document.activeElement;
+    if (!next && current) {
+      const back = panelTrigger.current;
+      panelTrigger.current = null;
+      if (back && back.isConnected) requestAnimationFrame(() => back.focus?.());
+    }
+    panelRef.current = next;
+    setPanelState(next);
+  }, []);
   const listRef = useRef(null);
   const typingTimer = useRef(null);
   const lastTyping = useRef(0);
@@ -256,11 +276,65 @@ export default function ChatApp({ me, initialOpen }) {
         url.search = `?room=${encodeURIComponent(reply.roomId)}`;
         window.history.replaceState(null, '', url);
       } catch (e) {
-        setError(e.message);
+        setError(friendlyError(e));
       }
     },
-    [refreshRooms]
+    [refreshRooms, setPanel]
   );
+
+  // The chat page is pinned to the screen (app/chat/page.module.css). On a
+  // phone, size it to the part the keyboard and the browser's bars leave
+  // visible, so the header and composer stay in view while typing.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return undefined;
+    const root = document.documentElement;
+    const fit = () => {
+      root.style.setProperty('--chat-top', `${vv.offsetTop}px`);
+      root.style.setProperty('--chat-height', `${vv.height}px`);
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      vv.removeEventListener('scroll', fit);
+      root.style.removeProperty('--chat-top');
+      root.style.removeProperty('--chat-height');
+    };
+  }, []);
+
+  // Escape closes an open message menu first, then a panel. A click outside
+  // a message menu closes it. Dialogs (confirmations) handle their own Escape.
+  useEffect(() => {
+    const menuSelector = `details.${styles.menu}[open]`;
+    const closeMenus = (except) =>
+      document.querySelectorAll(menuSelector).forEach((d) => {
+        if (d !== except) d.removeAttribute('open');
+      });
+    const onPointerDown = (e) => closeMenus(e.target.closest?.(`details.${styles.menu}`) || null);
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.target.closest?.('dialog, [role="dialog"]')) return;
+      const openMenu = document.querySelector(menuSelector);
+      if (openMenu) {
+        openMenu.removeAttribute('open');
+        openMenu.querySelector('summary')?.focus();
+        e.preventDefault();
+        return;
+      }
+      if (panel) {
+        e.preventDefault();
+        setPanel(null);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [panel, setPanel]);
 
   // Open the room from the URL once connected. With none, on a screen wide
   // enough for both panes, open the latest active chat (as the app does), so
@@ -412,7 +486,7 @@ export default function ChatApp({ me, initialOpen }) {
       setMessages((list) => [...list, { ...optimistic, localUri: URL.createObjectURL(file) }]);
       setText('');
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setAttaching(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -446,6 +520,8 @@ export default function ChatApp({ me, initialOpen }) {
     setMessages((list) => [...list, client.send(open.roomId, { body, kind: announce ? 'announce' : 'send' })]);
     setText('');
     setAnnounce(false);
+    // Keep the keyboard up for the next message.
+    inputRef.current?.focus();
   };
 
   const onKeyDown = (e) => {
@@ -461,14 +537,20 @@ export default function ChatApp({ me, initialOpen }) {
     }
   };
 
-  const act = async (type, payload, confirmText) => {
-    if (confirmText && !window.confirm(confirmText)) return;
+  // A message menu's action, after the site's own "Are you sure?".
+  const act = async (type, payload, ask, event) => {
+    const menu = event?.currentTarget?.closest?.('details');
+    if (menu) {
+      menu.removeAttribute('open');
+      menu.querySelector('summary')?.focus();
+    }
+    if (ask && !(await confirmIt(ask))) return;
     try {
       await clientRef.current.request(type, payload);
       if (type === 'block') setMessages((list) => list.filter((m) => m.sender?.id !== payload.userId));
       if (type === 'report') setError(null);
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     }
   };
 
@@ -478,7 +560,7 @@ export default function ChatApp({ me, initialOpen }) {
       setOpen((o) => ({ ...o, muted: reply.muted }));
       refreshRooms();
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     }
   };
 
@@ -506,8 +588,8 @@ export default function ChatApp({ me, initialOpen }) {
     : open.kind === 'EVENT'
       ? open.closed
         ? 'This chat has closed. You can still read it.'
-        : Number.isInteger(openNight?.going)
-          ? `${openNight.going} ${openNight.going === 1 ? 'gent' : 'gents'} in this chat`
+        : Number.isInteger(openNight?.going) && openNight.going > 0
+          ? `${openNight.going} ${openNight.going === 1 ? 'gent' : 'gents'} going`
           : 'Everyone going to this night'
       : open.kind === 'COMMUNITY'
         ? 'Everyone at Manchester Gents'
@@ -518,14 +600,22 @@ export default function ChatApp({ me, initialOpen }) {
           : 'Only the two of you see these messages';
   // Deleted messages just disappear.
   const shown = messages.filter((m) => !m.deleted);
-  const composerName =
-    open?.kind === 'DIRECT'
-      ? openOther?.name || openTitle
-      : open?.kind === 'EVENT'
-        ? nightName(openNight?.title || openTitle)
-        : open?.kind === 'COMMUNITY'
-          ? 'the club'
-          : openTitle;
+
+  // A message menu opens over the bubble, upwards in the lower half of the
+  // list and from the right edge when there isn't room to the right, so it's
+  // never cut off. On touch screens it's a sheet at the bottom instead (CSS).
+  const placeMenu = (e) => {
+    const menu = e.currentTarget;
+    if (!menu.open) return;
+    const list = listRef.current;
+    const panel = menu.querySelector('div');
+    if (!list || !panel) return;
+    const box = list.getBoundingClientRect();
+    const at = menu.getBoundingClientRect();
+    menu.dataset.up = at.top - box.top > box.height / 2 ? 'true' : 'false';
+    const width = panel.offsetWidth || 200;
+    menu.dataset.align = at.left + width > box.right - 8 ? 'end' : 'start';
+  };
 
   if (!configured) {
     return (
@@ -537,11 +627,12 @@ export default function ChatApp({ me, initialOpen }) {
   }
 
   return (
-    <main className={`${styles.app} ${open || panel ? styles.hasOpen : ''}`}>
+    <main className={`${styles.app} ${open || panel ? styles.hasOpen : ''} ${panel === 'info' && open ? styles.infoOpen : ''}`}>
+      {confirmDialog}
       <aside className={styles.sidebar} aria-label="Your chats">
         <div className={styles.sidebarHead}>
           <h1>Chats</h1>
-          <button type="button" className={styles.composeButton} onClick={() => setPanel('newChat')} aria-label="New chat" title="New chat">
+          <button type="button" className={styles.composeButton} onClick={() => setPanel('newChat')} aria-label="New message" title="New message">
             <svg
               viewBox="0 0 24 24"
               width="20"
@@ -633,7 +724,7 @@ export default function ChatApp({ me, initialOpen }) {
         ) : null}
         {status === 'ready' && rooms.length === 0 ? (
           <EmptyState compact className={styles.emptyRooms}>
-            Say you’re coming to a <Link href="/events">night</Link> to join its chat, or message any member.
+            Count yourself in to a <Link href="/events">night</Link> to join its chat, or message any member.
           </EmptyState>
         ) : null}
       </aside>
@@ -641,6 +732,7 @@ export default function ChatApp({ me, initialOpen }) {
       <section className={styles.conversation} aria-label={open ? openTitle : 'Conversation'}>
         {panel === 'newChat' ? (
           <NewChatPanel
+            full
             Avatar={Avatar}
             onClose={() => setPanel(null)}
             onNewGroup={() => setPanel('newGroup')}
@@ -652,6 +744,7 @@ export default function ChatApp({ me, initialOpen }) {
         ) : null}
         {panel === 'newGroup' && clientRef.current ? (
           <NewGroupPanel
+            full
             client={clientRef.current}
             onClose={() => setPanel(null)}
             onCreated={(reply) => {
@@ -673,8 +766,8 @@ export default function ChatApp({ me, initialOpen }) {
             }}
           />
         ) : null}
-        {open && panel !== 'newGroup' && panel !== 'newChat' ? (
-          <>
+        {open ? (
+          <div className={styles.convBody} inert={panel === 'newGroup' || panel === 'newChat'}>
             <header className={styles.convHead}>
               <button type="button" className={styles.back} onClick={() => setOpen(null)} aria-label="Back to your chats">
                 <svg
@@ -854,7 +947,7 @@ export default function ChatApp({ me, initialOpen }) {
                             {m.deleted ? <em>Message deleted</em> : m.body ? <span className={styles.text}>{m.body}</span> : null}
                           </div>
                           {!m.deleted && !m.status ? (
-                            <details className={styles.menu}>
+                            <details className={styles.menu} onToggle={placeMenu}>
                               <summary aria-label="Message options">
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
                                   <circle cx="5" cy="12" r="1.7" />
@@ -867,17 +960,22 @@ export default function ChatApp({ me, initialOpen }) {
                                   <>
                                     <button
                                       type="button"
-                                      onClick={() =>
+                                      onClick={(e) =>
                                         act(
                                           'report',
                                           { messageId: m.id, reason: 'Reported from website' },
-                                          'Report this message to the Manchester Gents team?'
+                                          {
+                                            title: 'Report this message?',
+                                            body: 'The Manchester Gents team will read it and decide what to do.',
+                                            action: 'Report it'
+                                          },
+                                          e
                                         )
                                       }
                                     >
                                       Report this message
                                     </button>
-                                    <button type="button" onClick={() => act('block', { userId: m.sender.id }, `Block ${m.sender.name}?`)}>
+                                    <button type="button" onClick={(e) => act('block', { userId: m.sender.id }, { title: `Block ${m.sender.name}?`, action: 'Block', danger: true }, e)}>
                                       Block {m.sender.name}
                                     </button>
                                   </>
@@ -885,11 +983,31 @@ export default function ChatApp({ me, initialOpen }) {
                                 {mine || (me.isAdmin && open.kind === 'EVENT') ? (
                                   <button
                                     type="button"
-                                    onClick={() => act('delete', { messageId: m.id }, 'Delete this message for everyone?')}
+                                    onClick={(e) =>
+                                      act(
+                                        'delete',
+                                        { messageId: m.id },
+                                        mine
+                                          ? { title: 'Delete this message for everyone?', action: 'Delete', danger: true }
+                                          : { title: 'Remove this message for everyone?', action: 'Remove', danger: true },
+                                        e
+                                      )
+                                    }
                                   >
-                                    Delete
+                                    {mine ? 'Delete' : 'Remove this message'}
                                   </button>
                                 ) : null}
+                                <button
+                                  type="button"
+                                  className={styles.menuCancel}
+                                  onClick={(e) => {
+                                    const menu = e.currentTarget.closest('details');
+                                    menu?.removeAttribute('open');
+                                    menu?.querySelector('summary')?.focus();
+                                  }}
+                                >
+                                  Cancel
+                                </button>
                               </div>
                             </details>
                           ) : null}
@@ -910,6 +1028,22 @@ export default function ChatApp({ me, initialOpen }) {
                   </label>
                 ) : null}
                 <div className={styles.composeRow}>
+                  <div className={`${styles.attach} ${open.kind === 'DIRECT' ? styles.attachMany : ''} ${attachOpen ? styles.attachOpen : ''}`}>
+                  {open.kind === 'DIRECT' ? (
+                    <button
+                      type="button"
+                      className={`${styles.iconButton} ${styles.plusButton}`}
+                      onClick={() => setAttachOpen((v) => !v)}
+                      aria-expanded={attachOpen}
+                      aria-label="Send a photo or your location"
+                      title="Send a photo or your location"
+                    >
+                      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                    </button>
+                  ) : null}
+                  <div className={styles.attachItems}>
                   <input
                     ref={fileRef}
                     type="file"
@@ -920,7 +1054,10 @@ export default function ChatApp({ me, initialOpen }) {
                   <button
                     type="button"
                     className={styles.iconButton}
-                    onClick={() => fileRef.current?.click()}
+                    onClick={() => {
+                      setAttachOpen(false);
+                      fileRef.current?.click();
+                    }}
                     disabled={attaching || announce}
                     aria-label="Send a photo"
                     title="Send a photo"
@@ -931,7 +1068,10 @@ export default function ChatApp({ me, initialOpen }) {
                     <button
                       type="button"
                       className={styles.iconButton}
-                      onClick={sendLocation}
+                      onClick={() => {
+                        setAttachOpen(false);
+                        sendLocation();
+                      }}
                       disabled={attaching}
                       aria-label="Share your location"
                       title="Share your location"
@@ -939,17 +1079,21 @@ export default function ChatApp({ me, initialOpen }) {
                       <PinIcon />
                     </button>
                   ) : null}
+                  </div>
+                  </div>
                   <textarea
+                    ref={inputRef}
                     className={styles.input}
                     value={text}
                     onChange={onChange}
                     onKeyDown={onKeyDown}
                     rows={1}
                     maxLength={2000}
-                    placeholder={announce ? 'Announcement to everyone going' : `Message ${composerName}`}
+                    placeholder={announce ? 'Write an announcement' : 'Write a message'}
                     aria-label="Message"
                   />
-                  <button type="submit" className={styles.send} disabled={!text.trim()}>
+                  {/* Pressing Send doesn't take focus from the box, so a phone keeps its keyboard. */}
+                  <button type="submit" className={styles.send} disabled={!text.trim()} onPointerDown={(e) => e.preventDefault()}>
                     {announce ? 'Announce' : 'Send'}
                   </button>
                 </div>
@@ -971,10 +1115,10 @@ export default function ChatApp({ me, initialOpen }) {
                 )}
               </p>
             )}
-          </>
+          </div>
         ) : panel === 'newGroup' || panel === 'newChat' ? null : (
           <div className={styles.placeholder}>
-            <p>Pick a chat on the left, or start a new one with the pen.</p>
+            <p>Pick a chat on the left, or write a new message with the pen.</p>
           </div>
         )}
         {error ? (

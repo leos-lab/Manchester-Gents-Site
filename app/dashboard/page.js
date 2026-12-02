@@ -291,7 +291,7 @@ export default async function DashboardPage() {
           title="Gents you’ve met"
           sub={
             met.size
-              ? 'Everyone who’s been at a night with you. Tap one to see their profile or say hello.'
+              ? 'Everyone who’s been at a night with you. Choose one to see their profile or say hello.'
               : 'Once you’ve been to a night, the gents you met will be here.'
           }
         >

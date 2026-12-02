@@ -6,6 +6,7 @@ import TextLink from '@/components/ui/TextLink';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { call } from './request';
 import a from './admin.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // "Publish" on a draft night: members can then see it and sign up.
 export default function PublishButton({ eventId, title }) {
@@ -26,7 +27,7 @@ export default function PublishButton({ eventId, title }) {
       await call(`/api/events/${eventId}`, { method: 'PUT', body: { published: true } });
       router.refresh();
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     } finally {
       setBusy(false);
     }

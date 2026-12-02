@@ -7,6 +7,7 @@ import TextLink from '@/components/ui/TextLink';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { call } from './request';
 import a from './admin.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Remove / Remove and ban / Dismiss for one reported message (every open
 // report on it is dealt with together).
@@ -26,7 +27,7 @@ export function ReportActions({ reportId, author }) {
       router.replace('/admin/chat-reports');
       router.refresh();
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
       setBusy(null);
     }
   }
@@ -80,7 +81,7 @@ export function LiftBan({ userId, firstName }) {
             await call(`/api/admin/members/${userId}/chat-ban`, { method: 'DELETE' });
             router.refresh();
           } catch (e) {
-            setError(e.message);
+            setError(friendlyError(e));
           } finally {
             setBusy(false);
           }

@@ -70,3 +70,35 @@ ul {
   list-style: none;
   padding: 0;
 }
+
+/* The site's focus ring is gold. :where() keeps this weaker than any
+   component's own focus style, so it only replaces the browser's blue. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+/* Headings and panels focused from code (skip link, opened panels). */
+:where(h1, h2, h3, main, section, [role='dialog'])[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* components/SkipLink: hidden until it has keyboard focus. */
+.skipLink {
+  position: fixed;
+  z-index: 1000;
+  top: 10px;
+  left: 10px;
+  padding: 10px 16px;
+  border-radius: 4px;
+  background: var(--color-gold);
+  color: #141d29;
+  font-weight: 600;
+  transform: translateY(-160%);
+}
+
+.skipLink:focus-visible {
+  transform: none;
+  outline: 2px solid var(--color-body);
+  outline-offset: 2px;
+}

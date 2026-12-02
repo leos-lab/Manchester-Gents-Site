@@ -59,7 +59,7 @@
   color: rgba(247, 244, 237, 0.7);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .stack thead {
     display: none;
   }

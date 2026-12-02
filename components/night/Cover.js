@@ -21,6 +21,7 @@ const SIZES = new Set(['hero', 'short', 'band', 'thumb']);
 // top      what sits over the top of the picture, usually the nav
 // credit   the line in the top right; defaults to cover.credit, false hides it
 // aside    the right-hand column (stacks under the words on a phone)
+// stackAside  stack it under the words below 1100px too (beside the admin sidebar)
 // children the words, bottom left
 export default function Cover({
   cover = null,
@@ -29,6 +30,7 @@ export default function Cover({
   top = null,
   credit,
   aside = null,
+  stackAside = false,
   alt = '',
   priority,
   as: Tag = 'section',
@@ -41,7 +43,7 @@ export default function Cover({
   if (kind === 'thumb') {
     return (
       <span className={[styles.thumb, className].filter(Boolean).join(' ')} style={style} {...rest}>
-        <CoverImage cover={cover} seed={seed} alt={alt} crop="wide" />
+        <CoverImage cover={cover} seed={seed} alt={alt} crop="wide" sizes="160px" />
       </span>
     );
   }
@@ -54,7 +56,7 @@ export default function Cover({
       {top ? <div className={styles.top}>{top}</div> : null}
       {creditLine ? <p className={[styles.credit, top ? styles.creditUnderTop : null].filter(Boolean).join(' ')}>{creditLine}</p> : null}
       {children || aside ? (
-        <div className={[styles.body, aside ? styles.withAside : null].filter(Boolean).join(' ')}>
+        <div className={[styles.body, aside ? styles.withAside : null, aside && stackAside ? styles.stackAside : null].filter(Boolean).join(' ')}>
           <div className={styles.words}>{children}</div>
           {aside ? <div className={styles.aside}>{aside}</div> : null}
         </div>

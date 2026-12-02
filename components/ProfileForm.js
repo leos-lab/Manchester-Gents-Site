@@ -5,20 +5,20 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 
 import Field from '@/components/ui/Field';
-import SettingRow from '@/components/ui/SettingRow';
-import Switch from '@/components/ui/Switch';
 import FormMessage from '@/components/ui/FormMessage';
 import { termsChecklist } from '@/lib/consentContent';
 import { profileUpdateSchema } from '@/lib/validators';
 import ProfilePhotoUploader from './ProfilePhotoUploader';
 import ui from './profile/profile.module.css';
 import { buttonClass } from '@/components/ui/Button';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Groups of fields a "Change" link opens on its own.
 const GROUPS = ['name', 'phone', 'contact', 'photo'];
 
-// The private details editor on the profile page: names, how your name is
-// shown, contact details and the private reference photo. `only` opens one
+// The private details editor on the profile page: names, contact details and
+// the private reference photo. How your name shows to members is its own
+// setting (NameShownRow in components/profile/ProfileDetails.js). `only` opens one
 // group in place ('name', 'phone', 'contact' or 'photo'); without it, all of
 // them. Either way it saves every detail through PATCH /api/profile, which
 // also re-records the community terms, so the member must have agreed to
@@ -93,7 +93,7 @@ export default function ProfileForm({ user, onDone, only }) {
       router.refresh();
       onDone?.({ saved: true });
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setIsSaving(false);
     }
@@ -107,35 +107,26 @@ export default function ProfileForm({ user, onDone, only }) {
             <Field id="pf-first" label="First name" value={formState.firstName} onChange={handleChange('firstName')} required autoComplete="given-name" />
             <Field id="pf-last" label="Last name" value={formState.lastName} onChange={handleChange('lastName')} required autoComplete="family-name" />
           </div>
-          <SettingRow
-            title="Show my full name to members"
-            control={<Switch checked={formState.shareFirstName} onChange={(value) => set('shareFirstName', value)} label="Show my full name to members" />}
-          >
-            Off: members see only your preferred name.
-          </SettingRow>
-          {formState.shareFirstName === false ? (
-            <Field
-              id="pf-preferred"
-              label="Preferred name"
-              hint="Members see this instead of your full name."
-              value={formState.preferredName}
-              onChange={handleChange('preferredName')}
-              placeholder="How should we address you?"
-              required
-            />
-          ) : null}
         </>
       ) : null}
 
       {shows('phone') ? (
-        <Field id="pf-phone" label="Phone (optional)" type="tel" value={formState.phoneNumber} onChange={handleChange('phoneNumber')} autoComplete="tel" />
+        <Field
+          id="pf-phone"
+          label={only === 'phone' ? 'Number' : 'Phone (optional)'}
+          hint={only === 'phone' ? 'Optional. Only the organisers see it.' : undefined}
+          type="tel"
+          value={formState.phoneNumber}
+          onChange={handleChange('phoneNumber')}
+          autoComplete="tel"
+        />
       ) : null}
 
       {shows('contact') ? (
         <Field
           id="pf-contact"
-          label="Other way to reach you (optional)"
-          hint="For example WhatsApp."
+          label={only === 'contact' ? 'How to reach you' : 'Other way to reach you (optional)'}
+          hint={only === 'contact' ? 'Optional. For example WhatsApp.' : 'For example WhatsApp.'}
           value={formState.preferredContactMethod}
           onChange={handleChange('preferredContactMethod')}
           placeholder="WhatsApp, a call or a text"

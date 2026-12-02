@@ -9,10 +9,12 @@ import Switch from '@/components/ui/Switch';
 import Button from '@/components/ui/Button';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { londonParts } from '@/lib/tonight';
+import { londonDateLabel } from '@/lib/adminTime';
 import { call } from './request';
 import TestSiteWarning from './TestSiteWarning';
 import a from './admin.module.css';
 import styles from './MessageComposer.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // One composer for announcements and reminders to people who haven't replied: choose the night and
 // who it's for, write it, see it as it arrives, send. Every message goes to
@@ -40,7 +42,8 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
 
   function chooseNight(id) {
     setNightId(id);
-    const next = id ? audience : 'ALL';
+    const picked = nights.find((n) => n.id === id);
+    const next = !id ? 'ALL' : picked?.isTest && audience === 'NOT_RSVPED' ? 'GOING' : audience;
     setAudience(next);
     const params = new URLSearchParams();
     if (id) params.set('night', id);
@@ -64,11 +67,20 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
       return;
     }
     const who = `${counts.total} ${counts.total === 1 ? 'gent' : 'gents'}`;
-    const parts = [`${counts.app} ${counts.app === 1 ? 'gets' : 'get'} a notification on their phone`];
-    if (email && noApp) parts.push(`${noApp} ${noApp === 1 ? 'gets' : 'get'} an email`);
+    // Who gets what: everyone sees it in their notifications; phones with the
+    // app get a push; the rest get an email only if it's switched on.
+    const parts = [];
+    if (counts.app) parts.push(`${counts.app} ${counts.app === 1 ? 'gets' : 'get'} a notification on ${counts.app === 1 ? 'his phone' : 'their phones'}`);
+    if (noApp) {
+      parts.push(
+        email
+          ? `${noApp} without the app ${noApp === 1 ? 'gets' : 'get'} an email`
+          : `${noApp} without the app ${noApp === 1 ? 'sees' : 'see'} it in ${noApp === 1 ? 'his' : 'their'} notifications on the site (email is off)`
+      );
+    }
     const ok = await confirm({
       title: `Send this to ${who}?`,
-      body: `${parts.join(', and ')}.${audience === 'ALL' ? ' It’s also posted in the community chat.' : audience === 'GOING' ? ' It’s also posted in the night’s chat.' : ''}${
+      body: `${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.${audience === 'ALL' ? ' It’s also posted in the community chat.' : audience === 'GOING' ? ' It’s also posted in the night’s chat.' : ''}${
         email && noApp ? (emailRedirected ? ' On this copy of the site, the emails go to the test inbox instead.' : ' The emails go out for real.') : ''
       } This can’t be unsent.`,
       action: `Send to ${who}`
@@ -92,7 +104,7 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
       setBody('');
       router.refresh();
     } catch (e) {
-      setStatus({ error: e.message });
+      setStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
     }
@@ -109,8 +121,13 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
     {
       value: 'NOT_RSVPED',
       label: night ? `Members who haven’t replied to ${night.title}` : 'Members who haven’t replied',
-      text: night ? `${night.notReplied} haven’t replied. They get a notification with a link to the night.` : 'Choose a night first.',
-      disabled: !night
+      // Every member who hasn't replied: never for a test night.
+      text: night?.isTest
+        ? 'Not for a test night: it would reach every member.'
+        : night
+          ? `${night.notReplied} haven’t replied. They get a notification with a link to the night.`
+          : 'Choose a night first.',
+      disabled: !night || night.isTest
     }
   ];
 
@@ -139,8 +156,8 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
         </SettingRow>
 
         <div className={styles.fields}>
-          <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Doors open at 7pm" />
-          <Field as="textarea" label="Message" value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} rows={4} />
+          <Field label="Title" value={title} onChange={(e) => (setTitle(e.target.value), setStatus(null))} maxLength={80} placeholder="Doors open at 7pm" />
+          <Field as="textarea" label="Message" value={body} onChange={(e) => (setBody(e.target.value), setStatus(null))} maxLength={1000} rows={4} />
         </div>
         <TestSiteWarning show={testSite} />
         <Button onClick={send} disabled={busy || counts.total === 0}>
@@ -194,9 +211,12 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
 function suggestion(audience, night) {
   if (audience !== 'NOT_RSVPED' || !night) return { title: '', body: '' };
   const p = londonParts(night.startTime);
+  // The weekday only when the night is in the coming week; otherwise the date.
+  const days = (new Date(night.startTime) - Date.now()) / 86_400_000;
+  const when = days >= 0 && days < 7 && p?.weekday ? p.weekday : londonDateLabel(night.startTime);
   const left = night.capacity ? night.capacity - night.going : null;
   return {
-    title: `Are you coming on ${p?.weekday || 'the night'}?`,
+    title: `Are you coming on ${when}?`,
     body: `${left && left > 0 ? `${left} ${left === 1 ? 'place' : 'places'} left for` : 'Still time to sign up for'} ${night.title}${night.venue ? ` at ${night.venue}` : ''}. Let us know so we can sort the guest list.`
   };
 }

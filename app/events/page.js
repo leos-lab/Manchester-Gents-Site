@@ -59,7 +59,7 @@ function stripStatus(event, status, now) {
   if (status === 'WAITLISTED') return { title: 'You’re on the waiting list', text: event.subtitle };
   if (bookingClosed(event, now)) return { title: 'The guest list has closed', text: event.subtitle };
   if (!event.location) return { title: 'Save the date', text: event.subtitle };
-  return { title: placesLine(event) || 'Say you’re coming', text: event.subtitle };
+  return { title: placesLine(event) || 'Count me in', text: event.subtitle };
 }
 
 export default async function EventsPage() {

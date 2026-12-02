@@ -1,16 +1,18 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getCsrfToken, signOut, useSession } from 'next-auth/react';
 
 import Section from '@/components/ui/Section';
-import Field from '@/components/ui/Field';
+import PasswordField from '@/components/ui/PasswordField';
+import TextLink from '@/components/ui/TextLink';
 import SettingRow from '@/components/ui/SettingRow';
 import Switch from '@/components/ui/Switch';
 import FormMessage from '@/components/ui/FormMessage';
 import ConfirmButtons from '@/components/ui/ConfirmButtons';
 import styles from './profile.module.css';
 import { buttonClass } from '@/components/ui/Button';
+import { friendlyError } from '@/lib/friendlyError';
 
 const MIN_PASSWORD = 8; // as sign-up and POST /api/profile/password
 
@@ -117,6 +119,9 @@ export default function AccountSettings({ email, emailNews = true }) {
 
 function ChangePassword({ onDone }) {
   const { update } = useSession();
+  useEffect(() => {
+    document.getElementById('pw-current')?.focus();
+  }, []);
   const [form, setForm] = useState({ current: '', next: '', confirm: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -145,7 +150,7 @@ function ChangePassword({ onDone }) {
       }
       onDone('Password changed. You’ve been signed out on your other devices and the app.');
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
       setSaving(false);
     }
   };
@@ -155,19 +160,24 @@ function ChangePassword({ onDone }) {
       <h3 id="change-password-title" className={styles.panelTitle}>
         Change your password
       </h3>
-      <Field id="pw-current" label="Current password" type="password" value={form.current} onChange={set('current')} autoComplete="current-password" required />
-      <Field
+      <PasswordField id="pw-current" label="Current password" value={form.current} onChange={set('current')} autoComplete="current-password" required />
+      <p className={styles.forgot}>
+        <TextLink tone="inline" href="/forgot-password">
+          Forgotten it?
+        </TextLink>{' '}
+        We’ll email you a link to set a new one.
+      </p>
+      <PasswordField
         id="pw-new"
         label="New password"
         hint={`At least ${MIN_PASSWORD} characters.`}
-        type="password"
         value={form.next}
         onChange={set('next')}
         autoComplete="new-password"
         minLength={MIN_PASSWORD}
         required
       />
-      <Field id="pw-confirm" label="Type it again" type="password" value={form.confirm} onChange={set('confirm')} autoComplete="new-password" required />
+      <PasswordField id="pw-confirm" label="Type it again" value={form.confirm} onChange={set('confirm')} autoComplete="new-password" required />
       <FormMessage tone="error">{error}</FormMessage>
       <div className={styles.buttons}>
         <button type="submit" className={buttonClass({ size: 'sm' })} disabled={saving}>
@@ -185,6 +195,9 @@ function DeleteAccount({ onCancel }) {
   const [password, setPassword] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState(null);
+  useEffect(() => {
+    document.getElementById('delete-password')?.focus();
+  }, []);
 
   const submit = async (event) => {
     event?.preventDefault();
@@ -195,7 +208,7 @@ function DeleteAccount({ onCancel }) {
       await send('/api/v1/me', 'DELETE', { password });
       await signOut({ callbackUrl: '/' });
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
       setDeleting(false);
     }
   };
@@ -205,11 +218,10 @@ function DeleteAccount({ onCancel }) {
       <h3 id="delete-account-title" className={styles.panelTitle}>
         Delete your account
       </h3>
-      <p className={styles.panelText}>{DELETE_COPY} Enter your password to confirm.</p>
-      <Field
+      <p className={styles.panelText}>Enter your password, then choose Delete my account. Your profile, places and photos go straight away.</p>
+      <PasswordField
         id="delete-password"
         label="Your password"
-        type="password"
         value={password}
         onChange={(e) => {
           setError(null);
@@ -220,7 +232,7 @@ function DeleteAccount({ onCancel }) {
       />
       <FormMessage tone="error">{error}</FormMessage>
       <ConfirmButtons
-        question="Delete your account? This can’t be undone."
+        question="Delete it for good?"
         keepLabel="Keep my account"
         confirmLabel="Delete my account"
         busyLabel="Deleting…"
@@ -250,7 +262,7 @@ function EmailNewsRow({ initial }) {
       await send('/api/v1/me', 'PATCH', { emailNews: next });
     } catch (err) {
       setOn(!next);
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setSaving(false);
     }

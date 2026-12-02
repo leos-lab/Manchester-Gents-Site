@@ -22,6 +22,7 @@ import styles from './AuthForm.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import { safeNext } from '@/lib/safeNext';
+import { friendlyError } from '@/lib/friendlyError';
 
 const goldButton = buttonClass({ variant: 'gold', block: true });
 const lineButton = buttonClass({ variant: 'line', block: true });
@@ -40,13 +41,23 @@ function resetAdminMode() {
 }
 
 // Moves focus once the element is on screen (after a step change or a failed check).
+// { scroll: true } also brings it to the top of the screen: iOS Safari doesn't
+// scroll to a focused heading, so a new step would open at its foot.
 function useFocusRequest() {
   const [request, setRequest] = useState(null);
   useEffect(() => {
     if (!request) return;
-    document.getElementById(request.id)?.focus();
+    const el = document.getElementById(request.id);
+    if (!el) return;
+    if (request.scroll) {
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+    } else {
+      el.focus();
+    }
   }, [request]);
-  return (id) => setRequest({ id, at: Date.now() });
+  return (id, { scroll = false } = {}) => setRequest({ id, scroll, at: Date.now() });
 }
 
 // The heading and opening line of each form.
@@ -164,6 +175,10 @@ function friendlyIssue(issue) {
   if (field === 'email' && issue.code !== 'custom') return 'Enter a valid email address.';
   if (field === 'password' && issue.code === 'too_small') return 'Use at least 8 characters.';
   if (field === 'instagramHandle' && issue.code === 'too_small') return 'Instagram username needs at least 2 characters.';
+  // The same names as the labels on the photo step.
+  if ((field === 'profilePhotoUrl' || field === 'profilePhotoOriginalUrl') && issue.code === 'too_small') return 'Upload your reference photo.';
+  if (field === 'avatarPhotoUrl') return 'Upload your public photo, or choose another option.';
+  if (field === 'preferredName') return 'Add the name members see, or switch your full name back on.';
   return issue.message;
 }
 
@@ -187,7 +202,7 @@ function checkRegisterSteps(formState, throughStep) {
 
   // The form has always asked for a public photo choice (the schema allows none).
   if (throughStep >= 1 && !formState.avatarChoice) {
-    errors.avatarChoice = 'Choose a profile photo, or pick “Not now”.';
+    errors.avatarChoice = 'Choose your public photo, or pick “Not now”.';
   }
 
   const fields = Object.keys(errors);
@@ -231,7 +246,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
 
   const goToStep = (next) => {
     setStep(next);
-    focus(headingId);
+    focus(headingId, { scroll: true });
   };
 
   // Where to put the focus for a field with a problem.
@@ -421,16 +436,15 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
             />
           }
         >
-          Off: members see only your preferred name.
+          Off: members see only a name you choose, such as a nickname.
         </SettingRow>
 
         {formState.shareFirstName ? null : (
           <FormField
             id={fieldId('preferredName')}
-            label="Preferred name"
+            label="The name members see"
             type="text"
             autoComplete="nickname"
-            placeholder="How should we address you?"
             hint="Members see this instead of your full name."
             value={formState.preferredName}
             onChange={handleChange('preferredName')}
@@ -500,7 +514,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
         <FormField
           id={fieldId('password')}
           label="Password"
-          hint="Use at least 8 characters."
+          hint={errorFor('password') ? undefined : 'Use at least 8 characters.'}
           type="password"
           autoComplete="new-password"
           value={formState.password}
@@ -569,7 +583,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           >
             <ProfilePhotoUploader
               required
-              label="Profile photo"
+              label="Your public photo"
               note="Shown to other members. A clear photo of you works best."
               value={{ originalUrl: formState.avatarPhotoUrl, croppedUrl: formState.avatarPhotoUrl }}
               onChange={({ croppedUrl }) => update('avatarPhotoUrl', croppedUrl)}
@@ -705,7 +719,8 @@ function loginErrorMessage(error) {
   }
 }
 
-export function LoginForm({ redirectTo = '/', forgotLink = null }) {
+// intro: why they're here ("Sign in to see the photos from …"), when known.
+export function LoginForm({ redirectTo = '/', forgotLink = null, intro = null }) {
   const router = useRouter();
   const uid = useId();
   const [formState, setFormState] = useState({ identifier: '', password: '' });
@@ -747,7 +762,7 @@ export function LoginForm({ redirectTo = '/', forgotLink = null }) {
 
   return (
     <form onSubmit={handleSubmit} className={styles.form} noValidate aria-labelledby={`${uid}-title`}>
-      <FormHead id={`${uid}-title`} title="Sign in" intro="Welcome back." />
+      <FormHead id={`${uid}-title`} title="Sign in" intro={intro} />
       <FormField
         id={`${uid}-identifier`}
         label="Email or Instagram username"
@@ -820,7 +835,7 @@ export function ForgotPasswordForm() {
       setResent(again);
       if (!again) focus(`${uid}-sent`);
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -996,7 +1011,7 @@ export function ResetPasswordForm({ token = '' }) {
       setFormState((prev) => ({ ...prev, password: '', confirmPassword: '' }));
       router.prefetch('/login');
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -1028,11 +1043,19 @@ export function ResetPasswordForm({ token = '' }) {
           autoComplete="one-time-code"
         />
       )}
+      {showTokenField || linkError ? (
+        <p className={styles.hint}>
+          No email, or the link has run out?{' '}
+          <TextLink tone="inline" href="/forgot-password">
+            Ask for a new link
+          </TextLink>
+        </p>
+      ) : null}
       <FormField
         id={`${uid}-password`}
         label="New password"
+        hint="Use at least 8 characters."
         type="password"
-        placeholder="At least 8 characters"
         value={formState.password}
         onChange={handleChange('password')}
         required
@@ -1042,7 +1065,6 @@ export function ResetPasswordForm({ token = '' }) {
         id={`${uid}-confirm`}
         label="Type it again"
         type="password"
-        placeholder="The same again"
         value={formState.confirmPassword}
         onChange={handleChange('confirmPassword')}
         required

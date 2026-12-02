@@ -24,7 +24,7 @@ export default function NightHeader({ event, cover, counts, tab, actions = null 
       <div className={styles.back}>
         <TextLink href="/admin/events">All nights</TextLink>
       </div>
-      <Cover cover={cover} seed={event.id} size="band" className={styles.cover} credit={false} aside={actions ? <div className={styles.actions}>{actions}</div> : null}>
+      <Cover cover={cover} seed={event.id} size="band" className={styles.cover} credit={false} priority stackAside aside={actions ? <div className={styles.actions}>{actions}</div> : null}>
         <NightSentence size="page" sub={line} subClassName={styles.sub}>
           {event.title}
         </NightSentence>

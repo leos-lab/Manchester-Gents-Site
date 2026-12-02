@@ -28,7 +28,7 @@
 }
 
 .section {
-  scroll-margin-top: 24px;
+  scroll-margin-top: 80px;
 }
 
 .heading {
@@ -36,7 +36,8 @@
   font-size: 22px;
   line-height: 1.3;
   text-wrap: balance;
-  scroll-margin-top: 24px;
+  /* Clear of Safari's toolbar when it comes back after a jump. */
+  scroll-margin-top: 80px;
 }
 
 .text p {

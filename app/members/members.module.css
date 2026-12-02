@@ -27,6 +27,21 @@
   margin: 8px 0 26px;
 }
 
+/* The search box, with "Searching…" at its right end while the wall updates. */
+.searchForm {
+  position: relative;
+}
+
+.searching {
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13.5px;
+  color: rgba(247, 244, 237, 0.7);
+  pointer-events: none;
+}
+
 .found {
   margin: -10px 0 18px;
   font-size: 15px;

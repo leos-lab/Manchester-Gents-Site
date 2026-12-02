@@ -1,6 +1,7 @@
 import styles from './SearchField.module.css';
 
-// A pill search box that submits as a GET form (Enter to search).
+// A pill search box that submits as a GET form (Enter to search: a form with
+// one text field submits on Enter, so there's no hidden Search button to Tab to).
 //   action       where the form goes ('/members')
 //   name         the query parameter (default 'q')
 //   label        accessible label ("Search members")
@@ -27,9 +28,6 @@ export default function SearchField({ action, name = 'q', id, label, placeholder
         .map(([key, value]) => (
           <input key={key} type="hidden" name={key} value={value} />
         ))}
-      <button type="submit" className={styles.srOnly}>
-        Search
-      </button>
     </form>
   );
 }

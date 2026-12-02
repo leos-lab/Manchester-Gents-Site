@@ -246,6 +246,13 @@
   overflow: hidden;
 }
 
+.convBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .convHead {
   flex: none;
   display: flex;
@@ -625,9 +632,20 @@ a.convWho:focus-visible {
   box-shadow: inset 0 0 0 1px var(--night-faint), 0 14px 30px rgba(0, 0, 0, 0.35);
 }
 
-.mine .menu > div {
+/* Placed when it opens (placeMenu in ChatApp.js): upwards in the lower half
+   of the list, from the right edge when there's no room to the right. */
+.menu[data-up='true'] > div {
+  top: auto;
+  bottom: 100%;
+}
+
+.menu[data-align='end'] > div {
   left: auto;
   right: 0;
+}
+
+.menuCancel {
+  display: none;
 }
 
 .menu button {
@@ -685,6 +703,23 @@ a.convWho:focus-visible {
   display: flex;
   align-items: flex-end;
   gap: 10px;
+}
+
+/* Photo and location. On a phone, one "+" holds both (DMs only). */
+.attach {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: inherit;
+}
+
+.attachItems {
+  display: contents;
+}
+
+.plusButton {
+  display: none;
 }
 
 .iconButton {
@@ -836,6 +871,20 @@ a.convWho:focus-visible {
 
 .panelHead h2 {
   font-size: 20px;
+}
+
+.panelHead h2:focus {
+  outline: none;
+}
+
+/* New chat and new group take the whole conversation pane, in a readable
+   column; the conversation stays underneath, so it keeps its place. */
+.panel.panelFull {
+  inset: 0;
+  width: 100%;
+  padding: 28px max(28px, calc((100% - 560px) / 2)) 40px;
+  box-shadow: none;
+  background: var(--night-navy);
 }
 
 .panelHead button {
@@ -1097,6 +1146,44 @@ a.convWho:focus-visible {
   gap: 10px;
 }
 
+/* Laptops: chat info sits beside the conversation instead of over it. */
+@media (min-width: 1200px) {
+  .infoOpen .convBody {
+    margin-right: 380px;
+  }
+
+  .infoOpen .infoPanel {
+    width: 380px;
+    box-shadow: inset 1px 0 0 var(--night-faint);
+  }
+}
+
+/* Tablets: a narrower list, and the room header wraps rather than cutting
+   the title to a letter. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .app {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+
+  .room {
+    padding: 10px 14px;
+  }
+
+  .convHead {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding: 12px 20px;
+  }
+
+  .convWho {
+    flex: 1 1 220px;
+  }
+
+  .convActions {
+    margin-left: auto;
+  }
+}
+
 /* Phones: the list first, then the room as its own screen. */
 @media (max-width: 760px) {
   .app {
@@ -1175,6 +1262,27 @@ a.convWho:focus-visible {
     gap: 8px;
   }
 
+  .attachMany .plusButton {
+    display: grid;
+  }
+
+  .attachMany .attachItems {
+    display: none;
+  }
+
+  .attachMany.attachOpen .attachItems {
+    position: absolute;
+    z-index: 5;
+    bottom: calc(100% + 8px);
+    left: 0;
+    display: flex;
+    gap: 8px;
+    padding: 6px;
+    border-radius: 999px;
+    background: var(--night-deep);
+    box-shadow: inset 0 0 0 1px var(--night-faint), 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+
   .iconButton {
     width: 44px;
     height: 44px;
@@ -1198,7 +1306,9 @@ a.convWho:focus-visible {
   }
 }
 
-/* Touch screens have no hover: always show the message menu, as a 44px target. */
+/* Touch screens have no hover: always show the message menu, as a 44px
+   target, and open it as a sheet along the bottom of the screen, so it's
+   never cut off by the edge or the composer. Tapping outside closes it. */
 @media (hover: none) {
   .menu {
     opacity: 1;
@@ -1209,8 +1319,43 @@ a.convWho:focus-visible {
     height: 44px;
   }
 
+  .menu[open] > summary::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+    background: rgba(10, 16, 24, 0.6);
+    cursor: default;
+  }
+
+  .menu > div,
+  .menu[data-up] > div,
+  .menu[data-align] > div {
+    position: fixed;
+    z-index: 60;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    min-width: 0;
+    max-width: 480px;
+    margin: 0 auto;
+    gap: 2px;
+    padding: 8px;
+    border-radius: 14px;
+  }
+
   .menu button {
-    min-height: 44px;
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .menuCancel {
+    display: block;
+    margin-top: 4px;
+    text-align: center !important;
+    color: var(--night-gold) !important;
+    box-shadow: inset 0 1px 0 var(--night-faint);
   }
 }
 

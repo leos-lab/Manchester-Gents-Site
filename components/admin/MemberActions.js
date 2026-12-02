@@ -10,6 +10,7 @@ import { fullDate, ago } from '@/lib/adminTime';
 import { call } from './request';
 import a from './admin.module.css';
 import styles from './MemberActions.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 const PLATFORM = { IOS: 'iPhone', ANDROID: 'Android' };
 
@@ -39,7 +40,7 @@ export default function MemberActions({ member }) {
       if (result?.notice) setNotice(result.notice);
       router.refresh();
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     } finally {
       setBusy(null);
     }
@@ -275,7 +276,7 @@ export default function MemberActions({ member }) {
                 await call(`/api/admin/members/${member.id}`, { method: 'DELETE' });
                 router.push('/admin/members');
               } catch (e) {
-                setError(e.message);
+                setError(friendlyError(e));
                 setBusy(null);
               }
             }}

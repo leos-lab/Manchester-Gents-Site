@@ -19,7 +19,9 @@ const position = (point) => (point ? `${point.x}% ${point.y}%` : undefined);
 // `cover` is what lib/covers.js returns.
 // crop: 'auto' (wide focus, tall focus on a portrait screen), 'wide' (strips,
 // thumbnails) or 'tall' (3:4 shelf covers).
-export default function CoverImage({ cover, seed, alt = '', priority = false, crop = 'auto', className }) {
+// sizes: how wide it shows (for srcSet), so a thumbnail doesn't load the
+// full-width image. Defaults to the whole screen.
+export default function CoverImage({ cover, seed, alt = '', priority = false, crop = 'auto', sizes = '100vw', className }) {
   if (!cover?.url) {
     return <span className={[styles.fill, bokeh[placeholderVariant(seed)], className].filter(Boolean).join(' ')} aria-hidden="true" />;
   }
@@ -34,7 +36,7 @@ export default function CoverImage({ cover, seed, alt = '', priority = false, cr
       <img
         src={cover.url}
         srcSet={cover.srcSet || undefined}
-        sizes={cover.srcSet ? '100vw' : undefined}
+        sizes={cover.srcSet ? sizes : undefined}
         alt={alt}
         className={styles.img}
         loading={priority ? 'eager' : 'lazy'}

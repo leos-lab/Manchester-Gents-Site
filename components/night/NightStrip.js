@@ -32,7 +32,7 @@ export default function NightStrip({
     .join(' ');
   const inner = (
     <>
-      {plain ? null : <CoverImage cover={cover} seed={seed ?? title} crop="wide" className={styles.picture} />}
+      {plain ? null : <CoverImage cover={cover} seed={seed ?? title} crop="wide" sizes="(max-width: 640px) 100vw, 60vw" className={styles.picture} />}
       <div className={styles.words}>
         <NameTag className={styles.name}>{title}</NameTag>
         {when ? <p className={styles.when}>{when}</p> : null}

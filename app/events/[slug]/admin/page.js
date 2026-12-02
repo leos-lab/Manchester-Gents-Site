@@ -1,8 +1,13 @@
 import NightAdminPage from '@/components/admin/NightAdminPage';
+import prisma from '@/lib/prisma';
 import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Night | Manchester Gents admin', robots: { index: false } };
+export async function generateMetadata(props) {
+  const params = await props.params;
+  const event = await prisma.event.findUnique({ where: { slug: params.slug }, select: { title: true } }).catch(() => null);
+  return { title: `${event?.title || 'Night'} | Manchester Gents admin`, robots: { index: false } };
+}
 
 const TABS = new Set(['guests', 'details', 'sharing', 'photos']);
 

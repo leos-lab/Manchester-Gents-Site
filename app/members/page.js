@@ -5,7 +5,7 @@ import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import Avatar from '@/components/ui/Avatar';
 import Chips from '@/components/ui/Chips';
-import SearchField from '@/components/ui/SearchField';
+import MembersSearch from './MembersSearch';
 import EmptyState from '@/components/ui/EmptyState';
 import { NightSentence } from '@/components/night';
 import prisma from '@/lib/prisma';
@@ -47,7 +47,8 @@ export default async function MembersPage(props) {
   const requested = Math.min(MAX, Math.max(PAGE, Number.parseInt(searchParams?.n, 10) || PAGE));
 
   const [total, met, next] = await Promise.all([
-    prisma.user.count({ where: { isPlaceholder: false } }),
+    // The others: the wall never shows you, so its count doesn't either.
+    prisma.user.count({ where: { isPlaceholder: false, NOT: { id: me } } }),
     gentsMetCounts(me, { now }),
     prisma.event.findFirst({
       where: { published: true, ...REAL_NIGHT, startTime: { gte: now } },
@@ -84,8 +85,8 @@ export default async function MembersPage(props) {
 
   const metCount = met.size;
   const sentence = metCount
-    ? `${total} members. You’ve met ${metCount} of them.`
-    : `${total} members. You’ll meet them at the nights.`;
+    ? `${total} other members. You’ve met ${metCount} of them.`
+    : `${total} other members. You’ll meet them at the nights.`;
 
   const chips = [
     { key: 'everyone', label: 'Everyone' },
@@ -115,7 +116,7 @@ export default async function MembersPage(props) {
         </NightSentence>
 
         <div className={styles.tools}>
-          <SearchField action="/members" id="q" label="Search members" placeholder="Search by name" defaultValue={q} hidden={{ show: show === 'everyone' ? '' : show }} />
+          <MembersSearch q={q} show={show === 'everyone' ? '' : show} />
           <Chips items={chips} current={show} label="Show" />
         </div>
 

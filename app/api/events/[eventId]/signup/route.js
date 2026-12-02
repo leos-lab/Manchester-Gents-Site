@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { eventSignupSchema } from '@/lib/validators';
 import { createRsvp, cancelRsvp, RsvpError } from '@/lib/rsvp';
+import { friendlyError } from '@/lib/friendlyError';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -26,7 +27,7 @@ export async function POST(request, props) {
       return Response.json({ error: error.message }, { status: error.status });
     }
     if (error?.name === 'ZodError') {
-      return Response.json({ error: error.issues?.[0]?.message || 'Invalid form submission.' }, { status: 400 });
+      return Response.json({ error: friendlyError(error.issues?.[0]?.message) }, { status: 400 });
     }
     console.error('Event signup error:', error);
     return Response.json({ error: 'Unable to sign up for event.' }, { status: 500 });

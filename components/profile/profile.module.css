@@ -182,10 +182,34 @@
   color: rgba(247, 244, 237, 0.7);
 }
 
+/* "Forgotten it?" under the current password. */
+.forgot {
+  margin: -6px 0 4px;
+  font-size: 14px;
+  color: rgba(247, 244, 237, 0.7);
+}
+
+/* How members see your name: the name to show, under its switch. */
+.nameForm {
+  display: grid;
+  gap: 4px;
+  max-width: 26rem;
+  margin-top: 12px;
+}
+
 @media (max-width: 560px) {
   .meCard {
     grid-template-columns: 96px minmax(0, 1fr);
     gap: 18px;
+  }
+
+  /* Editing on a phone: the photo above, the bio box the full width. */
+  .meCard.meCardEditing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .meCardEditing > :first-child {
+    width: 96px;
   }
 
   .panel {

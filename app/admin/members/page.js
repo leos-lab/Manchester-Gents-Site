@@ -20,6 +20,7 @@ const SHOWS = [
   ['everyone', 'Everyone'],
   ['new', 'New this week'],
   ['app', 'Waiting for app access'],
+  ['approved', 'Approved for the app'],
   ['notice', 'Hasn’t agreed to the latest notice'],
   ['placeholders', 'Not signed up yet'],
   ['banned', 'Banned from chat'],
@@ -84,6 +85,7 @@ export default async function AdminMembersPage(props) {
     const u = m.user;
     if (show === 'new' && !m.isNew) return false;
     if (show === 'app' && !m.pending) return false;
+    if (show === 'approved' && !u.betaApprovedAt) return false;
     if (show === 'notice' && (u.isPlaceholder || m.agreed)) return false;
     if (show === 'placeholders' && !u.isPlaceholder) return false;
     if (show === 'banned' && !u.chatBannedAt) return false;
@@ -143,7 +145,7 @@ export default async function AdminMembersPage(props) {
         ))}
       </p>
       {list.length === 0 ? (
-        <EmptyState>{q ? `Nobody matches “${q}”.` : 'Nobody here.'}</EmptyState>
+        <EmptyState>{q ? `Nobody matches “${q}”.` : show === 'app' ? 'Nobody is waiting for app access.' : 'Nobody here.'}</EmptyState>
       ) : (
         <Table
           label="Members"
@@ -200,9 +202,11 @@ export default async function AdminMembersPage(props) {
           })}
         </Table>
       )}
-      <p className={a.more}>
-        Showing {list.length} of {members.length}
-      </p>
+      {list.length ? (
+        <p className={a.more}>
+          Showing {list.length} of {members.length}
+        </p>
+      ) : null}
     </div>
   );
 }

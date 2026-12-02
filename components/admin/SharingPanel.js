@@ -13,6 +13,7 @@ import { fetchGallery, uploadToGallery } from './gallery';
 import { call } from './request';
 import a from './admin.module.css';
 import styles from './SharingPanel.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // A night's Sharing tab: the cards people see when they share the night or
 // its photos, the photos card's three lines, and the night's promo photos
@@ -41,7 +42,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
       .then(setPhotos)
       .catch((e) => {
         setPhotos([]);
-        setPromoStatus({ error: e.message });
+        setPromoStatus({ error: friendlyError(e) });
       });
   useEffect(() => {
     load();
@@ -58,7 +59,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
       setCacheKey(Date.now());
       setCardStatus({ ok: 'Saved. The new link preview is showing.' });
     } catch (e) {
-      setCardStatus({ error: e.message });
+      setCardStatus({ error: friendlyError(e) });
     } finally {
       setSaving(false);
     }
@@ -72,7 +73,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
       setPromoStatus({ ok: `${n} ${n === 1 ? 'photo' : 'photos'} uploaded.` });
       await load(true);
     } catch (e) {
-      setPromoStatus({ error: e.message });
+      setPromoStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -89,7 +90,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
       setPromoStatus({ ok: 'That’s the night’s cover now. Set its focus point on the Details tab.' });
       router.refresh();
     } catch (e) {
-      setPromoStatus({ error: e.message });
+      setPromoStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
     }
@@ -111,7 +112,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
       setSelected(null);
       setPromoStatus({ ok: 'Photo deleted.' });
     } catch (e) {
-      setPromoStatus({ error: e.message });
+      setPromoStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
     }
@@ -121,7 +122,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
     <div className={styles.wrap}>
       <div className={styles.share}>
         <section>
-          <SectionHeading sub="This link preview appears in WhatsApp, iMessage and Instagram messages when someone shares the night’s page. It’s the club’s link preview; change it in Settings.">
+          <SectionHeading sub="This link preview appears in WhatsApp, iMessage and Instagram messages when someone shares the night’s page. It’s the club’s own card, with the logo, and it’s the same for every night.">
             When someone shares the night
           </SectionHeading>
           <div className={styles.bubble}>

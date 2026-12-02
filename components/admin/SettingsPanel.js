@@ -16,6 +16,7 @@ import { toLondonInputs, fromLondonInputs, dateAndTime, fullDate, ago } from '@/
 import { call } from './request';
 import a from './admin.module.css';
 import styles from './SettingsPanel.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 const PLATFORM = { IOS: 'iPhone', ANDROID: 'Android' };
 
@@ -45,10 +46,23 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
       say('gate', { ok: res.active ? 'The coming-soon page is showing.' : 'The site is open to everyone.' });
       setEditingDate(false);
     } catch (e) {
-      say('gate', { error: e.message });
+      say('gate', { error: friendlyError(e) });
     } finally {
       setBusy(null);
     }
+  }
+
+  // Switching it on closes the site to every visitor, so it asks first.
+  async function toggleGate(enabled) {
+    if (enabled) {
+      const ok = await confirm({
+        title: 'Show the coming-soon page?',
+        body: 'Everyone who isn’t signed in will see the coming-soon page instead of the site. Signed-in members and admins still get in.',
+        action: 'Show the coming-soon page'
+      });
+      if (!ok) return;
+    }
+    await saveGate({ enabled, disableAt: enabled && !offPassed ? gate.disableAt : null });
   }
 
   async function toggleNotice(enabled) {
@@ -79,7 +93,7 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
       say('notice', { ok: message });
       router.refresh();
     } catch (e) {
-      say('notice', { error: e.message });
+      say('notice', { error: friendlyError(e) });
     } finally {
       setBusy(null);
     }
@@ -109,7 +123,7 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
       });
       router.refresh();
     } catch (e) {
-      say('app', { error: e.message });
+      say('app', { error: friendlyError(e) });
     } finally {
       setBusy(null);
     }
@@ -128,7 +142,7 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
       await call('/api/admin/sessions/invalidate', { method: 'POST' });
       window.location.href = '/login';
     } catch (e) {
-      say('logout', { error: e.message });
+      say('logout', { error: friendlyError(e) });
       setBusy(null);
     }
   }
@@ -142,7 +156,7 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
       <SectionHeading size="small">Who can get in</SectionHeading>
       <SettingRow
         title="Coming-soon page"
-        control={<Switch checked={gate.enabled && !offPassed} onChange={(v) => saveGate({ enabled: v, disableAt: v && !offPassed ? gate.disableAt : null })} label="Coming-soon page" disabled={busy === 'gate'} />}
+        control={<Switch checked={gate.enabled && !offPassed} onChange={toggleGate} label="Coming-soon page" disabled={busy === 'gate'} />}
       >
         Visitors see the coming-soon page instead of the site. Signed-in members and admins still get in.
       </SettingRow>
@@ -175,7 +189,7 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
       ) : null}
       {line('gate')}
 
-      <SettingRow id="app-access" title="App access" control={<TextLink href="/admin/members?show=app">{pending.length ? 'See who’s waiting' : 'See everyone'}</TextLink>}>
+      <SettingRow id="app-access" title="App access" control={<TextLink href={pending.length ? '/admin/members?show=app' : '/admin/members?show=approved'}>{pending.length ? 'See who’s waiting' : 'See who’s approved'}</TextLink>}>
         While the app is in testing, members need your approval to use it. {approvedCount} approved so far.
         {pending.length ? ` ${pending.length} waiting for an answer.` : ' Nobody is waiting.'}
       </SettingRow>
@@ -236,7 +250,7 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
           </a>
         }
       >
-        Used when someone shares a page that isn’t a night’s photos, such as the home page or a night’s page. Each night’s photos link preview is on the night’s Sharing tab.
+        Used when someone shares a page that isn’t a night’s photos, such as the home page or a night’s page. It shows the club’s logo and is the same everywhere, so there’s nothing to change here. Each night’s photos link preview is on the night’s Sharing tab.
       </SettingRow>
 
       <DangerZone

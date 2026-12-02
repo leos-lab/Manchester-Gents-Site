@@ -40,7 +40,7 @@ export default function CoverShelf({ nights = [], columns = 4, size = 'default',
         const [first, second] = shelfTitleLines(night.title);
         const inner = (
           <>
-            <CoverImage cover={night.cover} seed={night.id ?? night.title} crop="tall" className={styles.picture} />
+            <CoverImage cover={night.cover} seed={night.id ?? night.title} crop="tall" sizes="(max-width: 640px) 50vw, 25vw" className={styles.picture} />
             <span className={styles.title}>
               {first}
               {second ? (

@@ -1,5 +1,7 @@
 import './globals.css';
 import Providers from '@/components/Providers';
+import { getSession } from '@/lib/session';
+import SkipLink from '@/components/SkipLink';
 import localFont from 'next/font/local';
 import { Inter } from 'next/font/google';
 import { CLUB_LINE } from '@/lib/og';
@@ -105,11 +107,16 @@ export const metadata = {
   }
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  // The session from the server (shared with the page through getSession's
+  // cache), so the nav is right on the first paint instead of showing the
+  // signed-out links until /api/auth/session answers.
+  const session = await getSession().catch(() => null);
   return (
     <html lang="en-GB" className={`${headingFont.variable} ${bodyFont.variable}`} suppressHydrationWarning>
       <body>
-        <Providers>{children}</Providers>
+        <SkipLink />
+        <Providers session={session}>{children}</Providers>
       </body>
     </html>
   );

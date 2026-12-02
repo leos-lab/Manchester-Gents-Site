@@ -35,6 +35,11 @@
   margin-top: 6px;
 }
 
+/* Wide enough for "Counting you in…", so the row doesn't jump. */
+.submit {
+  min-width: 11.5em;
+}
+
 .confirm {
   margin-top: 6px;
 }

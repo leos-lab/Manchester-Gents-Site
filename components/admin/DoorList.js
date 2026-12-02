@@ -10,6 +10,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import { call, cx } from './request';
 import a from './admin.module.css';
 import styles from './DoorList.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 const SYNC_MS = 30_000;
 
@@ -56,7 +57,7 @@ export default function DoorList({ eventId, eventTitle, rows: initialRows, membe
       setRows((list) => list.map((r) => (r.userId === row.userId ? { ...r, checkedInAt: res.checkedInAt } : r)));
     } catch (e) {
       setRows((list) => list.map((r) => (r.userId === row.userId ? { ...r, checkedInAt: before } : r)));
-      setError(`${row.name}: ${e.message}`);
+      setError(`${row.name}: ${friendlyError(e)}`);
     } finally {
       setPending((p) => {
         const next = new Set(p);
@@ -84,14 +85,14 @@ export default function DoorList({ eventId, eventTitle, rows: initialRows, membe
       setAdding(false);
       setQuery('');
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     }
   }
 
   return (
     <div className={styles.door}>
       <p className={styles.count} role="status">
-        {going.length ? `Tap a name as each gent arrives. ${here} of ${going.length} here.` : 'Nobody to tick off yet.'}
+        {going.length ? `Tick a name as each gent arrives. ${here} of ${going.length} here.` : 'Nobody to tick off yet.'}
       </p>
       <SearchField action={null} className={styles.search} label="Find a name" placeholder="Find a name" value={query} onChange={(e) => setQuery(e.target.value)} />
       {error ? <p className={a.error}>{error}</p> : null}

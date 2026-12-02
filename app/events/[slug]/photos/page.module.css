@@ -45,8 +45,24 @@
   color: rgba(247, 244, 237, 0.7);
 }
 
-.galleryStats span + span {
-  color: #ffd460;
+.selectHint {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: rgba(247, 244, 237, 0.6);
+}
+
+.hintTouch {
+  display: none;
+}
+
+@media (hover: none) {
+  .hintPointer {
+    display: none;
+  }
+
+  .hintTouch {
+    display: inline;
+  }
 }
 
 .galleryButtons {
@@ -108,23 +124,27 @@
   color: rgba(247, 244, 237, 0.8);
 }
 
-/* The gallery: staggered columns, tight gaps, square-ish corners. */
-.masonryGrid {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
+/* The gallery: staggered columns, tight gaps, square-ish corners. The tiles
+   are in photo order in the page; each is placed in its column with
+   grid-column / grid-row (EventPhotosClient's placements), on rows a hundredth
+   of a column's width tall. The frame is the container those rows measure. */
+.gridFrame {
+  container-type: inline-size;
 }
 
-.masonryColumn {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.masonryGrid {
+  --gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  grid-auto-rows: calc((100cqi - (var(--cols, 3) - 1) * var(--gap)) / var(--cols, 3) / 100);
+  column-gap: var(--gap);
+  row-gap: 0;
 }
 
 .photoCard {
   position: relative;
+  min-height: 0;
+  padding-bottom: 6px;
 }
 
 .checkboxWrapper {
@@ -171,6 +191,7 @@
 .photoImageButton {
   display: block;
   width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   border-radius: 2px;
@@ -186,7 +207,8 @@
 .photoImage {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
   transition: filter 0.2s ease;
 }
 
@@ -194,16 +216,27 @@
   filter: brightness(1.08);
 }
 
-/* Admin tools under each photo (admin mode, or the assets gallery). */
+/* Admin tools along the foot of each photo (admin mode, or the assets
+   gallery), over a shade so they read on any picture. */
 .photoMeta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 6px 2px 10px;
+  padding: 28px 8px 8px;
+  background: linear-gradient(to bottom, rgba(20, 29, 41, 0), rgba(20, 29, 41, 0.92));
   font-size: 13px;
-  color: rgba(247, 244, 237, 0.6);
+  color: rgba(247, 244, 237, 0.85);
+  pointer-events: none;
+}
+
+.photoMeta button {
+  pointer-events: auto;
 }
 
 .photoUploader {
@@ -247,6 +280,34 @@
 .loadMoreButton {
   align-self: center;
   margin-top: 10px;
+}
+
+/* What's selected, held at the foot of the window while you choose more. */
+.selectionBar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  width: min(560px, 100%);
+  padding: 10px 10px 10px 20px;
+  border-radius: 999px;
+  background: #141d29;
+  box-shadow: inset 0 0 0 1px rgba(255, 212, 96, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.selectionCount {
+  font-size: 15px;
+  color: #ffd460;
+}
+
+.selectionActions {
+  display: flex;
+  gap: 8px;
 }
 
 /* Uploading, the uploader's name, and a photo opened full size. */
@@ -319,12 +380,38 @@
   max-height: 100%;
 }
 
+/* The open photo. Taps and swipes are ours (pinch-zoom stays the
+   browser's), and nothing behind it scrolls. */
+.modalOverlay {
+  overscroll-behavior: contain;
+  touch-action: pinch-zoom;
+}
+
+/* The photo's box, sized from its shape (--ratio, width / height) before it
+   loads, with the grid's thumbnail behind it. */
+.modalStage {
+  --room: 160px;
+  width: min(100%, calc((100dvh - var(--room)) * var(--ratio, 0.8)));
+  aspect-ratio: var(--ratio, 0.8);
+  border-radius: 2px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.modalStageDragging {
+  transition: none;
+}
+
 .modalImage {
   display: block;
-  max-width: 100%;
-  max-height: calc(100vh - 160px);
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   border-radius: 2px;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .modalCloseButton,
@@ -394,6 +481,11 @@
   color: rgba(247, 244, 237, 0.6);
 }
 
+.modalCount {
+  display: block;
+  margin-top: 2px;
+}
+
 .modalPill {
   display: inline-flex;
   align-items: center;
@@ -437,14 +529,15 @@
     margin-left: 0;
   }
 
-  .modalImage {
-    max-height: calc(100vh - 200px);
+  .modalStage {
+    --room: 210px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .checkboxWrapper,
   .photoImage,
+  .modalStage,
   .uploadBar {
     transition: none;
   }
@@ -458,5 +551,13 @@
 @media (max-width: 640px) {
   .cover {
     min-height: 340px;
+  }
+}
+
+@media (max-width: 640px) {
+  .selectionBar {
+    bottom: 12px;
+    border-radius: 14px;
+    padding: 10px 10px 10px 16px;
   }
 }

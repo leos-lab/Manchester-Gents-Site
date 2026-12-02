@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import Section from '@/components/ui/Section';
 import Avatar from '@/components/ui/Avatar';
@@ -9,6 +9,7 @@ import TextLink from '@/components/ui/TextLink';
 import FormMessage from '@/components/ui/FormMessage';
 import styles from './profile.module.css';
 import { buttonClass } from '@/components/ui/Button';
+import { friendlyError } from '@/lib/friendlyError';
 
 const BIO_MAX = 300;
 
@@ -32,6 +33,11 @@ export default function ProfileHeader({ userId, name, handle, initialAvatarUrl, 
   const [bioStatus, setBioStatus] = useState(null);
   const fileRef = useRef(null);
   const editButton = useRef(null);
+  const chooseButton = useRef(null);
+  // Opening the editor moves focus to its first control.
+  useEffect(() => {
+    if (editing) chooseButton.current?.focus();
+  }, [editing]);
 
   const refresh = async () => {
     const { me } = await json(await fetch('/api/v1/me', { cache: 'no-store' }));
@@ -47,7 +53,7 @@ export default function ProfileHeader({ userId, name, handle, initialAvatarUrl, 
       await refresh();
       setPhotoStatus({ ok: true, text: done });
     } catch (error) {
-      setPhotoStatus({ ok: false, text: error.message });
+      setPhotoStatus({ ok: false, text: friendlyError(error) });
     } finally {
       setBusy(null);
       if (fileRef.current) fileRef.current.value = '';
@@ -98,7 +104,7 @@ export default function ProfileHeader({ userId, name, handle, initialAvatarUrl, 
       setSavedBio(next);
       setBioStatus({ ok: true, text: 'Bio saved.' });
     } catch (error) {
-      setBioStatus({ ok: false, text: error.message });
+      setBioStatus({ ok: false, text: friendlyError(error) });
     } finally {
       setBusy(null);
     }
@@ -114,7 +120,7 @@ export default function ProfileHeader({ userId, name, handle, initialAvatarUrl, 
 
   return (
     <Section id="photo-and-bio" title="Your photo and bio" intro="Members see these on your profile and next to your messages.">
-      <div className={styles.meCard}>
+      <div className={`${styles.meCard} ${editing ? styles.meCardEditing : ''}`}>
         <div>
           <Avatar shape="portrait" src={avatarUrl} name={name || handle} alt={avatarUrl ? 'Your profile photo' : ''} />
         </div>
@@ -129,7 +135,13 @@ export default function ProfileHeader({ userId, name, handle, initialAvatarUrl, 
                 onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
               />
               <div className={styles.photoActions}>
-                <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={() => fileRef.current?.click()} disabled={Boolean(busy)}>
+                <button
+                  type="button"
+                  ref={chooseButton}
+                  className={buttonClass({ variant: 'line', size: 'sm' })}
+                  onClick={() => fileRef.current?.click()}
+                  disabled={Boolean(busy)}
+                >
                   {busy === 'upload' ? 'Uploading…' : avatarUrl ? 'Choose a different photo' : 'Add a photo'}
                 </button>
                 {canUseReference ? (

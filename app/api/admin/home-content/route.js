@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { requireAuth } from '@/lib/auth';
 import { getHomeContent, saveHomeContent } from '@/lib/homeContent';
+import { friendlyError } from '@/lib/friendlyError';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -44,6 +45,6 @@ export async function PUT(request) {
   const session = await requireAuth('ADMIN');
   if (session instanceof Response) return session;
   const parsed = schema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: parsed.error.issues[0]?.message || 'Invalid content.' }, { status: 400 });
+  if (!parsed.success) return Response.json({ error: friendlyError(parsed.error.issues[0]?.message) }, { status: 400 });
   return Response.json({ content: await saveHomeContent(parsed.data) });
 }

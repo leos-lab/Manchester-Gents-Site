@@ -15,6 +15,7 @@ import { fetchGallery } from './gallery';
 import { call, cx } from './request';
 import a from './admin.module.css';
 import styles from './PhotoCurator.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Photos: pick a night, feature its best photos (shown first on the home page
 // and the night's page), hide what shouldn't be seen, and use any photo as a
@@ -54,12 +55,19 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
       .catch((e) => {
         if (cancelled) return;
         setPhotos([]);
-        setStatus({ error: e.message });
+        setStatus({ error: friendlyError(e) });
       });
     return () => {
       cancelled = true;
     };
   }, [nightId, gallerySlug, apiBase, siteSlug]);
+
+  // A new filter starts a new choice: the bar never acts on a photo you can't see.
+  const show = (key) => {
+    setFilter(key);
+    setSelectedId(null);
+    setPicking(false);
+  };
 
   const choose = (id) => {
     setNightId(id);
@@ -85,14 +93,14 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
       setStatus({ ok: next.length > before.length ? 'Featured. It shows first on the home page and the night’s page.' : 'No longer featured.' });
     } catch (e) {
       setFeatured((f) => ({ ...f, [nightId]: before }));
-      setStatus({ error: e.message });
+      setStatus({ error: friendlyError(e) });
     }
   }
 
   async function hide() {
     const ok = await confirm({
       title: 'Hide this photo from the gallery?',
-      body: 'Nobody will see it in the gallery any more. The original stays on the photo server.',
+      body: 'Nobody will see it in the gallery any more. You can’t undo this from here: the original stays on the photo server, and only the photo server can bring it back.',
       action: 'Hide the photo',
       danger: true
     });
@@ -105,7 +113,7 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
       setStatus({ ok: 'Hidden from the gallery.' });
       setSelectedId(null);
     } catch (e) {
-      setStatus({ error: e.message });
+      setStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
     }
@@ -122,7 +130,7 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
       setPicking(false);
       router.refresh();
     } catch (e) {
-      setStatus({ error: e.message });
+      setStatus({ error: friendlyError(e) });
     } finally {
       setBusy(false);
     }
@@ -153,9 +161,9 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
           label="Show"
           current={filter}
           items={[
-            { key: 'all', label: 'All', count: total, onClick: () => setFilter('all') },
-            { key: 'featured', label: 'Featured', count: ids.length, onClick: () => setFilter('featured') },
-            ...(hidden.size ? [{ key: 'hidden', label: 'Hidden just now', count: hidden.size, onClick: () => setFilter('hidden') }] : [])
+            { key: 'all', label: 'All', count: total, onClick: () => show('all') },
+            { key: 'featured', label: 'Featured', count: ids.length, onClick: () => show('featured') },
+            ...(hidden.size ? [{ key: 'hidden', label: 'Hidden just now', count: hidden.size, onClick: () => show('hidden') }] : [])
           ]}
         />
       ) : null}
@@ -183,6 +191,7 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
         <EmptyState>None here.</EmptyState>
       ) : null}
 
+      <div className={styles.dock}>
       {selected ? (
         <div className={styles.selbar}>
           <span className={styles.selText}>One photo selected{selected.uploader ? `, from ${selected.uploader}` : ''}.</span>
@@ -193,7 +202,7 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
               <Button size="xs" variant={isFeatured ? 'ghost' : 'gold'} onClick={() => saveFeatured(isFeatured ? ids.filter((id) => id !== selected.id) : [...ids, selected.id])}>
                 {isFeatured ? 'Stop featuring it' : 'Feature it'}
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => setPicking((v) => !v)} aria-expanded={picking}>
+              <Button size="xs" variant="ghost" onClick={() => setPicking((v) => !v)} aria-expanded={picking} aria-controls="cover-picker">
                 Use as a cover
               </Button>
               <Button size="xs" variant="danger" onClick={hide} disabled={busy}>
@@ -201,36 +210,42 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
               </Button>
             </>
           )}
-        </div>
-      ) : null}
-
-      {selected && picking ? (
-        <div className={styles.pop}>
-          <Choices
-            cards
-            legend="Use this photo as the cover for"
-            name="cover-target"
-            value={target}
-            onChange={setTarget}
-            options={coverTargets.map((n) => ({
-              value: n.id,
-              label: n.id === night.id ? `${n.title}, the night these are from` : n.title,
-              text: covers[n.id] === selected.src ? 'This is its cover already.' : covers[n.id] ? `${londonDateLabel(n.startTime)}. Replaces its cover.` : `${londonDateLabel(n.startTime)}. No cover yet.`
-            }))}
-          />
-          <div className={a.links}>
-            <Button size="xs" onClick={useAsCover} disabled={!target || busy}>
-              Use it
-            </Button>
-            <TextLink onClick={() => setPicking(false)}>Cancel</TextLink>
-          </div>
+          {picking ? (
+            <div
+              className={styles.pop}
+              id="cover-picker"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setPicking(false);
+              }}
+            >
+              <Choices
+                cards
+                legend="Use this photo as the cover for"
+                name="cover-target"
+                value={target}
+                onChange={setTarget}
+                options={coverTargets.map((n) => ({
+                  value: n.id,
+                  label: n.id === night.id ? `${n.title}, the night these are from` : n.title,
+                  text: covers[n.id] === selected.src ? 'This is its cover already.' : covers[n.id] ? `${londonDateLabel(n.startTime)}. Replaces its cover.` : `${londonDateLabel(n.startTime)}. No cover yet.`
+                }))}
+              />
+              <div className={a.links}>
+                <Button size="xs" onClick={useAsCover} disabled={!target || busy}>
+                  Use it
+                </Button>
+                <TextLink onClick={() => setPicking(false)}>Cancel</TextLink>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {status ? (
-        <p className={status.error ? a.error : a.status} role="status">
+        <p className={cx(status.error ? a.error : a.status, styles.dockStatus)} role="status">
           {status.error || status.ok}
         </p>
       ) : null}
+      </div>
       {dialog}
     </div>
   );

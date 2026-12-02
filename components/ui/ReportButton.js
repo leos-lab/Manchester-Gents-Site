@@ -7,6 +7,7 @@ import FormMessage from './FormMessage';
 import TextLink from './TextLink';
 import { ButtonRow, buttonClass } from './Button';
 import styles from './ReportButton.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 export const REPORT_REASONS = [
   'Harassment or bullying',
@@ -32,16 +33,43 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
+  // "Choose what's wrong." sits under the reasons, not with the send errors.
+  const [reasonError, setReasonError] = useState(null);
+  const reasonId = useId();
   const [done, setDone] = useState(null);
 
   useEffect(() => {
     if (open && ref.current && !ref.current.open) ref.current.showModal();
   }, [open]);
 
+  // Keep the dialog inside the part of the screen the keyboard leaves free
+  // (iOS doesn't shrink the page for it), so Send stays in reach.
+  useEffect(() => {
+    const viewport = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!open || !viewport) return undefined;
+    const update = () => {
+      const dialog = ref.current;
+      if (!dialog) return;
+      const layoutHeight = document.documentElement.clientHeight;
+      const top = Math.max(0, viewport.offsetTop);
+      const bottom = Math.max(0, layoutHeight - (viewport.offsetTop + viewport.height));
+      dialog.style.setProperty('--vv-top', `${top}px`);
+      dialog.style.setProperty('--vv-bottom', `${bottom}px`);
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, [open]);
+
   const close = () => {
     ref.current?.close();
     setOpen(false);
     setError(null);
+    setReasonError(null);
   };
 
   const start = () => {
@@ -49,11 +77,16 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
     setNote('');
     setDone(null);
     setError(null);
+    setReasonError(null);
     setOpen(true);
   };
 
   const send = async () => {
-    if (!reason) return setError('Choose what’s wrong.');
+    if (!reason) {
+      setReasonError('Choose what’s wrong.');
+      document.getElementById(reasonId)?.focus();
+      return;
+    }
     setSending(true);
     setError(null);
     try {
@@ -68,7 +101,7 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
       else if (!res.ok) throw new Error(data?.error || 'We couldn’t send your report. Please try again.');
       else setDone('Thanks. The team will look at it.');
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setSending(false);
     }
@@ -115,27 +148,32 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
             </>
           ) : (
             <>
-              <p className={styles.intro}>Only the team sees reports. They look at every one within 24 hours.</p>
-              <Choices
-                legend="What’s wrong?"
-                column
-                value={reason}
-                onChange={(value) => {
-                  setReason(value);
-                  setError(null);
-                }}
-                options={REPORT_REASONS.map((r) => ({ value: r, label: r }))}
-              />
-              <Field
-                as="textarea"
-                rows={3}
-                maxLength={400}
-                label="Anything else the team should know? (optional)"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-              <FormMessage tone="error">{error}</FormMessage>
-              <ButtonRow align="end">
+              <div className={styles.body}>
+                <p className={styles.intro}>Only the team sees reports. They look at every one within 24 hours.</p>
+                <Choices
+                  legend="What’s wrong?"
+                  column
+                  id={reasonId}
+                  error={reasonError}
+                  value={reason}
+                  onChange={(value) => {
+                    setReason(value);
+                    setReasonError(null);
+                  }}
+                  options={REPORT_REASONS.map((r) => ({ value: r, label: r }))}
+                />
+                <Field
+                  as="textarea"
+                  rows={3}
+                  maxLength={400}
+                  label="Anything else the team should know? (optional)"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+                <FormMessage tone="error">{error}</FormMessage>
+              </div>
+              {/* Cancel and Send stay put while the reasons and note scroll. */}
+              <ButtonRow align="end" className={styles.footer}>
                 <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={close} disabled={sending}>
                   Cancel
                 </button>

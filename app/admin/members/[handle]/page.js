@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { getSession } from '@/lib/session';
 import { notFound } from 'next/navigation';
 import prisma from '@/lib/prisma';
@@ -19,7 +20,11 @@ import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Member | Manchester Gents admin' };
+export async function generateMetadata(props) {
+  const params = await props.params;
+  const member = await getMember(params.handle).catch(() => null);
+  return { title: `${member ? personFor(member).name : 'Member'} | Manchester Gents admin` };
+}
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLED: 'Gave his place back' };
@@ -47,13 +52,14 @@ const SELECT = {
   }
 };
 
-async function getMember(identifier) {
+// Cached per request: the page and its title both ask.
+const getMember = cache(async (identifier) => {
   const handle = decodeURIComponent(identifier).replace(/^@/, '').toLowerCase();
   return (
     (await prisma.user.findUnique({ where: { instagramHandle: handle }, select: SELECT })) ||
     prisma.user.findUnique({ where: { id: decodeURIComponent(identifier) }, select: SELECT })
   );
-}
+});
 
 export default async function MemberDetailPage(props) {
   const params = await props.params;
@@ -111,7 +117,7 @@ export default async function MemberDetailPage(props) {
             Open full size
           </TextLink>
         ) : null}
-        <PersonLine className={styles.avatar} name={member.avatarUrl ? `${n}’s avatar` : 'No avatar yet'} line="What other members see" src={member.avatarUrl} seed={member.id} size={44} />
+        <PersonLine className={styles.avatar} name={member.avatarUrl ? `${n}’s avatar` : 'No avatar yet'} avatarName={person.name} line="What other members see" src={member.avatarUrl} seed={member.id} size={44} />
       </aside>
 
       <div className={styles.main}>
@@ -128,7 +134,7 @@ export default async function MemberDetailPage(props) {
                     ? `Hasn’t agreed to the latest photography notice. ${n} agreed to an earlier one on ${fullDate(member.photoNoticeAgreedAt)}.`
                     : 'Hasn’t agreed to the latest photography notice.'}
               </li>
-              {member.termsSignedAt ? <li className={a.dimText}>Agreed to the house rules on {fullDate(member.termsSignedAt)}.</li> : null}
+              {member.termsSignedAt ? <li className={a.dimText}>Agreed to the community guidelines on {fullDate(member.termsSignedAt)}.</li> : null}
             </ul>
           </section>
         )}
