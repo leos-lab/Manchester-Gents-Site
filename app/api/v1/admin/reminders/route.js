@@ -3,19 +3,20 @@ import { v1 } from '@/lib/apiV1';
 import { getDisplayName } from '@/lib/displayName';
 import { photoSrc } from '@/lib/memberPhotoRef';
 import { notRepliedWhere } from '@/lib/memberCounts';
+import { REAL_NIGHT } from '@/lib/testNights';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 // Members who haven't RSVPed for the next published event (as on
-// /admin/rsvp-reminders). Remind one with POST /api/admin/rsvp-reminders/send,
+// /admin/rsvp-reminders). Test nights are never the next night (lib/testNights.js). Remind one with POST /api/admin/rsvp-reminders/send,
 // which pushes to the app if they have it and emails them otherwise.
 export const GET = v1(
   async () => {
     const event = await prisma.event.findFirst({
-      where: { startTime: { gte: new Date() }, published: true },
+      where: { startTime: { gte: new Date() }, published: true, ...REAL_NIGHT },
       orderBy: { startTime: 'asc' },
-      select: { id: true, title: true, startTime: true }
+      select: { id: true, title: true, startTime: true, isTest: true }
     });
     if (!event) return { event: null, members: [] };
     const members = await prisma.user.findMany({

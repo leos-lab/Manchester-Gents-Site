@@ -11,3 +11,13 @@ test('share-card covers must be PNG or JPEG (Satori can’t draw WebP)', () => {
   assert.equal(isPngOrJpeg(new ArrayBuffer(0)), false);
   assert.equal(isPngOrJpeg(null), false);
 });
+
+test('a Pinstripe cover falls back to its original (the sized ones are WebP)', async () => {
+  const { ogImageCandidates } = await import('../lib/og.js');
+  const list = ogImageCandidates(new URL('https://api.pinstripehq.com/api/photos/abc/file?v=medium&f=webp'));
+  assert.deepEqual(list, [
+    'https://api.pinstripehq.com/api/photos/abc/file?v=medium&f=webp',
+    'https://api.pinstripehq.com/api/photos/abc/file?v=original'
+  ]);
+  assert.deepEqual(ogImageCandidates(new URL('https://example.com/cover.png')), ['https://example.com/cover.png']);
+});

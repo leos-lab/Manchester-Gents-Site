@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { photographyNotice, termsChecklist } from '@/lib/consentContent';
 import { NightPanel } from '@/components/night';
-import ConfirmButtons from '@/components/ui/ConfirmButtons';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import Field from '@/components/ui/Field';
 import Note from '@/components/ui/Note';
 import styles from './EventSignupButton.module.css';
@@ -48,7 +48,9 @@ export default function EventSignupButton({
   const [note, setNote] = useState(existingSignup?.specialRequests || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  // Give your place back asks in a dialog: nothing on the page moves, and
+  // focus comes back to the button if you keep your place.
+  const [confirmDialog, confirm] = useConfirm();
   const [error, setError] = useState(null);
   // Booked in this visit (before the page refreshes with the signup).
   const [justBooked, setJustBooked] = useState(false);
@@ -111,7 +113,6 @@ export default function EventSignupButton({
 
   useEffect(() => {
     setNote(existingSignup?.specialRequests || '');
-    setShowCancelConfirm(false);
     setError(null);
     if (!existingSignup) setJustBooked(false);
   }, [existingSignup]);
@@ -132,6 +133,11 @@ export default function EventSignupButton({
     document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
     focusPanelHeading();
   }, [showReservedState]);
+
+  // Gave a place back: once the line saying so shows, it takes focus.
+  useEffect(() => {
+    if (leftWith && !showReservedState && !expanded) focusPanelHeading();
+  }, [leftWith, showReservedState, expanded]);
 
   const isClosed = useMemo(() => {
     if (closed) return true;
@@ -202,6 +208,17 @@ export default function EventSignupButton({
     }
   };
 
+  const askToGiveBack = async () => {
+    if (isCancelling) return;
+    const ok = await confirm({
+      title: 'Give your place back?',
+      body: 'Someone on the waiting list can have it, and you’ll also leave the night’s chat.',
+      cancel: 'Keep my place',
+      action: 'Give it back'
+    });
+    if (ok) handleCancel();
+  };
+
   // Gives a place back, or leaves the waiting list (the same request).
   const handleCancel = async () => {
     if (!isLoggedIn) {
@@ -248,38 +265,25 @@ export default function EventSignupButton({
         <p className={styles.copy}>
           {whenLine ? `${whenLine}. ` : ''}
           {chatHref
-            ? 'You’re in the event chat with everyone else who’s going.'
+            ? 'You’re in the night’s chat with everyone else who’s going.'
             : 'We’ll see you there.'}
         </p>
         {request ? <p className={styles.request}>Your note for the team: {request}</p> : null}
+        {confirmDialog}
         {isRegistered ? (
-          showCancelConfirm ? (
-            <ConfirmButtons
-              className={styles.confirm}
-              question="Give your place back? Someone on the waiting list can have it, and you’ll also leave the night’s chat."
-              keepLabel="Keep my place"
-              confirmLabel="Give it back"
-              busyLabel="Giving it back…"
-              busy={isCancelling}
-              onKeep={() => {
-                setShowCancelConfirm(false);
-                requestAnimationFrame(() => giveBackRef.current?.focus());
-              }}
-              onConfirm={handleCancel}
-            />
-          ) : (
-            // The cover above already offers "Open the event chat".
-            <div className={styles.actions}>
-              <button
-                type="button"
-                ref={giveBackRef}
-                className={buttonClass({ variant: 'line', size: 'sm' })}
-                onClick={() => setShowCancelConfirm(true)}
-              >
-                Give your place back
-              </button>
-            </div>
-          )
+          // The cover above already offers "Open the night’s chat".
+          // Not disabled while it works: a disabled button drops focus.
+          <div className={styles.actions}>
+            <button
+              type="button"
+              ref={giveBackRef}
+              className={buttonClass({ variant: 'line', size: 'sm' })}
+              aria-disabled={isCancelling || undefined}
+              onClick={askToGiveBack}
+            >
+              {isCancelling ? 'Giving it back…' : 'Give your place back'}
+            </button>
+          </div>
         ) : (
           <p className={styles.hint} aria-live="polite">
             Adding you to the guest list…
@@ -337,11 +341,11 @@ export default function EventSignupButton({
   if (leftWith && !expanded) {
     return (
       <NightPanel as="div" className={styles.panel}>
-        <h2 className={styles.title}>{leftWith === 'waiting' ? 'You’ve left the waiting list.' : 'Your place is given back.'}</h2>
+        <h2 className={styles.title}>{leftWith === 'waiting' ? 'You’ve left the waiting list.' : 'You’ve given your place back.'}</h2>
         <p className={styles.copy} role="status">
           {leftWith === 'waiting'
-            ? 'Changed your mind? Count me in is still on the cover.'
-            : 'Thanks for letting us know. Changed your mind? Count me in is on the cover while places last.'}
+            ? 'Changed your mind? Count me in is still at the top of the page.'
+            : 'Thanks for letting us know. Changed your mind? Count me in is at the top of the page while places last.'}
         </p>
       </NightPanel>
     );
@@ -489,7 +493,14 @@ export default function EventSignupButton({
           onClick={handleReserve}
           disabled={isSubmitting || consentNeedsAttention}
         >
-          {isSubmitting ? 'Counting you in…' : 'Count me in'}
+          {isSubmitting ? (
+            <>
+              <span className={styles.busyLong}>Counting you in…</span>
+              <span className={styles.busyShort}>Adding you…</span>
+            </>
+          ) : (
+            'Count me in'
+          )}
         </button>
         {notNow}
       </div>

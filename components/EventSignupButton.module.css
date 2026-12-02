@@ -40,9 +40,26 @@
   min-width: 11.5em;
 }
 
-.confirm {
-  margin-top: 6px;
+.busyShort {
+  display: none;
 }
+
+/* A phone: that width would push "Not now" onto its own line, so the button
+   keeps its natural width and says "Adding you…", about as long as "Count me in". */
+@media (max-width: 480px) {
+  .submit {
+    min-width: 0;
+  }
+
+  .busyLong {
+    display: none;
+  }
+
+  .busyShort {
+    display: inline;
+  }
+}
+
 
 .panel .hint {
   font-size: 14px;

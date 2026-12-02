@@ -57,7 +57,7 @@ export function nightMoment({
     if (isGoing) {
       const names = othersGoing ? namesLine(othersGoing.map((g) => g.name), Math.max(othersGoing.length - 2, 0)) : null;
       if (phase === 'announced') sub = `${sub} ${names ? `You’re going, and so are ${names}.` : 'You’re going.'}`;
-      else if (canChat) sub = `${sub} The event chat is open, so say hello before you get there.`;
+      else if (canChat) sub = `${sub} The night’s chat is open, so say hello before you get there.`;
       else sub = `${sub} You’re going.`;
     } else if (isWaiting) {
       sub = `${sub} You’re on the waiting list.`;
@@ -69,12 +69,12 @@ export function nightMoment({
 
     if (isGoing) {
       if (phase === 'thisWeek') {
-        if (canChat) actions.push({ label: 'Open the event chat', href: links.chat, variant: 'gold' });
+        if (canChat) actions.push({ label: 'Open the night’s chat', href: links.chat, variant: 'gold' });
         else actions.push({ label: 'See the night', href: links.night, variant: 'gold' });
         if (links.calendar) actions.push({ label: 'Add to calendar', href: links.calendar, download: links.calendarFile, variant: 'ghost' });
       } else {
         actions.push({ label: 'See the night', href: links.night, variant: 'gold' });
-        if (canChat) actions.push({ label: 'Open the event chat', href: links.chat, variant: 'ghost' });
+        if (canChat) actions.push({ label: 'Open the night’s chat', href: links.chat, variant: 'ghost' });
       }
       aside = {
         title: 'You’re going',

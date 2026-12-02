@@ -296,3 +296,104 @@ The problems sit in a few places:
 - **Organiser forms:** Graham can lose work without a warning (M2), the placeholders look like values (M3), and errors sit away from the fields (M4).
 
 Fix those five areas first; the rest is polish and copy.
+
+---
+
+## 4. Recheck after the fixes (commit a826b6e, 2 December 2026)
+
+I rechecked every finding on dev in a new built-in browser tab of my own, signed in as Leo, at 1440×900, 1024×768 and 768×1024. The rules were the same as the first pass. Before each send or delete button I blocked writes in the tab, opened the confirmation and cancelled it.
+
+**Screenshots:** `/Volumes/claude/claude-501/-Users-leoleung--claude-spares-spare-ANNAy0/1d079569-6a51-460f-a809-20d58fadf0a0/scratchpad/review3/web-desktop/recheck/` (`r01`–`r36`).
+
+**Changes made and undone:**
+1. **Leo on the e2e night:** H3 is fixed, so it was now safe to test the whole flow. I counted Leo in (Count me in → Before you come → You're going), then pressed Give your place back → Give it back. He is off the list, and no admin notification was created.
+2. **Alfie E2E:** added to the e2e night's guest list, Remind opened and cancelled, then removed (confirmed).
+3. **Bertie E2E:** saved "Goes by = Bert", then cleared it and saved again. The field is empty again. One more save failed on purpose, because I blocked the network to check the error wording.
+4. **Nothing else:** no message, reminder, report or settings change went out. No night was created; I checked the search afterwards.
+
+**Other reviewers were working at the same time.** During this pass someone else counted Bertie in to the e2e night (the guest list showed "1 going", not from me). The 12.49am report notifications came from their test runs too.
+
+### Status of each finding
+
+| ID | Status | Evidence |
+|---|---|---|
+| H1 Member save with empty fields | **Fixed** | "Goes by = Bert" saved ("Saved.") with Phone empty. Clearing it saved too (`r14`). |
+| H2 Remind with no confirmation | **Fixed** | Both the guest list ("Remind Alfie? …a notification if he has the app, otherwise an email") and Messages → Haven't replied ("Remind Archie E2E?") ask first. Focus starts on Cancel. Nothing was sent (`r15`). |
+| H3 Test nights alert every admin | **Partly** | Counting Leo in and giving the place back on the test night created no admin notification. But reports from e2e runs still notify every admin: "Message reported: E2E test report" and "New report…" at 12.49am, after the deploy. `app/api/v1/reports/route.js:47` doesn't check for test nights or test members. |
+| H4 Night photos card returns 500 | **Partly** | `/events/2026autumn/opengraph-image` now returns 200. But the card has **no cover photo**: a plain navy card of 118 KB, the same size as nights with no cover. The 2026 Spring card has its PNG cover (1 MB). The `f=jpeg` request evidently still doesn't get a JPEG, so the cover is dropped. Sharing still says "Its background is the night's cover" (`r27`). |
+| H5 Gallery jumps to top on window focus | **Fixed** | A focus or visibility event at scroll 2500 left the grid in place and the scroll at 2500. |
+| H6 Viewer focus | **Fixed** | Focus goes to "Close the photo", Tab stays inside the viewer, and the dialog is labelled "Photo 1 of 79". On close, focus returns to the tile. Tile order now reads left to right (1, 2, 3, 4, 5, 6…) (`r06`). |
+| H7 Admin at 768 | **Fixed** | 768 now gets the phone layout with a bottom bar (Overview, On the door, Chat, More). The night title fits, the guest list becomes cards, the member form fields are full width, and the members table becomes cards. Nothing scrolls sideways (`r16`–`r18`). |
+| H8 Coming-soon switch | **Fixed** | Asks "Show the coming-soon page?" with a clear explanation. Escape cancels it and nothing is sent (`r28`). |
+| M1 Signed-out nav flash | **Fixed** | The server HTML already has Members, Chat, Admin, Organiser tools and "Leo, open your menu" (`r01`). |
+| M2 Unsaved changes lost | **Fixed** | A sticky "You have changes that aren't saved yet" bar with Discard and Save. "Leave without saving?" appears on a tab change, a sidebar link and All nights, on both Details and Plan a night (`r24`, `r26`). |
+| M3 Placeholders look like values | **Fixed** | The examples are now in hints ("For example, Burns Night."), and the fields are empty (`r23`). |
+| M4 Errors away from the field | **Fixed** | The error shows under Name, the field is marked invalid and focused, and the bar says "Some details need a look. They're marked above." (`r25`). |
+| M5 Three cover promises | **Partly** | The night's Details tab, the overview and the cover panel all say "it uses the club's home page photo". **Plan a night** says something else: "uses its first featured photo, or a plain night-time picture if none is featured" (`r32`). |
+| M6 Check for new photos empties the page | **Fixed** | The grid stays and shows "No new photos yet." |
+| M7 Selection bar scrolls away | **Fixed** | A sticky "1 selected · Clear · Save 1" bar. The tick hint is "To save several, point at a photo and tick its circle." (`r07`). |
+| M8 Upload prompt | **Fixed** | Prefilled with the member's name and handle, and Escape closes it from any control (`r08`). |
+| M9 Focus dropped after inline actions | **Partly** | Fixed for Count me in (focus goes to "Before you come"), You're going, Edit photo and bio, the reference photo editor and Keep my account. Still dropped to `<body>` after: Give your place back (the inline confirmation), Give it back, closing the upload prompt, and closing the crop dialog. |
+| M10 Covers appear late | **Partly** | Hero images are now `fetchpriority=high`, eager and right-sized (`v=medium`). On a cold load at 768, the past night's hero was still empty navy 2 seconds after loading (`r20`). The admin photos list thumbnails for DEV Test and 2026 Autumn were still blank at 2 seconds. |
+| M11 Menu under the cover credit | **Fixed** | The menu is above the credit (`r19`). |
+| M12 Chat panels and menus | **Partly** | Fixed at 1440: Info is a side column, Escape closes it, and focus returns to Info (`r09`). The ⋯ menu closes on Escape and on a click outside, and admins have "Remove this message", with a confirmation (`r10`). New message opens in the middle pane, Escape closes it, and the conversation keeps its place (`r11`). The header says "Everyone going to this night", and the 768 title no longer truncates (`r21`). **But** Info is broken at 1024 and 768: see N1. |
+| M13 Crop dialog | **Fixed** | It has the title "Adjust the crop" and a hint, a labelled close button, a gold slider, and Escape works. Focus isn't returned on close (M9) (`r12`). |
+| M14 Organiser tools toggle | **Fixed** | Now a real `role="switch"` with a track. The red glow is gone. |
+| M15 "Say you're coming" | **Fixed** | Now "Count me in". |
+| M16 Hide can't be undone | **Fixed** (copy) | The confirmation says "You can't undo this from here: … only the photo server can bring it back." |
+| M17 Use as a cover does nothing visible | **Fixed** | The night picker opens inside the sticky selection bar (`r30`). |
+| M18 Messages copy and defaults | **Fixed** | Defaults to "No night: general news". The test night is labelled "(test night)", and "haven't replied" is disabled for it ("Not for a test night: it would reach every member"). The confirmation says "1 gets a notification on his phone; 134 without the app see it in their notifications on the site (email is off)…". The stale error clears (`r29`). |
+| M19 Raw errors | **Fixed** | A network failure on the member save reads "Couldn't reach the site. Check your connection and try again." |
+| M20 Club link preview dead end | **Fixed** | Settings and Sharing now say the club card is the same everywhere, "so there's nothing to change here". |
+
+### Low items
+
+**Fixed:**
+- "and 91 more" goes to `/members?show=met`, and "and 35 more" goes to `#guest-list`.
+- "Choose one" replaces "Tap one", and the door no longer says "Tap a name".
+- Members says "134 other members", and search filters as you type.
+- The delete account copy is no longer repeated.
+- Profile has its own "Your name on the site" section.
+- The admin member avatar shows "B", and "house rules" is now "community guidelines".
+- "See who's approved" goes to a new "Approved for the app" filter.
+- Admin nights search hides empty sections.
+- Plan a night warns about a past date ("That date has passed. Save it anyway…").
+- Under "Featured", the photo bar clears its stale selection.
+- Uploader credits are cut off neatly with an ellipsis.
+- The photos night list fades at the bottom.
+- Placeholder `@noinsta_…` handles are hidden.
+- Page titles include the night or member name.
+- Focus rings are gold everywhere I tabbed.
+- The invisible "Search" Tab stops are gone.
+- A skip link ("Skip to the page") is added.
+
+**Partly or still open:**
+- **Count me in:** still shows a frame with a blank hero while it scrolls (`r02`).
+- **/events at 1024:** the hero still fills the first screen (`r36`).
+- **Guest list:** "Test site: this will notify real members." still shows above a list holding only test members.
+- **Admin members:** the table header still isn't sticky. Dates still mix "1 December" with "Agreed 1 December 2026". The Add profiles panel now takes focus, but still pushes the page down about 300px (`r31`).
+
+### New problems found in the recheck
+
+**Medium**
+
+**N1. Chat info at tablet and small-laptop widths**
+- **At 768:** Info becomes a side column, which crushes the conversation to a strip about 35px wide. Only avatars show; the messages and composer can't be used (`r22`).
+- **At 1024:** Info overlays the conversation and covers the composer's Send button again, the same as the old M12 at 1440 (`r34`).
+- **Fix:** Below about 1100px, show Info in place of the conversation (with a Back control) or as a full-height sheet, never as a third column.
+
+**N2. The night photos share card has lost its photo**
+- See H4. It no longer errors, but the newest night now shares as a plain card while the copy promises the cover.
+- **Fix:** Make sure Pinstripe really returns JPEG for `f=jpeg`, check the bytes in a unit test against a real Pinstripe URL, or convert WebP server-side.
+
+**Low**
+
+- **N3. "Published, and 0 are going"** in the night Details status, a count sentence the house style avoids. Use "Published. No one has said they're coming yet."
+- **N4. "Open the event chat"** and **"You're in the event chat"** on You're going. The house word is "night": "Open the night's chat".
+- **N5. Give your place back:** the inline confirmation moves the page about 45px. Afterwards the panel heading reads "YOUR PLACE IS GIVEN BACK." in gold Thelorin. It's fine as a big sentence, but it's grammatically awkward. Try "You've given your place back."
+- **N6. The admin "Remove this message?" confirmation** has no body text. It doesn't say whose message, or that it's deleted for everyone in the chat.
+- **N7. Chat list filters wrap** at 1024 and 768: "Archived 12" drops to its own line, because the list column is narrower now (`r33`).
+- **N8. Chat info for the community chat:** the title is "Community", but the room is "Community chat" everywhere else, and the avatar shows the initials "CO".
+- **N9. Messages with a test night chosen** still allow "Every member" (135 real members) with the test night attached as the subject. Consider disabling member-wide audiences for test nights too, as was done for "haven't replied".
+
+**Recheck summary:** of the 8 high findings, 6 are fixed and 2 are partly fixed (H3 reports from test runs still alert every admin; H4 no longer errors but the card has no cover). Of the 20 medium findings, 16 are fixed and 4 are partly fixed (M5, M9, M10, M12). Most low items are fixed. The fixes brought in one clear regression, Chat info at 1024 and 768 (N1), plus a few copy and layout nits.

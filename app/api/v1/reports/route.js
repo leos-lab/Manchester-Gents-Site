@@ -29,9 +29,11 @@ export const POST = v1(async ({ request, user }) => {
     const exists = await prisma.user.findUnique({ where: { id: body.targetId }, select: { id: true } });
     if (!exists) throw new ApiError('That member wasn’t found.', 404);
   }
+  let roomEventId = null;
   if (kind === 'ROOM') {
-    const room = await prisma.chatRoom.findUnique({ where: { id: body.targetId }, select: { id: true } });
+    const room = await prisma.chatRoom.findUnique({ where: { id: body.targetId }, select: { id: true, eventId: true } });
     if (!room) throw new ApiError('That chat wasn’t found.', 404);
+    roomEventId = room.eventId;
   }
   // One report per member per thing: still open → "already reported"; dealt
   // with or dismissed earlier → reopened, as it's happened again.
@@ -44,6 +46,13 @@ export const POST = v1(async ({ request, user }) => {
     update: data,
     create: { ...data, kind, targetId: body.targetId, reporterId: user.id }
   });
+  // About a test night (its photos, chat or guests): it's on the reports page,
+  // but no push to every admin's phone (the e2e runs report things there).
+  const eventId = body.eventId || roomEventId;
+  const testNight = eventId
+    ? await prisma.event.findUnique({ where: { id: eventId }, select: { isTest: true } }).then((e) => Boolean(e?.isTest), () => false)
+    : false;
+  if (testNight) return { reported: true };
   await notifyAdmins({
     title: 'New report',
     body: `Someone reported ${WHAT[kind]}${body.reason ? `: ${body.reason.slice(0, 120)}` : '.'}`,

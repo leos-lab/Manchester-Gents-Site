@@ -160,7 +160,7 @@ export default async function EventDetailPage(props) {
   const actions = [];
   if (!started) {
     if (isGoing) {
-      if (canChat) actions.push({ label: 'Open the event chat', href: chatHref(event) });
+      if (canChat) actions.push({ label: 'Open the night’s chat', href: chatHref(event) });
       if (phase === 'tonight' && directions) actions.push({ label: 'Directions', href: directions });
       else actions.push({ label: 'Add to calendar', href: calendarHref(event), download: calendarFilename(event) });
     } else if (!status && !closed && !full) {
@@ -185,8 +185,9 @@ export default async function EventDetailPage(props) {
     if (going || count) aside = <CoverAside faces={stack} title={going ? `${going} came` : count}>{going ? count : null}</CoverAside>;
   } else if (isGoing) {
     aside = (
-      <CoverAside faces={stack} title="You’re going">
-        {`${going} going${waiting > 0 ? `, ${waiting} on the waiting list` : ''}`}
+      // The panel below says "You're going.", so the cover gives the count.
+      <CoverAside faces={stack} title={`${going} going`}>
+        {`Including you${waiting > 0 ? `, and ${waiting} on the waiting list` : ''}`}
       </CoverAside>
     );
   } else if (status === 'WAITLISTED') {

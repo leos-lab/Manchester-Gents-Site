@@ -98,7 +98,7 @@ function renderOgCard({ logo, fonts, title, subtitle, detail, coverData }) {
               inset: 0,
               width: '1200px',
               height: '630px',
-              objectFit: 'fill',
+              objectFit: 'cover',
               opacity: 0.42
             }}
           />

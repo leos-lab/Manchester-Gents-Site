@@ -169,6 +169,12 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
                   label="Anything else the team should know? (optional)"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
+                  // When the keyboard opens the dialog shrinks: keep the note
+                  // in view (after the keyboard has finished sliding up).
+                  onFocus={(e) => {
+                    const field = e.currentTarget;
+                    window.setTimeout(() => field.scrollIntoView({ block: 'nearest' }), 300);
+                  }}
                 />
                 <FormMessage tone="error">{error}</FormMessage>
               </div>

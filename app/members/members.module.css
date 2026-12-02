@@ -129,6 +129,8 @@
 .profile {
   position: relative;
   z-index: 2;
+  /* Nothing in a profile (a long bio word, a handle) may widen the phone page. */
+  overflow-x: clip;
   flex: 1;
   width: 100%;
   max-width: 1280px;
@@ -174,10 +176,12 @@
   line-height: 1.6;
   white-space: pre-line;
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
 .instagram {
   margin: 0 0 26px;
+  overflow-wrap: anywhere;
   font-size: 16px;
   color: var(--night-mute);
 }

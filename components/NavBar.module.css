@@ -330,9 +330,18 @@
   }
 }
 
-/* A phone on its side: shorter rows so Sign out fits. */
+/* A phone on its side: shorter rows, and when the menu runs past the screen a
+   soft shade at its foot shows there's more below (it scrolls away with the
+   last item: the "local" layers cover the shade once you reach the end). */
 @media (max-height: 500px) {
   .menuLink {
     min-height: 38px;
+  }
+
+  .menu {
+    background:
+      linear-gradient(rgba(20, 29, 41, 0), #141d29 70%) center bottom / 100% 36px no-repeat local,
+      linear-gradient(rgba(255, 212, 96, 0), rgba(255, 212, 96, 0.28)) center bottom / 100% 22px no-repeat scroll,
+      #141d29;
   }
 }

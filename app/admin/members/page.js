@@ -9,7 +9,7 @@ import PlaceholderForm from '@/components/admin/PlaceholderForm';
 import { personFor, PERSON_SELECT, agreedToLatest } from '@/lib/adminData';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { isNewMember } from '@/lib/memberCounts';
-import { shortDate, fullDate, countWords } from '@/lib/adminTime';
+import { shortDate, countWords } from '@/lib/adminTime';
 import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
 
@@ -184,7 +184,7 @@ export default async function AdminMembersPage(props) {
                   {u.isPlaceholder ? (
                     <span className={a.dimText}>Not signed up yet</span>
                   ) : m.agreed ? (
-                    `Agreed ${fullDate(u.photoNoticeAgreedAt)}`
+                    `Agreed ${shortDate(u.photoNoticeAgreedAt, now)}`
                   ) : (
                     <span className={styles.attention}>Hasn’t agreed to the latest notice</span>
                   )}

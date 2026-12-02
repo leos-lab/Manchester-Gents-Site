@@ -94,8 +94,19 @@
   min-width: 0;
 }
 
-.chips {
+/* Active, Unread and Archived stay on one line in the narrower list
+   (.sidebar to outrank components/ui/Chips). */
+.sidebar .chips {
   padding: 0 20px 10px;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.sidebar .chips > button {
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 13.5px;
+  white-space: nowrap;
 }
 
 .status {
@@ -605,6 +616,10 @@ a.convWho:focus-visible {
   cursor: pointer;
 }
 
+.menuQuote {
+  display: none;
+}
+
 .menu summary::-webkit-details-marker {
   display: none;
 }
@@ -718,7 +733,13 @@ a.convWho:focus-visible {
   display: contents;
 }
 
-.plusButton {
+.plusButton,
+.iconButton.plusButton {
+  display: none;
+}
+
+/* Words beside the icons only in the phone "+" menu. */
+.attachLabel {
   display: none;
 }
 
@@ -1033,7 +1054,7 @@ a.convWho:focus-visible {
   gap: 10px;
 }
 
-.infoPhoto img,
+.infoPhoto > img,
 .infoPhoto > span {
   width: 96px;
   height: 96px;
@@ -1050,9 +1071,24 @@ a.convWho:focus-visible {
   font-weight: 600;
 }
 
-.infoPhoto div {
+.infoPhoto > div:not(.infoThumb) {
   display: flex;
   gap: 6px;
+}
+
+/* The room's picture as the list shows it (club logo, night cover). */
+.infoThumb {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* "Close" beside the conversation, "Back to the chat" in its place. */
+.infoNarrow {
+  display: none;
 }
 
 .infoPhoto button,
@@ -1158,11 +1194,45 @@ a.convWho:focus-visible {
   }
 }
 
+/* Narrower: there's no room for a third column, so chat info takes the
+   conversation's place (with "Back to the chat"). The conversation stays
+   underneath, hidden, so it keeps its place for when you go back. */
+@media (max-width: 1199px) {
+  .infoOpen .infoPanel {
+    inset: 0;
+    width: 100%;
+    padding: 24px max(20px, calc((100% - 560px) / 2)) 40px;
+    box-shadow: none;
+    background: var(--night-navy);
+  }
+
+  .infoOpen .convBody {
+    visibility: hidden;
+  }
+
+  .infoWide {
+    display: none;
+  }
+
+  .infoNarrow {
+    display: inline;
+  }
+}
+
 /* Tablets: a narrower list, and the room header wraps rather than cutting
    the title to a letter. */
 @media (min-width: 761px) and (max-width: 1024px) {
   .app {
     grid-template-columns: 280px minmax(0, 1fr);
+  }
+
+  .sidebar .chips {
+    padding: 0 14px 10px;
+  }
+
+  .sidebar .chips > button {
+    padding: 0 10px;
+    font-size: 13px;
   }
 
   .room {
@@ -1262,7 +1332,7 @@ a.convWho:focus-visible {
     gap: 8px;
   }
 
-  .attachMany .plusButton {
+  .attachMany .iconButton.plusButton {
     display: grid;
   }
 
@@ -1281,6 +1351,21 @@ a.convWho:focus-visible {
     border-radius: 999px;
     background: var(--night-deep);
     box-shadow: inset 0 0 0 1px var(--night-faint), 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Labelled in the "+" menu: Photo, Location. */
+  .attachMany.attachOpen .attachItems .iconButton {
+    width: auto;
+    gap: 8px;
+    grid-auto-flow: column;
+    padding: 0 16px 0 12px;
+    border-radius: 999px;
+    color: var(--night-cream);
+  }
+
+  .attachMany.attachOpen .attachLabel {
+    display: inline;
+    font-size: 15px;
   }
 
   .iconButton {
@@ -1348,6 +1433,18 @@ a.convWho:focus-visible {
   .menu button {
     min-height: 48px;
     font-size: 16px;
+  }
+
+  .menuQuote {
+    display: block;
+    margin: 0 0 4px;
+    padding: 8px 14px 12px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    color: var(--night-mute);
+    box-shadow: inset 0 -1px 0 var(--night-faint);
   }
 
   .menuCancel {

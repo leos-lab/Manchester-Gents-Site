@@ -99,3 +99,19 @@
     color: rgba(247, 244, 237, 0.66);
   }
 }
+
+/* Above the phone layout, long tables keep their headings in view. The box
+   only scrolls sideways on narrower screens, where the rows stack anyway, so
+   it doesn't stop the headings sticking. */
+@media (min-width: 901px) {
+  .wrap {
+    overflow-x: visible;
+  }
+
+  .table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--night-navy, #1c2837);
+  }
+}

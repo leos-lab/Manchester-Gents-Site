@@ -24,7 +24,11 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
   const router = useRouter();
   const pathname = usePathname();
   const [nightId, setNightId] = useState(initialNightId);
-  const [audience, setAudience] = useState(initialNightId ? initialAudience : 'ALL');
+  const [audience, setAudience] = useState(() => {
+    if (!initialNightId) return 'ALL';
+    // A test night only ever messages its own guest list.
+    return nights.find((n) => n.id === initialNightId)?.isTest ? 'GOING' : initialAudience;
+  });
   const night = nights.find((n) => n.id === nightId) || null;
   const [title, setTitle] = useState(() => suggestion(initialAudience, night).title);
   const [body, setBody] = useState(() => suggestion(initialAudience, night).body);
@@ -43,7 +47,7 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
   function chooseNight(id) {
     setNightId(id);
     const picked = nights.find((n) => n.id === id);
-    const next = !id ? 'ALL' : picked?.isTest && audience === 'NOT_RSVPED' ? 'GOING' : audience;
+    const next = !id ? 'ALL' : picked?.isTest && audience !== 'GOING' ? 'GOING' : audience;
     setAudience(next);
     const params = new URLSearchParams();
     if (id) params.set('night', id);
@@ -111,7 +115,10 @@ export default function MessageComposer({ nights, initialNightId, initialAudienc
   }
 
   const options = [
-    { value: 'ALL', label: 'Every member', text: `${totals.all} members. Also posted in the community chat.` },
+    // A test night is never the subject of a message to every member.
+    night?.isTest
+      ? { value: 'ALL', label: 'Every member', text: 'Not with a test night chosen: choose “No night” for club news.', disabled: true }
+      : { value: 'ALL', label: 'Every member', text: `${totals.all} members. Also posted in the community chat.` },
     {
       value: 'GOING',
       label: night ? `Everyone going to ${night.title}` : 'Everyone going to a night',

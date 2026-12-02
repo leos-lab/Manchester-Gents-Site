@@ -183,7 +183,7 @@ function Lead({ data }) {
           {said?.sentence || `${capitalise(nightName(event.title))}.`}
         </NightSentence>
         <ButtonRow>
-          {event.chatEnabled && !waiting ? <Button href={`/chat?event=${encodeURIComponent(event.id)}`}>Open the event chat</Button> : null}
+          {event.chatEnabled && !waiting ? <Button href={`/chat?event=${encodeURIComponent(event.id)}`}>Open the night’s chat</Button> : null}
           <Button href={`/events/${event.slug}`} variant={event.chatEnabled && !waiting ? 'ghost' : 'gold'}>
             See the night
           </Button>

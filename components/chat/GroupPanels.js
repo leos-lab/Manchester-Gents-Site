@@ -183,7 +183,9 @@ export function NewGroupPanel({ client, onCreated, onClose, full = false }) {
 
 // A chat's details and who's in it. Group admins manage the picture, name,
 // admins and members; site admins manage the community and event chats.
-export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
+// title and thumb: the room's name and picture as the chat list shows them
+// ("Community chat" with the club logo, a night's cover, a group's picture).
+export function ChatInfoPanel({ client, room, title, thumb = null, me, onClose, onLeft }) {
   const [members, setMembers] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const headingRef = useRef(null);
@@ -255,8 +257,11 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
         <h2 id="chat-info-title" ref={headingRef} tabIndex={-1}>
           {isGroup ? 'Group info' : 'Chat info'}
         </h2>
+        {/* Beside the conversation on a laptop it closes; on narrower screens
+            it takes the conversation's place, so it goes back to it. */}
         <button type="button" onClick={onClose}>
-          Close
+          <span className={styles.infoWide}>Close</span>
+          <span className={styles.infoNarrow}>Back to the chat</span>
         </button>
       </header>
 
@@ -264,6 +269,8 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
         {photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photoUrl} alt="" />
+        ) : thumb ? (
+          <div className={styles.infoThumb}>{thumb}</div>
         ) : (
           <span aria-hidden="true">{(room.title || 'MG').slice(0, 2).toUpperCase()}</span>
         )}
@@ -294,7 +301,7 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
           <button type="submit">Save name</button>
         </form>
       ) : (
-        <h3 className={styles.infoTitle}>{room.title}</h3>
+        <h3 className={styles.infoTitle}>{title || room.title}</h3>
       )}
       {room.regarding ? (
         <p className={styles.regardingRow}>

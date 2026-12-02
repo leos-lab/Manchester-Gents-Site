@@ -31,6 +31,8 @@ export default function ProfilePhotoUploader({
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
   const [cropSource, setCropSource] = useState(null);
+  // Where focus goes when the crop dialog closes, if its opener has gone.
+  const uploaderRef = useRef(null);
   const [cropSourceIsObjectUrl, setCropSourceIsObjectUrl] = useState(false);
   const [showCropper, setShowCropper] = useState(false);
   const [isPortalReady, setIsPortalReady] = useState(false);
@@ -194,7 +196,7 @@ export default function ProfilePhotoUploader({
 
   return (
     <>
-      <div className="uploader">
+      <div className="uploader" ref={uploaderRef}>
         <p className="upload-title">
           {label}
           {required ? '' : ' (optional)'}
@@ -248,6 +250,7 @@ export default function ProfilePhotoUploader({
                 onCancel={handleCropCancel}
                 onConfirm={handleCropConfirm}
                 isSaving={isCroppedUploading}
+                fallbackRef={uploaderRef}
               />,
               document.body
             )
@@ -357,7 +360,8 @@ function CropperModal({
   onCropComplete,
   onCancel,
   onConfirm,
-  isSaving
+  isSaving,
+  fallbackRef
 }) {
   const titleId = useId();
   const dialogRef = useRef(null);
@@ -371,6 +375,7 @@ function CropperModal({
   // back to whatever opened it.
   useEffect(() => {
     const opener = document.activeElement;
+    const fallback = fallbackRef?.current;
     closeRef.current?.focus();
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -397,9 +402,15 @@ function CropperModal({
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      if (opener && opener.isConnected) opener.focus?.();
+      // After the state settles (the file input is disabled while it uploads):
+      // the opener if it can still take focus, else the uploader's first control.
+      window.setTimeout(() => {
+        const usable = (el) => el && el.isConnected && !el.disabled && el !== document.body;
+        if (usable(opener)) opener.focus();
+        else fallback?.querySelector('input[type="file"]:not([disabled]), button:not([disabled])')?.focus();
+      }, 0);
     };
-  }, []);
+  }, [fallbackRef]);
 
   return (
     <div className="cropper-overlay" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialogRef}>

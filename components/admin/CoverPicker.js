@@ -35,7 +35,8 @@ const clamp = (n) => Math.round(Math.min(100, Math.max(0, n)));
 // the last cover from the same venue, else the club's home page photo; a night
 // that has happened uses its first featured photo, else the night-time picture.
 export function untilCoverWords({ venueTitle = null, past = false } = {}) {
-  if (past) return 'Until you choose one, it uses its first featured photo, or a plain night-time picture if none is featured.';
+  // Only nights still to come borrow the club's photo, so say why this differs.
+  if (past) return 'The date has passed, so until you choose one it uses its first featured photo, or a plain night-time picture if none is featured. Nights still to come use the club’s home page photo.';
   if (venueTitle) return `Until you choose one, it uses the cover from ${venueTitle}, the last night at the same venue.`;
   return 'Until you choose one, it uses the club’s home page photo.';
 }

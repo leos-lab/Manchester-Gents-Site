@@ -23,6 +23,7 @@ export const GET = v1(
           published: true,
           coverImageUrl: true,
           coverFocus: true,
+          isTest: true,
           attendees: { select: { status: true } }
         }
       }),

@@ -753,8 +753,18 @@ export default function EventPhotosClient({
     }
   }
 
-  function openUploaderPrompt() {
+  // The button that opened the prompt gets focus back when it closes.
+  const uploaderTriggerRef = useRef(null);
+  function openUploaderPrompt(event) {
+    uploaderTriggerRef.current = event?.currentTarget || document.activeElement;
     setShowUploaderPrompt(true);
+  }
+
+  function returnFocusFromPrompt() {
+    window.setTimeout(() => {
+      const trigger = uploaderTriggerRef.current;
+      if (trigger && document.contains(trigger)) trigger.focus();
+    }, 0);
   }
 
   function confirmUploaderPrompt() {
@@ -771,12 +781,15 @@ export default function EventPhotosClient({
       // Private browsing: the name is only kept for this visit.
     }
     setShowUploaderPrompt(false);
+    // The picker opens over the page; afterwards focus is back on the button.
+    returnFocusFromPrompt();
     window.setTimeout(() => fileInputRef.current?.click(), 0);
   }
 
   function cancelUploaderPrompt() {
     setShowUploaderPrompt(false);
     setUploaderError('');
+    returnFocusFromPrompt();
   }
 
   function handleNextPhoto() {
@@ -921,8 +934,9 @@ export default function EventPhotosClient({
                 <span>{`${total || photos.length} ${(total || photos.length) === 1 ? 'photo' : 'photos'}`}</span>
               )}
             </p>
-            {/* What the circles on the photos are for. */}
-            {!loading && photos.length > 1 && selectedCount === 0 ? (
+            {/* What the circles on the photos are for. It stays while you
+                tick, so the grid doesn't move up under your finger. */}
+            {!loading && photos.length > 1 ? (
               <p className={styles.selectHint}>
                 <span className={styles.hintPointer}>To save several, point at a photo and tick its circle.</span>
                 <span className={styles.hintTouch}>To save several, tick the circle on each photo.</span>

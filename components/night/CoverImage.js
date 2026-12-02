@@ -1,3 +1,4 @@
+import { preload } from 'react-dom';
 import bokeh from './bokeh.module.css';
 import styles from './CoverImage.module.css';
 
@@ -24,6 +25,11 @@ const position = (point) => (point ? `${point.x}% ${point.y}%` : undefined);
 export default function CoverImage({ cover, seed, alt = '', priority = false, crop = 'auto', sizes = '100vw', className }) {
   if (!cover?.url) {
     return <span className={[styles.fill, bokeh[placeholderVariant(seed)], className].filter(Boolean).join(' ')} aria-hidden="true" />;
+  }
+  // The first thing on the page: start fetching it with the HTML, not after
+  // the CSS and scripts (a <link rel="preload"> in the head).
+  if (priority) {
+    preload(cover.url, { as: 'image', fetchPriority: 'high', ...(cover.srcSet ? { imageSrcSet: cover.srcSet, imageSizes: sizes } : {}) });
   }
   const style = {
     '--cover-focus': position(cover.focus) || '50% 50%',

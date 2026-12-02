@@ -163,7 +163,7 @@ export default async function HomePage() {
               <Facts
                 items={[
                   canChat
-                    ? { key: 'late', title: 'Running late?', text: 'Post in the event chat and we’ll save you a seat.', href: `/chat?event=${encodeURIComponent(event.id)}`, linkText: 'Open the chat' }
+                    ? { key: 'late', title: 'Running late?', text: 'Post in the night’s chat and we’ll save you a seat.', href: `/chat?event=${encodeURIComponent(event.id)}`, linkText: 'Open the chat' }
                     : null,
                   {
                     key: 'photos',

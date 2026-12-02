@@ -187,7 +187,7 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
       : null;
 
   const lead = (() => {
-    const state = !event ? 'A new night.' : event.published ? `Published, and ${event.capacity ? `${going} of ${event.capacity}` : going} ${going === 1 && !event.capacity ? 'is' : 'are'} going.` : 'A draft, so only admins can see it.';
+    const state = !event ? 'A new night.' : event.published ? (going ? `Published, and ${event.capacity ? `${going} of ${event.capacity}` : going} ${going === 1 && !event.capacity ? 'is' : 'are'} going.` : 'Published. No one has said they’re coming yet.') : 'A draft, so only admins can see it.';
     const past = Boolean(startIso) && new Date(startIso) < new Date();
     const coverLine = cover?.url ? '' : ` It doesn’t have a cover yet. ${untilCoverWords({ venueTitle: venueCover?.title || null, past })}`;
     return `${state}${coverLine}`;

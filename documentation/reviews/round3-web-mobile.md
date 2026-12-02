@@ -302,3 +302,92 @@ What breaks the phone experience is a handful of interaction details:
 - The cover credit is drawn over the open menu on every page (M5, a one-line z-index fix).
 
 The copy item Leo needs to decide is "Monthly nights out across Manchester" on sign-up (M7). Phones don't show that line at all.
+
+---
+
+## Recheck after a826b6e (2 December 2026, about 00:50–01:08)
+
+**How it was rechecked**
+- Same device: MG Review Duo 3 (CEF71C43-…), Safari, by hand. I tried closed portrait, closed landscape, open landscape and open portrait.
+- Test member B only.
+- The password went onto the simulator from a temporary page on 127.0.0.1. The page was deleted and its server stopped straight after, and the tab was closed. Leo's Mac clipboard wasn't touched.
+- I sent no messages.
+
+**Evidence** is in `/Volumes/claude/claude-501/-Users-leoleung--claude-spares-spare-ANNAy0/1d079569-6a51-460f-a809-20d58fadf0a0/scratchpad/review3/web-mobile/recheck/`. Paths below are relative to that folder: `rNN-*.png` and `small/rNN-*.jpg`, plus `clip-cmi.mp4`, `clip-lb.mp4`, `small/cmi-contact.jpg` and `small/lb-open.jpg`.
+
+### Status of each finding
+
+| ID | Status | What I saw |
+|---|---|---|
+| H1 chat message menus | **Fixed** | On a phone the "⋯" opens a bottom sheet. Your own message gets Delete / Cancel; someone else's gets "Report this message" / "Block Alfie E2E" / Cancel. Delete asks in the site's own dialog. Open posture uses the same sheet, centred. `small/r22-own-msg-menu.jpg`, `small/r23-delete-confirm.jpg`, `small/r24-their-msg-menu.jpg`, `small/r53-open-chat-menu.jpg` |
+| M1 "You're going" above the screen | **Fixed** | After Count me in, "You're going." lands at the top of the screen. The button keeps its width while it says "Counting you in…". `small/cmi-contact.jpg`, `small/r28-youre-going.jpg` |
+| M2 photo viewer | **Fixed** | Swiping left moves to the next photo. The viewer shows "1 of 79", then "2 of 79". Dragging up or down no longer scrolls the page behind. The opening frames show no empty strip. Closing keeps your place in the grid. `small/r31-viewer.jpg`, `small/r32-viewer-swiped.jpg`, `small/r33-viewer-dragup.jpg`, `small/lb-open.jpg`, `small/r34-viewer-closed.jpg` |
+| M3 sign-up Continue | **Fixed** | Step 2 opens with "Step 2 of 4" at the top. `small/r06-register-step2.jpg` |
+| M4 landscape | **Partly** | The chat composer now sits clear of Safari's bar (`small/r48-landscape-dm.jpg`). The menu now scrolls inside itself and stays clear of the toolbar. But Sign out is still hidden below the fold, with nothing to show the menu scrolls (`small/r49-landscape-menu.jpg`, `small/r50-landscape-menu-scrolled.jpg`). |
+| M5 cover credit over the menu | **Fixed** | Signed out and signed in, phone and open posture. `small/r01-guest-menu.jpg`, `small/r55-open-menu.jpg` |
+| M6 chat composer | **Partly** | The chat header now stays on screen with the keyboard up. "Write a message" fits. Camera and location sit behind "+" on a phone. Refocusing after Send is in the code (`ChatApp.js:524`) but wasn't tried, because I sent no messages. The keyboard leaves room for only one message line (`small/r25-dm-keyboard.jpg`). |
+| M7 "Monthly nights out across Manchester" | **Still open** | Still in `lib/authNight.js:66`, and still hidden on phones (`AuthShell.module.css:128`). This needs Leo's wording. |
+| L1 blank faces for guests | **Fixed** | Only "40 came" and "79 photos". `small/r02-past-night-guest.jpg` |
+| L2 sign-in reason | **Partly** | "Sign in to see the photos from 2026 Autumn Event." now shows, and "Welcome back." is gone. The big "Good to see you again." still greets newcomers. `small/r03-signin-reason.jpg` |
+| L3 sign-up copy | **Fixed** | One "Use at least 8 characters." The errors match the labels ("Upload your reference photo.", "Choose your public photo…"). "a name you choose, such as a nickname". `small/r05-register-pw-error.jpg`, `small/r07-register-step2-errors.jpg` |
+| L4 browser confirm for delete | **Fixed** | The site's dialog, "Delete this message for everyone?", with Cancel focused. `small/r23-delete-confirm.jpg` |
+| L5 chat list time | **Couldn't reproduce** | The automated tests ran at 12.49am. Time and preview now agree. |
+| L6 profile | **Mostly fixed** | Bio full width when editing (`small/r18-edit-bio.jpg`). Phone "Add" focuses a field labelled "Number" (`small/r14-phone-add.jpg`). Change password has Show buttons and "Forgotten it?" (`small/r16-change-password.jpg`). Delete is one short paragraph (`small/r17-delete-panel.jpg`). **Still open:** "The five things every member agrees to" while sign-up shows six ticks. |
+| L7 photos select | **Fixed** | "To save several, tick the circle on each photo." The bar reads "1 selected · Clear · Save 1". `small/r30-photos-grid.jpg`, `small/r35-selected.jpg` |
+| L8 no message after giving a place back | **Fixed** | "Your place is given back. Thanks for letting us know…" `small/r29-given-back.jpg` |
+| L9 names | **Partly** | The web now says "New message" (`GroupPanels.js:78`). `/delete-account` still says "In the MCR Gents app" (the store-name decision is pending). |
+| L10 get the app | **Fixed** | "If you can't sign in, email hello@manchestergents.com". The unselected radio is an outlined ring. `small/r54-request-form.jpg` |
+| L11 reset password with no code | **Fixed** | "No email, or the link has run out? Ask for a new link". The hint sits above the field. `small/r08-reset.jpg` |
+| L12 privacy jump links | **Fixed** | The heading lands clear of Safari's bar, and the marker moves to "How long we keep it". `small/r51-open-privacy-anchor.jpg` |
+| L13 report dialog and keyboard | **Fixed** | Cancel and Send report stay visible. There is a smaller new issue, N4. `small/r45-report-keyboard.jpg`, `small/r46-report-typing.jpg` |
+| L14 members search | **Fixed** | Results filter as you type ("1 member matches 'Alfie'"). `small/r19-members-live-search.jpg` |
+| L15 night page repeats | **Partly** | The panel no longer repeats "Open the event chat", but the cover aside still says "You're going" above the "You're going." panel. |
+| L16 placeholder tiles | **Not rechecked** | This depends on data. |
+
+### New problems found on the recheck
+
+**Medium**
+1. **N1. The member page sometimes loads wider than the phone screen.**
+   - Where: `/members/<id>` (Alfie E2E), closed portrait.
+   - Twice (after a tap from `/members`, and in a fresh tab) the page was about 25 pt wider than the screen:
+     - The header name sat about 25 pt further right than on other pages.
+     - A sideways swipe slid the page left, cutting off the logo, the photo and the start of every line.
+     - The report dialog was cut on the right.
+   - It went away after the report dialog had been opened and closed.
+   - `/members` and `/profile` don't do it.
+   - Evidence: `small/r37-member-page-sideways.jpg`, `small/r39-member-top.jpg`, `small/r43-member-fresh.jpg`, `small/r44-report-dialog.jpg`; normal again in `small/r47-member-pan-again.jpg`.
+   - Suggest: find the widest element with Safari Web Inspector on the device. Suspects are the cover band and `ReportButton` (a dialog sized with `100vw`, and the new `.body { margin: 0 -6px }`).
+2. **N2. In landscape the menu cuts off Sign out without a cue.**
+   - The menu is capped at `100svh - 90px`, which is right. But on a 466 pt tall screen it ends at "Profile and settings", and nothing shows there is more.
+   - Suggest: a fade at the bottom edge, or move Sign out above the divider in landscape (`NavBar.module.css:197-200`).
+
+**Low**
+3. **N3. Wide chat shows "+" and the camera and location icons together.** In open posture the composer has "+", camera and pin side by side; "+" should only replace them on narrow screens. The sidebar is also narrower now, so the Active / Unread / Archived chips wrap onto two lines. Evidence: `small/r53-open-chat-menu.jpg` (composer row under the sheet).
+4. **N4. The report note is out of sight until you type.** With the keyboard up, the dialog body scrolls to the top ("Harassment or bullying"). The note box you just tapped stays hidden until the first letter. Scroll the focused field into view on `focus` in `ReportButton.js`.
+5. **N5. The message sheet hides which message it's for.** The bottom sheet covers the bottom of the thread, including the message it acts on, and has no title. Add a one-line quote ("E2E after unblock") at the top of the sheet.
+6. **N6. "Not now" drops to its own line on "Before you come".** The new `min-width: 11.5em` on Count me in leaves no room beside it at 382 pt. It's static now, not a jump. `small/r27-before-you-come.jpg`
+7. **N7. Selecting a photo makes the grid jump.** "To save several, tick the circle on each photo." disappears on the first tick, so the grid moves up one line. Keep the line, or reserve its height. `small/r30-photos-grid.jpg` against `small/r35-selected.jpg`
+8. **N8. Internal words.**
+   - "Count me in is on the cover while places last" (`small/r29-given-back.jpg`): members don't know what "the cover" is. Use "at the top of the page".
+   - The "+" menu in chat opens two unlabelled icons (`small/r26-plus-menu.jpg`). Add "Photo" and "Location" labels.
+9. **N9. Your own name differs by screen.** The nav greets B as "Bert" (preferred name), while the profile says "Members see you as Bertie E2E" and "Who's coming" shows "Bertie".
+   - Nothing on the profile shows or edits "Bert", which looks like it was set during another reviewer's run.
+   - Either show the preferred name under "Your name on the site", or use the shown name in the nav.
+
+### Changed and put back on the recheck (test member B only)
+- **Place at "E2E test event (ignore)":** counted in (no note), then given back. A guest view afterwards shows "No one has said they're coming yet."
+- **Report dialog:** I typed "Test" in the note, then pressed Cancel. Nothing was sent.
+- **Other things opened and cancelled:**
+  - the phone "Add" form;
+  - Change password;
+  - Delete your account ("Keep my account");
+  - the message menus and the delete dialog;
+  - Edit photo and bio (the bio wasn't changed).
+- **Photo selection:** one photo selected, then cleared.
+- **Sign-up:** not submitted. It was left at step 2 with dummy data.
+
+**Device state at the end:**
+- Safari signed out.
+- Hinge open at 180°, portrait (669×951).
+- The simulator clipboard holds "you'd".
+- The localhost tab was closed, and the temporary page and its server are gone.

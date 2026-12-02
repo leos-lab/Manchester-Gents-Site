@@ -99,7 +99,8 @@ export default async function EventsPage() {
         {moment ? (
           <MomentCover moment={moment} cover={cover} seed={event.id} top={<NavBar />} />
         ) : (
-          <Cover seed="whats-on" top={<NavBar />} style={{ zIndex: 2 }}>
+          // No night announced: a shorter cover, so the list of nights starts on the first screen.
+          <Cover seed="whats-on" size="short" top={<NavBar />} style={{ zIndex: 2 }}>
             <NightSentence sub="Members hear first when the next night is announced. Until then, here’s every night so far.">
               The next night is on its way.
             </NightSentence>

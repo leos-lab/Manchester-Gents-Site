@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Field from '@/components/ui/Field';
 import Button from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import { call } from './request';
 import a from './admin.module.css';
-import styles from './GuestList.module.css';
+import dialogStyles from '@/components/ui/ConfirmDialog.module.css';
 import { friendlyError } from '@/lib/friendlyError';
 
 // Make placeholder profiles for gents known from Instagram who haven't joined
@@ -18,9 +18,17 @@ export default function PlaceholderForm() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
+  const ref = useRef(null);
+  const titleId = useId();
+
+  // A dialog over the page, so opening it doesn't push the members list down.
+  useEffect(() => {
+    if (open && ref.current && !ref.current.open) ref.current.showModal();
+  }, [open]);
 
   // Back to the button that opened it.
   function close() {
+    ref.current?.close();
     setOpen(false);
     setTimeout(() => document.getElementById('add-profiles')?.focus(), 0);
   }
@@ -59,15 +67,20 @@ export default function PlaceholderForm() {
     }
   }
 
-  if (!open) {
-    return (
-      <Button id="add-profiles" variant="ghost" onClick={() => setOpen(true)} aria-expanded={false}>
+  const dialog = open ? (
+    <dialog
+      ref={ref}
+      className={dialogStyles.dialog}
+      style={{ width: 'min(520px, calc(100vw - 32px))', maxWidth: 'none', textAlign: 'left' }}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <h2 id={titleId} style={{ margin: '0 0 14px', fontSize: 19, fontWeight: 600 }}>
         Add profiles for people not signed up yet
-      </Button>
-    );
-  }
-  return (
-    <div className={styles.panel} style={{ flexBasis: '100%' }}>
+      </h2>
       <Field
         as="textarea"
         label="Gents to add"
@@ -85,6 +98,15 @@ export default function PlaceholderForm() {
         </Button>
         <TextLink onClick={close}>Close</TextLink>
       </div>
-    </div>
+    </dialog>
+  ) : null;
+
+  return (
+    <>
+      <Button id="add-profiles" variant="ghost" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        Add profiles for people not signed up yet
+      </Button>
+      {dialog}
+    </>
   );
 }

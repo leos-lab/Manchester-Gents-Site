@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import Section from '@/components/ui/Section';
 import FormMessage from '@/components/ui/FormMessage';
 import { termsChecklist } from '@/lib/consentContent';
-import { numberWords } from '@/lib/tonight';
 import styles from './profile.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
@@ -32,7 +31,8 @@ export default function CommunityTerms({ user }) {
   const signedOn = formatDate(user.termsSignedAt || user.consentUpdatedAt);
   const allTicked = termsChecklist.every((term) => ticked[term.key]);
   const names = termsChecklist.map((term) => term.title.toLowerCase());
-  const intro = `The ${numberWords(termsChecklist.length)} things every member agrees to: ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}.`;
+  // No count: sign-up shows one more tick (18 or over), so a number would disagree.
+  const intro = `What every member agrees to: ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}.`;
 
   const agree = async () => {
     setSaving(true);

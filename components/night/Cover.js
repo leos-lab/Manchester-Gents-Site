@@ -23,6 +23,19 @@ const SIZES = new Set(['hero', 'short', 'band', 'thumb']);
 // aside    the right-hand column (stacks under the words on a phone)
 // stackAside  stack it under the words below 1100px too (beside the admin sidebar)
 // children the words, bottom left
+// A thumbnail asks Pinstripe for its small version (v=thumb, about 20 KB)
+// rather than the page-width one.
+function thumbCover(cover) {
+  if (!cover?.url || cover.srcSet || !/\/api\/photos\/[^/]+\/file\b/.test(cover.url)) return cover;
+  try {
+    const url = new URL(cover.url);
+    url.searchParams.set('v', 'thumb');
+    return { ...cover, url: url.toString() };
+  } catch {
+    return cover;
+  }
+}
+
 export default function Cover({
   cover = null,
   seed,
@@ -43,7 +56,7 @@ export default function Cover({
   if (kind === 'thumb') {
     return (
       <span className={[styles.thumb, className].filter(Boolean).join(' ')} style={style} {...rest}>
-        <CoverImage cover={cover} seed={seed} alt={alt} crop="wide" sizes="160px" />
+        <CoverImage cover={thumbCover(cover)} seed={seed} alt={alt} crop="wide" sizes="160px" />
       </span>
     );
   }

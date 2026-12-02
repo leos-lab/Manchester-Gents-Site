@@ -93,6 +93,14 @@ function RoomThumb({ room, cover, size = 46 }) {
   );
 }
 
+// A message in one short line, for the menu sheet and the remove confirmation.
+function quoteOf(m) {
+  if (m.kind === 'IMAGE') return 'a photo';
+  if (m.kind === 'LOCATION') return 'a location';
+  const text = String(m.body || '').replace(/\s+/g, ' ').trim();
+  return text.length > 80 ? `${text.slice(0, 79)}…` : text;
+}
+
 function preview(room) {
   const body = room.lastBody?.trim();
   if (room.lastKind === 'ANNOUNCEMENT') return body ? `Announcement: ${body}` : 'Announcement';
@@ -758,6 +766,14 @@ export default function ChatApp({ me, initialOpen }) {
             key={open.roomId}
             client={clientRef.current}
             room={open}
+            title={openTitle}
+            thumb={
+              <RoomThumb
+                room={{ ...(openRoomInfo || {}), id: open.roomId, kind: open.kind, eventId: openEventId, photoUrl: open.photoUrl, title: openTitle }}
+                cover={openCover}
+                size={96}
+              />
+            }
             me={me}
             onClose={() => setPanel(null)}
             onLeft={() => {
@@ -956,6 +972,10 @@ export default function ChatApp({ me, initialOpen }) {
                                 </svg>
                               </summary>
                               <div>
+                                {/* On a phone the menu is a sheet over the thread: say which message it's for. */}
+                                <p className={styles.menuQuote}>
+                                  {mine ? 'Your message' : m.sender?.name || 'Message'}: {quoteOf(m) || 'a message'}
+                                </p>
                                 {!mine && m.sender ? (
                                   <>
                                     <button
@@ -989,7 +1009,14 @@ export default function ChatApp({ me, initialOpen }) {
                                         { messageId: m.id },
                                         mine
                                           ? { title: 'Delete this message for everyone?', action: 'Delete', danger: true }
-                                          : { title: 'Remove this message for everyone?', action: 'Remove', danger: true },
+                                          : {
+                                              title: `Remove ${m.sender?.name ? `${m.sender.name}’s` : 'this'} message?`,
+                                              body: `It’s taken out of ${openTitle} for everyone in the chat, and can’t be put back.${
+                                                quoteOf(m) ? ` “${quoteOf(m)}”` : ''
+                                              }`,
+                                              action: 'Remove it',
+                                              danger: true
+                                            },
                                         e
                                       )
                                     }
@@ -1063,6 +1090,7 @@ export default function ChatApp({ me, initialOpen }) {
                     title="Send a photo"
                   >
                     <CameraIcon />
+                    <span className={styles.attachLabel}>Photo</span>
                   </button>
                   {open.kind === 'DIRECT' ? (
                     <button
@@ -1077,6 +1105,7 @@ export default function ChatApp({ me, initialOpen }) {
                       title="Share your location"
                     >
                       <PinIcon />
+                      <span className={styles.attachLabel}>Location</span>
                     </button>
                   ) : null}
                   </div>
