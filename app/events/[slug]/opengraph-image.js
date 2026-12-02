@@ -24,6 +24,8 @@ export default async function Image({ params } = {}) {
       where: { slug },
       select: {
         id: true,
+        slug: true,
+        galleryUrl: true,
         title: true,
         subtitle: true,
         startTime: true,
