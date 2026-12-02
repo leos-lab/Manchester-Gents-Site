@@ -397,3 +397,68 @@ I rechecked every finding on dev in a new built-in browser tab of my own, signed
 - **N9. Messages with a test night chosen** still allow "Every member" (135 real members) with the test night attached as the subject. Consider disabling member-wide audiences for test nights too, as was done for "haven't replied".
 
 **Recheck summary:** of the 8 high findings, 6 are fixed and 2 are partly fixed (H3 reports from test runs still alert every admin; H4 no longer errors but the card has no cover). Of the 20 medium findings, 16 are fixed and 4 are partly fixed (M5, M9, M10, M12). Most low items are fixed. The fixes brought in one clear regression, Chat info at 1024 and 768 (N1), plus a few copy and layout nits.
+
+---
+
+## 5. Recheck 2 (commits 1c96a9c, a72165b, 8682153; 2 December 2026)
+
+I rechecked everything that section 4 left partly fixed or open, plus N1–N9. I used a new built-in browser tab of my own, signed in as Leo, at 1440×900, 1024×768 and 768×1024. The rules were the same as before.
+
+**Screenshots:** `/Volumes/claude/claude-501/-Users-leoleung--claude-spares-spare-ANNAy0/1d079569-6a51-460f-a809-20d58fadf0a0/scratchpad/review3/web-desktop/recheck2/` (`s01`–`s12`).
+
+**Starting state:** this pass started after a usage-limit stop. Nothing of mine was left half-done: Leo wasn't on the e2e night, the guest list held no test member of mine, and Bertie's "Goes by" was empty.
+
+**Changes made and undone:**
+1. **Admin test member (Archie E2E):** added to the e2e night's guest list, ticked on the door, unticked (back to "0 of 2 here"), then removed (confirmed).
+2. **Leo on the e2e night:** counted in (Count me in → You're going), then Give your place back → Give it back. He is off the list.
+3. **Nothing else:** no message, reminder, report or deletion was sent. Every confirmation was opened and cancelled with writes blocked.
+
+**Other reviewers:** Bertie E2E was on the e2e night throughout. That was another reviewer's sign-up; I left it alone.
+
+### Status
+
+| ID | Status | Evidence |
+|---|---|---|
+| **N1** Chat info at 768 and 1024 | **Fixed** | At 768 and 1024, Info now *replaces* the conversation, with "Back to the chat" (`s02`, `s04`). Escape closes it, returns focus to Info, and keeps the conversation's scroll position (`s03`). At 1440 it is still a side column next to a full-width conversation (`s05`). Small leftover: after clicking "Back to the chat", focus lands on `<body>`, not on Info (Escape does return it to Info). |
+| N2 / H4 Share card without its cover | **Fixed** | `/events/2026autumn/opengraph-image` is now a 1.2 MB PNG with the featured gallery photo behind the title, and it shows in Sharing (`s06`). Nights with no photos or no featured photo still get the plain card (2026 Summer, Winter). Drawing the autumn card takes about 2 seconds. |
+| H3 Test-run reports alert every admin | **Partly** | Reports about a photo or group chat on a test night no longer push. Two of the e2e reports still alert every admin: <br>• `e2e/hardening.e2e.test.mjs:119` reports **member** B, with no `eventId`. `app/api/v1/reports/route.js` only skips test *nights*, not test *members*. <br>• Chat **message** reports go through the chat server (`chat-server/src/hub.js:424-446`), which has no test check. That chat server isn't deployed yet anyway. <br>No new e2e report reached Leo's notifications during this pass, so this comes from reading the code, not from a live push. |
+| M5 Cover sentences | **Fixed** | Plan a night, Details, the cover panel and the overview all say "Until you choose one, it uses the club's home page photo." (`s12`). |
+| M9 Focus after inline actions | **Fixed** (one small gap) | Fixed: Give your place back (focus to Keep my place), Give it back (to "You've given your place back."), and the upload prompt's Cancel and Escape (to Add your photos). The crop dialog's Cancel returns focus to the "Choose a different photo" file input, not to "Adjust the crop". That's acceptable, but pressing Enter there opens the file picker. |
+| M10 Covers appear late | **Fixed** | At 768 the 2026 Spring and Autumn heroes were showing in the first screenshot after navigating (`s10`). The admin photos list thumbnails show too. |
+| M12 Chat (remaining parts) | **Fixed** | Covered by N1. |
+| L Count me in blank hero frame | **Still open** | The first frame after Count me in still shows an empty hero while the page scrolls to Before you come (`s09`). |
+| L /events at 1024 | **Fixed** | The hero is shorter, and the night strip is in the first screen (`s11`). |
+| L "Test site: this will notify real members." | **Still open** | Shown above a guest list holding only Bertie E2E and Archie E2E. `GuestList.js:163` shows it whenever anyone is confirmed, whether or not they're a test member. |
+| L Admin members: sticky header, dates, Add profiles panel | **Fixed** | The header row stays at the top while scrolling 176 rows (`s08`). Dates are consistent ("1 December", "Agreed 1 December"). Add profiles is a dialog that takes focus and closes on Escape, with focus back on its button, and nothing shifts (`s07`). |
+| N3 "Published, and N are going" | **Still open** | Details still reads "Published, and 1 is going." |
+| N4 "event chat" | **Fixed** | "Open the night's chat", "You're in the night's chat". |
+| N5 Give your place back | **Fixed** | No scroll jump. The heading is now "You've given your place back." |
+| N6 Admin remove-message confirmation | **Fixed** | "Remove Alfie E2E's message? It's taken out of E2E test event (ignore) for everyone in the chat, and can't be put back.", followed by the message text, then Cancel and Remove it. Cancelled. |
+| N7 Chat filter chips wrap | **Fixed** | Active, Unread and Archived 12 sit on one line at 768 and 1024 (`s01`). |
+| N8 Community chat info | **Fixed** | The title is "Community chat", with the club logo as the picture. |
+| N9 "Every member" with a test night | **Fixed** | With the test night chosen, "Every member" is disabled ("Not with a test night chosen: choose "No night" for club news"), and so is "haven't replied". "Everyone going" is the default. |
+
+### New problems found in this pass
+
+All low:
+
+- **R1. Messages with the test night chosen** still lists the "Haven't replied to E2E test event (ignore)" table, with a **Remind** link for each of 134 real members. Each one asks before sending, but that table should be hidden for test nights, like the audience option above it.
+- **R2. The door list** heading now says "Tick a name as each gent arrives", but each ticked row still says "Arrived. Tap to undo."
+- **R3. While the "Give your place back?" confirmation is open**, the original "Give your place back" button stays visible under "Keep my place" and "Give it back". Hide it while the question is showing.
+
+### Summary
+
+Almost everything from section 4 is now fixed:
+- N1, the chat info regression, is properly fixed at 768 and 1024, and 1440 is unchanged.
+- Share cards have their photo back.
+- Focus handling, cover loading and the admin members table are fixed.
+- The copy is consistent.
+
+**Still open:**
+- H3 for member reports and chat-message reports from test runs (in the code).
+- The blank hero frame after Count me in.
+- The guest list's test-site line showing for test members only.
+- "Published, and 1 is going."
+- Three new small items: R1–R3.
+
+My tab was reset to desktop and closed.

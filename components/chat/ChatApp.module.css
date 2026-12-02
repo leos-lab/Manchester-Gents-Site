@@ -1226,8 +1226,17 @@ a.convWho:focus-visible {
     grid-template-columns: 280px minmax(0, 1fr);
   }
 
+  /* One left edge in the narrower list: heading, search, chips and rooms. */
   .sidebar .chips {
     padding: 0 14px 10px;
+  }
+
+  .searchRow {
+    padding: 0 14px 8px;
+  }
+
+  .sidebarHead {
+    padding: 0 14px 14px;
   }
 
   .sidebar .chips > button {

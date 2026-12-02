@@ -300,6 +300,12 @@ export default function ChatApp({ me, initialOpen }) {
     const fit = () => {
       root.style.setProperty('--chat-top', `${vv.offsetTop}px`);
       root.style.setProperty('--chat-height', `${vv.height}px`);
+      // The keyboard is up (the visible part is much shorter than the page,
+      // and not because of zooming): the site nav steps aside so more of the
+      // conversation shows (app/chat/page.module.css).
+      const keyboard = vv.scale < 1.05 && window.innerHeight - vv.height > 150;
+      if (keyboard) root.dataset.chatKeyboard = 'true';
+      else delete root.dataset.chatKeyboard;
     };
     fit();
     vv.addEventListener('resize', fit);
@@ -309,6 +315,7 @@ export default function ChatApp({ me, initialOpen }) {
       vv.removeEventListener('scroll', fit);
       root.style.removeProperty('--chat-top');
       root.style.removeProperty('--chat-height');
+      delete root.dataset.chatKeyboard;
     };
   }, []);
 

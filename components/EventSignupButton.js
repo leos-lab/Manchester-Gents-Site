@@ -14,6 +14,7 @@ import { buttonClass } from '@/components/ui/Button';
 import SectionHeading from '@/components/ui/SectionHeading';
 import TextLink from '@/components/ui/TextLink';
 import { friendlyError } from '@/lib/friendlyError';
+import { flushSync } from 'react-dom';
 
 // Saying you're coming, on a night's page (the panel at #rsvp under the
 // cover). One name all the way through, as in the app: "Count me in" on the
@@ -69,9 +70,24 @@ export default function EventSignupButton({
     const check = () => {
       if (window.location.hash === '#rsvp') setExpanded(true);
     };
+    // The cover's Count me in: open the panel first, then scroll once. Left
+    // to the browser, the link jumps to the still-empty panel and the page
+    // scrolls again when it opens, with a frame of bare cover in between.
+    const onClick = (e) => {
+      const link = e.target?.closest?.('a[href="#rsvp"]');
+      if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (window.location.hash !== '#rsvp') window.history.pushState(null, '', '#rsvp');
+      flushSync(() => setExpanded(true));
+      document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
+    };
     check();
     window.addEventListener('hashchange', check);
-    return () => window.removeEventListener('hashchange', check);
+    document.addEventListener('click', onClick);
+    return () => {
+      window.removeEventListener('hashchange', check);
+      document.removeEventListener('click', onClick);
+    };
   }, []);
 
   useEffect(() => {
@@ -208,15 +224,21 @@ export default function EventSignupButton({
     }
   };
 
+  // While the question is up, the button that asked it steps aside (it would
+  // otherwise sit under the dialog's own Keep my place / Give it back).
+  const [asking, setAsking] = useState(false);
   const askToGiveBack = async () => {
     if (isCancelling) return;
+    setAsking(true);
     const ok = await confirm({
       title: 'Give your place back?',
       body: 'Someone on the waiting list can have it, and you’ll also leave the night’s chat.',
       cancel: 'Keep my place',
       action: 'Give it back'
     });
+    setAsking(false);
     if (ok) handleCancel();
+    else requestAnimationFrame(() => giveBackRef.current?.focus());
   };
 
   // Gives a place back, or leaves the waiting list (the same request).
@@ -279,6 +301,7 @@ export default function EventSignupButton({
               ref={giveBackRef}
               className={buttonClass({ variant: 'line', size: 'sm' })}
               aria-disabled={isCancelling || undefined}
+              style={asking ? { visibility: 'hidden' } : undefined}
               onClick={askToGiveBack}
             >
               {isCancelling ? 'Giving it back…' : 'Give your place back'}

@@ -244,11 +244,17 @@
   }
 
   .portraitColumn {
-    width: min(180px, 48vw);
+    /* % of the column, not vw: nothing here should depend on the window. */
+    width: min(180px, 48%);
   }
 
+  /* A fixed size on phones (no vw, no balancing), so Safari's first layout,
+     before Thelorin arrives, can't come out wider than the screen. */
   .name {
     margin: 20px 0 8px;
+    font-size: 3.5rem;
+    text-wrap: wrap;
+    max-width: 100%;
   }
 
   .bio {

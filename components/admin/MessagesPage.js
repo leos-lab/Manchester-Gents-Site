@@ -69,7 +69,8 @@ export default async function MessagesPage({ preset = {} }) {
   const night = nights.find((n) => n.id === nightId) || null;
   let notReplied = [];
   let lastReminder = null;
-  if (night) {
+  // A test night never lists (or reminds) the real members who haven't replied.
+  if (night && !night.isTest) {
     const [people, reminder] = await Promise.all([
       prisma.user.findMany({
         where: notRepliedWhere(night.id),
@@ -129,7 +130,12 @@ export default async function MessagesPage({ preset = {} }) {
       />
 
       <div className={styles.lower}>
-        {night ? (
+        {night?.isTest ? (
+          <section>
+            <SectionHeading>Haven’t replied</SectionHeading>
+            <EmptyState>{night.title} is a test night, so there’s nobody to remind: members aren’t asked about it.</EmptyState>
+          </section>
+        ) : night ? (
           <section>
             <SectionHeading
               sub={`${notReplied.length} ${notReplied.length === 1 ? 'member' : 'members'}${lastReminder ? `. Reminders last went out on ${shortDate(lastReminder, now)}` : '. No reminders sent yet'}.`}

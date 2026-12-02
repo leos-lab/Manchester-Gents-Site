@@ -11,3 +11,10 @@
   display: flex;
   flex-direction: column;
 }
+
+/* Typing on a phone (ChatApp sets data-chat-keyboard while the keyboard is
+   up): the site nav goes, leaving the chat's own header (back, name, Mute)
+   and more of the conversation above the keyboard. */
+:global(html[data-chat-keyboard]) .page > :first-child {
+  display: none;
+}

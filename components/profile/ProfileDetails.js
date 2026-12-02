@@ -21,7 +21,8 @@ import ProfileForm from '../ProfileForm';
 // form and PATCH /api/profile). Email and Instagram can't be changed here.
 export default function ProfileDetails({ user }) {
   const [editing, setEditing] = useState(null); // 'name' | 'phone' | 'contact' | 'photo' | null
-  const [status, setStatus] = useState(null);
+  // The detail just saved: "Saved." shows on its own row, not at the foot.
+  const [savedGroup, setSavedGroup] = useState(null);
   const returnTo = useRef(null);
   const openRef = useRef(null);
   // Opening a detail moves focus to its first field.
@@ -40,7 +41,7 @@ export default function ProfileDetails({ user }) {
       tone="gold"
       onClick={(event) => {
         returnTo.current = event.currentTarget;
-        setStatus(null);
+        setSavedGroup(null);
         setEditing(group);
       }}
       aria-label={`${label} ${group === 'photo' ? 'your reference photo' : `your ${group === 'contact' ? 'other way to reach you' : group}`}`}
@@ -49,8 +50,8 @@ export default function ProfileDetails({ user }) {
     </TextLink>
   );
   const close = ({ saved }) => {
+    setSavedGroup(saved ? editing : null);
     setEditing(null);
-    setStatus(saved ? 'Saved.' : null);
     requestAnimationFrame(() => returnTo.current?.focus?.());
   };
   const form = (group) =>
@@ -58,6 +59,8 @@ export default function ProfileDetails({ user }) {
       <div ref={openRef}>
         <ProfileForm user={user} only={group} onDone={close} />
       </div>
+    ) : savedGroup === group ? (
+      <FormMessage>Saved.</FormMessage>
     ) : null;
 
   return (
@@ -97,7 +100,6 @@ export default function ProfileDetails({ user }) {
           }
         ]}
       />
-      <FormMessage>{status}</FormMessage>
     </Section>
     </>
   );

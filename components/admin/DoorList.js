@@ -117,7 +117,7 @@ export default function DoorList({ eventId, eventTitle, rows: initialRows, membe
                   </span>
                 </span>
                 <span className={styles.tick} aria-hidden="true" />
-                <span className={a.srOnly}>{inside ? 'Arrived. Tap to undo.' : 'Not here yet.'}</span>
+                <span className={a.srOnly}>{inside ? 'Arrived. Tick again to undo.' : 'Not here yet.'}</span>
               </button>
             </li>
           );

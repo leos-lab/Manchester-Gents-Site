@@ -391,3 +391,52 @@ The copy item Leo needs to decide is "Monthly nights out across Manchester" on s
 - Hinge open at 180°, portrait (669×951).
 - The simulator clipboard holds "you'd".
 - The localhost tab was closed, and the temporary page and its server are gone.
+
+---
+
+## Recheck 2 after 1c96a9c, a72165b, 8682153 (2 December 2026, about 02:40–02:51)
+
+**How it was rechecked**
+- Same device and rules: MG Review Duo 3, Safari, test member B only.
+- Covered: closed portrait, closed landscape, open landscape, and open portrait at the end.
+- The password reached the simulator through a temporary page on 127.0.0.1. It was deleted and its server stopped straight away (the port then refused connections), and its tab was closed. The Mac clipboard wasn't touched.
+- I sent no messages and didn't run the reinstalled dev app.
+
+**Evidence** is in `/Volumes/claude/claude-501/-Users-leoleung--claude-spares-spare-ANNAy0/1d079569-6a51-460f-a809-20d58fadf0a0/scratchpad/review3/web-mobile/recheck2/` (`qNN-*.png`, `small/qNN-*.jpg`).
+
+**Before starting:** nothing was left half-changed from Recheck 1. The temporary page and server were gone. Safari was signed out. The bio was unchanged. The guest view of the test night said "No one has said they're coming yet."
+
+| ID | Status | What I saw |
+|---|---|---|
+| N1 member page wider than the screen | **Still open** | It reproduced on both loads of `/members/<Alfie>` (from the members search):<br>• The header name ends about 25 pt further right than on other pages, and the cover band runs under Safari's side rail.<br>• A sideways swipe slides the page and cuts the logo and the start of every line.<br>• The report dialog is cut on the right.<br>After the report dialog is opened and closed, the page is the right width again. So something is sized wrongly on first layout and corrected by a resize; the new `.profile { overflow-x: clip }` doesn't reach it, because the nav and cover band shift too.<br>`/dashboard`, `/members` and `/profile` are fine.<br>Evidence: `small/q01-member-load1.jpg`, `small/q02-member-sideways.jpg`, `small/q19-member-load2.jpg`, `small/q20-report-dialog.jpg`. |
+| N9 nav name after a profile change | **Fixed** | I changed the first name to "Bertiex" under Private details → Change, and the nav said "Bertiex" straight away, with no new sign-in. I put it back to "Bertie" and saved. The nav now says "Bertie", as the profile does. `small/q08-name-saved.jpg`, `small/q09-nav-after-change.jpg`, `small/q10-name-restored.jpg` |
+| M4 / N2 landscape menu | **Fixed** | The menu ends in a soft gold shade where it scrolls, which hints there's more below Profile and settings. `small/q15-landscape-menu.jpg` |
+| M6 chat composer | **Partly** | "+" now opens labelled "Photo" and "Location" buttons. With the keyboard up on the phone, still only about one line of messages shows (`small/q14-dm-keyboard.jpg`), because the site nav and chat header together take about 160 pt. Refocusing after Send wasn't tried, because I sent no messages. |
+| M7 "Monthly nights out across Manchester" | **Still open** | Unchanged (`lib/authNight.js:66`). This needs Leo's wording. |
+| L2 sign-in greeting | **Partly** | The reason line shows ("Sign in to see the photos from 2026 Autumn Event."), but the big "Good to see you again." is unchanged. |
+| L6 "five things" | **Fixed** | Now "What every member agrees to: …" with no number. `small/q11-profile-terms.jpg` |
+| L9 "MCR Gents app" | **Still open** | `/delete-account` still says "In the MCR Gents app". The store-name decision is pending. |
+| L15 night page repeats | **Fixed** | The cover aside now says "1 going / Including you", and the panel says "You're going." once. `small/q04-e2e-member.jpg`, `small/q05-e2e-going-panel.jpg` |
+| N3 wide chat | **Fixed** | Open posture: camera and location only, with no "+". The Active / Unread / Archived chips fit on one line. `small/q16-open-chat.jpg` |
+| N4 report note out of sight | **Fixed** | Tapping the note brings it into view above the keyboard, with Cancel / Send report under it. `small/q21-report-note-focus.jpg` |
+| N5 sheet hides its message | **Fixed** | The sheet starts with "Alfie E2E: E2E after unblock". `small/q13-msg-sheet.jpg` |
+| N6 "Not now" wraps | **Fixed in code, not seen** | Below 480 px the button has no minimum width and says "Adding you…" while it works (`EventSignupButton.module.css`). I couldn't open "Before you come" because B was already going (see below). |
+| N7 grid jump on select | **Fixed** | The hint line stays, so the grid doesn't move. `small/q17-photos-before.jpg`, `small/q18-photos-selected.jpg` |
+| N8 internal words | **Fixed** | "Count me in is at the top of the page" (`EventSignupButton.js:347-348`). Chat "+" items are labelled (`small/q12-plus-menu.jpg`). |
+
+**New, Low**
+- **"Saved." is far from the field.** After saving a name under Private details, "Saved." appears at the foot of the section, below Reference photo, a screen away from the Name row on a phone (`small/q08-name-saved.jpg`). Show it next to the row that was saved.
+- **The chips sit outside the sidebar's gutter.** In open posture, the Active chip starts a few points left of the search field's edge (`small/q16-open-chat.jpg`).
+
+**Something to know: B's place at the test night.**
+- Between about 02:40 (guest view: "No one has said they're coming yet") and 02:45, test member B got a place at "E2E test event (ignore)". The page now says "1 going / Including you".
+- I didn't press Count me in in this run, so it was done elsewhere: the automated tests, or another session using B.
+- I've left it as it is rather than undo someone else's step. A Give your place back on B clears it if it isn't wanted.
+
+**Changed and put back on this run (test member B only)**
+- First name "Bertie" → "Bertiex" → "Bertie" (saved both times, checked on the profile and in the nav).
+- One photo selected, then cleared.
+- Report dialog opened and cancelled; nothing typed or sent.
+- Message sheet and the "+" menu opened and closed.
+
+**Device state at the end:** Safari signed out, hinge open at 180°, portrait (669×951). The simulator clipboard holds "Relaxed".
