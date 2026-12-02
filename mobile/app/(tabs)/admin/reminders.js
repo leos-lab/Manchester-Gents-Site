@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
+import { testNightIds } from '../../../src/lib/testNights';
 import { dayLabel, lines } from '../../../src/components/admin/overview';
 import { firstName } from '../../../src/lib/format';
 import { TestSiteNote } from '../../../src/components/admin/testSite';
@@ -15,7 +16,19 @@ import { colors, radius, shadows, space, type } from '../../../src/theme';
 // A reminder to people who haven't replied about the next night. It's sent
 // to the phones of members with the app, and by email to everyone else.
 export default function AdminReminders() {
-  const { data, refreshing, refresh } = useLoader(() => api.admin.reminders());
+  const { data, refreshing, refresh } = useLoader(async () => {
+    const [reminders, testIds] = await Promise.all([
+      api.admin.reminders(),
+      api
+        .events('upcoming')
+        .then(testNightIds)
+        .catch(() => new Set())
+    ]);
+    // A test night is never what reminders are about (src/lib/testNights.js);
+    // the server skips them too, this covers a server that doesn't yet.
+    const isTest = Boolean(reminders.event && (reminders.event.isTest || testIds.has(reminders.event.id)));
+    return { ...reminders, testNight: isTest ? reminders.event : null, event: isTest ? null : reminders.event };
+  });
   const [sent, setSent] = useState({});
   const [q, setQ] = useState('');
   const keyboard = useKeyboardDone();
@@ -55,8 +68,18 @@ export default function AdminReminders() {
       keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
-      <Content style={styles.content}>
-        {data && !data.event ? <EmptyState symbol="calendar" title="No night coming up" message="Publish the next night to send reminders." /> : null}
+      <Content style={styles.content} align="leading">
+        {data && !data.event ? (
+          <EmptyState
+            symbol="calendar"
+            title="No night coming up"
+            message={
+              data.testNight
+                ? `The next night is ${data.testNight.title}, a test night, so there’s no one to remind. Publish the next real night to send reminders.`
+                : 'Publish the next night to send reminders.'
+            }
+          />
+        ) : null}
         {data?.event ? (
           <>
             <Text style={styles.intro}>
@@ -72,6 +95,7 @@ export default function AdminReminders() {
                   placeholderTextColor={colors.textFaint}
                   value={q}
                   onChangeText={setQ}
+                  autoCapitalize="none"
                   autoCorrect={false}
                   clearButtonMode="while-editing"
                 />

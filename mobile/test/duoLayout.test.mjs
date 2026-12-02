@@ -130,3 +130,10 @@ test('a pushed item goes back beside its list once there is room', () => {
   assert.equal(shouldCollapseDetail({ split: true, focused: false, fromList: true, canGoBack: true }), false);
   assert.equal(shouldCollapseDetail({ split: true, focused: true, fromList: true, canGoBack: false }), false);
 });
+
+test('the largest text sizes get one column on the open Duo (round 3 F9)', () => {
+  const open = { width: 669, height: 951, left: 0, right: 0 };
+  assert.equal(canSplit({ ...open, fontScale: 1 }), true);
+  assert.equal(canSplit({ ...open, fontScale: 1.3 }), true);
+  assert.equal(canSplit({ ...open, fontScale: 3.1 }), false);
+});

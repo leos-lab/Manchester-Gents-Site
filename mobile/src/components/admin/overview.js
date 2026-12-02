@@ -109,7 +109,8 @@ export function nightLine(event, phase, counts, { lastReminder = null, now = new
 // The cover's buttons for the night at the top: one gold button, then a link.
 // Reminders only lead in the week of the night.
 export function nightActions(event, phase) {
-  const guests = { key: 'guests', label: 'Open the guest list', href: `/admin/event/${event.id}` };
+  // focus=guests: the night page opens scrolled to its guest list (M10).
+  const guests = { key: 'guests', label: 'Open the guest list', href: `/admin/event/${event.id}?focus=guests` };
   if (phase === 'tonight') return [{ key: 'door', label: 'Open the door list', href: `/admin/door?eventId=${event.id}` }, guests];
   if (phase === 'after') return [{ key: 'photos', label: 'Choose the photos', href: `/admin/photos?eventId=${event.id}` }, guests];
   if (phase === 'thisWeek') return [{ key: 'remind', label: 'Send reminders', href: '/admin/reminders' }, guests];
@@ -204,7 +205,8 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
     }
   }
 
-  const uncovered = events.filter((e) => e.published && new Date(e.startTime) > now && !e.coverImageUrl);
+  // Test nights are never a job: they don't lead, so their cover doesn't matter.
+  const uncovered = events.filter((e) => e.published && !e.isTest && new Date(e.startTime) > now && !e.coverImageUrl);
   for (const e of uncovered.slice(0, 2)) {
     const fallback = coverOf?.(e);
     const from =
@@ -235,7 +237,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
       key: 'new-members',
       text: `${countWords(total, { capital: true })} ${total === 1 ? 'gent' : 'gents'} joined this week${photoNote}.`,
       action: 'See who',
-      href: '/admin/members'
+      href: '/admin/members?filter=new'
     });
   }
 

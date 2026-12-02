@@ -2,7 +2,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
-import { messageTime } from '../src/lib/format';
+import { clockTime } from '../src/lib/format';
+import { notificationTitle } from '../src/lib/notificationWords';
 import { groupByDay } from '../src/lib/dayGroups';
 import { useTabHref } from '../src/lib/useNightActions';
 import { useGutter } from '../src/lib/layout';
@@ -10,9 +11,10 @@ import { EmptyState } from '../src/components/EmptyState';
 import { colors, radius, space, MAX_CONTENT_WIDTH, type } from '../src/theme';
 
 // The notification inbox: announcements, reminders, new events and (for
-// admins) RSVPs, sign-ups and reports. Opening it marks everything read; what
-// was unread stays under "New" while the screen is open, the rest is "Read".
-// Both are grouped under Today, Yesterday, weekdays and older headings.
+// admins) sign-ups, app requests and reports. Opening it marks everything
+// read; what was unread when it opened stays under "New" while the screen is
+// open, the rest is "Earlier". Both are grouped under Today, Yesterday,
+// weekdays and older headings, so each row shows only its time.
 export default function NotificationsScreen() {
   const router = useRouter();
   // What a notification opens stays in the tab the inbox is in (N10).
@@ -58,8 +60,8 @@ export default function NotificationsScreen() {
       ListHeaderComponent={
         <View style={styles.tabs} accessibilityRole="tablist">
           {[
-            ['new', newCount ? `Unread ${newCount}` : 'Unread'],
-            ['read', 'Read']
+            ['new', newCount ? `New ${newCount}` : 'New'],
+            ['read', 'Earlier']
           ].map(([key, label]) => (
             <Pressable
               key={key}
@@ -91,11 +93,13 @@ export default function NotificationsScreen() {
           style={({ pressed }) => [styles.row, pressed && item.path && styles.pressed]}
           accessibilityRole={item.path ? 'button' : 'text'}
         >
-          {!item.readAt ? <View style={styles.dot} accessibilityLabel="Unread" /> : <View style={styles.dotSpace} />}
+          {fresh.current.has(item.id) ? <View style={styles.dot} accessibilityLabel="New" /> : <View style={styles.dotSpace} />}
           <View style={styles.text}>
             <View style={styles.topLine}>
-              <Text style={[styles.title, !item.readAt && styles.unread]} numberOfLines={2}>{item.title}</Text>
-              <Text style={styles.time}>{messageTime(item.createdAt)}</Text>
+              <Text style={[styles.title, fresh.current.has(item.id) && styles.unread]} numberOfLines={2}>
+                {notificationTitle(item.title)}
+              </Text>
+              <Text style={styles.time}>{clockTime(item.createdAt)}</Text>
             </View>
             <Text style={styles.body}>{item.body}</Text>
           </View>
@@ -105,7 +109,9 @@ export default function NotificationsScreen() {
       ListEmptyComponent={
         items ? (
           tab === 'new' ? (
-            <EmptyState symbol="checkmark.circle" title="You’re all caught up" message="Earlier notifications are under Read." />
+            <EmptyState symbol="checkmark.circle" title="You’re all caught up" message="Notifications you’ve already seen are under Earlier." />
+          ) : newCount ? (
+            <EmptyState symbol="bell" title="Nothing earlier" message="Everything so far is under New. Once you’ve seen them, they move here." />
           ) : (
             <EmptyState symbol="bell" title="Nothing yet" message="Announcements, reminders and new nights will appear here." />
           )

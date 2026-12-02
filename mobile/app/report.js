@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { api } from '../src/lib/api';
 import { useChat } from '../src/context/ChatContext';
 import { useSheetPadding } from '../src/lib/layout';
-import { REPORT_REASONS, reportReason } from '../src/lib/report';
+import { reasonsFor, reportReason } from '../src/lib/report';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
@@ -74,7 +74,7 @@ export default function Report() {
         What’s wrong with {WHAT[kind] || 'it'}? The team reads every report within 24 hours.
       </ThemedText>
       <View style={styles.reasons} accessibilityRole="radiogroup">
-        {REPORT_REASONS.map((r) => {
+        {reasonsFor(kind).map((r) => {
           const on = reason === r;
           return (
             <Pressable

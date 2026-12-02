@@ -159,3 +159,25 @@ test('what a night without its own cover uses meanwhile (N3)', () => {
   assert.equal(todo[0].text, 'Burns Night doesn’t have a cover yet. Until you choose one, it uses the home page photo.');
   assert.match(comingUpLine(bare, NOW, { source: 'club' }), /Using the home page photo until you choose one\.$/);
 });
+
+// Round 3 (M10, M11, M14): links that land on what they name, and test nights.
+test('Open the guest list lands on the guest list; See who opens this week’s', () => {
+  const event = night();
+  assert.equal(nightActions(event, 'announced')[0].href, '/admin/event/n1?focus=guests');
+  const todo = needsYou({ newMembers: [{ memberSince: '2026-12-30T10:00:00Z' }], now: NOW });
+  assert.equal(todo.find((t) => t.key === 'new-members').href, '/admin/members?filter=new');
+});
+
+test('a test night never leads the overview or asks for a cover', async () => {
+  const { markTestNights, realNights, testNightIds } = await import('../src/lib/testNights.js');
+  const e2e = night({ id: 'e2e', title: 'E2E test event (ignore)', startTime: '2027-01-05T19:00:00Z', published: true, coverImageUrl: null });
+  const real = night({ id: 'real', startTime: '2027-01-16T19:00:00Z', published: true });
+  const ids = testNightIds({ events: [{ id: 'e2e', isTest: true }, { id: 'real', isTest: false }] });
+  const marked = markTestNights([e2e, real], ids);
+  assert.equal(marked[0].isTest, true);
+  assert.equal(marked[1].isTest, undefined);
+  assert.deepEqual(realNights(marked).map((e) => e.id), ['real']);
+  assert.equal(adminNight(marked, NOW)?.event.id, 'real');
+  assert.ok(!needsYou({ events: marked, now: NOW }).some((t) => t.key === 'cover-e2e'));
+  assert.deepEqual(markTestNights([real], new Set()), [real]);
+});

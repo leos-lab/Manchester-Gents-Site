@@ -99,7 +99,7 @@ export default function SignIn() {
             </ThemedText>
           ) : null}
           <Button title="Sign in" onPress={submit} loading={busy} />
-          <Button title="Forgot your password?" variant="ghost" onPress={() => router.push('/forgot-password')} />
+          <Button title="Forgot your password?" variant="ghost" onPress={() => router.push({ pathname: '/forgot-password', params: identifier.trim() ? { identifier: identifier.trim() } : {} })} />
           <ThemedText variant="subhead" tone="muted" style={styles.footer}>
             New here?{' '}
             <ThemedText variant="subhead" tone="gold" weight="600" onPress={() => router.replace('/register')} accessibilityRole="link">

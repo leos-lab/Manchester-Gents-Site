@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../Avatar';
 import { Button } from '../Button';
@@ -104,6 +104,10 @@ export const COVER_SIDE_BY_SIDE = 320 + 240 + 40 + 80;
 //   children       the sentence, sub line and buttons
 export function NightCover({ event, cover, height, width, aside, credit, children, topInset = 0 }) {
   const insets = useSafeAreaInsets();
+  // At large text sizes the credit goes under the buttons, in the flow, so
+  // it can't be drawn over them (F9).
+  const { fontScale } = useWindowDimensions();
+  const creditInFlow = fontScale > 1.3;
   const usable = width - insets.left - insets.right;
   const wide = usable >= COVER_SIDE_BY_SIDE;
   const picture = coverOf(event, cover);
@@ -112,7 +116,7 @@ export function NightCover({ event, cover, height, width, aside, credit, childre
   return (
     <View style={[styles.cover, { minHeight: height }]}>
       <CoverImage cover={picture} seed={event?.id || event?.title} tall={!wide} side={usable >= WIDE_COVER} />
-      {line ? (
+      {line && !creditInFlow ? (
         <Text style={[styles.credit, { bottom: space.sm, right: pad + insets.right }]} numberOfLines={1}>
           {line}
         </Text>
@@ -130,6 +134,7 @@ export function NightCover({ event, cover, height, width, aside, credit, childre
         {aside ? (
           <View style={wide ? styles.asideColumn : null}>{isValidElement(aside) ? cloneElement(aside, { align: wide ? 'right' : 'left' }) : aside}</View>
         ) : null}
+        {line && creditInFlow ? <Text style={styles.creditFlow}>{line}</Text> : null}
       </View>
     </View>
   );
@@ -144,6 +149,7 @@ export function NightSub({ children, style }) {
 const styles = StyleSheet.create({
   cover: { position: 'relative', justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: colors.navyDeep },
   credit: { position: 'absolute', ...type.caption, color: colors.textMuted, maxWidth: '70%', textAlign: 'right' },
+  creditFlow: { ...type.caption, color: colors.textMuted },
   body: { gap: space.lg, paddingBottom: space.xxxl },
   bodyWide: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.xxxl, paddingBottom: 48 },
   words: { gap: 0 },

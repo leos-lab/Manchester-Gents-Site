@@ -9,6 +9,7 @@ import { useSheetPadding } from '../../../src/lib/layout';
 import { Button } from '../../../src/components/Button';
 import { Field } from '../../../src/components/Form';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
+import { SheetCancel } from '../../../src/components/SheetCancel';
 import { colors, radius, space, type } from '../../../src/theme';
 
 const FIELDS = [
@@ -45,7 +46,10 @@ export default function ShareCard() {
         photosOgTitle: event.title,
         photosOgSubtitle: event.subtitle || 'Relaxed nights out at The Lodge', // as app/events/[slug]/opengraph-image.js
         // As the share image itself writes it when this is left empty.
-        photosOgDetail: `${new Date(event.startTime).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} at ${event.location || 'The Lodge, Manchester'}`
+        // "Tuesday 1 January 2030", no comma, as the image writes it (date-fns 'EEEE d MMMM yyyy').
+        photosOgDetail: `${new Date(event.startTime)
+          .toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' })
+          .replace(',', '')} at ${event.location || 'The Lodge, Manchester'}`
       }
     : {};
 
@@ -64,15 +68,32 @@ export default function ShareCard() {
     }
   };
 
+  // Closing the sheet: ask first when there are unsaved words.
+  const changed = Boolean(event && form) && FIELDS.some(([key]) => (form[key] || '').trim() !== (event[key] || ''));
+  const close = () => {
+    if (!changed) return router.back();
+    Alert.alert('Discard your changes?', 'The link preview keeps its saved words.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => router.back() }
+    ]);
+  };
+
+  // The promo photos are a screen of their own: close this sheet first, so
+  // they don't open hidden behind it (and Done doesn't then close them).
+  const openPromo = () => {
+    const id = event.id;
+    router.dismiss();
+    router.push(`/gallery/${id}?assets=1`);
+  };
+
   if (!event || !form) {
     return (
       <View style={[styles.screen, styles.center]}>
+        <SheetCancel />
         <ActivityIndicator color={colors.gold} />
       </View>
     );
   }
-
-  const changed = FIELDS.some(([key]) => (form[key] || '').trim() !== (event[key] || ''));
 
   return (
     <ScrollView
@@ -82,7 +103,12 @@ export default function ShareCard() {
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.hint}>What a link to {event.title} shows when it’s shared on WhatsApp, Instagram and the like. It uses the night’s cover.</Text>
+      <SheetCancel onPress={close} done={{ label: 'Save', onPress: save, disabled: busy || !changed }} />
+      <Text style={styles.hint}>
+        {event.isTest
+          ? `${event.title} is a test night, so a link to it shows the club’s card, not its own. You can still set the words for when it’s a real night.`
+          : `What a link to ${event.title} shows when it’s shared on WhatsApp, Instagram and the like: the night’s cover with these words over it.`}
+      </Text>
       <View style={styles.preview}>
         {previewFailed ? (
           <View style={styles.previewError}>
@@ -123,9 +149,9 @@ export default function ShareCard() {
       ))}
       <Button title="Save the link preview" onPress={save} loading={busy} disabled={!changed} />
       <ListGroup title="Promo photos" footer="Photos for posters and posts about the night. Only admins see them, and one can be the cover.">
-        <ListRow symbol="photo.on.rectangle" title="Open the promo photos" onPress={() => router.push(`/gallery/${event.id}?assets=1`)} />
+        <ListRow symbol="photo.on.rectangle" title="Open the promo photos" onPress={openPromo} />
       </ListGroup>
-      <Button title="Done" variant="ghost" onPress={() => router.back()} disabled={busy} />
+      <Button title="Done" variant="ghost" onPress={close} disabled={busy} />
     </ScrollView>
   );
 }

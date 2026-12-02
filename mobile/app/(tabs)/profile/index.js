@@ -83,7 +83,9 @@ function ProfileScreen() {
     ? [...(overview.lead && overview.lead.phase !== 'after' ? [overview.lead.event] : []), ...overview.later]
     : [];
   const booked = upcoming.find((e) => rsvpStatus(e));
-  const open = !booked ? upcoming.find((e) => !e.signupDeadline || new Date(e.signupDeadline) > now) : null;
+  // A test night is never offered as your next night (src/lib/testNights.js);
+  // one you've said you're coming to still shows.
+  const open = !booked ? upcoming.find((e) => !e.isTest && (!e.signupDeadline || new Date(e.signupDeadline) > now)) : null;
 
   const loadNext = useCallback(() => {
     if (!booked?.id) return Promise.resolve();
@@ -252,7 +254,7 @@ function ProfileScreen() {
             </View>
           </View>
           <View style={styles.buttons}>
-            <Button title="Edit photo and bio" variant="outline" size="sm" onPress={() => router.push('/edit-profile')} style={styles.start} />
+            <Button title="Edit your details" variant="outline" size="sm" onPress={() => router.push('/edit-profile')} style={styles.start} />
             <Button title="See your profile as others do" variant="ghost" size="sm" onPress={() => router.push(`/profile/member/${user.id}`)} style={styles.start} />
           </View>
         </View>
@@ -316,15 +318,20 @@ function ProfileScreen() {
 
 
           <Section title="Private details" sub="Only the organisers see these, to reach you about a night.">
-            <Detail label="Name" value={[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name} onChange={() => router.push('/edit-profile')} />
+            <Detail label="Name" value={[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name} onChange={() => router.push('/edit-profile?focus=name')} />
             <Detail label="Email" value={user.email} />
-            <Detail label="Phone" value={user.phoneNumber || 'Not added'} onChange={() => router.push('/edit-profile')} />
-            <Detail label="Other way to reach you" value={user.preferredContactMethod || 'Not added'} onChange={() => router.push('/edit-profile')} />
+            <Detail label="Phone" value={user.phoneNumber || 'Not added'} action={user.phoneNumber ? 'Change' : 'Add'} onChange={() => router.push('/edit-profile?focus=phone')} />
+            <Detail
+              label="Other way to reach you"
+              value={user.preferredContactMethod || 'Not added'}
+              action={user.preferredContactMethod ? 'Change' : 'Add'}
+              onChange={() => router.push('/edit-profile?focus=contact')}
+            />
             <Detail
               label="Reference photo"
               value={REFERENCE_PHOTO_TEXT}
-              action="Replace"
-              onChange={() => router.push('/edit-profile')}
+              action={user.referencePhotoUrl ? 'Replace' : 'Add'}
+              onChange={() => router.push('/edit-profile?focus=reference')}
             />
           </Section>
 

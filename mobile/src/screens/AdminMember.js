@@ -191,9 +191,16 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
               </View>
               <Field label="Preferred name" value={editing.preferredName} onChangeText={set('preferredName')} />
               <View style={styles.switchGroup}>
+                {/* The same words as the website's member form (L3). */}
                 <SwitchRow
-                  title="Show his first name"
-                  description={`Members can see ${editing.firstName.trim() || 'his first name'}${editing.firstName.trim() ? '’s first name' : ''}.`}
+                  title={editing.firstName.trim() ? `Show ${editing.firstName.trim()}’s full name to members` : 'Show his full name to members'}
+                  description={`Off: members see only ${
+                    editing.preferredName.trim()
+                      ? editing.preferredName.trim()
+                      : member.instagramHandle && !member.instagramHandle.startsWith('noinsta_')
+                        ? `@${member.instagramHandle}`
+                        : 'the name he goes by'
+                  }.`}
                   value={editing.shareFirstName}
                   onValueChange={set('shareFirstName')}
                 />
@@ -220,7 +227,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             </ListGroup>
           )}
 
-          <ListGroup title={events.length === 1 ? 'One night' : `${events.length} nights`}>
+          <ListGroup title={events.length === 1 ? 'One night' : events.length ? `${events.length} nights` : 'Nights'}>
             <ListRow
               symbol="plus.circle"
               title={`Add ${first} to a night`}

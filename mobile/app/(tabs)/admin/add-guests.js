@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api, request } from '../../../src/lib/api';
 import { lines } from '../../../src/components/admin/overview';
 import { useSheetPadding } from '../../../src/lib/layout';
+import { firstName } from '../../../src/lib/format';
 import { MemberAvatar } from '../../../src/components/MemberAvatar';
 import { Button } from '../../../src/components/Button';
 import { Field } from '../../../src/components/Form';
@@ -11,6 +12,7 @@ import { Icon } from '../../../src/components/Icon';
 import { ListRow } from '../../../src/components/ListGroup';
 import { colors, radius, space, type } from '../../../src/theme';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
+import { SheetCancel } from '../../../src/components/SheetCancel';
 
 // Add a gent: search members (and people not signed up yet) and add them to
 // a night's guest list. From the door list (?door=1) they're also marked as
@@ -24,9 +26,10 @@ export default function AddGuests() {
   const [several, setSeveral] = useState(severalParam === '1' ? '' : null); // the pasted list
   const [newGuest, setNewGuest] = useState(null); // { firstName, instagramHandle }
   const router = useRouter();
-  const gutter = useSheetPadding(space.lg);
+  const padding = useSheetPadding(space.lg);
   const [q, setQ] = useState('');
   const [members, setMembers] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [existing, setExisting] = useState(new Set());
   const [picked, setPicked] = useState(new Map());
   const [busy, setBusy] = useState(false);
@@ -43,7 +46,8 @@ export default function AddGuests() {
       api.admin
         .members(q.trim(), { placeholders: true })
         .then(({ members: list }) => setMembers(list))
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => setLoaded(true));
     }, 250);
     return () => clearTimeout(timer);
   }, [q]);
@@ -122,8 +126,15 @@ export default function AddGuests() {
 
   if (several !== null) {
     return (
-      <View style={[styles.screen, gutter]}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[styles.form, padding]}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+      >
         <Stack.Screen options={{ title: 'Add several from a list' }} />
+        <SheetCancel done={{ label: 'Add', onPress: addSeveral, disabled: busy || !several.trim() }} />
         <Field
           label="Paste the list"
           hint="One gent a line: his name, a comma, then his Instagram handle. Anyone not signed up yet gets a profile we add for him."
@@ -137,14 +148,23 @@ export default function AddGuests() {
         />
         <Button title="Add them" onPress={addSeveral} loading={busy} disabled={!several.trim()} />
         <Button title="Add one gent instead" variant="ghost" onPress={() => setSeveral(null)} disabled={busy} />
-      </View>
+      </ScrollView>
     );
   }
 
   if (newGuest) {
+    const handleOk = newGuest.instagramHandle.trim().replace(/^@/, '').length >= 2;
+    const ready = Boolean(newGuest.firstName.trim()) && handleOk;
     return (
-      <View style={[styles.screen, gutter]}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[styles.form, padding]}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+      >
         <Stack.Screen options={{ title: 'Not signed up yet' }} />
+        <SheetCancel done={{ label: 'Add', onPress: addNew, disabled: busy || !ready }} />
         <Text style={styles.hint}>We add a profile for him and put him on the guest list. It’s matched to his Instagram handle if he joins later.</Text>
         <Field label="First name" value={newGuest.firstName} onChangeText={(firstName) => setNewGuest((g) => ({ ...g, firstName }))} />
         <Field
@@ -154,77 +174,115 @@ export default function AddGuests() {
           autoCapitalize="none"
           autoCorrect={false}
         />
-        <Button
-          title={door ? 'Add and mark as here' : 'Add to the guest list'}
-          onPress={addNew}
-          loading={busy}
-          disabled={!newGuest.firstName.trim() || newGuest.instagramHandle.trim().replace(/^@/, '').length < 2}
-        />
+        <Button title={door ? 'Add and mark as here' : 'Add to the guest list'} onPress={addNew} loading={busy} disabled={!ready} />
         <Button title="Back to search" variant="ghost" onPress={() => setNewGuest(null)} disabled={busy} />
-      </View>
+      </ScrollView>
     );
   }
 
+  const shown = members.filter((m) => !existing.has(m.id));
+  const pickedNames = [...picked.values()].map((m) => firstName(m.name) || m.name);
+  const them = picked.size === 1 ? 'him' : 'them';
+  const status = picked.size
+    ? `${nameList(pickedNames)} ${picked.size === 1 ? 'is' : 'are'} ticked. Tap Add at the top to ${door ? `add and mark ${them} as here` : `put ${them} on the guest list`}.`
+    : door
+      ? 'Tick each gent who has just arrived, then tap Add. They’re marked as here.'
+      : 'Tick each gent to add, then tap Add at the top.';
+  const openNewGuest = () => {
+    const typed = q.trim();
+    setNewGuest(typed.startsWith('@') ? { firstName: '', instagramHandle: typed.slice(1) } : { firstName: typed, instagramHandle: '' });
+  };
+
+  // The list is the sheet's root (a form sheet sizes its first scroll view;
+  // a flex View around a FlatList was laid out with no height, so the rows
+  // drew over the search box). The search stays pinned at the top, and Add
+  // is the sheet's own button, so nothing floats over the rows.
   return (
-    <View style={[styles.screen, gutter]}>
+    <>
       <Stack.Screen options={{ title: door ? 'Add at the door' : 'Add a gent' }} />
-      <TextInput
-          {...keyboard.inputProps}
-        style={styles.search}
-        placeholder="Search name, @handle or email"
-        placeholderTextColor={colors.textFaint}
-        value={q}
-        onChangeText={setQ}
-        autoCapitalize="none"
-        autoCorrect={false}
-        clearButtonMode="while-editing"
-      />
-      {keyboard.bar}
+      <SheetCancel done={{ label: picked.size ? `Add ${picked.size}` : 'Add', onPress: add, disabled: busy || !picked.size }} />
       <FlatList
-        style={styles.list}
-        data={members.filter((m) => !existing.has(m.id))}
-        keyExtractor={(m) => m.id}
+        style={styles.screen}
+        contentContainerStyle={[styles.listContent, padding]}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item: m }) => (
-          <ListRow
-            left={<MemberAvatar member={m} size={36} />}
-            title={m.name}
-            subtitle={lines(m.instagramHandle ? `@${m.instagramHandle}` : null, m.isPlaceholder ? 'Not signed up yet' : null)}
-            right={picked.has(m.id) ? <Icon name="checkmark.circle.fill" size={22} color={colors.gold} /> : <Text style={styles.add}>Add</Text>}
-            chevron={false}
-            onPress={() => toggle(m)}
-          />
-        )}
-      />
-      <Button
-        title="Not signed up yet? Add him by Instagram handle"
-        variant="ghost"
-        onPress={() => {
-          const typed = q.trim();
-          setNewGuest(typed.startsWith('@') ? { firstName: '', instagramHandle: typed.slice(1) } : { firstName: typed, instagramHandle: '' });
-        }}
-      />
-      <Button
-        title={
-          picked.size
-            ? `Add ${picked.size} ${picked.size === 1 ? 'gent' : 'gents'}${door ? ' and mark as here' : ''}`
-            : 'Choose who to add'
+        keyboardDismissMode="on-drag"
+        stickyHeaderIndices={[0]}
+        data={shown}
+        keyExtractor={(m) => m.id}
+        extraData={picked}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <TextInput
+              {...keyboard.inputProps}
+              style={styles.search}
+              placeholder="Search name, @handle or email"
+              placeholderTextColor={colors.textFaint}
+              value={q}
+              onChangeText={setQ}
+              autoCapitalize="none"
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+              returnKeyType="search"
+              accessibilityLabel="Search members"
+            />
+            {keyboard.bar}
+            <Text style={styles.status} accessibilityLiveRegion="polite">
+              {busy ? 'Adding…' : status}
+            </Text>
+          </View>
         }
-        onPress={add}
-        disabled={!picked.size}
-        loading={busy}
-        style={styles.button}
+        renderItem={({ item: m, index }) => (
+          <View style={[styles.cell, index === 0 && styles.first, index === shown.length - 1 && styles.last]}>
+            <ListRow
+              left={<MemberAvatar member={m} size={36} />}
+              title={m.name}
+              subtitle={lines(m.instagramHandle ? `@${m.instagramHandle}` : null, m.isPlaceholder ? 'Not signed up yet' : null)}
+              right={picked.has(m.id) ? <Icon name="checkmark.circle.fill" size={22} color={colors.gold} /> : <Text style={styles.add}>Add</Text>}
+              chevron={false}
+              accessibilityLabel={`${m.name}${picked.has(m.id) ? ', ticked' : ''}`}
+              onPress={() => toggle(m)}
+            />
+          </View>
+        )}
+        ListEmptyComponent={
+          !loaded ? (
+            <ActivityIndicator color={colors.gold} style={styles.loading} />
+          ) : (
+            <Text style={styles.empty}>{q.trim() ? `No one matches “${q.trim()}”.` : 'Everyone is already on the guest list.'}</Text>
+          )
+        }
+        ListFooterComponent={
+          <Button title="Not signed up yet? Add him by Instagram handle" variant="ghost" onPress={openNewGuest} style={styles.footer} />
+        }
       />
-    </View>
+    </>
   );
 }
 
+// "Alfie", "Alfie and Bertie", "Alfie, Bertie and Kit", "Alfie, Bertie and 3 more".
+function nameList(names) {
+  if (names.length <= 1) return names[0] || '';
+  if (names.length <= 3) return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.navy, paddingTop: space.lg, gap: space.md },
+  screen: { flex: 1, backgroundColor: colors.navy },
+  form: { paddingTop: space.lg, gap: space.md },
+  listContent: { flexGrow: 1 },
+  // Navy behind the pinned search, so rows scroll under it rather than through it.
+  header: { backgroundColor: colors.navy, paddingTop: space.lg, paddingBottom: space.md, gap: space.sm },
   search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: type.callout.fontSize, paddingHorizontal: space.lg, paddingVertical: space.md },
-  list: { flex: 1, backgroundColor: colors.card, borderRadius: radius.lg },
+  status: { ...type.footnote, color: colors.textMuted, marginHorizontal: space.xs },
+  cell: { backgroundColor: colors.card, overflow: 'hidden' },
+  first: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
+  last: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
   add: { color: colors.gold, fontWeight: '600' },
   hint: { ...type.subhead, color: colors.textMuted },
-  button: { marginBottom: space.xl },
+  empty: { ...type.subhead, color: colors.textMuted, textAlign: 'center', marginVertical: space.xl },
+  loading: { marginVertical: space.xl },
+  footer: { marginTop: space.md },
   paste: { minHeight: 160 }
 });

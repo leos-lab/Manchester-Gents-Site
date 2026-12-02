@@ -12,8 +12,14 @@ export const MIN_SPLIT_HEIGHT = 500;
 // Whether a window (or screen) has room for list and detail. `left`/`right`
 // are its side safe-area insets (e.g. the folded Duo's 84pt rail), which
 // content can't use.
-export function canSplit({ width, height, left = 0, right = 0 }) {
-  return width - left - right >= MIN_PANE_WIDTH * 2 && height >= MIN_SPLIT_HEIGHT;
+// At the largest text sizes a 320pt pane breaks names mid-word, so the
+// panes need room for the text, not just the points: each pane's minimum
+// grows with the text size above 1.3x (F9: Accessibility XXXL is about 3x,
+// which gives one column on the open Duo).
+export const SPLIT_FONT_SCALE = 1.3;
+export function canSplit({ width, height, left = 0, right = 0, fontScale = 1 }) {
+  const pane = MIN_PANE_WIDTH * Math.max(1, fontScale / SPLIT_FONT_SCALE);
+  return width - left - right >= pane * 2 && height >= MIN_SPLIT_HEIGHT;
 }
 
 const valid = (f) => Boolean(f) && f.width > 0 && f.height > 0 && Number.isFinite(f.x);

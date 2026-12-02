@@ -85,7 +85,7 @@ export default function AdminReports() {
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
-      <Content style={styles.content}>
+      <Content style={styles.content} align="leading">
         {data && !items.length && !others.length ? <EmptyState symbol="checkmark.seal" title="All clear" message="Nothing has been reported." /> : null}
 
         {items.length ? <Heading>Messages</Heading> : null}

@@ -8,11 +8,10 @@ import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue,
 import { scheduleOnRN } from 'react-native-worklets';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { getViewerSession, savePhotoToLibrary } from '../src/lib/gallery';
+import { downloadPhoto, getViewerSession, savePhotoToLibrary } from '../src/lib/gallery';
 import { reportHref } from '../src/lib/report';
 import { explainSaveBlocked, isSaveBlocked } from '../src/lib/saveBlocked';
 import { BackupImage } from '../src/components/BackupImage';
-import { Glass } from '../src/components/Glass';
 import { Icon } from '../src/components/Icon';
 import { colors, radius, space, type } from '../src/theme';
 
@@ -86,8 +85,20 @@ export default function PhotoViewer() {
     }
   };
 
-  const share = () =>
-    photo && Share.share({ url: photo.original, message: IOS ? undefined : photo.original }).catch(() => {});
+  // Shares the picture itself, not a link to the photo server (F6).
+  const [sharing, setSharing] = useState(false);
+  const share = async () => {
+    if (!photo || sharing) return;
+    setSharing(true);
+    try {
+      const file = await downloadPhoto(photo);
+      await Share.share(IOS ? { url: file.uri } : { message: photo.uploaderName ? `Photo by ${photo.uploaderName}` : 'A photo from Manchester Gents', url: file.uri });
+    } catch (e) {
+      Alert.alert('Couldn’t share the photo', e.message);
+    } finally {
+      setSharing(false);
+    }
+  };
 
   // ---- Which photo: the pages and the strip keep each other in step. ----
   const select = useCallback((index, { fromStrip = false } = {}) => {
@@ -193,14 +204,18 @@ export default function PhotoViewer() {
           // The header stays (so nothing moves); its title hides with the bars.
           headerTitle: () =>
             chrome ? (
-            <Glass style={styles.title}>
-              <Text style={styles.count}>{counter}</Text>
+            // A navy pill, like the Done button, so it reads over a bright
+            // ceiling; a fixed width, so a long credit doesn't move it (F5).
+            <View style={[styles.title, styles.titleSolid, { maxWidth: Math.min(260, width - 180) }]}>
+              <Text style={styles.count} numberOfLines={1}>
+                {counter}
+              </Text>
               {photo?.uploaderName ? (
                 <Text style={styles.credit} numberOfLines={1}>
                   {photo.uploaderName}
                 </Text>
               ) : null}
-            </Glass>
+            </View>
             ) : null
         }}
       />
@@ -421,6 +436,7 @@ const styles = StyleSheet.create({
   title: { alignItems: 'center', maxWidth: 260, paddingHorizontal: space.lg, paddingVertical: 6, borderRadius: radius.pill, overflow: 'hidden' },
   count: { ...type.headline, color: colors.text, fontVariant: ['tabular-nums'] },
   credit: { ...type.caption, color: colors.textMuted },
+  titleSolid: { backgroundColor: colors.headerTint, minWidth: 120 },
   androidBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.xl, paddingTop: space.md, backgroundColor: colors.photoScrim },
   androidButton: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   androidAction: { ...type.callout, color: colors.gold, fontWeight: '600' }

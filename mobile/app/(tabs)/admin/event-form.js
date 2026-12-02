@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { useSheetPadding } from '../../../src/lib/layout';
@@ -7,7 +7,8 @@ import { Button } from '../../../src/components/Button';
 import { Field } from '../../../src/components/Form';
 import { ListGroup } from '../../../src/components/ListGroup';
 import { DateRow, Heading, SwitchRow } from '../../../src/components/admin/AdminUI';
-import { colors, space } from '../../../src/theme';
+import { SheetCancel } from '../../../src/components/SheetCancel';
+import { colors, space, type } from '../../../src/theme';
 
 const slugify = (text) =>
   text
@@ -48,14 +49,32 @@ export default function EventForm() {
     chatEnabled: true,
     published: false
   });
-  const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+  const set = (key) => (value) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => (e[key] ? { ...e, [key]: null } : e));
+  };
+  // What was loaded (or the blank form), to tell whether anything changed
+  // and whether Published was switched.
+  const [initial, setInitial] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [memberCount, setMemberCount] = useState(null); // for the publish question
+  useEffect(() => {
+    if (id) return;
+    api.admin
+      .overview()
+      .then((o) => setMemberCount(o.memberCount ?? null))
+      .catch(() => {});
+  }, [id]);
+  const scroller = useRef(null);
+  const positions = useRef({});
+  const at = (key) => ({ onLayout: (e) => (positions.current[key] = e.nativeEvent.layout.y) });
 
   useEffect(() => {
     if (!id) return;
     api.admin
       .event(id)
-      .then(({ event }) =>
-        setForm({
+      .then(({ event }) => {
+        const loaded = {
           title: event.title,
           slug: event.slug,
           subtitle: event.subtitle || '',
@@ -68,23 +87,82 @@ export default function EventForm() {
           galleryUrl: event.galleryUrl || '',
           chatEnabled: event.chatEnabled !== false,
           published: event.published
-        })
-      )
+        };
+        setForm(loaded);
+        setInitial(loaded);
+      })
       .catch((e) => Alert.alert('Couldn’t load the night', e.message))
       .finally(() => setLoading(false));
   }, [id]);
 
-  const setTitle = (title) => setForm((f) => ({ ...f, title, slug: slugTouched ? f.slug : slugify(title) }));
+  // A new night starts from the blank form.
+  const [blank] = useState(form);
+  const baseline = id ? initial : blank;
+  const dirty = Boolean(baseline) && serialise(form) !== serialise(baseline);
 
-  const save = async () => {
+  const setTitle = (title) => {
+    setForm((f) => ({ ...f, title, slug: slugTouched ? f.slug : slugify(title) }));
+    setErrors((e) => (e.title || e.slug ? { ...e, title: null, slug: null } : e));
+  };
+
+  // Cancel (and the drag-down, which is blocked while there are changes).
+  const close = () => {
+    if (!dirty) return router.back();
+    Alert.alert(id ? 'Discard your changes?' : 'Discard this night?', id ? 'The night keeps its saved details.' : 'Nothing has been saved yet.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => router.back() }
+    ]);
+  };
+
+  // Each problem shows under its field, and the form scrolls to the first.
+  const check = () => {
     const capacity = form.capacity.trim() ? Number.parseInt(form.capacity, 10) : undefined;
-    if (form.title.trim().length < 3) return Alert.alert('Add a name', 'At least 3 characters.');
-    if (!/^[a-z0-9-]{3,}$/i.test(form.slug)) return Alert.alert('Check the web address', 'Use letters, numbers and dashes.');
-    if (capacity !== undefined && !(capacity > 0)) return Alert.alert('Check how many can come', 'Use a whole number, or leave it empty.');
-    if (form.endTime && form.endTime <= form.startTime) return Alert.alert('Check the times', 'The end must be after the start.');
-    if (form.galleryUrl.trim() && !/^https?:\/\/\S+$/i.test(form.galleryUrl.trim())) {
-      return Alert.alert('Check the gallery link', 'Use a full link starting with https://, or leave it empty.');
+    const found = {};
+    if (form.title.trim().length < 3) found.title = 'Add a name of at least 3 characters.';
+    if (!/^[a-z0-9-]{3,}$/i.test(form.slug)) found.slug = 'Use at least 3 letters, numbers and dashes.';
+    if (capacity !== undefined && !(capacity > 0)) found.capacity = 'Use a whole number, or leave it empty.';
+    if (form.endTime && form.endTime <= form.startTime) found.endTime = 'The end must be after the start.';
+    if (form.galleryUrl.trim() && !/^https?:\/\/\S+$/i.test(form.galleryUrl.trim())) found.galleryUrl = 'Use a full link starting with https://, or leave it empty.';
+    setErrors(found);
+    const first = ['title', 'endTime', 'capacity', 'slug', 'galleryUrl'].find((key) => found[key]);
+    if (first) scroller.current?.scrollTo({ y: Math.max(0, (positions.current[first] ?? 0) - space.lg), animated: true });
+    return first ? null : { capacity };
+  };
+
+  // Publishing tells every member with the app; unpublishing hides the
+  // night again. Both ask first, as the night page's buttons do.
+  const save = () => {
+    const ok = check();
+    if (!ok) return;
+    const wasPublished = Boolean(id && initial?.published);
+    if (form.published && !wasPublished) {
+      const name = form.title.trim();
+      // Only a new night that's published straight away sends the
+      // notification (POST /api/events); publishing a draft later doesn't.
+      const who = id
+        ? 'Members will see it on the site and in the app and can say they’re coming straight away. No notification is sent.'
+        : `Members will see it on the site and in the app and can say they’re coming straight away. Every member with the app gets a notification on their phone${memberCount ? ` (the club has ${memberCount} members)` : ''}.`;
+      Alert.alert(
+        `Publish ${name}?`,
+        who,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Publish', onPress: () => persist(ok.capacity) }
+        ]
+      );
+      return;
     }
+    if (!form.published && wasPublished) {
+      Alert.alert(`Unpublish ${form.title.trim()}?`, 'It goes back to being a draft: members can’t see it or say they’re coming until you publish it again.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Unpublish', style: 'destructive', onPress: () => persist(ok.capacity) }
+      ]);
+      return;
+    }
+    persist(ok.capacity);
+  };
+
+  const persist = async (capacity) => {
     setBusy(true);
     try {
       const fields = {
@@ -115,9 +193,13 @@ export default function EventForm() {
     }
   };
 
+  const saveLabel = id ? 'Save' : form.published ? 'Publish' : 'Save';
+
   if (loading) {
     return (
       <View style={[styles.screen, styles.center]}>
+        <Stack.Screen options={{ title: id ? 'Details' : 'Plan a night' }} />
+        <SheetCancel />
         <ActivityIndicator color={colors.gold} />
       </View>
     );
@@ -127,8 +209,11 @@ export default function EventForm() {
     // In a form sheet, KeyboardAvoidingView mis-measures and leaves the sheet
     // blank; the scroll view makes room for the keyboard itself.
     <>
-      <Stack.Screen options={{ title: id ? 'Details' : 'Plan a night' }} />
+      {/* With changes, the sheet can't be dragged away: Cancel asks first. */}
+      <Stack.Screen options={{ title: id ? 'Details' : 'Plan a night', gestureEnabled: !dirty && !busy }} />
+      <SheetCancel onPress={close} done={{ label: busy ? 'Saving' : saveLabel, onPress: save, disabled: busy }} />
       <ScrollView
+        ref={scroller}
         style={styles.screen}
         contentContainerStyle={[styles.content, gutter]}
         contentInsetAdjustmentBehavior="never"
@@ -136,7 +221,9 @@ export default function EventForm() {
         keyboardShouldPersistTaps="handled"
       >
         <Heading>The night</Heading>
-        <Field label="Name" value={form.title} onChangeText={setTitle} placeholder="The January Social" />
+        <View {...at('title')}>
+          <Field label="Name" value={form.title} onChangeText={setTitle} placeholder="The January Social" error={errors.title} />
+        </View>
         <Field label="A line under the name" value={form.subtitle} onChangeText={set('subtitle')} />
         <Field
           label="Venue"
@@ -147,30 +234,46 @@ export default function EventForm() {
         />
         <Field label="What’s the night like?" value={form.description} onChangeText={set('description')} multiline />
 
-        <ListGroup title="When">
-          <DateRow label="Starts" value={form.startTime} onChange={(d) => d && set('startTime')(d)} />
-          <DateRow label="Ends" value={form.endTime} onChange={set('endTime')} optional fallback={() => new Date(form.startTime.getTime() + 4 * 3600 * 1000)} />
-        </ListGroup>
+        <View {...at('endTime')} style={styles.group}>
+          <ListGroup title="When">
+            <DateRow
+              label="Starts"
+              value={form.startTime}
+              onChange={(d) => {
+                if (!d) return;
+                set('startTime')(d);
+                setErrors((e) => (e.endTime ? { ...e, endTime: null } : e));
+              }}
+            />
+            <DateRow label="Ends" value={form.endTime} onChange={set('endTime')} optional fallback={() => new Date(form.startTime.getTime() + 4 * 3600 * 1000)} />
+          </ListGroup>
+          {errors.endTime ? <Text style={styles.error}>{errors.endTime}</Text> : null}
+        </View>
 
         <ListGroup title="Places" footer="When it’s full, new sign-ups join the waiting list. Without a close date, sign-ups stay open until the night.">
           <DateRow label="Sign-ups close" value={form.signupDeadline} onChange={set('signupDeadline')} optional fallback={() => form.startTime} />
         </ListGroup>
-        <Field
-          label="How many can come"
-          hint={id && form.capacity ? 'Change it if you need to; it can’t be removed once set.' : 'Leave it empty for no limit.'}
-          value={form.capacity}
-          onChangeText={set('capacity')}
-          keyboardType="number-pad"
-          placeholder="No limit"
-        />
+        <View {...at('capacity')}>
+          <Field
+            label="How many can come"
+            hint={id && form.capacity ? 'Change it if you need to; it can’t be removed once set.' : 'Leave it empty for no limit.'}
+            value={form.capacity}
+            onChangeText={set('capacity')}
+            keyboardType="number-pad"
+            placeholder="No limit"
+            error={errors.capacity}
+          />
+        </View>
 
         <ListGroup title="Who can see it">
           <SwitchRow
             title="Published"
             description={
               id
-                ? 'Members can see it and sign up. Turn off to hide it again as a draft.'
-                : 'Members can see it and sign up, and everyone with the app gets a notification on their phone.'
+                ? initial?.published
+                  ? 'Members can see it and say they’re coming. Turn off to hide it again as a draft.'
+                  : 'Members can see it and say they’re coming. You’ll be asked before it’s published.'
+                : 'Members can see it and say they’re coming, and everyone with the app gets a notification on their phone. You’ll be asked before it goes out.'
             }
             value={form.published}
             onValueChange={set('published')}
@@ -184,29 +287,36 @@ export default function EventForm() {
         </ListGroup>
 
         <Heading>More options</Heading>
-        <Field
-          label="Web address"
-          hint={`manchestergents.com/events/${form.slug || '…'}`}
-          value={form.slug}
-          onChangeText={(v) => {
-            setSlugTouched(true);
-            set('slug')(slugify(v));
-          }}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          label="Link to an outside gallery, if there is one"
-          hint="Only to use another night’s photo gallery. Leave it empty for this night’s own."
-          value={form.galleryUrl}
-          onChangeText={set('galleryUrl')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          placeholder="Optional"
-        />
+        <View {...at('slug')}>
+          <Field
+            label="Web address"
+            hint={`manchestergents.com/events/${form.slug || '…'}`}
+            value={form.slug}
+            onChangeText={(v) => {
+              setSlugTouched(true);
+              set('slug')(slugify(v));
+            }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            error={errors.slug}
+          />
+        </View>
+        <View {...at('galleryUrl')}>
+          <Field
+            label="Link to an outside gallery, if there is one"
+            hint="Only to use another night’s photo gallery. Leave it empty for this night’s own."
+            value={form.galleryUrl}
+            onChangeText={set('galleryUrl')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            placeholder="Optional"
+            error={errors.galleryUrl}
+          />
+        </View>
 
         <Button title={id ? 'Save changes' : form.published ? 'Publish the night' : 'Save as a draft'} onPress={save} loading={busy} />
+        <Button title="Cancel" variant="ghost" onPress={close} disabled={busy} />
       </ScrollView>
     </>
   );
@@ -215,5 +325,12 @@ export default function EventForm() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   center: { alignItems: 'center', justifyContent: 'center' },
-  content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl }
+  content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
+  group: { gap: space.xs + space.xxs },
+  error: { ...type.footnote, color: colors.danger, marginHorizontal: space.xs }
 });
+
+// The form's values as text, to compare with what was loaded.
+function serialise(form) {
+  return JSON.stringify(form, (key, value) => (value instanceof Date ? value.getTime() : value));
+}

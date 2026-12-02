@@ -134,7 +134,7 @@ export default function ChatInfo() {
   return (
     <>
       <Stack.Screen options={{ title: isGroup ? 'Group info' : 'Chat info' }} />
-      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, gutter]} keyboardShouldPersistTaps="handled">
         <Pressable onPress={canManage ? changePhoto : undefined} disabled={!canManage || busy === 'photo'} style={styles.photoWrap} accessibilityRole={canManage ? 'button' : 'image'} accessibilityLabel={canManage ? 'Change chat picture' : 'Chat picture'}>
           {room.photoUrl ? (
             <Image source={{ uri: room.photoUrl }} style={styles.photo} contentFit="cover" transition={150} />
@@ -200,16 +200,14 @@ export default function ChatInfo() {
           title="Report or block"
           footer="Reports go to the team, who read every one within 24 hours. Nobody else is told who sent it."
         >
+          {/* A report about the chat itself, not a dead end (M5). A single
+              message is reported by pressing and holding it. */}
           <ListRow
             symbol="flag"
-            title="Report this message"
-            onPress={() =>
-              Alert.alert('Report a message', 'In the chat, press and hold the message, then choose Report this message.')
-            }
+            title={isGroup ? 'Report this group' : 'Report something in this chat'}
+            subtitle={isGroup ? undefined : 'For one message, press and hold it in the chat instead.'}
+            onPress={() => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title }))}
           />
-          {isGroup ? (
-            <ListRow symbol="flag" title="Report this group" onPress={() => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title }))} />
-          ) : null}
           {others.length ? (
             <ListRow
               symbol="flag"

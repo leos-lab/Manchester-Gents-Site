@@ -12,7 +12,7 @@ import {
   View,
   useWindowDimensions
 } from 'react-native';
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../src/lib/api';
@@ -35,7 +35,7 @@ const STRIP = 72;
 export default function AdminPhotos() {
   const { eventId } = useLocalSearchParams();
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [event, setEvent] = useState(null);
   const [gallery, setGallery] = useState(null);
@@ -166,43 +166,53 @@ export default function AdminPhotos() {
       }
     ]);
 
+  // The header's back button (and the swipe) close an open photo first, back
+  // to the grid where it was, rather than leaving Photos altogether.
+  usePreventRemove(Boolean(open), () => setOpen(null));
+
+  // "5 featured" shows five: featured photos further down the gallery than
+  // the first page are loaded too (a few pages at most).
+  const extraPages = useRef(0);
+  const missingFeatured = featured.some((id) => !photos.some((p) => p.id === id));
+  useEffect(() => {
+    if (!missingFeatured || !hasMore || loading || extraPages.current >= 8) return;
+    extraPages.current += 1;
+    loadMore();
+  }, [missingFeatured, hasMore, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const isCover = (p) => Boolean(event?.coverImageUrl) && [p.full, p.medium, p.original, p.thumb].includes(event.coverImageUrl);
 
   // One photo, large, with its actions (the same steps on iOS and Android).
+  // The grid stays mounted underneath, hidden, so going back keeps its place.
+  let panel = null;
   if (open) {
     const rank = featuredRank(featured, open.id);
     const ratio = open.width && open.height ? open.height / open.width : 3 / 4;
     const inner = Math.min(width - insets.left - insets.right - space.lg * 2, 720);
-    return (
-      <>
-        <Stack.Screen options={{ title: 'Photo' }} />
-        <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic">
-          <Content style={styles.panel}>
-            <Pressable
-              onPress={() => {
-                openViewerSession(photos, Math.max(0, photos.findIndex((p) => p.id === open.id)));
-                router.push('/photos');
-              }}
-              accessibilityRole="imagebutton"
-              accessibilityLabel="Open full size"
-            >
-              <BackupImage
-                uri={open.medium}
-                backupUri={open.backupMedium}
-                style={[styles.large, { width: inner, height: Math.min(inner * ratio, inner * 1.25) }]}
-                contentFit="contain"
-              />
-            </Pressable>
-            <Text style={styles.meta}>
-              {lines(open.uploaderName ? `Shared by ${open.uploaderName}.` : null, rank ? `Featured ${rank} of ${featured.length}.` : null, isCover(open) ? 'This is the cover.' : null)}
-            </Text>
-            <Button title={rank ? 'Stop featuring' : 'Feature this photo'} onPress={() => toggle(open)} variant={rank ? 'secondary' : 'primary'} />
-            <Button title="Use as cover" variant="secondary" onPress={() => chooseAsCover(open)} />
-            <Button title="Hide from the gallery" variant="danger" onPress={() => hide(open)} loading={hiding} />
-            <Button title="Back to photos" variant="ghost" onPress={() => setOpen(null)} />
-          </Content>
-        </ScrollView>
-      </>
+    // Short enough that who shared it and the first button show without scrolling.
+    const photoHeight = Math.min(inner * ratio, inner * 1.25, windowHeight * 0.5);
+    panel = (
+      <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="automatic">
+        <Content style={styles.panel}>
+          <Pressable
+            onPress={() => {
+              openViewerSession(photos, Math.max(0, photos.findIndex((p) => p.id === open.id)));
+              router.push('/photos');
+            }}
+            accessibilityRole="imagebutton"
+            accessibilityLabel="Open full size"
+          >
+            <BackupImage uri={open.medium} backupUri={open.backupMedium} style={[styles.large, { width: inner, height: photoHeight }]} contentFit="contain" />
+          </Pressable>
+          <Text style={styles.meta}>
+            {lines(open.uploaderName ? `Shared by ${open.uploaderName}.` : null, rank ? `Featured ${rank} of ${featured.length}.` : null, isCover(open) ? 'This is the cover.' : null)}
+          </Text>
+          <Button title={rank ? 'Stop featuring' : 'Feature this photo'} onPress={() => toggle(open)} variant={rank ? 'secondary' : 'primary'} />
+          <Button title="Use as cover" variant="secondary" onPress={() => chooseAsCover(open)} />
+          <Button title="Hide from the gallery" variant="danger" onPress={() => hide(open)} loading={hiding} />
+          <Button title="Back to photos" variant="ghost" onPress={() => setOpen(null)} />
+        </Content>
+      </ScrollView>
     );
   }
 
@@ -210,10 +220,10 @@ export default function AdminPhotos() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Photos' }} />
+      <Stack.Screen options={{ title: open ? 'Photo' : 'Photos' }} />
       <FlatList
         key={columns}
-        style={styles.screen}
+        style={[styles.screen, open && styles.hidden]}
         contentInsetAdjustmentBehavior="automatic"
         data={photos}
         numColumns={columns}
@@ -305,12 +315,14 @@ export default function AdminPhotos() {
           )
         }
       />
+      {panel}
     </>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
+  hidden: { display: 'none' },
   header: { gap: space.md, paddingVertical: space.md },
   intro: { ...type.subhead, color: colors.textMuted, paddingHorizontal: space.md },
   count: { ...type.footnote, color: colors.textFaint, paddingHorizontal: space.md },

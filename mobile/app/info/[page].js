@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SheetCancel } from '../../src/components/SheetCancel';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
@@ -43,6 +44,8 @@ export default function InfoPage() {
   return (
     <>
       <Stack.Screen options={{ title }} />
+      {/* A visible way to close it, besides the grabber (L7). */}
+      <SheetCancel label="Done" />
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
         {intro ? <Text style={styles.intro}>{intro}</Text> : null}
         {items?.map((item) => (

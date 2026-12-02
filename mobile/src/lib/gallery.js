@@ -108,19 +108,26 @@ export class SaveBlockedError extends Error {
   }
 }
 
-export async function savePhotoToLibrary(photo) {
-  const permission = await MediaLibrary.requestPermissionsAsync(true);
-  if (!permission.granted) throw new SaveBlockedError();
+// The photo itself, downloaded to the app's cache (the backup copy if the
+// main one fails): for saving to Photos, and for sharing the picture rather
+// than a link to the photo server (F6).
+export async function downloadPhoto(photo) {
   const dir = new Directory(Paths.cache, 'mg-photos');
   dir.create({ idempotent: true });
   const download = (url) => {
     const ext = (url.split('?')[0].match(/\.(jpe?g|png|webp|heic|gif)$/i)?.[1] || 'jpg').toLowerCase();
     return File.downloadFileAsync(url, new File(dir, `${photo.id}.${ext}`), { idempotent: true });
   };
-  const file = await download(photo.original).catch((error) => {
+  return download(photo.original).catch((error) => {
     if (!photo.backupOriginal) throw error;
     return download(photo.backupOriginal);
   });
+}
+
+export async function savePhotoToLibrary(photo) {
+  const permission = await MediaLibrary.requestPermissionsAsync(true);
+  if (!permission.granted) throw new SaveBlockedError();
+  const file = await downloadPhoto(photo);
   await MediaLibrary.Asset.create(file.uri);
 }
 

@@ -2,6 +2,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions
 import { useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
+import { markTestNights, testNightIds } from '../../../src/lib/testNights';
 import { doorEvent } from '../../../src/lib/door';
 import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
@@ -35,7 +36,7 @@ export default function AdminHome() {
   // The same cover members see, a borrowed one included (N3).
   const coverOf = useCoverResolver();
   const { data, error, refreshing, refresh } = useLoader(async () => {
-    const [overview, all, reports, beta, sent] = await Promise.all([
+    const [overview, all, reports, beta, sent, testIds] = await Promise.all([
       api.admin.overview(),
       api.admin
         .events()
@@ -49,10 +50,15 @@ export default function AdminHome() {
       api.admin
         .announcements()
         .then((r) => r.announcements)
-        .catch(() => [])
+        .catch(() => []),
+      // Which nights are test nights (src/lib/testNights.js): they never lead.
+      api
+        .events('upcoming')
+        .then(testNightIds)
+        .catch(() => new Set())
     ]);
     const now = new Date();
-    const events = all || overview.upcoming;
+    const events = markTestNights(all || overview.upcoming, testIds);
     const night = adminNight(events, now);
     const counts = night ? { going: night.event.confirmed ?? 0, waiting: night.event.waitlisted ?? 0, arrived: 0 } : null;
     // On the night and after it, say how many came (from the door list).
@@ -83,14 +89,12 @@ export default function AdminHome() {
 
   return (
     <>
-      {/* The same bell, in the same place, as every other tab (Low 9). */}
-      <NotificationToolbar />
       <ScrollView
         style={styles.screen}
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
       >
-        <Content style={styles.content}>
+        <Content style={styles.content} align="leading">
           {error && !data ? (
             <EmptyState symbol="exclamationmark.triangle" title="Can’t load the overview" message={error}>
               <Button title="Try again" variant="secondary" onPress={refresh} />
@@ -189,6 +193,9 @@ export default function AdminHome() {
           ) : null}
         </Content>
       </ScrollView>
+      {/* The same bell, in the same place, as every other tab (Low 9). After
+          the scroll view, which stays the screen's first child. */}
+      <NotificationToolbar />
     </>
   );
 }

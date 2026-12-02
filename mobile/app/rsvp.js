@@ -65,6 +65,14 @@ export default function CountMeIn() {
       // Home, What's on and the night's page update now, not on a pull.
       notifyNightsChanged(id);
     } catch (e) {
+      // Already going (counted in elsewhere since this page loaded): that's
+      // the outcome he wanted, so it's shown as success, not an error (F2).
+      if (/already (going|booked)/i.test(e.message || '')) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        setDone('CONFIRMED');
+        notifyNightsChanged(id);
+        return;
+      }
       Alert.alert('Couldn’t save your place', e.message);
     } finally {
       setBusy(false);

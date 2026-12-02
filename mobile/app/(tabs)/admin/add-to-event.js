@@ -8,6 +8,7 @@ import { useSheetPadding } from '../../../src/lib/layout';
 import { firstName } from '../../../src/lib/format';
 import { lines, nightWhenLine } from '../../../src/components/admin/overview';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
+import { SheetCancel } from '../../../src/components/SheetCancel';
 import { colors, space, type } from '../../../src/theme';
 
 // From a member's page: put him on a night's guest list (as the website's
@@ -58,6 +59,7 @@ export default function AddToEvent() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, padding]} contentInsetAdjustmentBehavior="never">
       <Stack.Screen options={{ title: first ? `Add ${first} to a night` : 'Add to a night' }} />
+      <SheetCancel />
       {!data ? <ActivityIndicator color={colors.gold} style={styles.loading} /> : null}
       {data && !upcoming.length && !past.length ? <Text style={styles.hint}>{first} is already on every night’s guest list.</Text> : null}
       {upcoming.length ? <ListGroup title="Coming up">{upcoming.map(row)}</ListGroup> : null}

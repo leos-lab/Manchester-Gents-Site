@@ -10,13 +10,18 @@ export const unstable_settings = { initialRouteName: 'index' };
 export default function AdminStack() {
   return (
     <Stack screenOptions={stackScreenOptions}>
-      <Stack.Screen name="index" options={{ title: 'Admin', headerLargeTitle: true }} />
+      {/* A standard title, not a large one: after going back the large title
+          stayed expanded over the scrolled rows, and in landscape it sat
+          apart from the content column (round 3 M3, M4). */}
+      <Stack.Screen name="index" options={{ title: 'Admin' }} />
       <Stack.Screen name="events" options={{ title: 'Nights' }} />
       <Stack.Screen name="event/[id]" options={{ title: '' }} />
+      {/* The night as members see it ("Open the night’s page"), inside the tab. */}
+      <Stack.Screen name="night/[id]" options={{ title: '' }} />
       <Stack.Screen name="event-form" options={{ ...sheetOptions, title: 'Plan a night' }} />
       <Stack.Screen name="members" options={{ title: 'Members' }} />
       <Stack.Screen name="member/[id]" options={{ title: '' }} />
-      <Stack.Screen name="add-guests" options={{ ...sheetOptions, title: 'Add a gent' }} />
+      <Stack.Screen name="add-guests" options={{ ...sheetOptions, sheetAllowedDetents: [1], title: 'Add a gent' }} />
       <Stack.Screen name="cover" options={{ ...sheetOptions, title: 'The cover' }} />
       <Stack.Screen name="door" options={{ title: 'On the door' }} />
       <Stack.Screen name="photos" options={{ title: 'Photos' }} />

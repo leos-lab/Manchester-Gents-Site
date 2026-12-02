@@ -9,6 +9,13 @@ export const REPORT_REASONS = [
   'Something else'
 ];
 
+// A photo's reasons lead with the commonest one: the guidelines promise a
+// photo comes down if you're in it and ask (M12).
+export const PHOTO_OF_ME = 'I’m in this photo and want it removed';
+export function reasonsFor(kind) {
+  return kind === 'photo' ? [PHOTO_OF_ME, ...REPORT_REASONS] : REPORT_REASONS;
+}
+
 // The reason sent with a report: the choice, then the member's note if any.
 export function reportReason(reason, note = '') {
   const extra = String(note || '').trim();

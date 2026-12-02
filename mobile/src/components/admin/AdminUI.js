@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Host, Switch } from '@expo/ui';
 import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { CoverImage } from '../night/CoverImage';
+import { Icon } from '../Icon';
 import { useCoverResolver } from '../../lib/useCovers';
 import { colors, fonts, space, type, radius, DISPLAY_MAX_SCALE } from '../../theme';
 
@@ -37,6 +38,8 @@ export function NightRow({ event, line, onPress, selected }) {
         </Text>
         <Text style={styles.line}>{line}</Text>
       </View>
+      {/* The system chevron, as on the Tools rows, so nights read as tappable (L6). */}
+      <Icon name="chevron.right" size={13} color={colors.textFaint} />
     </Pressable>
   );
 }

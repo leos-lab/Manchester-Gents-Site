@@ -26,6 +26,7 @@ export default function UploadCredit() {
   const mine = uploaderLabel(user);
   const count = request?.count || 0;
   const photos = `${count} ${count === 1 ? 'photo' : 'photos'}`;
+  const one = count === 1; // "Add it as Alfie", "Who took it?" (L11)
 
   // Swiped away or cancelled: the gallery gets "no".
   useEffect(() => () => !answered.current && answerUploader(null), []);
@@ -43,27 +44,27 @@ export default function UploadCredit() {
       {someoneElse ? (
         <>
           <ThemedText variant="subhead" tone="muted">
-            Who took them? Their name is shown with the photos.
+            {one ? 'Who took it? Their name is shown with the photo.' : 'Who took them? Their name is shown with the photos.'}
           </ThemedText>
           <Field
             label="Photos by"
             value={name}
             onChangeText={setName}
-            placeholder="e.g. Sam (@samsuits)"
+            placeholder="For example, Sam (@samjones)"
             autoFocus
             maxLength={80}
             returnKeyType="done"
             onSubmitEditing={() => name.trim() && upload(name.trim())}
           />
-          <Button title="Add the photos" onPress={() => upload(name.trim())} disabled={!name.trim()} />
-          <Button title={`Add them as ${mine} instead`} variant="ghost" onPress={() => setSomeoneElse(false)} />
+          <Button title={one ? 'Add the photo' : 'Add the photos'} onPress={() => upload(name.trim())} disabled={!name.trim()} />
+          <Button title={`Add ${one ? 'it' : 'them'} as ${mine} instead`} variant="ghost" onPress={() => setSomeoneElse(false)} />
         </>
       ) : (
         <>
           <ThemedText variant="subhead" tone="muted">
             Photos are shown with who added them.
           </ThemedText>
-          <Button title={`Add them as ${mine}`} onPress={() => upload(mine)} />
+          <Button title={`Add ${one ? 'it' : 'them'} as ${mine}`} onPress={() => upload(mine)} />
           <Button title="Adding them for someone else?" variant="secondary" onPress={() => setSomeoneElse(true)} />
         </>
       )}

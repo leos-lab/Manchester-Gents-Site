@@ -58,30 +58,57 @@ export default function Announce() {
     if (!id) setAudience('ALL');
   };
 
-  const send = () => {
+  // Before anything goes out: who gets it and how many, what lands on their
+  // phones, and where else it's posted (M8).
+  const send = async () => {
+    let count = audience === 'ALL' ? data?.memberCount : audience === 'GOING' ? going : null;
+    if (audience === 'NOT_RSVPED') {
+      // The reminders list knows who hasn't replied about the next night.
+      const r = await api.admin.reminders().catch(() => null);
+      if (r?.event?.id === eventId) count = r.members.length;
+    }
+    const people = (n) => `${n} ${n === 1 ? 'member' : 'members'}`;
     const who =
-      audience === 'ALL' ? 'every member' : audience === 'GOING' ? `everyone going to ${event.title}` : `everyone who hasn’t replied about ${event.title}`;
-    Alert.alert('Send this message?', `It goes to the phones of ${who}${email ? ', and by email to those without the app' : ''}.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Send',
-        onPress: async () => {
-          setBusy(true);
-          try {
-            const result = await api.admin.announce({ title: title.trim(), body: body.trim(), eventId, audience, email });
-            const emailed = result.email ? ` ${result.email.sent + (result.email.queued || 0)} emailed.` : '';
-            Alert.alert('Message sent', `To ${result.recipients} ${result.recipients === 1 ? 'member' : 'members'}. ${result.delivered} got it on their phone.${emailed}`);
-            setTitle('');
-            setBody('');
-            await reload();
-          } catch (e) {
-            Alert.alert('Couldn’t send', e.message);
-          } finally {
-            setBusy(false);
+      audience === 'ALL'
+        ? count
+          ? `all ${people(count)}`
+          : 'every member'
+        : audience === 'GOING'
+          ? count
+            ? `the ${count} ${count === 1 ? 'gent' : 'gents'} going to ${event.title}`
+            : `everyone going to ${event.title}`
+          : count != null
+            ? `the ${people(count)} who haven’t replied about ${event.title}`
+            : `everyone who hasn’t replied about ${event.title}`;
+    const where =
+      audience === 'ALL' ? ' It’s also posted in the community chat.' : audience === 'GOING' ? ' It’s also posted in the night’s chat.' : '';
+    const firstLine = body.trim().split('\n')[0];
+    const preview = firstLine.length > 140 ? `${firstLine.slice(0, 137)}…` : firstLine;
+    Alert.alert(
+      `Send to ${who}?`,
+      `On their phones:\n\n${title.trim()}\n“${preview}”\n\nIt goes as a notification${email ? ', and by email to those without the app' : ''}.${where}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Send',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              const result = await api.admin.announce({ title: title.trim(), body: body.trim(), eventId, audience, email });
+              const emailed = result.email ? ` ${result.email.sent + (result.email.queued || 0)} emailed.` : '';
+              Alert.alert('Message sent', `To ${result.recipients} ${result.recipients === 1 ? 'member' : 'members'}. ${result.delivered} got it on their phone.${emailed}`);
+              setTitle('');
+              setBody('');
+              await reload();
+            } catch (e) {
+              Alert.alert('Couldn’t send', e.message);
+            } finally {
+              setBusy(false);
+            }
           }
         }
-      }
-    ]);
+      ]
+    );
   };
 
   return (
@@ -92,7 +119,7 @@ export default function Announce() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
       >
-        <Content style={styles.content}>
+        <Content style={styles.content} align="leading">
           <Field label="Title" value={title} onChangeText={setTitle} maxLength={80} placeholder="e.g. Doors open at 7pm" />
           <Field label="Message" value={body} onChangeText={setBody} maxLength={1000} multiline placeholder="What do members need to know?" />
 

@@ -1,20 +1,44 @@
-import { RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
-import { useRouter } from 'expo-router';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
+import { markTestNights, testNightIds } from '../../../src/lib/testNights';
 import { Content } from '../../../src/components/Content';
+import { EmptyState } from '../../../src/components/EmptyState';
 import { HeaderActions } from '../../../src/components/HeaderActions';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
+import { SplitView } from '../../../src/components/SplitView';
 import { NightRow } from '../../../src/components/admin/AdminUI';
 import { countWords, nightRowLines } from '../../../src/components/admin/overview';
+import { AdminNight } from '../../../src/screens/AdminNight';
 import { useCoverResolver } from '../../../src/lib/useCovers';
+import { useDefaultSelection, useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
 import { colors, space, type } from '../../../src/theme';
 
 // Every night by its cover, as the website's Nights page: coming up, drafts,
-// then past nights.
+// then past nights. With room (iPhone Duo unfolded), the chosen night opens
+// beside the list, the next one to start with; folding pushes it, unfolding
+// brings it back (src/lib/duo.js), as Members does.
 export default function AdminNights() {
   const router = useRouter();
-  const { data, refreshing, refresh } = useLoader(() => api.admin.events());
+  const split = useSplit();
+  const [selected, select] = useSelection('nights');
+  const nightHref = (n) => ({
+    pathname: '/admin/event/[id]',
+    params: { id: n.id, pane: 'nights' }
+  });
+  useFoldToStack({ split, selected, href: nightHref });
+  // Test nights flagged (src/lib/testNights.js), so they never lead or nag.
+  const { data, refreshing, refresh, reload } = useLoader(async () => {
+    const [{ events: list }, testIds] = await Promise.all([
+      api.admin.events(),
+      api
+        .events('upcoming')
+        .then(testNightIds)
+        .catch(() => new Set())
+    ]);
+    return { events: markTestNights(list, testIds) };
+  });
   const coverOf = useCoverResolver();
   const now = new Date();
   const events = data?.events || [];
@@ -22,7 +46,18 @@ export default function AdminNights() {
   const upcoming = future.filter((e) => e.published);
   const drafts = events.filter((e) => !e.published && new Date(e.startTime) >= now).reverse();
   const past = events.filter((e) => new Date(e.startTime) < now);
-  const uncovered = upcoming.filter((e) => !e.coverImageUrl);
+  // Test nights never lead, so they're not a job either (src/lib/testNights.js).
+  const uncovered = upcoming.filter((e) => !e.coverImageUrl && !e.isTest);
+
+  // Two panes: open the next real night beside the list rather than an empty pane.
+  const first = upcoming.find((e) => !e.isTest) || upcoming[0] || drafts[0] || past[0];
+  useDefaultSelection({
+    key: 'nights',
+    split,
+    selected,
+    select,
+    candidate: first && { id: first.id }
+  });
 
   const lead = data
     ? `${upcoming.length ? `${countWords(upcoming.length, { capital: true })} ${upcoming.length === 1 ? 'night' : 'nights'} coming up` : 'Nothing coming up'}${
@@ -30,33 +65,82 @@ export default function AdminNights() {
       }.${uncovered.length === 1 ? ` ${uncovered[0].title} still needs a cover.` : uncovered.length > 1 ? ` ${countWords(uncovered.length, { capital: true })} still need a cover.` : ''}`
     : null;
 
-  const row = (e) => <NightRow key={e.id} event={e} line={nightRowLines(e, now, coverOf(e))} onPress={() => router.push(`/admin/event/${e.id}`)} />;
+  const open = (e) => {
+    select({ id: e.id });
+    if (!split) router.push(nightHref(e));
+  };
+  const row = (e) => (
+    <NightRow key={e.id} event={e} line={nightRowLines(e, now, coverOf(e))} selected={split && selected?.id === e.id} onPress={() => open(e)} />
+  );
+
+  const list = (
+    <ScrollView
+      style={styles.screen}
+      contentInsetAdjustmentBehavior="automatic"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
+    >
+      <Content style={styles.content} align="leading">
+        {lead ? <Text style={styles.lead}>{lead}</Text> : null}
+        <ListGroup title="Coming up">
+          {upcoming.length ? upcoming.map(row) : <ListRow title="Nothing is published yet." />}
+          <ListRow symbol="plus.circle" title="Plan a night" onPress={() => router.push('/admin/event-form')} />
+        </ListGroup>
+        {drafts.length ? (
+          <ListGroup title="Drafts" sub="Only admins can see these.">
+            {drafts.map(row)}
+          </ListGroup>
+        ) : null}
+        {past.length ? <ListGroup title="Past nights">{past.map(row)}</ListGroup> : null}
+      </Content>
+    </ScrollView>
+  );
 
   return (
     <>
+      <Stack.Screen options={{ title: 'Nights' }} />
+      <SplitView
+        split={split}
+        list={list}
+        detail={
+          selected ? (
+            <AdminNight
+              key={selected.id}
+              id={selected.id}
+              embedded
+              onRemoved={() => {
+                select(null);
+                reload();
+              }}
+            />
+          ) : (
+            <View style={styles.noNight}>
+              <EmptyState symbol="calendar" title="No night open" message="Choose a night from the list." />
+            </View>
+          )
+        }
+      />
       {/* Navy prominent toolbar button, as every header action (N1). */}
-      <HeaderActions actions={[{ key: 'plan', label: 'Plan a night', icon: 'plus', onPress: () => router.push('/admin/event-form') }]} />
-      <ScrollView
-        style={styles.screen}
-        contentInsetAdjustmentBehavior="automatic"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
-      >
-        <Content style={styles.content}>
-          {lead ? <Text style={styles.lead}>{lead}</Text> : null}
-          <ListGroup title="Coming up">
-            {upcoming.length ? upcoming.map(row) : <ListRow title="Nothing is published yet." />}
-            <ListRow symbol="plus.circle" title="Plan a night" onPress={() => router.push('/admin/event-form')} />
-          </ListGroup>
-          {drafts.length ? <ListGroup title="Drafts" sub="Only admins can see these.">{drafts.map(row)}</ListGroup> : null}
-          {past.length ? <ListGroup title="Past nights">{past.map(row)}</ListGroup> : null}
-        </Content>
-      </ScrollView>
+      <HeaderActions
+        actions={[
+          {
+            key: 'plan',
+            label: 'Plan a night',
+            icon: 'plus',
+            onPress: () => router.push('/admin/event-form')
+          }
+        ]}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.xl, paddingBottom: space.tabBarClearance },
-  lead: { ...type.callout, color: colors.textMuted }
+  content: {
+    padding: space.lg,
+    gap: space.xl,
+    paddingBottom: space.tabBarClearance
+  },
+  lead: { ...type.callout, color: colors.textMuted },
+  noNight: { flex: 1, justifyContent: 'center', backgroundColor: colors.navy }
 });

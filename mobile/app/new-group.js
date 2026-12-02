@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SheetCancel } from '../src/components/SheetCancel';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
 import { useChat } from '../src/context/ChatContext';
@@ -80,6 +81,8 @@ export default function NewGroup() {
   return (
     <>
       <Stack.Screen options={{ title: adding ? 'Add people' : 'New group' }} />
+      {/* A way out without dragging, as every other sheet has (M8). */}
+      <SheetCancel />
       <FlatList
         style={styles.screen}
         contentContainerStyle={[styles.content, gutter]}

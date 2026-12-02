@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -70,6 +70,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   closeRef.current = () => (embedded ? onClose?.() : router.back());
   const close = () => closeRef.current();
   const [announce, setAnnounce] = useState(false);
+  // The bubbles are memoised: a text-size change re-renders them (M11).
+  const { fontScale } = useWindowDimensions();
+  const listRef = useRef(null);
   const [typing, setTyping] = useState(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [noMoreHistory, setNoMoreHistory] = useState(false);
@@ -202,7 +205,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       }),
       client.on('removed', ({ roomId: r }) => {
         if (r !== roomId) return;
-        Alert.alert('You’ve left this chat', 'You gave your place back, so you’re no longer in the night’s chat.');
+        Alert.alert('You’ve left this chat', 'You’re no longer going to this night, so you’ve left its chat.');
         close();
       })
     ];
@@ -240,14 +243,58 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     }
   };
 
-  const send = () => {
-    const body = text.trim();
-    if (!body || !client || !roomId) return;
+  const post = (body, kind) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const optimistic = client.send(roomId, { body, kind: announce ? 'announce' : 'send' });
+    const optimistic = client.send(roomId, { body, kind });
     setMessages((list) => [...list, optimistic]);
     setText('');
     setAnnounce(false);
+    // Your own message is always shown, even if you'd scrolled up (M6).
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
+
+  // An announcement goes to phones, so it asks first, saying to whom and
+  // how many (as Messages does).
+  const [checking, setChecking] = useState(false);
+  const confirmAnnouncement = async (body) => {
+    setChecking(true);
+    let count = null;
+    try {
+      if (room.kind === 'COMMUNITY') count = (await api.admin.overview()).memberCount ?? null;
+      else if (room.kind === 'EVENT' && room.eventId) {
+        const { attendees } = await api.admin.event(room.eventId);
+        count = attendees.filter((a) => a.status === 'CONFIRMED').length;
+      }
+    } catch {
+      // ask without the number
+    } finally {
+      setChecking(false);
+    }
+    const who =
+      room.kind === 'COMMUNITY'
+        ? count != null
+          ? `all ${count} members`
+          : 'every member'
+        : room.kind === 'EVENT'
+          ? count != null
+            ? `the ${count} ${count === 1 ? 'gent' : 'gents'} going`
+            : 'everyone going'
+          : 'everyone in this chat';
+    const preview = body.length > 120 ? `${body.slice(0, 117)}…` : body;
+    Alert.alert(`Send an announcement to ${who}?`, `It’s posted here and sent to their phones as a notification:\n\n“${preview}”`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Send announcement', onPress: () => post(body, 'announce') }
+    ]);
+  };
+
+  const send = () => {
+    const body = text.trim();
+    if (!body || !client || !roomId) return;
+    if (announce) {
+      confirmAnnouncement(body);
+      return;
+    }
+    post(body, 'send');
   };
 
   // Photos go up through the website first (stored privately), then send.
@@ -435,7 +482,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   const dmTitle =
     isDm && other ? (
-      <Pressable onPress={() => router.push(href(`/member/${other.id}`))} style={styles.dmHeader} accessibilityRole="button" accessibilityLabel={`View ${other.name}'s profile`}>
+      <Pressable onPress={() => router.push(href(`/member/${other.id}?fromDm=1`))} style={styles.dmHeader} accessibilityRole="button" accessibilityLabel={`View ${other.name}'s profile`}>
         <Avatar name={other.name} uri={other.avatarUrl} size={28} />
         <Text style={styles.dmHeaderName} numberOfLines={1}>{other.name}</Text>
       </Pressable>
@@ -451,7 +498,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const menu = room
     ? [
         !isDm ? { key: 'info', label: 'Chat info and members', icon: 'info.circle', onPress: openInfo } : null,
-        isDm && other ? { key: 'profile', label: `See ${other.name}’s profile`, icon: 'person.crop.circle', onPress: () => router.push(href(`/member/${other.id}`)) } : null,
+        isDm && other ? { key: 'profile', label: `See ${other.name}’s profile`, icon: 'person.crop.circle', onPress: () => router.push(href(`/member/${other.id}?fromDm=1`)) } : null,
         {
           key: 'mute',
           label: room.muted ? 'Turn notifications on' : 'Mute notifications',
@@ -564,7 +611,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
             <TonightBanner night={night} seed={nightId} />
           ) : null}
           <FlatList
+            ref={listRef}
             inverted
+            extraData={fontScale}
             style={styles.list}
             onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
             contentContainerStyle={[styles.listContent, { paddingLeft: insets.left, paddingRight: insets.right }]}
@@ -636,11 +685,16 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                   <Pressable
                     onPress={() => setAnnounce((a) => !a)}
                     style={[styles.announceToggle, announce && styles.announceOn]}
+                    hitSlop={6}
                     accessibilityRole="switch"
                     accessibilityState={{ checked: announce }}
-                    accessibilityLabel="Send as announcement"
+                    accessibilityLabel="Announce"
+                    accessibilityHint="Sends the message to phones as a notification. You'll be asked first."
                   >
-                    <Icon name="megaphone.fill" size={16} color={announce ? colors.navy : colors.gold} />
+                    <Icon name="megaphone.fill" size={14} color={announce ? colors.navy : colors.gold} />
+                    <Text style={[styles.announceLabel, announce && styles.announceLabelOn]} maxFontSizeMultiplier={1.3}>
+                      Announce
+                    </Text>
                   </Pressable>
                 ) : null}
                 <TextInput
@@ -655,7 +709,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                 />
                 <Pressable
                   onPress={send}
-                  disabled={!text.trim()}
+                  disabled={!text.trim() || checking}
                   style={[styles.sendButton, !text.trim() && styles.sendDisabled]}
                   accessibilityRole="button"
                   accessibilityLabel={announce ? 'Send announcement' : 'Send message'}
@@ -745,8 +799,21 @@ const styles = StyleSheet.create({
   input: { flex: 1, color: colors.text, fontSize: type.callout.fontSize, maxHeight: 140, paddingTop: 9, paddingBottom: 9 },
   sendButton: { width: 36, height: 36, borderRadius: radius.pill, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   sendDisabled: { opacity: 0.4 },
-  announceToggle: { width: 34, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginBottom: 1 },
+  announceToggle: {
+    flexDirection: 'row',
+    gap: space.xxs + 1,
+    height: 30,
+    paddingHorizontal: space.sm,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 3
+  },
   announceOn: { backgroundColor: colors.gold },
+  announceLabel: { ...type.caption, color: colors.gold, fontWeight: '600' },
+  announceLabelOn: { color: colors.navy },
   typing: { ...type.footnote, color: colors.textMuted, marginLeft: space.md, marginBottom: space.xs },
   offline: { ...type.footnote, color: colors.gold, textAlign: 'center', marginBottom: 6 },
   attachButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', marginBottom: 1 },

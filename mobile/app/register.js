@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { usePreventRemove, useRouter } from 'expo-router';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, usePreventRemove, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api } from '../src/lib/api';
 import { useContent } from '../src/lib/content';
@@ -47,7 +47,8 @@ export default function Register() {
 
   // Leaving with something typed asks first (finding 19); joining doesn't.
   const typed = Object.entries(form).some(([k, v]) => typeof v === 'string' && v.trim() && k !== 'shareFirstName') || Boolean(photo);
-  usePreventRemove(typed && !joined, ({ repeat }) => {
+  const guarded = typed && !joined;
+  usePreventRemove(guarded, ({ repeat }) => {
     Alert.alert('Leave without joining?', 'What you’ve typed won’t be saved.', [
       { text: 'Keep going', style: 'cancel' },
       { text: 'Leave', style: 'destructive', onPress: repeat }
@@ -178,8 +179,37 @@ export default function Register() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={styles.flex} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled">
+    <>
+      {/* With something typed, the back button is our own, which asks before
+          leaving: the native one started hiding the header before the
+          question, and "Keep going" left the screen with no header (F1). The
+          swipe back is off for the same reason. */}
+      <Stack.Screen options={{ headerBackVisible: !guarded, gestureEnabled: !guarded }} />
+      {guarded && process.env.EXPO_OS === 'ios' ? (
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button icon="chevron.left" onPress={() => router.back()} variant="prominent" tintColor={colors.headerTint} accessibilityLabel="Back" />
+        </Stack.Toolbar>
+      ) : null}
+      {guarded && process.env.EXPO_OS !== 'ios' ? (
+        <Stack.Screen
+          options={{
+            headerLeft: () => (
+              <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
+                <Text style={styles.headerBack}>Back</Text>
+              </Pressable>
+            )
+          }}
+        />
+      ) : null}
+      {/* The scroll view keeps the field being typed in above the keyboard
+          and its Done bar (F4), as Sign in does. */}
+      <ScrollView
+        style={styles.flex}
+        contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
         <Content style={styles.content}>
           <View style={styles.progress} accessibilityLabel={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}>
             {STEPS.map((s, i) => (
@@ -220,9 +250,15 @@ export default function Register() {
                 textContentType="emailAddress"
                 error={errors.email}
               />
-              <Field label="Password" hint="At least 8 characters." value={form.password} onChangeText={set('password')} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={errors.password} />
             </>
-          ) : step === 1 ? (
+          ) : null}
+          {/* The password field stays mounted, out of sight, until the last
+              step: when it left the screen after step 1, iOS offered to save
+              a password for an account that didn't exist yet (F7). */}
+          <View style={step === 0 ? null : styles.offstage} pointerEvents={step === 0 ? 'auto' : 'none'} accessibilityElementsHidden={step !== 0} importantForAccessibility={step === 0 ? 'auto' : 'no-hide-descendants'}>
+            <Field label="Password" hint="At least 8 characters." value={form.password} onChangeText={set('password')} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={errors.password} />
+          </View>
+          {step === 0 ? null : step === 1 ? (
             <>
               <ToggleRow
                 title="I’m on Instagram"
@@ -338,11 +374,13 @@ export default function Register() {
           </View>
         </Content>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  offstage: { height: 0, overflow: 'hidden', opacity: 0, position: 'absolute' },
+  headerBack: { ...type.body, color: colors.gold },
   flex: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
   progress: { flexDirection: 'row', gap: space.xs },

@@ -33,7 +33,7 @@ function togetherLine(name, count, upcoming) {
 }
 
 export default function MemberProfile() {
-  const { id } = useLocalSearchParams();
+  const { id, fromDm } = useLocalSearchParams();
   const { client } = useChat();
   const router = useRouter();
   // Chats, nights and photos open inside the tab this profile is in (N10).
@@ -128,7 +128,9 @@ export default function MemberProfile() {
             {member.canMessage ? (
               <Button
                 title={`Message ${first}`}
-                onPress={() => router.push(href(`/chat/new?userId=${encodeURIComponent(member.id)}`))}
+                // Opened from your chat with him: back to that chat rather
+                // than a second copy of it on top (M10).
+                onPress={() => (fromDm === '1' && router.canGoBack() ? router.back() : router.push(href(`/chat/new?userId=${encodeURIComponent(member.id)}`)))}
                 style={styles.message}
               />
             ) : null}

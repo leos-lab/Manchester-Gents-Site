@@ -10,9 +10,9 @@ import { canSplit, listFoldStep, shouldCollapseDetail } from './duoLayout';
 // Whether this window has room for list and detail side by side. Call it from
 // a screen, not from inside a pane (panes get their own insets).
 export function useSplit() {
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
-  return canSplit({ width, height, left, right });
+  return canSplit({ width, height, left, right, fontScale });
 }
 
 // The open chat, event or member for each list ('chats', 'events',

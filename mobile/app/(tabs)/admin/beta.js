@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { dayLabel, lines } from '../../../src/components/admin/overview';
 import { TestSiteNote } from '../../../src/components/admin/testSite';
+import { TextAction } from '../../../src/components/admin/AdminUI';
 import { Button } from '../../../src/components/Button';
 import { Chip } from '../../../src/components/Chip';
 import { Content } from '../../../src/components/Content';
@@ -54,13 +55,33 @@ export default function AdminBeta() {
     );
   };
 
+  const resend = (item) =>
+    Alert.alert(`Send the install email to @${item.instagramHandle} again?`, `To ${item.email}.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Send again',
+        onPress: async () => {
+          setBusy(item.id);
+          try {
+            const result = await api.admin.actOnBetaRequest(item.id, 'approve');
+            await reload();
+            if (result?.notice) Alert.alert('Email not sent', result.notice);
+          } catch (e) {
+            Alert.alert('Couldn’t send it again', e.message);
+          } finally {
+            setBusy(null);
+          }
+        }
+      }
+    ]);
+
   return (
     <ScrollView
       style={styles.screen}
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
-      <Content style={styles.content}>
+      <Content style={styles.content} align="leading">
         {data && !data.pending.length ? (
           <EmptyState symbol="checkmark.seal" title="All caught up" message="No one is waiting for the app." />
         ) : null}
@@ -97,14 +118,17 @@ export default function AdminBeta() {
                 key={item.id}
                 title={`@${item.instagramHandle}`}
                 subtitle={lines(`${item.status === 'APPROVED' ? 'Approved' : 'Declined'} on ${dayLabel(item.decidedAt)}, for ${PHONE[item.platform]}.`, item.email)}
-                onPress={
-                  item.status === 'APPROVED'
-                    ? () =>
-                        Alert.alert('Send the install email again?', `To ${item.email}.`, [
-                          { text: 'Cancel', style: 'cancel' },
-                          { text: 'Send again', onPress: () => act(item, 'approve') }
-                        ])
-                    : undefined
+                // Not a link: the row only says what happened. Resending is
+                // its own small button, and still asks first (M15).
+                chevron={false}
+                right={
+                  item.status === 'APPROVED' ? (
+                    busy === item.id ? (
+                      <ActivityIndicator color={colors.gold} />
+                    ) : (
+                      <TextAction title="Send again" onPress={() => resend(item)} />
+                    )
+                  ) : undefined
                 }
               />
             ))}

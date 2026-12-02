@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import * as Haptics from 'expo-haptics';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useAuth } from '../src/context/AuthContext';
 import { api, privateImage } from '../src/lib/api';
@@ -75,7 +76,9 @@ export default function EditProfile() {
       if (photo) changes.referencePhoto = photo.ref;
       await api.updateMe(changes);
       await refreshMe();
-      Alert.alert('Saved', 'Your profile is up to date.', [{ text: 'OK', onPress: () => router.back() }]);
+      // Saved: close with a tick of haptics, no alert to dismiss first (L4).
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      router.back();
     } catch (e) {
       Alert.alert('Couldn’t save', e.message);
     } finally {
@@ -85,12 +88,26 @@ export default function EditProfile() {
 
   const photoSource = photo ? { uri: photo.uri } : privateImage(user?.referencePhotoUrl);
 
+  // ?focus=phone (and so on) from a "Change" on Profile: open at that field,
+  // with the keyboard up for it (M7).
+  const { focus } = useLocalSearchParams();
+  const scroller = useRef(null);
+  const jumped = useRef(false);
+  const at = (key) => ({
+    onLayout: (e) => {
+      if (key !== focus || jumped.current) return;
+      jumped.current = true;
+      scroller.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - space.lg), animated: false });
+    }
+  });
+
   return (
     // In a form sheet, KeyboardAvoidingView mis-measures and leaves the sheet
     // blank; the scroll view makes room for the keyboard itself.
     <>
       <SheetCancel done={{ label: busy ? 'Saving' : 'Save', onPress: save, disabled: busy || uploading }} />
       <ScrollView
+        ref={scroller}
         style={styles.screen}
         contentContainerStyle={[styles.content, gutter]}
         contentInsetAdjustmentBehavior="never"
@@ -98,8 +115,8 @@ export default function EditProfile() {
         keyboardShouldPersistTaps="handled"
       >
         <SectionTitle>About you</SectionTitle>
-        <View style={styles.row}>
-          <Field style={styles.flex} label="First name" value={form.firstName} onChangeText={set('firstName')} maxLength={60} />
+        <View style={styles.row} {...at('name')}>
+          <Field style={styles.flex} label="First name" value={form.firstName} onChangeText={set('firstName')} maxLength={60} autoFocus={focus === 'name'} />
           <Field style={styles.flex} label="Last name" value={form.lastName} onChangeText={set('lastName')} maxLength={60} />
         </View>
         <ToggleRow
@@ -113,11 +130,23 @@ export default function EditProfile() {
 
         <SectionTitle>Staying in touch</SectionTitle>
         <Field label="Instagram" value={form.instagram} onChangeText={set('instagram')} autoCapitalize="none" autoCorrect={false} placeholder="@yourhandle" />
-        <Field label="Phone number" hint="Only the team sees this." value={form.phoneNumber} onChangeText={set('phoneNumber')} keyboardType="phone-pad" autoComplete="tel" />
-        <Field label="Other way to reach you" hint="Optional, e.g. if you’re not on Instagram." value={form.preferredContactMethod} onChangeText={set('preferredContactMethod')} />
+        <View {...at('phone')}>
+          <Field label="Phone number" hint="Only the team sees this." value={form.phoneNumber} onChangeText={set('phoneNumber')} keyboardType="phone-pad" autoComplete="tel" autoFocus={focus === 'phone'} />
+        </View>
+        <View {...at('contact')}>
+          <Field
+            label="Other way to reach you"
+            hint="Optional. For example, if you’re not on Instagram."
+            value={form.preferredContactMethod}
+            onChangeText={set('preferredContactMethod')}
+            autoFocus={focus === 'contact'}
+          />
+        </View>
         <Text style={styles.hint}>Email: {user?.email}. Contact the team to change it.</Text>
 
-        <SectionTitle>Reference photo</SectionTitle>
+        <View {...at('reference')}>
+          <SectionTitle>Reference photo (only the team sees this)</SectionTitle>
+        </View>
         <Text style={styles.hint}>
           {REFERENCE_PHOTO_TEXT}
         </Text>

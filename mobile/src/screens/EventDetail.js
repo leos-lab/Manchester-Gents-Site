@@ -10,7 +10,8 @@ import { Button } from '../components/Button';
 import { Content } from '../components/Content';
 import { EmptyState } from '../components/EmptyState';
 import { GalleryStrip } from '../components/GalleryStrip';
-import { ScreenInsets } from '../components/ScreenInsets';
+import Animated from 'react-native-reanimated';
+import { ScreenInsets, ScrollEdgeFade, useScrollEdge } from '../components/ScreenInsets';
 import { usePane } from '../components/SplitView';
 import { CoverAside, Faces, NightActions, NightBand, NightCover, NightPanel, NightSentence, NightSub, Timeline } from '../components/night';
 import { clockTime, nightDateLabel, nightPhase, londonParts } from '../lib/tonight';
@@ -54,6 +55,8 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
   const win = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  // Scrolled, a navy fade behind the status bar and back button, as Home has (M13).
+  const edge = useScrollEdge();
   const routeTab = useTab();
   const tab = tabProp || routeTab;
   const width = embedded && pane ? pane.width : win.width;
@@ -155,7 +158,9 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
   return (
     <>
       {embedded ? null : <Stack.Screen options={{ title: '', headerTransparent: true, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }} />}
-      <ScrollView
+      <Animated.ScrollView
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
         style={styles.screen}
         contentInsetAdjustmentBehavior="never"
         refreshControl={
@@ -267,7 +272,8 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
             />
           </View>
         </Content>
-      </ScrollView>
+      </Animated.ScrollView>
+      {embedded ? null : <ScrollEdgeFade edge={edge} height={headerHeight + space.xl} />}
     </>
   );
 }

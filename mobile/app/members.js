@@ -10,6 +10,7 @@ import { Chip } from '../src/components/Chip';
 import { PreviewLink } from '../src/components/PreviewLink';
 import { NightSentence, Portrait } from '../src/components/night';
 import { colors, space, type, MAX_CONTENT_WIDTH } from '../src/theme';
+import { TextAction as TextLink } from '../src/components/admin/AdminUI';
 
 const GAP_X = 14;
 
@@ -30,6 +31,12 @@ export default function Members() {
   // A profile opens inside the tab the wall is in (N10).
   const href = useTabHref();
   const [query, setQuery] = useState('');
+  const searchBar = useRef(null);
+  const clearSearch = () => {
+    setQuery('');
+    searchBar.current?.clearText();
+    searchBar.current?.blur();
+  };
   const [filter, setFilter] = useState(FILTERS.includes(params.filter) ? params.filter : 'everyone');
   const [page, setPage] = useState(null); // { members, total, nextCursor, ... } for the current filter + search
   const [club, setClub] = useState(null); // { total, met, nextNight } from the last unfiltered load
@@ -132,8 +139,13 @@ export default function Members() {
           title: 'Members',
           headerSearchBarOptions: {
             placeholder: 'Search by name or Instagram',
+            ref: searchBar,
             onChangeText: (e) => setQuery(e.nativeEvent.text),
             onCancelButtonPress: () => setQuery(''),
+            // The iOS 26 search's close button empties the field without
+            // telling us, so closing counts as clearing (F3).
+            onClose: () => setQuery(''),
+            barTintColor: colors.card,
             hideWhenScrolling: false,
             tintColor: colors.gold,
             textColor: colors.text,
@@ -182,9 +194,13 @@ export default function Members() {
               ))}
             </ScrollView>
             {search && page && !loading ? (
-              <Text style={styles.sub} accessibilityLiveRegion="polite">
-                {page.total ? `${plural(page.total, 'member matches', 'members match')} “${search}”.` : null}
-              </Text>
+              <View style={styles.matchRow}>
+                <Text style={[styles.sub, styles.matchText]} accessibilityLiveRegion="polite">
+                  {page.total ? `${plural(page.total, 'member matches', 'members match')} “${search}”.` : `No one matches “${search}”.`}
+                </Text>
+                {/* Always a way back to everyone, whatever the search bar did (F3). */}
+                <TextLink title="Show everyone" onPress={clearSearch} />
+              </View>
             ) : null}
           </View>
         }
@@ -219,6 +235,8 @@ export default function Members() {
 }
 
 const styles = StyleSheet.create({
+  matchRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: space.md },
+  matchText: { flexShrink: 1 },
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingTop: space.md, paddingBottom: 80, gap: 26, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 244, alignSelf: 'center' },
   header: { gap: space.sm, marginBottom: space.sm },
