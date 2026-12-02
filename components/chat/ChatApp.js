@@ -454,18 +454,34 @@ export default function ChatApp({ me, initialOpen }) {
   useEffect(() => {
     const el = listRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    // Scrolls caused by a resize (a phone turning, the keyboard going) don't
+    // count as leaving the end; iOS settles the layout after the first resize,
+    // so pin again a moment later.
     let atEnd = true;
+    let resizedAt = 0;
+    let timer = null;
     const onScroll = () => {
+      if (Date.now() - resizedAt < 600) return;
       atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     };
-    const observer = new ResizeObserver(() => {
+    const pin = () => {
       if (atEnd) el.scrollTop = el.scrollHeight;
-    });
+    };
+    const onResize = () => {
+      resizedAt = Date.now();
+      pin();
+      clearTimeout(timer);
+      timer = setTimeout(pin, 350);
+    };
+    const observer = new ResizeObserver(onResize);
     el.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
     observer.observe(el);
     return () => {
       el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
       observer.disconnect();
+      clearTimeout(timer);
     };
   }, [open?.roomId]);
 
