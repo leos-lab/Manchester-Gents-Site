@@ -434,3 +434,92 @@ The admin tab now reads like the website's.
   - a photo's back button skips the grid (M1);
   - most admin sheets have no Cancel (M7).
 - **Fix first:** C1, H1 to H4, then M3 and M7, which Graham meets every time he uses the tab.
+
+---
+
+## 4. Recheck (app commit de06773), 2 December 2026, 02:41 to 03:00
+
+- **Device and account:** same simulator. I signed in again as the admin test member, because the new build had signed me out.
+- **Postures:** open portrait, open landscape, half open (110°) and closed. Two fold transitions were recorded.
+- **Evidence:** screenshots `shots/r…png`, clips `clips/rclip01-door-tick-bertie`, `clips/rclip02-fold-nights-split-to-closed`.
+- **Left as asked:** hinge open at 180°, portrait, on the Admin overview.
+
+**Data changed in the recheck, and undone**
+- I added Bertie (test member B) to the e2e night with "Add a gent", ticked him at the door and unticked him. Then I took him off the guest list. The night is back to "No one's going yet".
+- The e2e night's Details:
+  - Name shortened to "E2" (validation shown), then typed back to the original.
+  - Published turned off, which showed the Unpublish confirmation. Cancelled, then the edits were discarded.
+  - Nothing was saved.
+- "Plan a night": filled in as "Review draft do not save" with Published on. Publish asked first; I cancelled, then chose Discard. Nothing was created.
+- Settings: "Show the coming-soon page" asked first; I cancelled and the switch went back.
+- Messages, reminders and app access: confirmations only. Nothing was sent.
+- Not repeated: I didn't toggle admin on member B, or ban or dismiss anything.
+
+### Each finding
+
+| ID | Status | Evidence |
+|---|---|---|
+| C1 Add a gent sheet overlaps, search dead | **Fixed** | Full-height sheet: Cancel and Add in the header, search at the top, a hint line, then the list (`r04`). Search focused at once and filtered "bert" (`r05`). Ticking changed the header button to "Add 1" and the hint to "Bertie is ticked…" (`r06`). Adding worked (`r07`). Same on "Add at the door" open (`r11`) and on the outer screen (`r64`). |
+| H1 Promo photos open behind Sharing | **Fixed** | The gallery now opens in front, with "Add photos" (`r22`). Back returns to the night page, so the sheet closes first. Sharing has Cancel and Save in the header (`r20`). |
+| H2 Publishing from the form doesn't ask | **Fixed** | New night: "Publish Review draft do not save? … Every member with the app gets a notification on their phone (the club has 135 members)", with Cancel / Publish (`r79`). Details: turning Published off asks "Unpublish …?" (`r17`). The switch text says "You'll be asked before it goes out" (`r77`). |
+| H3 Search ignores taps on its top half | **Fixed** | Members search is now the native header search bar, and it focused on the first tap, closed and open (`r34`, `r66`). The Add a gent search focused at y = 190 (`r05`). |
+| H4 Chat megaphone sends with no confirmation | **Fixed** (label seen; confirmation from code) | The toggle now reads "Announce" (`r52`). `ChatRoom.js` `confirmAnnouncement` asks "Send an announcement to … ?" with a preview. Not tapped through, because it's the real Community chat. |
+| M1 Photo back skips the grid | **Fixed** | Header ‹ from a photo returns to the grid (`r31`, `r32`). |
+| M2 "5 featured" shows 3 | **Fixed** | Five featured thumbnails (`r30`). |
+| M3 Large title over the content | **Fixed** | The large title is replaced by a standard "Admin" title. It stays visible after going back and on the outer screen (`r26`, `r62`). |
+| M4 Landscape title out of line | **Fixed** | The overview content is now leading-aligned under "Admin" (`r56`). See new L-R3. |
+| M5 Nights without a split | **Fixed** | Nights is list and detail on the open screen. The next night opens by default (`r27`). Selecting a past night shows it (`r29`, landscape `r58`). Folding pushes the selected night with Back to the list (`r60`, `r61`; clip `rclip02`). |
+| M6 Alert-only validation, silent discard | **Fixed** | Saving from lower in the form scrolls to Name, outlined in red, with "Add a name of at least 3 characters." under it (`r13`). Cancel on a changed form asks "Discard your changes? / Keep editing / Discard" (`r14`). Swiping the sheet down is blocked (`r15`). |
+| M7 Admin sheets without Cancel | **Fixed** | Cancel is in the header on Add a gent, Add at the door, Details / Plan a night (with Save or Publish), Sharing and "Add Bertie to a night" (`r04`, `r11`, `r12`, `r20`, `r41`). |
+| M8 Send confirmation thin | **Fixed** | "Send to the 1 gent going to E2E test event (ignore)? On their phones: Review test "Not sent". It goes as a notification. It's also posted in the night's chat." (`r44`). |
+| M9 Settings switches save on one tap | **Fixed** | "Show the coming-soon page? … Cancel / Show it". Cancel puts the switch back (`r48`, `r49`). "Log everyone out" is now "Sign everyone out" (L14). |
+| M10 "Open the guest list" lands above the list | **Not checked on screen** | The overview no longer has a night card while the only coming night is a test night (`r02`). In code, `overview.js:113` now passes `?focus=guests`, and `AdminNight.js:42-49` scrolls to the list. |
+| M11 "See who" shows everyone | **Fixed** | Opens Members filtered "Joined this week", with "4 joined this week. 3 without a reference photo, shown first." and a chip to clear it (`r33`). See new M-R2. |
+| M12 Notifications | **Fixed** | Filters "New 3 / Earlier". Earlier has its own list with times under Yesterday ("7.08pm"). The words are "App access request" and "Going to …" (`r53`, `r54`). |
+| M13 Night page leaves the tab | **Fixed** | "Open the night's page" keeps the tab bar (`r25`). |
+| M14 Test night as the next night | **Fixed** | The overview says "No nights coming up." (`r02`). Reminders says "No night coming up" (`r46`). The test night is still listed under Coming up, which is right for admins. See new L-R1. |
+| M15 App access rows resend email | **Fixed** | Rows have a separate "Send again" button. Tapping the row does nothing (`r50`, `r51`). The member's name still isn't shown (part of the suggested fix, minor). |
+| M16 Sharing preview | **Fixed** | For the test night it explains "…is a test night, so a link to it shows the club's card" (`r20`). A real night shows its own cover and words (`r28`). The detail line has no comma. |
+| L1 "1 members" | Fixed | "1 member" (`r66`). |
+| L2 "0 nights" | Fixed | "Nights / No nights yet" (`r75`). |
+| L3 Name switch wording | Fixed | "Show Bertie's full name to members / Off: members see only @mg_e2e_bertie." (`r36`). |
+| L4 Past night heading and primary | Fixed | The primary is "Choose the photos", and "Add a gent" is a row "Someone who came but wasn't on the list" (`r29`). The heading is "were going" (`AdminNight.js:227`). |
+| L5 Date picker formats | **Still open** | "16 Dec 2026 / 19:00" (`r76`). |
+| L6 Night rows without a chevron | Fixed | Chevrons on night rows (`r27`, `r02`). |
+| L7 Reminders search capitalises | Fixed in code | `autoCapitalize="none"` (`reminders.js:98`). Not reachable: there's no night to remind about. |
+| L8 Add-someone form can't be closed | Fixed | There's now a "Cancel" (`r40`). |
+| L9 Photo credit under the tab bar | Fixed | The photo is smaller and the credit is visible (`r31`). |
+| L10 "Still needs a cover" | Fixed | The Nights lead is now "One night coming up." Rows say "Using the home page photo until you choose one." (`r27`). |
+| L11 Profile leads with the test night | Fixed | "No nights on your list yet. The next night is on its way." (`r82`). |
+| L12 Members split details | Partly | Search is in the header and the state survives fold and unfold (`r70`). The detail pane can be empty, and an old selection can survive a filter (see M-R2). |
+| L13 Photo picker "Location Included" | Not rechecked | No upload was done. |
+| L14 Log out wording | Fixed | "Sign everyone out" (`r47`). |
+
+### New problems in the recheck
+
+**Medium**
+- **M-R1. Closed screen: the Nights "+" button sits under the tab rail.**
+  - Where: closed (outer, 678×466), Nights.
+  - What's wrong: the "Plan a night" "+" in the header column is half covered by the top of the floating rail (the Home button). Tapping its lower half hits Home.
+  - Evidence: `shots/r61-closed-nights.png`, crop `shots/r61-crop.png`.
+  - Fix: on the outer screen, `HeaderActions` in `admin/events.js` should go in the vertical bar's own stack above the rail with a gap. Or move "Plan a night" into the list only; it's already a row under Coming up.
+- **M-R2. Members: the detail pane opens empty, and a stale selection survives filters.**
+  - Steps: from "See who", the open screen shows "No member open / Choose a member from the list" (`r33`).
+  - What's wrong:
+    - Elsewhere two-pane views open something.
+    - After searching "bert" and clearing it, the pane still shows Bertie. Opening Members again from Tools also shows Bertie selected (`r39`), carried over from the filtered view.
+  - Fix: in `admin/members.js`, select the first row by default when nothing is selected or the selection isn't in the list.
+
+**Low**
+- **L-R1. The overview contradicts itself.** "No nights coming up. Plan the next one…" is right above "Coming up: E2E test event (ignore)" (`r02`). Mark test nights with a "Test" tag in Coming up, or say "No real nights coming up" when only test nights exist.
+- **L-R2. Members search on the outer screen is wider than the list column.** The search bar runs about 20 pt past the right edge of the list cards (`r65`).
+- **L-R3. Admin screens in open landscape leave a wide empty band.** The content is capped and leading-aligned. Overview, App access and settings leave roughly 300 pt empty on the right, beside the rail (`r55`, `r56`). Acceptable, but a two-column overview (Needs you | Tools) would use the space.
+- **L-R4. "Plan a night" from the overview opens in front of the overview, not Nights.** After Discard you're back on the overview. That's fine, but the sheet's background header reads "Admin" with a dimmed bell (`r76`). Not a bug, just noted.
+
+### Summary of the recheck
+- Every Critical, High and Medium finding from the first pass is fixed, except M10, which I couldn't reach on screen (fixed in code).
+- Of the Lows, L5 (date formats) is still open and L12 is partly fixed.
+- The fixes broke nothing I could find on the reworked screens, in any posture.
+- Two new Medium issues:
+  - the Nights "+" is half covered by the rail on the outer screen;
+  - Members can open with an empty or stale detail pane.

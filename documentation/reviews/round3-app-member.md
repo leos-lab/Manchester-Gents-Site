@@ -313,3 +313,91 @@ On the Duo, unfolding still shows a pop animation and the scroll restore still s
 5. Simulator: denied the app's "add to Photos" permission, then reset it with `simctl privacy reset photos-add`.
 
 Nothing was uploaded, reported, blocked or created. No account, group, password or email reset was submitted. The simulator ends signed in as member A, hinge open at 180°, portrait, text size `large`.
+
+## 4. Recheck (dev build at app commit de06773)
+
+Rechecked on 2 December 2026, 02:41–02:59, on the same Duo simulator, as member A only.
+- Signed out, then went through Welcome, privacy, Sign in, Forgot password and the Join flow without submitting. Signed back in with the script.
+- Postures: closed, open, landscape, and Accessibility XXXL text, then back to Large.
+- Evidence uses the same scratch folder with an `r` prefix: `s-rNN-*.jpg`, and `clips/r-*.mp4` plus their `*-detail.jpg` and `*-overview.jpg` frame sheets.
+- I checked L3 and L11 in the diff rather than on screen.
+
+**Undone in this recheck:**
+- Counted member A in by API and in the app (to test F2), then gave the place back (`myRsvp: null`).
+- Sent and deleted one direct message to B.
+- Bio: added " R3", then removed it.
+- Emails switch: off, then on again (`emailNews: true`).
+- The text size is back to `large`.
+
+The simulator ends signed in as A, hinge open at 180°, portrait. Other sessions changed A's bio timestamp and B's display name ("Bertiex") during the run; that wasn't me.
+
+### Status of each finding
+
+| ID | Status | Evidence / note |
+|---|---|---|
+| F1 Join header vanishes after Keep going | **Fixed** | A custom back button asks first. After Keep going the header stays (`s-r12`, `s-r13`, `clips/r-join-back.mp4`), and Leave goes to Welcome (`s-r16`). The edge swipe is now disabled while you're typing, with no feedback (see N5). |
+| F2 "already booked" error | **Fixed** | I counted A in through the API with the sheet open, then tapped Count me in. The app shows "You're going." with no error (`s-r23`, `s-r24`). |
+| F3 Members search X leaves a filter | **Partly** | The X still empties the field and leaves "6 members match 'bert'" (`s-r42`). There's now a "Show everyone" link that clears it (`s-r43`). `onClose` doesn't seem to fire for the iOS 26 toolbar search; clearing on `onChangeText('')` would cover it. |
+| F4 Field under keyboard | **Partly** | Join is fixed: Email and Password stay above the Done bar (`s-r08`, `s-r09`). Edit profile is still open: the Bio field sits half under the Done bar with its count hidden (`s-r50`). `edit-profile.js` needs `automaticallyAdjustKeyboardInsets` too. |
+| F5 Viewer pill unreadable | **Partly** | Legible now (navy pill, `s-r33`). It still moves: centred for a short credit ("1 of 17", `s-r34`), left-aligned at x 20–270 for a long one (`s-r33`, `s-r35`). |
+| F6 Share sends a link | **Fixed** | The share sheet shows the JPEG itself, 3.1 MB (`s-r36`). The file name is an internal id; see N4. |
+| F7 Save Password on step 1 | **Fixed** | No prompt on Continue (`s-r11`). |
+| F8 "Edit photo and bio" | **Fixed (by renaming)** | The button is now "Edit your details", and the section reads "Reference photo (only the team sees this)" (`s-r02`, `s-r45`). The commit message says "edit profile shows the profile photo", but the sheet still has no public photo control. The public photo is only under "Add a photo" by the avatar. |
+| F9 Largest text | **Mostly fixed** | One column at XXXL in What's on, Chats and the night page. The cover credit moves under the button (`s-r90`, `s-r91`, `s-r92`, `s-r93`). Still open: the Profile header is still a narrow side column (`s-r94`); a chat's header title is clipped vertically ("Bertie…", `s-r92`); past-night tiles keep 4 columns with their labels cut (`s-r91`). |
+| M1 Scroll restore under large title | **Still open** | Closed What's on: "Coming up" sits under the title band again (`s-r83`). The same happens after a text-size change (`s-r95`, Chats list) and at XXXL (`s-r91`, `s-r93`). |
+| M2 Unfold flash and pop | **Still open** | `clips/r-unfold-detail.jpg`: the full-width chat shows for about 400ms, then the split shows an empty "Chat" pane with a spinner for about 200ms before the conversation reloads. |
+| M3 Composer behind keyboard | **Still open** | `clips/r-kb-open-detail.jpg`: the keyboard covers the composer for about 4 frames (around 270ms), then the composer jumps up, and the list lurches. |
+| M4 Chat info icon under header | **Fixed** | `s-r28` |
+| M5 Chat info Report row | **Fixed** | "Report something in this chat" opens a report sheet, plus Report someone / Block someone (`s-r28`, `s-r29`). The sheet asks "What's wrong with this group?" for a night chat (N7). |
+| M6 Send/delete not reflected | **Partly** | Sending now scrolls to your message (`s-r62`). The list row still keeps the old preview: its time changed to 2.53am, the deleted message, over 12.49am text (`s-r67`, `s-r85`). The keyboard still reopens after Delete (`s-r64`). |
+| M7 Change opens at the top | **Fixed**, with a new bug | Rows now say Add or Change (`s-r46`). Add phone opens at the phone field with the number pad (`s-r47b`). Opening this way strands the "Show my full name" switch about 80pt below its row (N1). Auto-focused fields have no Done bar (N2). |
+| M8 New group has no Cancel | **Fixed** | `s-r69` |
+| M9 "…" alert vs menu | **Still open** | The split-pane "…" is still a centred alert (`s-r65`). |
+| M10 Message Bertie pushes a duplicate | **Fixed** | It returns to the chat in the pane (`s-r67`). The keyboard opens straight away, which is fine. |
+| M11 Bubbles keep old text size | **Fixed** | Back to Large re-renders the open chat (`s-r95`). |
+| M12 Photo report reason | **Fixed** | "I'm in this photo and want it removed" comes first (`s-r38`). |
+| M13 Night page scroll edge | **Partly** | A dark fade now sits behind the back button. The Thelorin title still shows through under the button and the clock (`s-r25`, `s-r30`). |
+| L1 Forgot doesn't carry the identifier | **Fixed** (wording still differs) | Pre-filled (`s-r05`). The labels still differ: "Email or Instagram username" vs "Email or Instagram handle". |
+| L2 Sign in / Join widths | **Still open** | `s-r06` vs `s-r10` |
+| L3 Join copy | **Not rechecked on screen** | — |
+| L4 Saved alert | **Fixed** | Save closes the sheet straight away (`s-r51`). |
+| L5 Emails switch jumps | **Still open** | `s-r54` (the section moves 18pt) |
+| L6 Delete account sheet oversized | **Still open** | `s-r53` |
+| L7 Info sheets have no Close | **Fixed** | "Done" (`s-r04`) |
+| L8 Privacy headings as body text | **Still open** | `s-r04` |
+| L9 Dim sheet titles | **Still open** | "Before you come" (`s-r23`), "Report E2E test event (ignore)" (`s-r29`) |
+| L10 Report submenu identical entries | **Still open** | `s-r27` |
+| L11 Upload credit wording | **Fixed in code** | "it/them", "For example, Sam (@samjones)" (`upload-credit.js`). Not run, to avoid picking photos again. |
+| L12 Notifications contradicts itself | **Partly** | Chips renamed New/Earlier. With both empty, New still says "Notifications you've already seen are under Earlier", and Earlier says "Nothing yet" (`s-r71`, `s-r72`). |
+| L13 Strip doesn't re-centre | **Unclear** | After tapping thumbnail 9, the strip ended about halfway across with nothing to its right (`s-r35`). Later it showed only 4 thumbnails at the left (`s-r36`). The strip looks clipped, not centred, so it needs a check on a phone. |
+| L14 Home pull spinner | **Not rechecked** | — |
+| L15 Deep-link gallery off the tab | **Still open** | `s-r32` |
+| L16 Landscape tile text cut | **Still open** | "79 phot…", "15 phot…" (`s-r86`) |
+| L17 "Later this season" / placeholder covers | **Still open** | `s-r21`, `s-r32` |
+| L18 Light keyboard and grey search field | **Still open** | `s-r41` (`barTintColor` set but no visible change) |
+| L19 Gold Report/Block on profiles | **Still open** | `s-r66` |
+| L20 Archived contradicts itself | **Still open** | `s-r70` |
+| L21 First tap only closes the keyboard | **Still open** | `s-r68` (New message needed two taps) |
+
+### New problems
+
+**Medium**
+- **N1. Edit profile opened from a row strands the native switch.** Open it from Profile → Phone "Add" (`?focus=phone`), then scroll up. The `@expo/ui` "Show my full name to members" switch is drawn about 80pt below its row, over the Preferred name field (`s-r48`, `s-r48b`). It's fine when the sheet opens at the top (`s-r49`). The initial `scrollTo` from `at()` in `app/edit-profile.js` runs before the native `Host` lays out, so the switch keeps a stale frame. Fix: scroll after `InteractionManager.runAfterInteractions` or the next frame, or give the Host a key that changes after the jump.
+- **N2. Fields opened with `autoFocus` have no Done bar.** Change name and Add phone have no Done bar (`s-r47b`, `s-r49`). With the phone pad, which has no return key, Graham can't put the keyboard away except with Cancel or Save. The `InputAccessoryView` must be mounted before focus. Fix: focus in an effect after mount (`ref.focus()` in `requestAnimationFrame`) instead of `autoFocus`.
+
+**Low**
+- **N3. Join's step indicator scrolls away and stays hidden.** Focusing First name scrolls the form about 80pt, putting "Step 1 of 5" and the progress bar under the header. It stays there after Done (`s-r07`, `s-r10`). Fix: put the progress bar in the header, or use `scrollToOverflowEnabled` / `contentInset` so the first field doesn't scroll at all.
+- **N4. The shared photo's file name is an internal id.** It's "cms1tlbtq007glkcvj909vmu3" (`s-r36`). Name it after the night and number, for example "2026 Summer Event 9.jpg".
+- **N5. Join's edge swipe does nothing.** With something typed, the swipe back is disabled silently. Users who habitually swipe get no response; the header back button works.
+- **N6. After a Dynamic Type change, the Chats list keeps its scroll offset.** New message and the chips end up under the header until you scroll (`s-r95`). Same cause as M1.
+- **N7. The night-chat report sheet says "group".** "What's wrong with this group?" appears for a night chat (`s-r29`). Say "this chat".
+- **N8. Sign-in may drop typed characters.** Three times, typing "…@example.com" into the sign-in identifier field left "…@example." (`s-r05`, `s-r06`; also round 3 `s-13`). Register's email field kept the full text. It may be the simulator's fast typing, so check on a phone.
+
+### Recheck summary
+
+15 of the 43 findings are fixed, plus 1 mostly fixed (F9), 1 fixed only in code (L11) and 1 that needs a phone check (L13):
+- **High:** F1, F2, F6, F7 and F8 are fixed; F9 mostly. F3, F4 and F5 are partly fixed.
+- **Medium:** M4, M5, M7, M8, M10, M11 and M12 are fixed. The Duo and keyboard motion items are still open: M1 scroll restore, M2 unfold flash, M3 composer lag. So is M9.
+- **Low:** most remain.
+
+The fixes added two Medium regressions in Edit profile: a stranded switch (N1) and auto-focused fields with no Done bar (N2).

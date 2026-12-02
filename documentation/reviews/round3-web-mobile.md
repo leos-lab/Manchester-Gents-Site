@@ -440,3 +440,64 @@ The copy item Leo needs to decide is "Monthly nights out across Manchester" on s
 - Message sheet and the "+" menu opened and closed.
 
 **Device state at the end:** Safari signed out, hinge open at 180°, portrait (669×951). The simulator clipboard holds "Relaxed".
+
+---
+
+## Recheck 3 after f510a4c (2 December 2026, about 02:57–03:05)
+
+**How it was rechecked**
+- Same rules: MG Review Duo 3, Safari, test member B only.
+- The password reached the simulator through a temporary page on 127.0.0.1. It was deleted and its server stopped (the port then refused connections), and its tab was closed. The Mac clipboard wasn't touched.
+
+**Evidence** is in `/Volumes/claude/claude-501/-Users-leoleung--claude-spares-spare-ANNAy0/1d079569-6a51-460f-a809-20d58fadf0a0/scratchpad/review3/web-mobile/recheck3/` (`sNN-*.png`, `small/sNN-*.jpg`, `clip-cmi.mp4`, `small/cmi-contact.jpg`).
+
+| Check | Result |
+|---|---|
+| 1. Member page wider than the screen | **Partly fixed. The likely cause is now found.** |
+| 2. Chat with the keyboard up | **Still open** |
+| 3. "Saved." next to its row | **Partly, with a new bug** |
+| 4. "Not now" beside Count me in | **Fixed** |
+
+### 1. Member page width
+
+**Results**
+- **Fine:**
+  - in a fresh tab (long-press the tile, then Open in New Tab), closed posture (`small/s06-member-newtab-swipe.jpg`);
+  - opened from `/members` by tapping a tile without using search (`small/s07-member-no-search.jpg`);
+  - open posture, including a sideways swipe (`small/s04-member-open.jpg`, `small/s05-member-open-swipe.jpg`).
+- **Still about 25 pt too wide:** opened from the members search in closed posture, and still after a full reload of that tab (`small/s01-member-from-search.jpg`, `small/s02-member-sideways.jpg`, `small/s03-member-reloaded.jpg`).
+
+**Likely cause:** the search box is 15 px (`components/ui/SearchField.module.css:16`). iOS Safari zooms in when you focus an input under 16 px, by 16/15, which is about 6.7%. On a 382 pt view that's about 25 pt, the overflow seen every time. The zoom stays across the client-side move to the member page, and Safari keeps it for that tab even after a reload.
+
+**Fix:** make the search input 16 px on touch screens, at least below 760 px. Other inputs under 16 px would do the same (worth a grep).
+
+### 2. Chat with the keyboard up
+
+**Result:** unchanged. One message shows, and the site nav (logo, bell, name) is still there with the keyboard up, so the change in f510a4c didn't apply in this Safari. The chat header (back, name, Mute) does stay. Evidence: `small/s08-dm-keyboard.jpg`, and `small/s09-dm-keyboard-typing.jpg` after typing a letter.
+
+**Likely cause:** the keyboard check in `ChatApp.js` needs `window.innerHeight - visualViewport.height > 150`. With Safari's floating toolbar on this iOS, `innerHeight` probably shrinks with the keyboard too, so the test never passes.
+
+**Suggest:** compare `visualViewport.height` with the height at load, or set the flag on composer focus and blur instead.
+
+### 3. "Saved." next to its row
+
+**Result:** "Saved." now appears in the Name row, but it **replaces the row**. The name and the Change link disappear until you reload the page, so you can't see what you saved or change it again (`small/s10-saved-by-row.jpg`, `small/s11-saved-later.jpg`).
+
+**Cause:** `form(group)` in `components/profile/ProfileDetails.js:57-64` returns the "Saved." message through the row's `open` slot, which KeyValue shows instead of the value and the action.
+
+**Fix:** show "Saved." as the row's `note`, or beside the value, and keep the value and the Change link.
+
+### 4. "Not now" beside Count me in
+
+**Result:** "Not now" sits beside Count me in. While it works, the button reads "Adding you…" and doesn't push "Not now" onto a new line. "You're going." then lands at the top of the screen. Evidence: `small/s13-before-you-come.jpg`, `small/cmi-contact.jpg`, `small/s14-youre-going.jpg`.
+
+**Also seen:** "Give your place back" now asks in a centred dialog (Keep my place / Give it back), and the place was given back.
+
+### Changed and put back (test member B)
+
+- **First name:** "Bertie" → "Bertiex" → "Bertie". Checked after a reload (`small/s12-name-restored.jpg`).
+- **Place at the test night:** counted in with no note, then given back. The guest view says "No one has said they're coming yet."
+  - The place that appeared during Recheck 2 had already been removed by 02:53 (the night's chat was gone from B's list), presumably by the automated tests.
+- **Chat:** one letter typed in the DM box, then deleted. Nothing was sent.
+
+**Device state at the end:** Safari signed out, hinge open at 180°, portrait (669×951). The simulator clipboard holds "Relaxed".
