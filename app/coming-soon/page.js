@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Montserrat, Playfair_Display } from "next/font/google";
 import { redirect } from "next/navigation";
 import { getComingSoonConfig } from "@/lib/comingSoonConfig";
-import Countdown from "./Countdown";
 import { LogoTrigger, WhatsComingButton, WhatsComingSheet } from "./WhatsComing";
 import styles from "./page.module.css";
 
@@ -43,6 +42,21 @@ const posterSans = Montserrat({
 // Staggered entrance: each block gets its delay in ms.
 const delay = (ms) => ({ "--d": ms });
 
+// Neon tubes: each letter buzzes on in turn, starting `startMs` after load.
+function Neon({ text, startMs, stepMs, flicker }) {
+  let at = startMs;
+  return [...text].map((ch, i) => {
+    if (ch === " ") return <span key={i}> </span>;
+    const style = { "--n": at };
+    at += stepMs;
+    return (
+      <span key={i} className={i === flicker ? styles.tubeFlicker : styles.tube} style={style}>
+        {ch}
+      </span>
+    );
+  });
+}
+
 export default async function ComingSoonPage({ searchParams }) {
   const showAdminAccess = searchParams?.admin !== undefined;
   const config = await getComingSoonConfig();
@@ -57,25 +71,37 @@ export default async function ComingSoonPage({ searchParams }) {
 
   return (
     <main className={`${styles.page} ${posterSerif.variable} ${posterSans.variable}`}>
-      <div className={styles.bokeh} aria-hidden="true">
-        <i /><i /><i /><i /><i /><i /><i /><i /><i />
+      {/* Art deco doors: closed on arrival, then they swing open onto the room. */}
+      <div className={styles.doors} aria-hidden="true">
+        <div className={styles.spill} />
+        <div className={styles.seam} />
+        {[styles.doorLeft, styles.doorRight].map((side) => (
+          <div key={side} className={`${styles.door} ${side}`}>
+            <div className={styles.doorFront}>
+              <i className={styles.doorHandle} />
+              <i className={styles.doorShade} />
+            </div>
+            <div className={styles.doorEdge} />
+            <div className={styles.doorBack} />
+          </div>
+        ))}
+        <div className={styles.plaque}>Manchester Gents</div>
       </div>
 
-      <header className={styles.reveal} style={delay(0)}>
+      <header className={styles.reveal} style={delay(1000)}>
         <LogoTrigger />
       </header>
 
       <section className={styles.intro}>
-        <h1 className={`${styles.headline} ${styles.reveal}`} style={delay(150)} aria-label="Get ready for 2027">
-          <span aria-hidden="true">
-            Get ready for 202
-            <span className={styles.roll}>
-              <span>6</span>
-              <span>7</span>
-            </span>
+        <h1 className={styles.neon} aria-label="Get ready for 2027">
+          <span className={styles.neonSmall} aria-hidden="true">
+            <Neon text="Get ready for" startMs={1150} stepMs={80} flicker={12} />
+          </span>
+          <span className={styles.neonBig} aria-hidden="true">
+            <Neon text="2027" startMs={2150} stepMs={150} />
           </span>
         </h1>
-        <p className={`${styles.lede} ${styles.reveal}`} style={delay(1300)}>
+        <p className={`${styles.lede} ${styles.reveal}`} style={delay(1900)}>
           The website is getting an upgrade, and there&apos;s an app on the
           way. RSVPs open when the new site launches.
         </p>
@@ -90,7 +116,7 @@ export default async function ComingSoonPage({ searchParams }) {
             <li
               key={night.month}
               className={`${styles.night} ${styles.pop}`}
-              style={delay(1600 + i * 120)}
+              style={delay(2100 + i * 120)}
             >
               <span className={styles.when}>
                 <span className={styles.weekday}>Saturday</span>
@@ -118,12 +144,9 @@ export default async function ComingSoonPage({ searchParams }) {
             </li>
           ))}
         </ol>
-        <div className={styles.reveal} style={delay(2150)}>
-          <Countdown />
-        </div>
       </section>
 
-      <div className={`${styles.actions} ${styles.reveal}`} style={delay(2300)}>
+      <div className={`${styles.actions} ${styles.reveal}`} style={delay(2700)}>
         <WhatsComingButton />
         <Link
           href="https://www.instagram.com/manchestergents/"
