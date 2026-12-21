@@ -4,7 +4,9 @@ const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
 export function createPusher({ store, accessToken, log = console }) {
   return async function sendPush(targets, { title, body, data, threadId }) {
-    const byToken = new Map(targets.map((t) => [t.token, t]));
+    // Phones only: browsers go through webPush.js. A target with no kind is a phone.
+    const phones = targets.filter((t) => (t.kind ?? 'expo') === 'expo' && t.token);
+    const byToken = new Map(phones.map((t) => [t.token, t]));
     const tokens = [...byToken.keys()];
     const dead = [];
     for (let i = 0; i < tokens.length; i += 100) {

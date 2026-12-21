@@ -5,9 +5,20 @@ import { WebSocketServer } from 'ws';
 import { ChatHub } from './hub.js';
 import { createStore } from './store.js';
 import { createPusher } from './push.js';
+import { createWebPusher } from './webPush.js';
 import { createPreviewClient, parseWebsiteUrl } from './previewClient.js';
 
-const { DATABASE_URL, CHAT_TOKEN_SECRET, EXPO_ACCESS_TOKEN, PORT = '8080', ALLOWED_ORIGINS = '', WEBSITE_URL, LINK_PREVIEW_SECRET } = process.env;
+const {
+  DATABASE_URL,
+  CHAT_TOKEN_SECRET,
+  EXPO_ACCESS_TOKEN,
+  PORT = '8080',
+  ALLOWED_ORIGINS = '',
+  WEBSITE_URL,
+  LINK_PREVIEW_SECRET,
+  VAPID_PUBLIC_KEY,
+  VAPID_PRIVATE_KEY
+} = process.env;
 
 if (!DATABASE_URL || !CHAT_TOKEN_SECRET) {
   console.error('DATABASE_URL and CHAT_TOKEN_SECRET are required.');
@@ -24,8 +35,21 @@ else requestPreview = createPreviewClient({ websiteUrl: WEBSITE_URL, secret: LIN
 
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
 const store = createStore(pool);
-const sendPush = createPusher({ store, accessToken: EXPO_ACCESS_TOKEN });
-const hub = new ChatHub({ store, sendPush, secret: CHAT_TOKEN_SECRET, requestPreview });
+const expoPush = createPusher({ store, accessToken: EXPO_ACCESS_TOKEN });
+
+// Browser notifications (Web Push): off without both VAPID keys.
+let webPush = null;
+if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) console.log('web push off: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not both set');
+else {
+  try {
+    webPush = createWebPusher({ store, publicKey: VAPID_PUBLIC_KEY, privateKey: VAPID_PRIVATE_KEY, subject: 'mailto:hello@manchestergents.com' });
+  } catch (e) {
+    console.error('web push off: the VAPID keys are not valid', e.message);
+  }
+}
+// Phones and browsers together; each pusher takes its own kind of target.
+const sendPush = webPush ? (targets, msg) => Promise.all([expoPush(targets, msg), webPush.sendPush(targets, msg)]) : expoPush;
+const hub = new ChatHub({ store, sendPush, secret: CHAT_TOKEN_SECRET, requestPreview, sendWebPush: webPush?.toUsers ?? null });
 const origins = ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
 
 // Membership changes come from a trigger on EventSignup. LISTEN needs a direct
@@ -53,6 +77,7 @@ async function listen() {
       else if (payload.type === 'room_changed') hub.onRoomChanged(payload);
       else if (payload.type === 'user_changed') hub.onUserChanged(payload).catch((e) => console.error(e));
       else if (payload.type === 'session_version_changed') hub.onSessionVersionChanged();
+      else if (payload.type === 'web_push') hub.onWebPush(payload).catch((e) => console.error('web push failed', e?.message || e));
     } catch (e) {
       console.error('bad notification', e);
     }

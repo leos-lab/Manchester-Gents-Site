@@ -4,6 +4,7 @@ import { verifyChatToken } from './token.js';
 import { COMMUNITY_ROOM_ID, displayName, emptyReactions } from './store.js';
 import { normaliseEmoji } from './emoji.js';
 import { firstLink } from './links.js';
+import { parseWebPushNotice } from './webPush.js';
 
 const MAX_BODY = 2000;
 const RATE_WINDOW_MS = 10_000;
@@ -45,9 +46,12 @@ function receiptSettings(user) {
 export class ChatHub {
   // requestPreview: (url) => Promise<{ id } | null>, the website's link
   // previews (see previewClient.js). Without it there are no previews.
-  constructor({ store, sendPush, secret, requestPreview = null, log = console }) {
+  // sendWebPush: (userIds, { title, body, path }) => Promise, the browser
+  // pusher's toUsers (webPush.js), for the website's sends; null with web push off.
+  constructor({ store, sendPush, secret, requestPreview = null, sendWebPush = null, log = console }) {
     this.store = store;
     this.sendPush = sendPush;
+    this.sendWebPush = sendWebPush;
     this.secret = secret;
     this.requestPreview = requestPreview;
     this.log = log;
@@ -785,7 +789,8 @@ export class ChatHub {
       if (admins.length) {
         this.sendPush(admins, {
           ...alert,
-          data: { path: '/admin/reports' }
+          // The app's screen, and the website's page for browsers.
+          data: { path: '/admin/reports', webPath: '/admin/chat-reports' }
         }).catch((error) => this.log.error('report push failed', error?.message || error));
       }
     }
@@ -848,6 +853,15 @@ export class ChatHub {
     const [states, blocked] = await Promise.all([this.store.memberReadStates(user.id, roomIds), this.store.blockedIds(user.id)]);
     const theirBlocks = new Set(blocked);
     for (const { roomId, at } of states) this.sendReadState(roomId, user.id, at, theirBlocks);
+  }
+
+  // From the website: send these members' browsers a notification (it has
+  // no VAPID private key). Anything that isn't a valid notice is dropped.
+  async onWebPush(notice) {
+    if (!this.sendWebPush) return;
+    const parsed = parseWebPushNotice(notice);
+    if (!parsed) return this.log.warn?.('web_push notice ignored: not valid');
+    await this.sendWebPush(parsed.userIds, parsed.msg);
   }
 
   // "Log everyone out" on the website: every socket has to sign in again.

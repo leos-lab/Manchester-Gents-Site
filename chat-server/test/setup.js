@@ -44,8 +44,9 @@ export function fakeConn() {
 }
 
 // requestPreview: a stand-in for the website's link previews (never the real
-// one). log: replaces the default, which fails the test on any logged error.
-export async function setup({ requestPreview, log } = {}) {
+// one). sendWebPush: a stand-in for the browser pusher's toUsers. log:
+// replaces the default, which fails the test on any logged error.
+export async function setup({ requestPreview, sendWebPush, log } = {}) {
   await seed();
   const pushes = [];
   const store = createStore(pool);
@@ -54,6 +55,7 @@ export async function setup({ requestPreview, log } = {}) {
     secret: SECRET,
     sendPush: async (targets, msg) => pushes.push({ targets, msg }),
     requestPreview,
+    sendWebPush,
     log: log || {
       error: (...a) => {
         throw new Error(a.join(' '));

@@ -196,6 +196,19 @@ const PERSON_COLUMNS = `u."id", u."firstName", u."lastName", u."preferredName", 
 
 const RECEIPTS_FROM_TTL_MS = 60_000;
 
+// The phones and browsers of the members in the CTE named `r` ("userId").
+const PUSH_TARGETS_OF = (r) => `
+  SELECT 'expo' AS "kind", t."userId", t."token", NULL AS "endpoint", NULL AS "p256dh", NULL AS "auth"
+    FROM ${r} JOIN "PushToken" t ON t."userId" = ${r}."userId"
+  UNION ALL
+  SELECT 'web', w."userId", NULL, w."endpoint", w."p256dh", w."auth"
+    FROM ${r} JOIN "WebPushSubscription" w ON w."userId" = ${r}."userId"`;
+
+function shapePushTarget(row) {
+  if (row.kind === 'web') return { kind: 'web', userId: row.userId, endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth };
+  return { kind: 'expo', userId: row.userId, token: row.token };
+}
+
 export function createStore(pool, { log = console } = {}) {
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null;
   let receiptsFrom = null; // { at, promise }: the launch time, cached a minute
@@ -861,6 +874,8 @@ export function createStore(pool, { log = console } = {}) {
 
     // Push targets for a new message, excluding the sender, muted members (unless
     // it's an announcement), anyone who blocked the sender, and people online in the room.
+    // Each member's phones ({ kind: 'expo', token }) and browsers ({ kind: 'web',
+    // endpoint, p256dh, auth }), under the same rules.
     async pushTargets(access, senderId, { includeMuted = false, excludeUserIds = [] } = {}) {
       // Every $n must be referenced: the pg driver rejects unused parameters.
       const isEvent = access.room.kind === 'EVENT';
@@ -873,26 +888,45 @@ export function createStore(pool, { log = console } = {}) {
       const args = [access.room.id, senderId, includeMuted, excludeUserIds];
       if (isEvent) args.push(access.room.eventId);
       const { rows } = await pool.query(
-        `SELECT t."token", t."userId"
-           FROM (${recipients}) r
-           JOIN "PushToken" t ON t."userId" = r."userId"
-           LEFT JOIN "ChatRoomMember" me ON me."roomId" = $1 AND me."userId" = r."userId"
-          WHERE r."userId" <> $2
-            AND ($3::boolean OR COALESCE(me."muted", false) = false)
-            AND NOT (r."userId" = ANY($4::text[]))
-            AND NOT EXISTS (SELECT 1 FROM "UserBlock" b
-                             WHERE b."blockerId" = r."userId" AND b."blockedId" = $2)`,
+        `WITH r AS (
+           SELECT r."userId"
+             FROM (${recipients}) r
+             LEFT JOIN "ChatRoomMember" me ON me."roomId" = $1 AND me."userId" = r."userId"
+            WHERE r."userId" <> $2
+              AND ($3::boolean OR COALESCE(me."muted", false) = false)
+              AND NOT (r."userId" = ANY($4::text[]))
+              AND NOT EXISTS (SELECT 1 FROM "UserBlock" b
+                               WHERE b."blockerId" = r."userId" AND b."blockedId" = $2)
+         )
+         ${PUSH_TARGETS_OF('r')}`,
         args
       );
-      return rows;
+      return rows.map(shapePushTarget);
     },
 
     async adminPushTargets() {
       const { rows } = await pool.query(
-        `SELECT t."token", t."userId" FROM "PushToken" t
-           JOIN "User" u ON u."id" = t."userId" WHERE u."role" = 'ADMIN'`
+        `WITH r AS (SELECT u."id" AS "userId" FROM "User" u WHERE u."role" = 'ADMIN')
+         ${PUSH_TARGETS_OF('r')}`
       );
-      return rows;
+      return rows.map(shapePushTarget);
+    },
+
+    // Every browser these members have subscribed, for the website's sends.
+    async webPushSubscriptions(userIds) {
+      if (!userIds.length) return [];
+      const { rows } = await pool.query(
+        `SELECT 'web' AS "kind", w."userId", w."endpoint", w."p256dh", w."auth"
+           FROM "WebPushSubscription" w WHERE w."userId" = ANY($1::text[])`,
+        [userIds]
+      );
+      return rows.map(shapePushTarget);
+    },
+
+    // The push service said these browsers are gone (404 or 410).
+    async deleteWebPushSubscriptions(endpoints) {
+      if (!endpoints.length) return;
+      await pool.query(`DELETE FROM "WebPushSubscription" WHERE "endpoint" = ANY($1::text[])`, [endpoints]);
     },
 
     // Copies to the members' in-app notification inbox (as the website does).

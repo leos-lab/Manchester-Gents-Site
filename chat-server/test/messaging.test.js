@@ -1270,3 +1270,116 @@ test('store edit: the preview stays only if the text it saw is still the text be
   assert.deepEqual([stale.previewCleared, stale.stale], [true, true], 'someone else edited it meanwhile: the card can’t be trusted');
   assert.equal(stale.message.preview, null);
 });
+
+// Browser notifications. Olly has a browser subscription as well as his phone.
+const OLLY_WEB = { kind: 'web', userId: 'outsider', endpoint: 'https://push.example.test/olly', p256dh: 'BOlly', auth: 'aOlly' };
+async function dmWithOlly({ browserOnly = false } = {}) {
+  const ctx = await setup();
+  await sql(`INSERT INTO "WebPushSubscription" ("id","userId","endpoint","p256dh","auth") VALUES ('w1','outsider','${OLLY_WEB.endpoint}','BOlly','aOlly')`);
+  if (browserOnly) await sql(`DELETE FROM "PushToken" WHERE "userId" = 'outsider'`);
+  const alex = await ctx.connect('alex');
+  await ctx.say(alex, { type: 'dm', userId: 'outsider' });
+  return { ...ctx, alex, roomId: alex.last('joined').roomId };
+}
+
+test('browser notifications: a DM to a browser-only member goes to his browser', async () => {
+  const { alex, say, pushes, roomId } = await dmWithOlly({ browserOnly: true });
+  await say(alex, { type: 'send', roomId, clientId: 'w1', body: 'Pint?' });
+  assert.equal(pushes.length, 1);
+  assert.deepEqual(pushes[0].targets, [OLLY_WEB]);
+  assert.deepEqual(pushes[0].msg.data, { roomId, messageId: alex.last('sent').message.id, url: `mcrgents://chat/${roomId}` });
+});
+
+test('browser notifications: a member with the app and a browser gets both; Expo targets keep their shape', async () => {
+  const { alex, say, pushes, roomId } = await dmWithOlly();
+  await say(alex, { type: 'send', roomId, clientId: 'w1', body: 'Pint?' });
+  const { targets } = pushes[0];
+  assert.deepEqual(
+    targets.filter((t) => t.kind === 'expo'),
+    [{ kind: 'expo', userId: 'outsider', token: 'ExponentPushToken[olly]' }]
+  );
+  assert.deepEqual(
+    targets.filter((t) => t.kind === 'web'),
+    [OLLY_WEB]
+  );
+});
+
+test('browser notifications: none for a muted chat, while he is in the chat, or if he blocked the sender', async () => {
+  const { alex, connect, say, pushes, roomId } = await dmWithOlly({ browserOnly: true });
+  const olly = await connect('outsider');
+  await say(olly, { type: 'join', roomId });
+  await say(alex, { type: 'send', roomId, clientId: 'w1', body: 'Here?' });
+  assert.equal(pushes.length, 0, 'no push while he has the chat open');
+
+  await say(olly, { type: 'leave', roomId });
+  await say(olly, { type: 'mute', roomId, muted: true });
+  await say(alex, { type: 'send', roomId, clientId: 'w2', body: 'Muted?' });
+  assert.equal(pushes.length, 0, 'muted chats send nothing to browsers');
+
+  await say(olly, { type: 'mute', roomId, muted: false });
+  await say(olly, { type: 'block', userId: 'alex' });
+  await say(alex, { type: 'send', roomId, clientId: 'w3', body: 'Blocked?' });
+  assert.equal(pushes.length, 0, 'nothing from someone he blocked');
+});
+
+test('browser notifications: reaction pushes reach the author’s browser', async () => {
+  const { alex, connect, say, pushes, roomId } = await dmWithOlly({ browserOnly: true });
+  const olly = await connect('outsider');
+  await say(olly, { type: 'join', roomId });
+  await say(olly, { type: 'send', roomId, clientId: 'o1', body: 'Evening' });
+  await say(olly, { type: 'leave', roomId });
+  await say(alex, { type: 'join', roomId });
+  await say(alex, { type: 'react', messageId: olly.last('sent').message.id, emoji: '🥃' });
+  assert.deepEqual(pushes.at(-1).targets, [OLLY_WEB]);
+});
+
+test('browser notifications: report alerts go to admins’ browsers too', async () => {
+  const { store } = await setup();
+  await sql(`INSERT INTO "WebPushSubscription" ("id","userId","endpoint","p256dh","auth") VALUES ('w2','admin','https://push.example.test/leo','BLeo','aLeo'),
+    ('w3','alex','https://push.example.test/alex','BAlex','aAlex')`);
+  await sql(`INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES ('p3','admin','ExponentPushToken[leo]','ios',now())`);
+  const targets = await store.adminPushTargets();
+  assert.deepEqual(
+    targets.sort((a, b) => a.kind.localeCompare(b.kind)),
+    [
+      { kind: 'expo', userId: 'admin', token: 'ExponentPushToken[leo]' },
+      { kind: 'web', userId: 'admin', endpoint: 'https://push.example.test/leo', p256dh: 'BLeo', auth: 'aLeo' }
+    ]
+  );
+});
+
+test('browser notifications: the website’s web_push notice is checked before anything is sent', async () => {
+  const sent = [];
+  const logged = [];
+  const { hub } = await setup({
+    sendWebPush: async (userIds, msg) => sent.push({ userIds, msg }),
+    log: { error: (...a) => logged.push(a.join(' ')), warn: (...a) => logged.push(a.join(' ')) }
+  });
+  await hub.onWebPush({ type: 'web_push', userIds: ['alex', 'sam', 'alex'], title: 'See you at the Lodge', body: 'Doors at 7', path: '/events/lodge-jan' });
+  assert.deepEqual(sent, [{ userIds: ['alex', 'sam'], msg: { title: 'See you at the Lodge', body: 'Doors at 7', path: '/events/lodge-jan' } }]);
+
+  const bad = [
+    { type: 'web_push', userIds: 'alex', title: 't', body: 'b' },
+    { type: 'web_push', userIds: [1, 2], title: 't', body: 'b' },
+    { type: 'web_push', userIds: [], title: 't', body: 'b' },
+    { type: 'web_push', userIds: Array.from({ length: 501 }, (_, i) => `u${i}`), title: 't', body: 'b' },
+    { type: 'web_push', userIds: ['alex'], title: 5, body: 'b' },
+    { type: 'web_push', userIds: ['alex'], title: 't', body: null },
+    { type: 'web_push', userIds: ['alex'], title: '', body: 'b' },
+    { type: 'web_push', userIds: ['alex'], title: 't', body: 'b', path: 7 }
+  ];
+  for (const notice of bad) await hub.onWebPush(notice);
+  assert.equal(sent.length, 1, 'invalid notices send nothing');
+  assert.equal(logged.length, bad.length, 'each one is logged');
+
+  // A path that isn't one of the site's own pages opens the home page.
+  await hub.onWebPush({ type: 'web_push', userIds: ['alex'], title: 't', body: 'b', path: '//evil.example/x' });
+  assert.equal(sent.at(-1).msg.path, '/');
+  await hub.onWebPush({ type: 'web_push', userIds: ['alex'], title: 't', body: 'b' });
+  assert.equal(sent.at(-1).msg.path, '/');
+});
+
+test('browser notifications: web_push notices are ignored with web push off', async () => {
+  const { hub } = await setup({ log: { error: () => {}, warn: () => {} } });
+  await hub.onWebPush({ type: 'web_push', userIds: ['alex'], title: 't', body: 'b' });
+});
