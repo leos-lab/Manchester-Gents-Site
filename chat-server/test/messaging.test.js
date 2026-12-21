@@ -691,8 +691,9 @@ test('read receipts: switching them off hides his reads live, even with no chat 
   assert.deepEqual(alex.last('joined').readStates, []);
 
   await setRead('sam', '2026-12-07 12:00');
+  alex.inbox.length = 0;
   await hub.onUserChanged({ userId: 'sam' });
-  assert.equal(iso(readStatesOf(alex).at(-1).at), '2026-12-07T12:00:00.000Z');
+  assert.deepEqual(readStatesOf(alex), [], 'no switch changed, so nothing is resent');
   await say(alex, { type: 'join', roomId });
   assert.deepEqual(
     alex.last('joined').readStates.map((s) => s.userId),
@@ -754,13 +755,13 @@ test('read receipts: none between members who have blocked each other, either wa
 
     // Nor when he switches receipts on or off.
     alex.inbox.length = 0;
+    admin.inbox.length = 0;
+    await sql(`UPDATE "User" SET "readReceipts" = false WHERE "id" = 'sam'`);
     await hub.onUserChanged({ userId: 'sam' });
     assert.deepEqual(readStatesOf(alex), []);
     assert.deepEqual(
-      readStatesOf(admin)
-        .slice(-1)
-        .map((s) => s.userId),
-      ['sam']
+      readStatesOf(admin).map((s) => [s.userId, s.at]),
+      [['sam', null]]
     );
   }
 });
@@ -1383,3 +1384,92 @@ test('browser notifications: web_push notices are ignored with web push off', as
   const { hub } = await setup({ log: { error: () => {}, warn: () => {} } });
   await hub.onWebPush({ type: 'web_push', userIds: ['alex'], title: 't', body: 'b' });
 });
+
+test('reactions: two quick reactions reach everyone with the newer summary last', async () => {
+  const { alex, sam, admin, say, messageId } = await eventRoomWithMessage();
+  // Hold back the result of the first reaction lookup, so the second
+  // reaction's events are ready first.
+  const realQuery = pool.query.bind(pool);
+  let armed = true;
+  let queried;
+  const firstLookup = new Promise((resolve) => (queried = resolve));
+  pool.query = async (text, ...rest) => {
+    const result = await realQuery(text, ...rest);
+    if (armed && typeof text === 'string' && /SELECT/i.test(text) && /FROM "ChatReaction"/.test(text)) {
+      armed = false;
+      queried();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    return result;
+  };
+  try {
+    const first = say(alex, { type: 'react', messageId, emoji: '🥃' });
+    await firstLookup;
+    await say(sam, { type: 'react', messageId, emoji: '❤️' });
+    await first;
+  } finally {
+    pool.query = realQuery;
+  }
+  for (const c of [alex, sam, admin]) assert.equal(c.last('reaction').reactions.total, 2, `${c.state.user.id} ends on the newest summary`);
+});
+
+test('reactions: one lookup per reaction, however many people are in the chat', async () => {
+  const { alex, say, messageId } = await eventRoomWithMessage();
+  const realQuery = pool.query.bind(pool);
+  const lookups = [];
+  pool.query = (text, ...rest) => {
+    if (typeof text === 'string' && /FROM "ChatReaction"/.test(text) && /SELECT/i.test(text)) lookups.push(text);
+    return realQuery(text, ...rest);
+  };
+  try {
+    await say(alex, { type: 'react', messageId, emoji: '🥃' });
+  } finally {
+    pool.query = realQuery;
+  }
+  assert.equal(lookups.length, 1);
+});
+
+test('read receipts: a member change that leaves receipts alone sends no read states', async () => {
+  const { hub, alex, sam, say, roomId } = await dmWithAlexMessage();
+  await say(sam, { type: 'read', roomId });
+  alex.inbox.length = 0;
+  await sql(`UPDATE "User" SET "readReceiptsNoteSeenAt" = now(), "chatBannedAt" = NULL WHERE "id" = 'sam'`);
+  await hub.onUserChanged({ userId: 'sam' });
+  assert.deepEqual(readStatesOf(alex), [], 'the note, a ban lifted, a name change: nothing to resend');
+  await sql(`UPDATE "User" SET "readReceipts" = false WHERE "id" = 'sam'`);
+  await hub.onUserChanged({ userId: 'sam' });
+  assert.deepEqual(
+    readStatesOf(alex).map((s) => s.at),
+    [null]
+  );
+});
+
+test(
+  'timestamps: reads, messages, reactions and edits are stored in UTC whatever the session time zone',
+  { skip: !process.env.TEST_DATABASE_URL && 'needs TEST_DATABASE_URL' },
+  async () => {
+    await setup();
+    const pg = (await import('pg')).default;
+    const tzPool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL, max: 1, options: '-c TimeZone=Pacific/Kiritimati' });
+    try {
+      assert.equal((await tzPool.query('SHOW TimeZone')).rows[0].TimeZone, 'Pacific/Kiritimati');
+      const store = createStore(tzPool);
+      const room = await store.directRoom('alex', 'sam');
+      const { message } = await store.insertMessage({ roomId: room.id, userId: 'alex', body: 'Evening', clientId: 'tz1' });
+      await store.setReaction(message.id, 'sam', '🥃');
+      await store.editMessage(message.id, 'Evening all', { keepPreview: true, seenBody: 'Evening' });
+      const read = await store.markRead(room.id, 'sam');
+      assert.equal(read.counted, true);
+      const off = async (q) => Math.abs(Number(await sql(q)) - Date.now() / 1000);
+      const epoch = (col) => `extract(epoch from ${col})`;
+      assert.ok((await off(`SELECT ${epoch('"lastReadAt"')} FROM "ChatRoomMember" WHERE "roomId" = '${room.id}' AND "userId" = 'sam'`)) < 120, 'lastReadAt');
+      assert.ok((await off(`SELECT ${epoch('"createdAt"')} FROM "ChatMessage" WHERE "id" = '${message.id}'`)) < 120, 'message createdAt');
+      assert.ok((await off(`SELECT ${epoch('"editedAt"')} FROM "ChatMessage" WHERE "id" = '${message.id}'`)) < 120, 'message editedAt');
+      assert.ok((await off(`SELECT ${epoch('"editedAt"')} FROM "ChatMessageEdit" WHERE "messageId" = '${message.id}'`)) < 120, 'edit editedAt');
+      assert.ok((await off(`SELECT ${epoch('"createdAt"')} FROM "ChatReaction" WHERE "messageId" = '${message.id}'`)) < 120, 'reaction createdAt');
+      assert.ok((await off(`SELECT ${epoch('"lastMessageAt"')} FROM "ChatRoom" WHERE "id" = '${room.id}'`)) < 120, 'room lastMessageAt');
+    } finally {
+      await tzPool.end();
+    }
+  }
+);

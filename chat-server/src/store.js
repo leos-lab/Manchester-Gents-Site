@@ -156,7 +156,7 @@ export function emptyReactions() {
 
 // rows: one message's reactions, oldest first. Counts are by most used, ties
 // going to the emoji reacted first.
-function summariseReactions(rows, viewerId) {
+export function summariseReactions(rows, viewerId) {
   const counts = new Map();
   for (const r of rows) counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1);
   return {
@@ -165,6 +165,10 @@ function summariseReactions(rows, viewerId) {
     mine: rows.find((r) => r.userId === viewerId)?.emoji ?? null
   };
 }
+
+// Prisma stores DateTime in "timestamp" columns as UTC wall time. now() would
+// be the database session's local time there, so the chat server writes this.
+const NOW = `(now() AT TIME ZONE 'UTC')`;
 
 // Reactions a viewer may see: none from people they've blocked ($2, the hub's
 // copy of their blocks) or from people who've blocked them ($3).
@@ -455,7 +459,7 @@ export function createStore(pool, { log = console } = {}) {
            SELECT r.*, (SELECT u."createdAt" FROM "User" u WHERE u."id" = $1) AS "since"
              FROM "ChatRoom" r WHERE r."kind" = 'COMMUNITY' AND NOT $3::boolean
            UNION ALL
-           SELECT r.*, COALESCE(s."createdAt", now()) AS "since" FROM "ChatRoom" r
+           SELECT r.*, COALESCE(s."createdAt", ${NOW}) AS "since" FROM "ChatRoom" r
              JOIN "Event" e ON e."id" = r."eventId"
              LEFT JOIN "EventSignup" s ON s."eventId" = e."id" AND s."userId" = $1
             WHERE r."kind" = 'EVENT' AND e."chatEnabled" AND ($2::boolean OR s."status" = 'CONFIRMED')
@@ -538,8 +542,8 @@ export function createStore(pool, { log = console } = {}) {
     async insertMessage({ roomId, userId, kind = 'TEXT', body, imageUrl, replyToId, clientId, location }) {
       const inserted = await one(
         `INSERT INTO "ChatMessage" ("id", "roomId", "userId", "kind", "body", "imageUrl", "replyToId", "clientId",
-                                    "latitude", "longitude", "placeName")
-         VALUES ($1, $2, $3, $4::"ChatMessageKind", $5, $6, $7, $8, $9, $10, $11)
+                                    "latitude", "longitude", "placeName", "createdAt")
+         VALUES ($1, $2, $3, $4::"ChatMessageKind", $5, $6, $7, $8, $9, $10, $11, ${NOW})
          ON CONFLICT ("roomId", "clientId") DO NOTHING
          RETURNING "id"`,
         [
@@ -557,7 +561,7 @@ export function createStore(pool, { log = console } = {}) {
         ]
       );
       if (inserted) {
-        await pool.query(`UPDATE "ChatRoom" SET "lastMessageAt" = now() WHERE "id" = $1`, [roomId]);
+        await pool.query(`UPDATE "ChatRoom" SET "lastMessageAt" = ${NOW} WHERE "id" = $1`, [roomId]);
       }
       // No row = the client retried a send that already landed; return the original.
       const full = await one(
@@ -602,9 +606,9 @@ export function createStore(pool, { log = console } = {}) {
         `WITH old AS (
            SELECT "id", "body", "linkPreviewId" FROM "ChatMessage" WHERE "id" = $1 AND "deletedAt" IS NULL FOR UPDATE
          ), saved AS (
-           INSERT INTO "ChatMessageEdit" ("id", "messageId", "body") SELECT $3, "id", "body" FROM old
+           INSERT INTO "ChatMessageEdit" ("id", "messageId", "body", "editedAt") SELECT $3, "id", "body", ${NOW} FROM old
          )
-         UPDATE "ChatMessage" m SET "body" = $2, "editedAt" = now(),
+         UPDATE "ChatMessage" m SET "body" = $2, "editedAt" = ${NOW},
                 "linkPreviewId" = CASE WHEN $4::boolean AND old."body" IS NOT DISTINCT FROM $5::text THEN old."linkPreviewId" END
            FROM old WHERE m."id" = old."id"
          RETURNING old."linkPreviewId" AS "hadPreview", m."linkPreviewId" AS "nowPreview",
@@ -669,7 +673,7 @@ export function createStore(pool, { log = console } = {}) {
     },
 
     async softDelete(messageId) {
-      await pool.query(`UPDATE "ChatMessage" SET "deletedAt" = now() WHERE "id" = $1`, [messageId]);
+      await pool.query(`UPDATE "ChatMessage" SET "deletedAt" = ${NOW} WHERE "id" = $1`, [messageId]);
     },
 
     // One reaction per member per message: a new emoji replaces the old one,
@@ -680,8 +684,8 @@ export function createStore(pool, { log = console } = {}) {
         return rows.length > 0;
       }
       const { rows } = await pool.query(
-        `INSERT INTO "ChatReaction" ("messageId", "userId", "emoji") VALUES ($1, $2, $3)
-         ON CONFLICT ("messageId", "userId") DO UPDATE SET "emoji" = EXCLUDED."emoji", "createdAt" = now()
+        `INSERT INTO "ChatReaction" ("messageId", "userId", "emoji", "createdAt") VALUES ($1, $2, $3, ${NOW})
+         ON CONFLICT ("messageId", "userId") DO UPDATE SET "emoji" = EXCLUDED."emoji", "createdAt" = ${NOW}
           WHERE "ChatReaction"."emoji" IS DISTINCT FROM EXCLUDED."emoji"
          RETURNING "emoji"`,
         [messageId, userId, emoji]
@@ -703,6 +707,22 @@ export function createStore(pool, { log = console } = {}) {
       for (const r of rows) byMessage.set(r.messageId, [...(byMessage.get(r.messageId) || []), r]);
       for (const [id, list] of byMessage) summaries.set(id, summariseReactions(list, viewer.id));
       return summaries;
+    },
+
+    // One message's reactions, oldest first, each with which of viewerIds its
+    // reactor has blocked (the hub summarises per viewer from these).
+    async reactionRows(messageId, viewerIds) {
+      const { rows } = await pool.query(
+        `SELECT r."userId", r."emoji",
+                COALESCE(array_agg(b."blockedId") FILTER (WHERE b."blockedId" IS NOT NULL), '{}') AS "blocks"
+           FROM "ChatReaction" r
+           LEFT JOIN "UserBlock" b ON b."blockerId" = r."userId" AND b."blockedId" = ANY($2::text[])
+          WHERE r."messageId" = $1
+          GROUP BY r."userId", r."emoji", r."createdAt"
+          ORDER BY r."createdAt", r."userId"`,
+        [messageId, viewerIds]
+      );
+      return rows.map((r) => ({ userId: r.userId, emoji: r.emoji, blocks: r.blocks || [] }));
     },
 
     // Who reacted with what: the viewer first, then newest first.
@@ -739,8 +759,8 @@ export function createStore(pool, { log = console } = {}) {
       const from = await this.readReceiptsFrom();
       const row = await one(
         `WITH m AS (
-           INSERT INTO "ChatRoomMember" ("roomId", "userId", "lastReadAt") VALUES ($1, $2, now())
-           ON CONFLICT ("roomId", "userId") DO UPDATE SET "lastReadAt" = now()
+           INSERT INTO "ChatRoomMember" ("roomId", "userId", "lastReadAt", "createdAt") VALUES ($1, $2, ${NOW}, ${NOW})
+           ON CONFLICT ("roomId", "userId") DO UPDATE SET "lastReadAt" = ${NOW}
            RETURNING "userId", "lastReadAt"
          )
          SELECT m."lastReadAt" AS "at", ${countedRead('$3')} AND ${IN_RECEIPTS} AS "counted"

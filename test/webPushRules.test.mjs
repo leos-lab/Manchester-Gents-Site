@@ -1,6 +1,7 @@
 // Unit tests for lib/webPushRules.js (npm run test:unit). No database.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseSubscription, isPushServiceEndpoint, webPushNotices, webPushPath, eventIdOf, cut, browserOnlyIds } from '../lib/webPushRules.js';
 
 // The shape of a real PushSubscription.toJSON() (random values).
@@ -128,4 +129,31 @@ test('new nights: browsers of members the app push doesn’t reach, each once', 
   assert.deepEqual(browserOnlyIds([], ['olly']), ['olly']);
   assert.deepEqual(browserOnlyIds(['sam'], []), []);
   assert.deepEqual(browserOnlyIds(undefined, undefined), []);
+});
+
+// Drift guard: the chat server sends to the endpoints the website accepted,
+// so the two allowlists must be the same list.
+test('the website and the chat server allow the same push services', async () => {
+  const hostsIn = (file) => {
+    const match = readFileSync(new URL(file, import.meta.url), 'utf8').match(/const PUSH_SERVICE_HOSTS = (\[[^\]]*\]);/);
+    assert.ok(match, `${file} declares PUSH_SERVICE_HOSTS`);
+    return JSON.parse(match[1].replace(/'/g, '"'));
+  };
+  const website = hostsIn('../lib/webPushRules.js');
+  assert.deepEqual(hostsIn('../chat-server/src/webPush.js'), website);
+  assert.ok(website.length > 0);
+
+  const server = await import('../chat-server/src/webPush.js');
+  for (const endpoint of [
+    ...website.map((host) => `https://${host}/x`),
+    ...website.map((host) => `https://edge.${host}/x`),
+    'https://evil.example/x',
+    'https://fcm.googleapis.com.evil.example/x',
+    'http://fcm.googleapis.com/x',
+    'https://fcm.googleapis.com:8443/x',
+    'https://192.168.68.27/x',
+    ''
+  ]) {
+    assert.equal(server.isPushServiceEndpoint(endpoint), isPushServiceEndpoint(endpoint), endpoint);
+  }
 });

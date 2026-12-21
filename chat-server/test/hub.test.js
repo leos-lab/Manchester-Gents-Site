@@ -412,3 +412,37 @@ test('leaving a group closes it on your other phones; typing skips people who bl
   await say(sam, { type: 'leave_group', roomId });
   assert.deepEqual(samsOtherPhone.last('removed'), { type: 'removed', roomId, reason: 'left' });
 });
+
+test('typing skips people the typer has blocked too', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  await say(alex, { type: 'create_group', title: 'Pre-drinks', userIds: ['sam'] });
+  const roomId = alex.last('joined').roomId;
+  await say(sam, { type: 'join', roomId });
+
+  await say(alex, { type: 'block', userId: 'sam' });
+  const before = sam.inbox.filter((m) => m.type === 'typing').length;
+  await say(alex, { type: 'typing', roomId });
+  assert.equal(sam.inbox.filter((m) => m.type === 'typing').length, before, 'no typing to someone the typer blocked');
+});
+
+test('read-only requests have their own budget: a burst of message_info does not stop the next send', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  await say(alex, { type: 'dm', userId: 'sam' });
+  const roomId = alex.last('joined').roomId;
+  await say(sam, { type: 'join', roomId });
+  await say(alex, { type: 'send', roomId, clientId: 'b0', body: 'First' });
+  const messageId = alex.last('sent').message.id;
+
+  for (let i = 0; i < 20; i++) await say(alex, { type: i % 2 ? 'reactions' : 'message_info', messageId, ref: `i${i}` });
+  assert.equal(alex.inbox.filter((m) => m.type === 'error' && m.code === 'rate_limited').length, 0, '20 looks fit the read-only budget');
+  await say(alex, { type: 'send', roomId, clientId: 'b1', body: 'Second' });
+  assert.equal(alex.last('sent')?.message.body, 'Second', 'the send budget is untouched');
+
+  // The read-only budget still has a limit of its own.
+  for (let i = 0; i < 15; i++) await say(alex, { type: 'message_info', messageId });
+  assert.equal(alex.last('error')?.code, 'rate_limited');
+});

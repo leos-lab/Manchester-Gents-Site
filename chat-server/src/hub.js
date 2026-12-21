@@ -1,7 +1,7 @@
 // Transport-agnostic chat logic. A "conn" is anything with send(obj) and close().
 // server.js plugs real WebSockets in; tests plug in fakes.
 import { verifyChatToken } from './token.js';
-import { COMMUNITY_ROOM_ID, displayName, emptyReactions } from './store.js';
+import { COMMUNITY_ROOM_ID, displayName, emptyReactions, summariseReactions } from './store.js';
 import { normaliseEmoji } from './emoji.js';
 import { firstLink } from './links.js';
 import { parseWebPushNotice } from './webPush.js';
@@ -9,6 +9,9 @@ import { parseWebPushNotice } from './webPush.js';
 const MAX_BODY = 2000;
 const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 12;
+// Read-only requests (Message info, who reacted) have a budget of their own,
+// so refreshing an open panel never uses up the member's sends.
+const LOOK_MAX = 30;
 const TYPING_TTL_MS = 4000;
 const PUSH_QUOTE_MAX = 60;
 // Link previews: this many asked of the website at once; later ones wait in
@@ -43,6 +46,13 @@ function receiptSettings(user) {
   return { readReceipts: user.readReceipts !== false, readReceiptsNoteSeen: Boolean(user.readReceiptsNoteSeenAt) };
 }
 
+// What decides whether a member's reads count: the switch and when it was
+// last turned on.
+function receiptSwitch(user) {
+  const onAt = user.readReceiptsOnAt ? new Date(user.readReceiptsOnAt).getTime() : null;
+  return `${user.readReceipts !== false}|${onAt}`;
+}
+
 export class ChatHub {
   // requestPreview: (url) => Promise<{ id } | null>, the website's link
   // previews (see previewClient.js). Without it there are no previews.
@@ -60,10 +70,12 @@ export class ChatHub {
     this.previewQueue = []; // waiting preview requests
     this.previewsInFlight = 0;
     this.previewWaiters = []; // resolved when no preview request is left (tests)
+    this.reactionSends = new Map(); // messageId -> the last reaction send queued for it
+    this.receiptsSeen = new Map(); // userId -> their read-receipt switch as last seen
   }
 
   attach(conn) {
-    conn.state = { user: null, rooms: new Set(), sent: [], typingAt: 0 };
+    conn.state = { user: null, rooms: new Set(), sent: [], looked: [], typingAt: 0 };
     this.conns.add(conn);
   }
 
@@ -154,6 +166,7 @@ export class ChatHub {
       return this.fail(conn, req, 'bad_token', 'Sign in again.');
     }
     conn.state.user = user;
+    this.receiptsSeen.set(user.id, receiptSwitch(user));
     conn.state.uv = claims.uv ?? 0;
     conn.state.sv = claims.sv;
     conn.state.blocked = new Set(await this.store.blockedIds(user.id));
@@ -428,12 +441,18 @@ export class ChatHub {
     return messages.filter((m) => !m.sender || !conn.state.blocked.has(m.sender.id));
   }
 
-  rateLimited(conn) {
+  // Sends, reactions and edits share one budget ('sent'); read-only requests
+  // ('looked') have their own, larger one.
+  rateLimited(conn, budget = 'sent', max = RATE_MAX) {
     const now = Date.now();
-    conn.state.sent = conn.state.sent.filter((t) => now - t < RATE_WINDOW_MS);
-    if (conn.state.sent.length >= RATE_MAX) return true;
-    conn.state.sent.push(now);
+    conn.state[budget] = conn.state[budget].filter((t) => now - t < RATE_WINDOW_MS);
+    if (conn.state[budget].length >= max) return true;
+    conn.state[budget].push(now);
     return false;
+  }
+
+  lookLimited(conn) {
+    return this.rateLimited(conn, 'looked', LOOK_MAX);
   }
 
   async sendMessage(conn, req, kind = 'TEXT') {
@@ -527,7 +546,7 @@ export class ChatHub {
   // No read lists for a viewer with receipts off, or for a message sent
   // before receipts launched.
   async messageInfo(conn, req) {
-    if (this.rateLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
+    if (this.lookLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
     const found = await this.reactable(conn, req);
     if (!found) return;
     const { msg, access } = found;
@@ -555,9 +574,11 @@ export class ChatHub {
     conn.state.typingAt = now;
     const user = conn.state.user;
     const payload = { type: 'typing', roomId: req.roomId, user: { id: user.id, name: displayName(user) } };
-    // Not to anyone who has blocked this member (they never see the messages).
+    // Not to anyone who has blocked this member (they never see the
+    // messages), nor anyone this member has blocked.
     for (const c of this.rooms.get(req.roomId) || []) {
-      if (c !== conn && !c.state.blocked?.has(user.id)) c.send(payload);
+      if (c === conn || c.state.blocked?.has(user.id) || conn.state.blocked?.has(c.state.user.id)) continue;
+      c.send(payload);
     }
   }
 
@@ -595,19 +616,34 @@ export class ChatHub {
   }
 
   // Everyone in the chat gets the summary as they see it. Nobody hears about
-  // a reaction from someone they've blocked or who has blocked them.
-  async sendReaction(msg, reactorConn) {
+  // a reaction from someone they've blocked or who has blocked them. One
+  // lookup of the message's reactions, then each viewer's summary is worked
+  // out here and the sends are synchronous. A message's reaction sends run one
+  // after another, so the newest summary always arrives last.
+  sendReaction(msg, reactorConn) {
+    const previous = this.reactionSends.get(msg.id) || Promise.resolve();
+    const next = previous.then(() => this.sendReactionNow(msg, reactorConn));
+    this.reactionSends.set(msg.id, next);
+    const forget = () => this.reactionSends.get(msg.id) === next && this.reactionSends.delete(msg.id);
+    next.then(forget, forget);
+    return next;
+  }
+
+  async sendReactionNow(msg, reactorConn) {
     const reactor = reactorConn.state.user.id;
-    const byViewer = new Map();
-    for (const c of this.rooms.get(msg.roomId) || []) {
+    const conns = [...(this.rooms.get(msg.roomId) || [])].filter((c) => !c.state.blocked.has(reactor) && !reactorConn.state.blocked.has(c.state.user.id));
+    if (!conns.length) return;
+    const viewerIds = [...new Set(conns.map((c) => c.state.user.id))];
+    // Each row: a reaction, and which of these viewers its reactor has blocked.
+    const rows = await this.store.reactionRows(msg.id, viewerIds);
+    const summaries = new Map();
+    for (const c of conns) {
       const id = c.state.user.id;
-      if (c.state.blocked.has(reactor) || reactorConn.state.blocked.has(id)) continue;
-      if (!byViewer.has(id)) byViewer.set(id, { viewer: this.viewer(c), conns: [] });
-      byViewer.get(id).conns.push(c);
-    }
-    for (const { viewer, conns } of byViewer.values()) {
-      const reactions = (await this.store.reactionSummaries([msg.id], viewer)).get(msg.id);
-      for (const c of conns) c.send({ type: 'reaction', roomId: msg.roomId, messageId: msg.id, reactions });
+      if (!summaries.has(id)) {
+        const visible = rows.filter((r) => !c.state.blocked.has(r.userId) && !r.blocks.includes(id));
+        summaries.set(id, summariseReactions(visible, id));
+      }
+      c.send({ type: 'reaction', roomId: msg.roomId, messageId: msg.id, reactions: summaries.get(id) });
     }
   }
 
@@ -630,7 +666,7 @@ export class ChatHub {
 
   // Who reacted to a message, with what.
   async reactionsList(conn, req) {
-    if (this.rateLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
+    if (this.lookLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
     const found = await this.reactable(conn, req);
     if (!found) return;
     const people = await this.store.reactionPeople(found.msg.id, this.viewer(conn));
@@ -836,6 +872,13 @@ export class ChatHub {
     if (!conns.length && !openRooms.length) return;
     const user = await this.store.getUser(userId);
     // Removed, or signed out everywhere (password reset): close their sockets.
+    // Only a change to the read-receipt switch changes anyone's read states
+    // (a ban, the note or a password reset doesn't). A member not seen since
+    // the server started may have changed it: their states go out.
+    const seen = this.receiptsSeen.get(userId);
+    const switched = Boolean(user) && (!seen || seen !== receiptSwitch(user));
+    if (user) this.receiptsSeen.set(userId, receiptSwitch(user));
+    else this.receiptsSeen.delete(userId);
     conns.forEach((c) => {
       if (!user || (user.sessionVersion ?? 0) !== (c.state.uv ?? 0)) return c.close();
       const before = receiptSettings(c.state.user);
@@ -844,7 +887,7 @@ export class ChatHub {
       const now = receiptSettings(user);
       if (before.readReceipts !== now.readReceipts || before.readReceiptsNoteSeen !== now.readReceiptsNoteSeen) c.send({ type: 'me', user: now });
     });
-    if (user) await this.resendReadStates(user, openRooms);
+    if (switched) await this.resendReadStates(user, openRooms);
   }
 
   // Receipts switched off (or on): everyone with one of the member's chats
