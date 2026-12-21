@@ -9,10 +9,15 @@
 //   reaction, edited, preview, read_state, me, ...); chatMerge.js folds them
 //   into a room's state.
 
-import { emptyReactions, quoteOf } from './chatMerge.js';
+import { buildReplyTo, emptyReactions } from './chatMerge.js';
 
 const BACKOFF_MS = [500, 1000, 2000, 5000, 10000, 20000];
 const REQUEST_TIMEOUT_MS = 15000;
+
+// An optimistic message's id until the server confirms it. Nothing can
+// reply to one: the server has never heard of it.
+export const PENDING_PREFIX = 'pending:';
+export const isPendingId = (id) => typeof id === 'string' && id.startsWith(PENDING_PREFIX);
 
 let counter = 0;
 export function makeClientId() {
@@ -278,14 +283,17 @@ export class ChatClient {
   // body, and/or imageUrl ("pinstripe:<id>" from /api/v1/chat/images), or a
   // location { latitude, longitude, name }. A reply passes the phone's copy
   // of the original as replyToMessage (or just its replyToId): the pending
-  // message shows its quote until the server's own arrives on `sent`.
+  // message shows its quote until the server's own arrives on `sent`. A
+  // reply to a message that isn't sent yet (a pending id) is sent as a
+  // plain message, as the server would refuse it.
   send(roomId, { body, replyToId, replyToMessage, imageUrl, location, kind = 'send' }) {
     const clientId = makeClientId();
-    const replyId = replyToId || replyToMessage?.id || undefined;
+    const asked = replyToId || replyToMessage?.id || undefined;
+    const replyId = isPendingId(asked) ? undefined : asked;
     const payload = { kind, roomId, clientId, body, replyToId: replyId, imageUrl, location };
     this.outbox.set(clientId, payload);
     const optimistic = {
-      id: `pending:${clientId}`,
+      id: `${PENDING_PREFIX}${clientId}`,
       clientId,
       roomId,
       kind: kind === 'announce' ? 'ANNOUNCEMENT' : location ? 'LOCATION' : imageUrl ? 'IMAGE' : 'TEXT',
@@ -293,7 +301,7 @@ export class ChatClient {
       imageUrl: imageUrl || null,
       location: location || null,
       replyToId: replyId || null,
-      replyTo: replyToMessage && replyToMessage.id === replyId ? quoteOf(replyToMessage) : null,
+      replyTo: replyToMessage && replyId && replyToMessage.id === replyId ? buildReplyTo(replyToMessage) : null,
       reactions: emptyReactions(),
       preview: null,
       editedAt: null,

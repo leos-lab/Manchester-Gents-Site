@@ -15,6 +15,11 @@ export function emptyReactions() {
   return { counts: [], total: 0, mine: null };
 }
 
+const time = (iso) => {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? 0 : t;
+};
+
 const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 // Replaces the message with this id by `change(message)`; the same array
@@ -39,10 +44,13 @@ export function applyReaction(messages, { messageId, reactions }) {
 // An `edited` message (event, or the reply to your own edit). Everything but
 // the reactions and the card comes from the server: the event carries no
 // reactions, and its preview can be out of date (only `preview` events and
-// reloads change a card). Local-only fields (localUri) are kept.
+// reloads change a card). Local-only fields (localUri) are kept. An edit
+// older than the one shown is ignored (two phones editing at once: the
+// later edit wins, whichever arrives last).
 export function applyEdit(messages, message) {
   if (!message?.id) return messages || [];
   return updateMessage(messages, message.id, (m) => {
+    if (m.editedAt && (!message.editedAt || time(message.editedAt) < time(m.editedAt))) return m;
     const { reactions: _reactions, preview: _preview, status: _status, ...fields } = message;
     if (Object.keys(fields).every((key) => same(m[key], fields[key])) && 'reactions' in m && 'preview' in m) return m;
     return { ...m, ...fields, reactions: m.reactions ?? emptyReactions(), preview: m.preview ?? null };
@@ -83,11 +91,6 @@ export function optimisticReaction(summary, myEmoji, previousMine = summary?.min
   const total = Math.max(0, (current.total || 0) - removed + (mine ? 1 : 0));
   return { counts, total, mine };
 }
-
-const time = (iso) => {
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? 0 : t;
-};
 
 // Newest first; ties by member id, as the server orders them.
 function placeReadState(list, entry) {
@@ -150,8 +153,10 @@ function firstGraphemes(text, max = QUOTE_LENGTH) {
 }
 
 // What a reply quotes, built from the phone's copy of the original in the
-// shape the server sends (`replyTo`); the server's own replaces it on `sent`.
-export function quoteOf(original) {
+// shape the server sends (`replyTo`, chat-server/src/store.js shapeReplyTo):
+// the first 200 graphemes of its words (a photo's caption; none for a
+// location). The server's own replaces it on `sent`.
+export function buildReplyTo(original) {
   const deleted = Boolean(original.deleted);
   return {
     id: original.id,
@@ -162,4 +167,29 @@ export function quoteOf(original) {
     deleted,
     blocked: false
   };
+}
+
+// The older name (Task 9).
+export const quoteOf = buildReplyTo;
+
+// Keeps the quotes of a message in step when it's edited or deleted live:
+// `original` is the `edited` message, or { id, deleted: true }. A quote
+// hidden from you (blocked) stays hidden; it only learns it was deleted.
+export function applyQuotedChange(messages, original) {
+  const list = messages || [];
+  if (!original?.id) return list;
+  let changed = false;
+  const out = list.map((m) => {
+    const q = m.replyTo;
+    if (!q || q.id !== original.id || m.deleted) return m;
+    const fresh = original.deleted
+      ? { ...q, text: null, imageUrl: null, deleted: true }
+      : q.blocked || q.deleted
+        ? q
+        : { ...buildReplyTo(original), sender: q.sender ?? buildReplyTo(original).sender };
+    if (same(fresh, q)) return m;
+    changed = true;
+    return { ...m, replyTo: fresh };
+  });
+  return changed ? out : list;
 }

@@ -3,7 +3,7 @@
 // parts of the protocol.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChatClient } from '../src/lib/chatClient.js';
+import { ChatClient, isPendingId, PENDING_PREFIX } from '../src/lib/chatClient.js';
 
 class FakeSocket {
   static last = null;
@@ -166,4 +166,18 @@ test('me: settings update, switching receipts on re-joins open chats', async () 
   reply({ type: 'me', user: { readReceipts: false, readReceiptsNoteSeen: true } });
   assert.equal(socket.sent.length, sentBefore);
   assert.equal(client.user.readReceipts, false);
+});
+
+test('send: never a reply to a message that isn’t sent yet', async () => {
+  const { client, lastSent } = await readyClient();
+  const pending = client.send('r1', { body: 'First' });
+  assert.equal(pending.id.startsWith(PENDING_PREFIX), true);
+  assert.equal(isPendingId(pending.id), true);
+  assert.equal(isPendingId('m1'), false);
+  const reply = client.send('r1', { body: 'Second', replyToMessage: pending });
+  assert.equal(lastSent().replyToId, undefined);
+  assert.equal(reply.replyToId, null);
+  assert.equal(reply.replyTo, null);
+  client.send('r1', { body: 'Third', replyToId: pending.id });
+  assert.equal(lastSent().replyToId, undefined);
 });

@@ -8,6 +8,9 @@ import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { MessageMenu, NATIVE_MESSAGE_MENU } from './MessageMenu';
 import { ReactionPill } from './chat/ReactionPill';
+import { ReplyQuote } from './chat/ReplyQuote';
+import { SwipeReply } from './chat/SwipeReply';
+import { canReplyTo, quoteLabel } from '../lib/replies';
 
 // One message. Inside a chat the day dividers say the day, so a message
 // shows its time ("8.52pm"), and only once under the last of a run from one
@@ -25,6 +28,15 @@ import { ReactionPill } from './chat/ReactionPill';
 //   onReact(message, emoji), onMoreReactions(message): the quick reactions
 //               in the iOS menu and the full picker; onPressReactions(message)
 //               opens who reacted (the pill under the bubble)
+//   canReply    the member can post here, so replies are offered (a swipe
+//               right, and a "Reply" accessibility action); never on group
+//               events, deleted or unsent messages
+//   onReply(message), onPressQuote(message): start a reply; open the
+//               message a reply quotes
+//   highlighted just jumped to from a quote (a gold wash that fades): a
+//               number that goes up with each jump, 0 for none
+// A reply shows its quote at the top of the bubble; an edited message says
+// "Edited" before its time.
 // The handlers take the message back, so one set serves the whole list and
 // the memoised bubbles don't re-render when the chat screen does.
 function MessageBubbleBase({
@@ -36,6 +48,10 @@ function MessageBubbleBase({
   getActions,
   bubbleMax,
   canReact = false,
+  canReply = false,
+  highlighted = 0,
+  onReply: replyTo,
+  onPressQuote: pressQuote,
   onReact: react,
   onMoreReactions: moreReactions,
   onPressReactions: pressReactions,
@@ -49,6 +65,23 @@ function MessageBubbleBase({
   const onPressSender = pressSender ? () => pressSender(message) : undefined;
   const onPressReactions = pressReactions ? () => pressReactions(message) : undefined;
   const onRetry = retry ? () => retry(message) : undefined;
+  const replyable = canReplyTo(message, { canPost: canReply }) && Boolean(replyTo);
+  const onReply = replyable ? () => replyTo(message) : undefined;
+  const onPressQuote = pressQuote && message.replyTo ? () => pressQuote(message) : undefined;
+  // VoiceOver and TalkBack users reply without swiping, and open a quote
+  // (the bubble is one element to them, so the quote can't be tapped alone).
+  const quoteOpens = Boolean(onPressQuote) && !message.deleted && !message.replyTo?.blocked;
+  const a11yActions = [replyable && { name: 'reply', label: 'Reply' }, quoteOpens && { name: 'quote', label: 'Show the original message' }].filter(Boolean);
+  const replyAction = a11yActions.length
+    ? {
+        accessibilityActions: a11yActions,
+        onAccessibilityAction: (event) => {
+          if (event.nativeEvent.actionName === 'reply') onReply?.();
+          if (event.nativeEvent.actionName === 'quote') onPressQuote?.();
+        }
+      }
+    : null;
+  const edited = Boolean(message.editedAt) && !message.deleted;
   // Group events: "Leo created the group", "Leo added Sam", "Sam left".
   if (message.kind === 'SYSTEM') {
     return (
@@ -60,21 +93,22 @@ function MessageBubbleBase({
 
   if (message.kind === 'ANNOUNCEMENT') {
     return (
-      <>
-        <Pressable onLongPress={onLongPress} style={styles.announcement} accessibilityRole="text">
+      <SwipeReply enabled={replyable} onReply={onReply} highlighted={highlighted}>
+        <Pressable onLongPress={onLongPress} style={styles.announcement} accessibilityRole="text" {...replyAction}>
           <View style={styles.announcementHeader}>
             <Icon name="megaphone.fill" size={14} color={colors.navy} />
             <Text style={styles.announcementLabel}>Announcement from {message.sender?.name || 'Manchester Gents'}</Text>
           </View>
+          {message.replyTo && !message.deleted ? <ReplyQuote replyTo={message.replyTo} mine onPress={onPressQuote} onLongPress={onLongPress} /> : null}
           <Text style={styles.announcementBody}>{message.body}</Text>
-          <Text style={styles.announcementTime}>{clockTime(message.createdAt)}</Text>
+          <Text style={styles.announcementTime}>{edited ? `Edited · ${clockTime(message.createdAt)}` : clockTime(message.createdAt)}</Text>
         </Pressable>
         {!message.deleted && !message.status ? (
           <View style={styles.announcementPill}>
             <ReactionPill reactions={message.reactions} onPress={onPressReactions} />
           </View>
         ) : null}
-      </>
+      </SwipeReply>
     );
   }
 
@@ -99,7 +133,11 @@ function MessageBubbleBase({
       ]}
       accessibilityLabel={accessibleText(message, mine)}
       accessibilityHint={failed ? 'Not sent. Tap to retry.' : 'Long press for options'}
+      {...replyAction}
     >
+      {message.replyTo && !message.deleted ? (
+        <ReplyQuote replyTo={message.replyTo} mine={mine} onPress={onPressQuote} onLongPress={nativeMenu ? undefined : onLongPress} />
+      ) : null}
       {!message.deleted && message.kind === 'LOCATION' && message.location ? <LocationBody location={message.location} mine={mine} /> : null}
       {!message.deleted && (message.imageUrl || message.localUri) ? (
         <Pressable
@@ -118,42 +156,52 @@ function MessageBubbleBase({
     </Pressable>
   );
   return (
-    <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]}>
-      {!mine && showName ? (
-        <Pressable
-          onPress={onPressSender}
-          style={[styles.avatarSlot, !showTime && styles.avatarSlotTight]}
-          accessibilityLabel={`View ${message.sender?.name || 'member'}'s profile`}
-        >
-          {showSender ? <Avatar name={message.sender?.name} uri={message.sender?.photoUrl} size={30} /> : null}
-        </Pressable>
-      ) : null}
-      <View style={[styles.column, mine && styles.columnMine]}>
-        {showSender && showName && !mine ? (
-          <Text style={styles.sender}>
-            {message.sender?.name || 'Former member'}
-            {message.sender?.isAdmin ? <Text style={styles.adminTag}> Organiser</Text> : null}
-          </Text>
+    <SwipeReply enabled={replyable} onReply={onReply} highlighted={highlighted}>
+      <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]}>
+        {!mine && showName ? (
+          <Pressable
+            onPress={onPressSender}
+            style={[styles.avatarSlot, !showTime && styles.avatarSlotTight]}
+            accessibilityLabel={`View ${message.sender?.name || 'member'}'s profile`}
+          >
+            {showSender ? <Avatar name={message.sender?.name} uri={message.sender?.photoUrl} size={30} /> : null}
+          </Pressable>
         ) : null}
-        {nativeMenu ? (
-          <MessageMenu items={actions} reactions={reactions} preview={{ text: previewText(message), mine }} align={mine ? 'flex-end' : 'flex-start'}>
-            {bubble}
-          </MessageMenu>
-        ) : (
-          bubble
-        )}
-        {!message.deleted && !failed && !pending ? (
-          <ReactionPill reactions={message.reactions} onPress={onPressReactions} align={mine ? 'flex-end' : 'flex-start'} />
-        ) : null}
-        {failed || pending || showTime ? (
-          <Text style={[styles.time, mine && styles.timeMine, failed && styles.failed]}>
-            {failed ? 'Not sent. Tap to try again' : pending ? 'Sending…' : clockTime(message.createdAt)}
-          </Text>
-        ) : (
-          <View style={styles.tight} />
-        )}
+        <View style={[styles.column, mine && styles.columnMine]}>
+          {showSender && showName && !mine ? (
+            <Text style={styles.sender}>
+              {message.sender?.name || 'Former member'}
+              {message.sender?.isAdmin ? <Text style={styles.adminTag}> Organiser</Text> : null}
+            </Text>
+          ) : null}
+          {nativeMenu ? (
+            <MessageMenu items={actions} reactions={reactions} preview={{ text: previewText(message), mine }} align={mine ? 'flex-end' : 'flex-start'}>
+              {bubble}
+            </MessageMenu>
+          ) : (
+            bubble
+          )}
+          {!message.deleted && !failed && !pending ? (
+            <ReactionPill reactions={message.reactions} onPress={onPressReactions} align={mine ? 'flex-end' : 'flex-start'} />
+          ) : null}
+          {failed || pending || showTime || edited ? (
+            <Text style={[styles.time, mine && styles.timeMine, failed && styles.failed]}>
+              {failed
+                ? 'Not sent. Tap to try again'
+                : pending
+                  ? 'Sending…'
+                  : edited
+                    ? showTime
+                      ? `Edited · ${clockTime(message.createdAt)}`
+                      : 'Edited'
+                    : clockTime(message.createdAt)}
+            </Text>
+          ) : (
+            <View style={styles.tight} />
+          )}
+        </View>
       </View>
-    </View>
+    </SwipeReply>
   );
 }
 
@@ -193,11 +241,15 @@ function Linked({ text, mine }) {
   );
 }
 
-// What VoiceOver reads for a bubble: who, what, when.
+// What VoiceOver reads for a bubble: who, what, when (and what it replies
+// to, and whether it was edited).
 function accessibleText(message, mine) {
   const who = mine ? 'You' : message.sender?.name || 'Former member';
   const what = message.deleted ? 'Message deleted' : previewText(message);
-  return `${who}, ${clockTime(message.createdAt)}: ${what}`;
+  const extra = [message.replyTo && !message.deleted ? quoteLabel(message.replyTo) : null, message.editedAt && !message.deleted ? 'Edited' : null].filter(
+    Boolean
+  );
+  return `${who}, ${clockTime(message.createdAt)}: ${what}${extra.length ? `. ${extra.join('. ')}` : ''}`;
 }
 
 // What the lifted bubble says in the context menu.

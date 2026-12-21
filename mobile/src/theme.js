@@ -60,6 +60,13 @@ export const colors = {
   bubbleMineMeta: 'rgba(28, 40, 55, 0.6)',
   bubbleTheirs: 'rgba(255, 255, 255, 0.09)',
   bubbleTheirsSolid: '#303b49', // bubbleTheirs over navy, for the lifted bubble in a context menu
+  // A reply's quote inside its bubble: a slightly darker strip with a bar.
+  quoteMine: 'rgba(28, 40, 55, 0.12)',
+  quoteMineBar: 'rgba(28, 40, 55, 0.55)',
+  quoteMineText: 'rgba(28, 40, 55, 0.82)', // about 4.6:1 on the strip
+  quoteTheirs: navyDeepA(0.45),
+  // A quoted message you've jumped to: a gold wash over its row, fading.
+  highlight: goldA(0.18),
 
   // Glass and header tint (iPhone Duo inner display and outer rail alike).
   headerTint: '#1c2837',

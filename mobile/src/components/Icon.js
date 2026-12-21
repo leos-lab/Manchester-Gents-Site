@@ -4,6 +4,8 @@ import { SymbolView } from 'expo-symbols';
 // the app uses needs an entry here, or it's blank on Android.
 export const MATERIAL = {
   'arrow.up': 'arrow_upward',
+  'arrowshape.turn.up.left': 'reply',
+  'arrowshape.turn.up.left.fill': 'reply',
   bell: 'notifications',
   'bell.badge': 'notifications_active',
   'bell.slash': 'notifications_off',
@@ -24,6 +26,7 @@ export const MATERIAL = {
   'face.smiling': 'add_reaction',
   envelope: 'mail',
   'exclamationmark.triangle': 'warning',
+  'eye.slash': 'visibility_off',
   flag: 'flag',
   'flag.fill': 'flag',
   'hand.wave': 'waving_hand',

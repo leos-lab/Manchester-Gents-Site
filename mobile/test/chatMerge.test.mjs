@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {
   applyEdit,
   applyPreview,
+  applyQuotedChange,
   applyReaction,
   applyReadState,
   dropReadState,
   emptyReactions,
   insertMessage,
+  buildReplyTo,
   optimisticReaction,
   quoteOf
 } from '../src/lib/chatMerge.js';
@@ -293,4 +295,73 @@ test('quoteOf builds a reply quote like the server sends', () => {
   const long = '👨‍👩‍👧'.repeat(250);
   const cut = quoteOf({ id: 'f', kind: 'TEXT', body: long, sender }).text;
   assert.equal(cut, '👨‍👩‍👧'.repeat(200));
+});
+
+test('buildReplyTo: the server’s replyTo shape, cut at 200 graphemes', () => {
+  assert.equal(quoteOf, buildReplyTo);
+  const sender = { id: 'sam', name: 'Sam', isAdmin: true, photoUrl: 'x' };
+  const original = freeze({ ...msg('a', '2026-12-21T10:00:00.000Z'), body: 'Pint later?', sender, reactions: emptyReactions(), preview: null });
+  assert.deepEqual(buildReplyTo(original), {
+    id: 'a',
+    kind: 'TEXT',
+    sender: { id: 'sam', name: 'Sam' },
+    text: 'Pint later?',
+    imageUrl: null,
+    deleted: false,
+    blocked: false
+  });
+  // 199 letters then a flag (two code points, one grapheme), then more: the
+  // flag is kept whole as the 200th, nothing after it.
+  const body = `${'a'.repeat(199)}🇬🇧bcd`;
+  const text = buildReplyTo({ id: 'b', kind: 'TEXT', body, sender }).text;
+  assert.equal(text, `${'a'.repeat(199)}🇬🇧`);
+  assert.equal(text.endsWith('🇬🇧'), true);
+  // A skin-toned thumbs up straddling the cut isn't split from its tone.
+  const toned = buildReplyTo({ id: 'c', kind: 'TEXT', body: `${'x'.repeat(199)}👍🏽 after`, sender }).text;
+  assert.equal(toned, `${'x'.repeat(199)}👍🏽`);
+  // Exactly 200 stays as it is.
+  assert.equal(buildReplyTo({ id: 'd', kind: 'TEXT', body: 'z'.repeat(200), sender }).text, 'z'.repeat(200));
+  // A photo quotes its caption; a location has no words.
+  assert.equal(buildReplyTo({ id: 'p', kind: 'IMAGE', body: 'At the bar', imageUrl: 'pinstripe:9', sender }).text, 'At the bar');
+  assert.equal(buildReplyTo({ id: 'l', kind: 'LOCATION', body: 'ignored', location: { latitude: 1, longitude: 2 }, sender }).text, null);
+});
+
+test('applyEdit ignores an edit older than the one shown (two phones at once)', () => {
+  const list = freeze([
+    msg('a', '2026-12-21T10:00:00.000Z', { body: 'newest words', editedAt: '2026-12-21T10:05:00.000Z', reactions: emptyReactions(), preview: null })
+  ]);
+  const older = { ...list[0], body: 'older words', editedAt: '2026-12-21T10:04:00.000Z' };
+  assert.equal(applyEdit(list, older), list);
+  // Without an editedAt it can't be newer either.
+  assert.equal(applyEdit(list, { ...list[0], body: 'no time', editedAt: null }), list);
+  const newer = { ...list[0], body: 'later still', editedAt: '2026-12-21T10:06:00.000Z' };
+  assert.equal(applyEdit(list, newer)[0].body, 'later still');
+  // A first edit of a message never edited applies.
+  const fresh = freeze([msg('b', '2026-12-21T10:00:00.000Z', { reactions: emptyReactions(), preview: null })]);
+  assert.equal(applyEdit(fresh, { ...fresh[0], body: 'edited', editedAt: '2026-12-21T10:01:00.000Z' })[0].body, 'edited');
+});
+
+test('applyQuotedChange keeps quotes in step with an edit or a deletion', () => {
+  const sam = { id: 'sam', name: 'Sam' };
+  const quote = { id: 'o', kind: 'TEXT', sender: sam, text: 'Pint later?', imageUrl: null, deleted: false, blocked: false };
+  const list = freeze([
+    msg('o', '2026-12-21T10:00:00.000Z', { body: 'Pint later?', sender: sam }),
+    msg('r1', '2026-12-21T10:01:00.000Z', { replyToId: 'o', replyTo: quote }),
+    msg('r2', '2026-12-21T10:02:00.000Z', { replyToId: 'o', replyTo: { ...quote, text: null, blocked: true } }),
+    msg('x', '2026-12-21T10:03:00.000Z')
+  ]);
+  const edited = applyQuotedChange(list, { ...list[0], body: 'Two pints later?', editedAt: '2026-12-21T10:04:00.000Z' });
+  assert.equal(edited[1].replyTo.text, 'Two pints later?');
+  assert.deepEqual(edited[1].replyTo.sender, sam);
+  assert.equal(edited[2], list[2], 'a blocked quote stays hidden');
+  assert.equal(edited[3], list[3]);
+  assert.equal(edited[0], list[0]);
+  // The same words again: nothing changes.
+  assert.equal(applyQuotedChange(list, list[0]), list);
+  const gone = applyQuotedChange(list, { id: 'o', deleted: true });
+  assert.deepEqual(gone[1].replyTo, { ...quote, text: null, imageUrl: null, deleted: true });
+  assert.equal(gone[2].replyTo.deleted, true);
+  assert.equal(gone[2].replyTo.blocked, true);
+  assert.equal(applyQuotedChange(list, { id: 'nobody', deleted: true }), list);
+  assert.equal(applyQuotedChange(list, null), list);
 });

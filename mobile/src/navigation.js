@@ -39,8 +39,12 @@ export const fitSheet = { flexGrow: 0, flexShrink: 1, backgroundColor: colors.na
 // nothing scrolls under it, and no scroll-edge effects (with the list
 // flipped, iOS's top-edge blur landed over the messages).
 const NO_EDGE_EFFECTS = { top: 'hidden', bottom: 'hidden', left: 'hidden', right: 'hidden' };
+//
+// Back is a swipe from the screen's edge only, not from anywhere (iOS 26's
+// default): a swipe right on a message replies to it (SwipeReply).
 export const chatScreenOptions = {
   headerTransparent: false,
   headerStyle: { backgroundColor: colors.navy },
-  scrollEdgeEffects: NO_EDGE_EFFECTS
+  scrollEdgeEffects: NO_EDGE_EFFECTS,
+  fullScreenGestureEnabled: false
 };

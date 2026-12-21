@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,11 +8,13 @@ import { EmojiKeyboard, emojisByCategory, useRecentPicksPersistence } from 'rn-e
 import { Alert } from '../src/lib/alert';
 import { useChat } from '../src/context/ChatContext';
 import { SheetCancel } from '../src/components/SheetCancel';
-import { parseRecent, pushRecent, reactionError, RECENT_KEY } from '../src/lib/reactions';
+import { nextReaction, parseRecent, pushRecent, reactionError, RECENT_KEY } from '../src/lib/reactions';
 import { colors, radius, space } from '../src/theme';
 
 // Every emoji, to react to a message with (the + after the quick six).
-// Opened as /emoji-picker?messageId=…: a sheet on iOS, a modal on Android.
+// Opened as /emoji-picker?messageId=…&mine=…: a sheet on iOS, a modal on
+// Android. `mine` is your current reaction (empty for none), for when no open
+// chat has the message and the pick is sent from here.
 // The static keyboard from rn-emoji-keyboard (its own Modal isn't used; see
 // mobile/patches/rn-emoji-keyboard+1.7.0.patch for why it's patched), with
 // search and recently used. A pick reacts and closes the sheet.
@@ -60,34 +62,31 @@ const STYLES = {
 };
 
 export default function EmojiPickerScreen() {
-  const { messageId } = useLocalSearchParams();
+  const { messageId, mine } = useLocalSearchParams();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { client } = useChat();
-  const recent = useRef([]);
+  // The stored list, read once. A pick waits for it, so a pick made before
+  // it has loaded adds to it rather than replacing it.
+  const [recentRead] = useState(readRecent);
   const picked = useRef(false);
 
-  useEffect(() => {
-    readRecent().then((list) => {
-      recent.current = list;
-    });
-  }, []);
   // Fills the picker's "Recently used" from the phone; what it adds itself on
   // a pick is ours to store (below), so its changes aren't saved.
-  useRecentPicksPersistence({ initialization: async () => (await readRecent()).map(toEntry), onStateChange: () => {} });
+  useRecentPicksPersistence({ initialization: async () => (await recentRead).map(toEntry), onStateChange: () => {} });
 
   const onEmojiSelected = ({ emoji }) => {
     if (picked.current || !emoji) return;
     picked.current = true;
-    recent.current = pushRecent(recent.current, emoji);
-    SecureStore.setItemAsync(RECENT_KEY, JSON.stringify(recent.current)).catch(() => {});
+    recentRead.then((list) => SecureStore.setItemAsync(RECENT_KEY, JSON.stringify(pushRecent(list, emoji)))).catch(() => {});
     // The open chat reacts (so it shows at once, and is put back if the
-    // server says no); with no chat open, react from here.
+    // server says no); with no chat open, react from here, by the same rule
+    // (picking the one you have takes it off).
     const pick = { messageId, emoji, handled: false };
     client?.emit('react_pick', pick);
     if (!pick.handled && client && messageId) {
       Haptics.selectionAsync().catch(() => {});
-      client.react(messageId, emoji).catch((error) => Alert.alert('Couldn’t react', reactionError(error)));
+      client.react(messageId, nextReaction(mine || null, emoji)).catch((error) => Alert.alert('Couldn’t react', reactionError(error)));
     }
     router.back();
   };

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState 
 import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../lib/alert';
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
@@ -23,8 +23,22 @@ import { chatScreenOptions } from '../navigation';
 import { getDraft, setDraft } from '../lib/drafts';
 import { MessageBubble } from '../components/MessageBubble';
 import { ReactionBar } from '../components/chat/ReactionBar';
-import { applyReaction, insertMessage, optimisticReaction } from '../lib/chatMerge';
+import { ComposerStrip } from '../components/chat/ComposerStrip';
+import { HIGHLIGHT_MS } from '../components/chat/SwipeReply';
+import { applyEdit, applyPreview, applyQuotedChange, applyReaction, insertMessage, optimisticReaction } from '../lib/chatMerge';
 import { nextReaction, reactionError } from '../lib/reactions';
+import {
+  canEdit,
+  canRemovePreview,
+  canReplyTo,
+  canSaveEdit,
+  editError,
+  editText,
+  editUnchanged,
+  JUMP_PAGES,
+  MAX_BODY,
+  removePreviewError
+} from '../lib/replies';
 import { NATIVE_MESSAGE_MENU } from '../components/MessageMenu';
 import { EmptyState } from '../components/EmptyState';
 import { Glass } from '../components/Glass';
@@ -75,6 +89,16 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const [error, setError] = useState(null);
   // The composer keeps its own text (typing doesn't re-render the messages).
   const composerRef = useRef(null);
+  // Replying to or editing a message: { kind: 'reply' | 'edit', message }.
+  const [mode, setMode] = useState(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const [saving, setSaving] = useState(false);
+  // A quoted message just jumped to (its row is washed gold for a moment):
+  // { id, n }, n counting jumps so the same one twice washes twice.
+  const [highlight, setHighlight] = useState(null);
+  const [jump, setJump] = useState(null); // { id } to scroll to once it's a row
+  const reduceMotion = useReducedMotion();
   // Leave this chat: back on the pushed screen, empty the pane when embedded.
   // Through a ref, because the live-update listeners below outlive renders.
   // When another screen is on top (chat info, a profile), going back now
@@ -101,8 +125,12 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const listRef = useRef(null);
   const [typing, setTyping] = useState(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const loadingOlderRef = useRef(false);
-  const [noMoreHistory, setNoMoreHistory] = useState(false);
+  // The page of older messages being fetched, if any, and whether there are
+  // no more: refs, as the list can ask twice before a render, and a jump to
+  // a quote asks for several pages in a row.
+  const olderRequest = useRef(null);
+  const noMoreHistory = useRef(false);
+  const oldestLoaded = useRef(null);
   const [other, setOther] = useState(null); // the other member in a DM
   const [attaching, setAttaching] = useState(false);
   const typingTimer = useRef(null);
@@ -156,7 +184,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         if (cancelled) return;
         setRoom(reply);
         setMessages(reply.messages || []);
-        setNoMoreHistory((reply.messages || []).length < 50);
+        noMoreHistory.current = (reply.messages || []).length < 50;
+        oldestLoaded.current = reply.messages?.[0]?.createdAt || null;
+        setMode(null);
         setError(null);
       })
       .catch((e) => !cancelled && setError(e.message));
@@ -204,9 +234,27 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         pick.handled = true;
         handlers.current.react(message, pick.emoji);
       }),
+      // An edit (someone's, or yours from here or another phone); quotes of
+      // the message follow it.
+      client.on('edited', ({ message }) => {
+        if (message?.roomId !== roomId) return;
+        setMessages((list) => {
+          const next = applyEdit(list, message);
+          return applyQuotedChange(next, next.find((m) => m.id === message.id) || message);
+        });
+      }),
+      // A message's link card arrived, changed or was removed.
+      client.on('preview', (event) => event.roomId === roomId && setMessages((list) => applyPreview(list, event))),
       client.on('deleted', ({ roomId: r, messageId }) => {
         if (r !== roomId) return;
-        setMessages((list) => list.map((m) => (m.id === messageId ? { ...m, deleted: true, body: null } : m)));
+        setMessages((list) =>
+          applyQuotedChange(
+            list.map((m) => (m.id === messageId ? { ...m, deleted: true, body: null } : m)),
+            { id: messageId, deleted: true }
+          )
+        );
+        // Replying to or editing it: not any more.
+        if (modeRef.current?.message.id === messageId) setMode(null);
       }),
       // Renamed or new picture (groups, community).
       client.on('room_updated', (update) => {
@@ -271,32 +319,53 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     }, [client, roomId, refreshRooms])
   );
 
-  // A ref as well as state: the list can ask twice before a render, which
-  // fetched the same page twice (repeated bubbles).
-  const loadOlder = async () => {
-    if (!client || !roomId || loadingOlderRef.current || noMoreHistory || !messages.length) return;
-    loadingOlderRef.current = true;
+  // The page before the oldest loaded; resolves with its messages, or null
+  // when there are no more or it failed (the next scroll tries again). One at
+  // a time: asking again while one is on its way gets the same answer (the
+  // list can ask twice before a render, which fetched the same page twice).
+  const fetchOlder = () => {
+    if (olderRequest.current) return olderRequest.current;
+    const first = messagesRef.current[0]?.createdAt;
+    const before = first && oldestLoaded.current ? (first < oldestLoaded.current ? first : oldestLoaded.current) : first || oldestLoaded.current;
+    if (!client || !roomId || noMoreHistory.current || !before) return Promise.resolve(null);
     setLoadingOlder(true);
-    try {
-      const reply = await client.request('history', { roomId, before: messages[0].createdAt });
-      if (reply.messages.length < 50) setNoMoreHistory(true);
-      setMessages((list) => {
-        const seen = new Set(list.map((m) => m.id));
-        return [...reply.messages.filter((m) => !seen.has(m.id)), ...list];
-      });
-    } catch {
-      // try again on next scroll
-    } finally {
-      loadingOlderRef.current = false;
-      setLoadingOlder(false);
-    }
+    const request = (async () => {
+      try {
+        const reply = await client.request('history', { roomId, before });
+        if (reply.messages.length < 50) noMoreHistory.current = true;
+        if (reply.messages[0]?.createdAt) oldestLoaded.current = reply.messages[0].createdAt;
+        setMessages((list) => {
+          const seen = new Set(list.map((m) => m.id));
+          return [...reply.messages.filter((m) => !seen.has(m.id)), ...list];
+        });
+        return reply.messages;
+      } catch {
+        return null;
+      } finally {
+        olderRequest.current = null;
+        setLoadingOlder(false);
+      }
+    })();
+    olderRequest.current = request;
+    return request;
+  };
+  const loadOlder = () => {
+    fetchOlder();
+  };
+
+  // The message being replied to, if any (taken when it's sent).
+  const replyingTo = () => (modeRef.current?.kind === 'reply' ? modeRef.current.message : undefined);
+  const endReply = (message) => {
+    if (message && modeRef.current?.kind === 'reply' && modeRef.current.message.id === message.id) setMode(null);
   };
 
   const post = (body, kind) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const optimistic = client.send(roomId, { body, kind });
+    const replyToMessage = replyingTo();
+    const optimistic = client.send(roomId, { body, kind, replyToMessage });
     setMessages((list) => [...list, optimistic]);
     composerRef.current?.clear();
+    endReply(replyToMessage);
     setAnnounce(false);
     // Your own message is always shown, even if you'd scrolled up (M6).
     listRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -336,8 +405,34 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     ]);
   };
 
+  // Saves an edit: the same words again just leave edit mode. Refused, it
+  // stays in edit mode with what was typed, and says why.
+  const saveEdit = async (message, body) => {
+    const latest = messagesRef.current.find((m) => m.id === message.id) || message;
+    if (editUnchanged(latest, body)) {
+      setMode(null);
+      return;
+    }
+    if (!canSaveEdit(latest, body)) return;
+    setSaving(true);
+    try {
+      await client.edit(message.id, body);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      if (modeRef.current?.kind === 'edit' && modeRef.current.message.id === message.id) setMode(null);
+    } catch (e) {
+      Alert.alert('Couldn’t save your edit', editError(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const send = (body) => {
-    if (!body || !client || !roomId) return;
+    if (!client || !roomId) return;
+    if (modeRef.current?.kind === 'edit') {
+      saveEdit(modeRef.current.message, body);
+      return;
+    }
+    if (!body) return;
     if (announce) {
       confirmAnnouncement(body);
       return;
@@ -360,9 +455,11 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       });
       // Whatever's in the composer goes with the photo, as its caption.
       const body = composerRef.current?.text().trim() || undefined;
-      const optimistic = client.send(roomId, { body, imageUrl });
+      const replyToMessage = replyingTo();
+      const optimistic = client.send(roomId, { body, imageUrl, replyToMessage });
       setMessages((list) => [...list, { ...optimistic, localUri: asset.uri }]);
       composerRef.current?.clear();
+      endReply(replyToMessage);
     } catch (e) {
       Alert.alert('Couldn’t send the photo', e.message);
     } finally {
@@ -394,8 +491,10 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         ])
       );
       if (!confirmed) return;
-      const optimistic = client.send(roomId, { location: { latitude, longitude, name } });
+      const replyToMessage = replyingTo();
+      const optimistic = client.send(roomId, { location: { latitude, longitude, name }, replyToMessage });
       setMessages((list) => [...list, optimistic]);
+      endReply(replyToMessage);
     } catch (e) {
       Alert.alert('Couldn’t get your location', e.message);
     } finally {
@@ -455,8 +554,65 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     });
   };
   // The full picker (app/emoji-picker.js), and who reacted (app/message-info.js).
-  const openEmojiPicker = (message) => router.push({ pathname: '/emoji-picker', params: { messageId: message.id } });
+  const openEmojiPicker = (message) => {
+    const latest = messagesRef.current.find((m) => m.id === message.id) || message;
+    router.push({ pathname: '/emoji-picker', params: { messageId: message.id, mine: latest.reactions?.mine ?? '' } });
+  };
   const openReactions = (message) => router.push({ pathname: '/message-info', params: { messageId: message.id, section: 'reactions' } });
+
+  // Reply (a swipe, or the menu): the strip above the message box says to
+  // whom, and the next message sent quotes it.
+  const startReply = (message) => {
+    if (!canReplyTo(message, room)) return;
+    setMode({ kind: 'reply', message });
+  };
+  // Edit: the message box fills with its words (a photo's caption) until it's
+  // saved or cancelled, then the draft comes back.
+  const startEdit = (message) => {
+    if (!canEdit(message, myId, room)) return;
+    setAnnounce(false);
+    setMode({ kind: 'edit', message });
+  };
+  // Takes the link card off your own message at once; it comes back if the
+  // server says no.
+  const removePreview = (message) => {
+    const card = message.preview;
+    setMessages((list) => applyPreview(list, { messageId: message.id, preview: null }));
+    client.removePreview(message.id).catch((e) => {
+      setMessages((list) => {
+        const now = list.find((m) => m.id === message.id);
+        return now && !now.preview ? applyPreview(list, { messageId: message.id, preview: card }) : list;
+      });
+      Alert.alert('Couldn’t remove the preview', removePreviewError(e));
+    });
+  };
+
+  // Tapping a quote: the original, scrolled to and washed gold for a moment.
+  // Not loaded yet, earlier messages load (up to JUMP_PAGES pages) until it
+  // is. One you've blocked can't be opened.
+  const searching = useRef(false);
+  const openQuote = async (message) => {
+    const quote = message.replyTo;
+    if (!quote?.id || quote.blocked || searching.current) return;
+    if (messagesRef.current.some((m) => m.id === quote.id)) {
+      setJump({ id: quote.id });
+      return;
+    }
+    searching.current = true;
+    try {
+      for (let page = 0; page < JUMP_PAGES; page += 1) {
+        const older = await fetchOlder();
+        if (!older) break;
+        if (older.some((m) => m.id === quote.id)) {
+          setJump({ id: quote.id });
+          return;
+        }
+      }
+      Alert.alert('Couldn’t find that message');
+    } finally {
+      searching.current = false;
+    }
+  };
 
   // A message's actions: a native context menu on the bubble on iOS
   // (src/components/MessageMenu.ios.js), the list of choices elsewhere.
@@ -465,7 +621,12 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const mine = message.sender?.id === myId;
     const isAdmin = Boolean(client?.user?.isAdmin);
     const options = [];
+    if (canReplyTo(message, room)) options.push({ key: 'reply', label: 'Reply', icon: 'arrowshape.turn.up.left', onPress: () => startReply(message) });
     if (message.body) options.push({ key: 'copy', label: 'Copy', icon: 'doc.on.doc', onPress: () => Clipboard.setStringAsync(message.body || '') });
+    if (canEdit(message, myId, room)) options.push({ key: 'edit', label: 'Edit', icon: 'pencil', onPress: () => startEdit(message) });
+    if (canRemovePreview(message, myId)) {
+      options.push({ key: 'remove-preview', label: 'Remove preview', icon: 'eye.slash', onPress: () => removePreview(message) });
+    }
     if (message.sender && !mine) {
       options.push({
         key: 'view',
@@ -525,6 +686,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
             .then(() => {
               if (isDm) close();
               else setMessages((list) => list.filter((m) => m.sender?.id !== sender.id));
+              if (modeRef.current?.message.sender?.id === sender.id) setMode(null);
             })
             .catch((e) => Alert.alert('Couldn’t block', e.message))
       }
@@ -557,6 +719,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       body: message.body || undefined,
       imageUrl: message.imageUrl || undefined,
       location: message.location || undefined,
+      replyToId: message.replyToId || undefined,
       kind: message.kind === 'ANNOUNCEMENT' ? 'announce' : 'send'
     });
   };
@@ -587,6 +750,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     react,
     openEmojiPicker,
     openReactions,
+    startReply,
+    openQuote,
     openSender: (m) => m.sender && router.push(href(`/member/${m.sender.id}`))
   };
   const bubbleHandlers = useMemo(
@@ -598,7 +763,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       onPressImage: (m) => handlers.current.openPhoto(m),
       onReact: (m, emoji) => handlers.current.react(m, emoji),
       onMoreReactions: (m) => handlers.current.openEmojiPicker(m),
-      onPressReactions: (m) => handlers.current.openReactions(m)
+      onPressReactions: (m) => handlers.current.openReactions(m),
+      onReply: (m) => handlers.current.startReply(m),
+      onPressQuote: (m) => handlers.current.openQuote(m)
     }),
     []
   );
@@ -626,6 +793,42 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     }
     return out;
   }, [messages]);
+
+  // A jump to a quoted message, once it's among the rows: scrolled to the
+  // middle and washed gold. A deleted original has no row (deleted messages
+  // aren't shown), so the list goes to where it was, with no wash.
+  const scrollRetries = useRef(0);
+  const highlightTimer = useRef(null);
+  useEffect(() => () => clearTimeout(highlightTimer.current), []);
+  useEffect(() => {
+    if (!jump) return;
+    const target = messages.find((m) => m.id === jump.id);
+    if (!target) return;
+    let index = rows.findIndex((r) => r.type === 'message' && r.message.id === jump.id);
+    if (index === -1) {
+      // Newest first: the oldest row after it, else the newest before it.
+      rows.forEach((r, i) => {
+        if (r.type === 'message' && r.message.createdAt >= target.createdAt) index = i;
+      });
+      if (index === -1) index = rows.findIndex((r) => r.type === 'message' && r.message.createdAt < target.createdAt);
+    }
+    setJump(null);
+    if (index === -1) return;
+    scrollRetries.current = 0;
+    listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduceMotion });
+    if (target.deleted) return;
+    clearTimeout(highlightTimer.current);
+    setHighlight((h) => ({ id: target.id, n: (h?.n || 0) + 1 }));
+    highlightTimer.current = setTimeout(() => setHighlight(null), HIGHLIGHT_MS + 100);
+  }, [jump, rows, messages, reduceMotion]);
+  // A row that hasn't been measured yet: go near it, then try again.
+  const onScrollToIndexFailed = ({ index, averageItemLength }) => {
+    if (scrollRetries.current >= 3) return;
+    scrollRetries.current += 1;
+    listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+    setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduceMotion }), 120);
+  };
+  const listExtra = useMemo(() => ({ fontScale, highlight, canPost: room?.canPost }), [fontScale, highlight, room?.canPost]);
 
   const isDm = room?.kind === 'DIRECT';
   const isGroup = room?.kind === 'GROUP';
@@ -793,7 +996,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
             <FlatList
               ref={listRef}
               inverted
-              extraData={fontScale}
+              extraData={listExtra}
+              onScrollToIndexFailed={onScrollToIndexFailed}
               style={styles.list}
               onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
               contentContainerStyle={[styles.listContent, { paddingLeft: insets.left, paddingRight: insets.right }]}
@@ -835,6 +1039,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                     showTime={item.showTime}
                     bubbleMax={bubbleMax}
                     canReact={Boolean(room.canPost)}
+                    canReply={Boolean(room.canPost)}
+                    highlighted={highlight?.id === item.message.id ? highlight.n : 0}
                     {...bubbleHandlers}
                   />
                 )
@@ -851,10 +1057,24 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
               <Composer
                 ref={composerRef}
                 draftKeys={[roomId, draftKey(params)]}
+                mode={mode}
+                myId={myId}
+                onCancelMode={() => setMode(null)}
+                saving={saving}
                 announce={announce}
                 canAnnounce={Boolean(client?.user?.isAdmin && room.kind !== 'DIRECT')}
                 onToggleAnnounce={() => setAnnounce((a) => !a)}
-                placeholder={announce ? (room.kind === 'COMMUNITY' ? 'Announcement to every member…' : 'Announcement to everyone going…') : 'Message'}
+                placeholder={
+                  mode?.kind === 'edit'
+                    ? mode.message.kind === 'IMAGE'
+                      ? 'Add a caption'
+                      : 'Message'
+                    : announce
+                      ? room.kind === 'COMMUNITY'
+                        ? 'Announcement to every member…'
+                        : 'Announcement to everyone going…'
+                      : 'Message'
+                }
                 attaching={attaching}
                 onAttach={attach}
                 attachLabel={isDm ? 'Send a photo or your location' : 'Send a photo'}
@@ -888,22 +1108,78 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 // re-renders this, not the conversation. `ref` gives the chat text(),
 // clear() and blur(). The draft is kept per chat (src/lib/drafts.js); a DM
 // started from New message moves its draft to the chat once it exists.
-function Composer({ ref, draftKeys, announce, canAnnounce, onToggleAnnounce, placeholder, attaching, onAttach, attachLabel, onSend, checking, onTyping }) {
+//   mode          { kind: 'reply' | 'edit', message } or null. Either shows
+//                 the strip above the field (ComposerStrip) and puts the
+//                 cursor in the field. Editing fills the field with the
+//                 message's words (a photo's caption), and Send saves the
+//                 edit; the draft isn't touched, and comes back afterwards.
+//                 No attachments or announcements while editing.
+//   onCancelMode  the strip's cancel button
+//   saving        an edit is being saved (Send waits)
+function Composer({
+  ref,
+  draftKeys,
+  mode,
+  myId,
+  onCancelMode,
+  saving,
+  announce,
+  canAnnounce,
+  onToggleAnnounce,
+  placeholder,
+  attaching,
+  onAttach,
+  attachLabel,
+  onSend,
+  checking,
+  onTyping
+}) {
   const [key, fallbackKey] = draftKeys;
   const [text, setTextState] = useState(() => getDraft(key) || getDraft(fallbackKey));
   const textRef = useRef(text);
   const inputRef = useRef(null);
-  const setText = (value) => {
+  // The draft while an edit is in the field (null when not editing).
+  const draftBeforeEdit = useRef(null);
+  const editing = mode?.kind === 'edit' ? mode.message : null;
+  const show = (value) => {
     textRef.current = value;
+    setTextState(value);
+  };
+  const setText = (value) => {
+    show(value);
+    if (draftBeforeEdit.current !== null) return; // an edit isn't a draft
     setDraft(key, value);
     if (fallbackKey && fallbackKey !== key) setDraft(fallbackKey, '');
-    setTextState(value);
   };
   useEffect(() => {
     if (textRef.current && !getDraft(key)) setText(textRef.current);
     // once, when the chat opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Into edit mode: the message's words in the field, the draft put aside.
+  // Out of it: the draft back.
+  const editingId = editing?.id ?? null;
+  useEffect(() => {
+    if (editingId) {
+      if (draftBeforeEdit.current === null) draftBeforeEdit.current = textRef.current ?? '';
+      show(editText(editing));
+    } else if (draftBeforeEdit.current !== null) {
+      const draft = draftBeforeEdit.current;
+      draftBeforeEdit.current = null;
+      inputRef.current?.clear();
+      show(draft);
+    }
+    // only when the message being edited changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId]);
+  // Replying or editing puts the cursor in the field (after the menu that
+  // started it has gone).
+  const modeKey = mode ? `${mode.kind}:${mode.message.id}` : null;
+  useEffect(() => {
+    if (!modeKey) return undefined;
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [modeKey]);
   useImperativeHandle(ref, () => ({
     text: () => textRef.current,
     // clear() as well: a multiline field emptied only through `value` kept
@@ -916,50 +1192,62 @@ function Composer({ ref, draftKeys, announce, canAnnounce, onToggleAnnounce, pla
   }));
   const onChangeText = (value) => {
     setText(value);
-    if (value) onTyping?.();
+    if (value && !editing) onTyping?.();
   };
-  const ready = Boolean(text.trim());
+  const ready = editing ? canSaveEdit(editing, text) : Boolean(text.trim());
   return (
     <Glass style={styles.composer} interactive>
-      <Pressable onPress={onAttach} disabled={attaching || announce} style={styles.attachButton} accessibilityRole="button" accessibilityLabel={attachLabel}>
-        {attaching ? <ActivityIndicator color={colors.gold} /> : <Icon name="plus.circle.fill" size={24} color={colors.gold} />}
-      </Pressable>
-      {canAnnounce ? (
+      {mode ? <ComposerStrip mode={mode} myId={myId} onCancel={onCancelMode} /> : null}
+      <View style={styles.composerRow}>
+        {editing ? null : (
+          <Pressable
+            onPress={onAttach}
+            disabled={attaching || announce}
+            style={styles.attachButton}
+            accessibilityRole="button"
+            accessibilityLabel={attachLabel}
+          >
+            {attaching ? <ActivityIndicator color={colors.gold} /> : <Icon name="plus.circle.fill" size={24} color={colors.gold} />}
+          </Pressable>
+        )}
+        {canAnnounce && !editing ? (
+          <Pressable
+            onPress={onToggleAnnounce}
+            style={[styles.announceToggle, announce && styles.announceOn]}
+            hitSlop={6}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: announce }}
+            accessibilityLabel="Announce"
+            accessibilityHint="Sends the message to phones as a notification. You'll be asked first."
+          >
+            <Icon name="megaphone.fill" size={14} color={announce ? colors.navy : colors.gold} />
+            <Text style={[styles.announceLabel, announce && styles.announceLabelOn]} maxFontSizeMultiplier={1.3}>
+              Announce
+            </Text>
+          </Pressable>
+        ) : null}
+        <TextInput
+          ref={inputRef}
+          style={styles.input}
+          placeholder={placeholder}
+          placeholderTextColor={colors.textFaint}
+          value={text}
+          onChangeText={onChangeText}
+          multiline
+          maxLength={MAX_BODY}
+          accessibilityLabel={editing ? 'Edit message' : 'Message'}
+        />
         <Pressable
-          onPress={onToggleAnnounce}
-          style={[styles.announceToggle, announce && styles.announceOn]}
-          hitSlop={6}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: announce }}
-          accessibilityLabel="Announce"
-          accessibilityHint="Sends the message to phones as a notification. You'll be asked first."
+          onPress={() => onSend(textRef.current.trim())}
+          disabled={!ready || checking || saving}
+          style={[styles.sendButton, !ready && styles.sendDisabled]}
+          accessibilityRole="button"
+          accessibilityLabel={editing ? 'Save edit' : announce ? 'Send announcement' : 'Send message'}
+          accessibilityState={{ busy: Boolean(saving), disabled: !ready || checking || saving }}
         >
-          <Icon name="megaphone.fill" size={14} color={announce ? colors.navy : colors.gold} />
-          <Text style={[styles.announceLabel, announce && styles.announceLabelOn]} maxFontSizeMultiplier={1.3}>
-            Announce
-          </Text>
+          {saving ? <ActivityIndicator color={colors.navy} /> : <Icon name={editing ? 'checkmark' : 'arrow.up'} size={18} color={colors.navy} />}
         </Pressable>
-      ) : null}
-      <TextInput
-        ref={inputRef}
-        style={styles.input}
-        placeholder={placeholder}
-        placeholderTextColor={colors.textFaint}
-        value={text}
-        onChangeText={onChangeText}
-        multiline
-        maxLength={2000}
-        accessibilityLabel="Message"
-      />
-      <Pressable
-        onPress={() => onSend(textRef.current.trim())}
-        disabled={!ready || checking}
-        style={[styles.sendButton, !ready && styles.sendDisabled]}
-        accessibilityRole="button"
-        accessibilityLabel={announce ? 'Send announcement' : 'Send message'}
-      >
-        <Icon name="arrow.up" size={18} color={colors.navy} />
-      </Pressable>
+      </View>
     </Glass>
   );
 }
@@ -1014,17 +1302,8 @@ const styles = StyleSheet.create({
   older: { marginVertical: space.lg },
   day: { ...type.caption, color: colors.textFaint, fontWeight: '600', textAlign: 'center', marginVertical: space.md },
   composerWrap: { paddingHorizontal: space.md, paddingTop: space.xs, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  composer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    borderRadius: radius.lg,
-    borderCurve: 'continuous',
-    paddingLeft: space.md,
-    paddingRight: 6,
-    paddingVertical: 6,
-    gap: space.sm,
-    overflow: 'hidden'
-  },
+  composer: { borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' },
+  composerRow: { flexDirection: 'row', alignItems: 'flex-end', paddingLeft: space.md, paddingRight: 6, paddingVertical: 6, gap: space.sm },
   input: { flex: 1, color: colors.text, fontSize: type.callout.fontSize, maxHeight: 140, paddingTop: 9, paddingBottom: 9 },
   sendButton: { width: 36, height: 36, borderRadius: radius.pill, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   sendDisabled: { opacity: 0.4 },
