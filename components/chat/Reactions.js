@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import UiAvatar from '@/components/ui/Avatar';
 import { QUICK_REACTIONS, emojiName, groupReactions, pillEmojis, pillLabel, reactLabel } from '@/lib/chatReactions';
 import styles from './ChatApp.module.css';
@@ -9,7 +8,8 @@ import styles from './ChatApp.module.css';
 // ReactionBar.js, ReactionPill.js and app/message-info.js's list):
 // - QuickReactions: the six and a "+" for the full picker.
 // - ReactionPill: under a bubble, up to three emojis and the total; it opens
-//   who reacted with what (a popover, a sheet on phones), yours first.
+//   Message info at its Reactions (components/chat/MessageInfoPanel.js).
+// - ReactionList: who reacted with what, yours first (in Message info).
 
 function PlusIcon() {
   return (
@@ -45,108 +45,74 @@ export function QuickReactions({ mine, onPick, onMore }) {
   );
 }
 
-// The pill and who reacted. The list is asked for when it opens, and again
-// whenever the message's reactions change while it's open (live).
-// onRemove takes your own reaction off (null where you can't react: a
-// closed or read-only chat).
-export function ReactionPill({ client, message, myId, onRemove, onToggle }) {
-  const summary = message.reactions;
-  const [open, setOpen] = useState(false);
-  const [people, setPeople] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const key = JSON.stringify(summary?.counts || []);
-
-  useEffect(() => {
-    if (!open || !client) return undefined;
-    let cancelled = false;
-    setFailed(false);
-    client
-      .reactions(message.id)
-      .then((list) => !cancelled && setPeople(list))
-      .catch(() => !cancelled && setFailed(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [open, client, message.id, key]);
-
+// The pill under a bubble: up to three emojis and the total. Clicking it
+// opens Message info at its Reactions (onOpen), as the app's pill does.
+export function ReactionPill({ summary, onOpen }) {
   if (!summary?.total) return null;
-  const groups = people ? groupReactions(people, myId) : [];
-  const close = (e) => {
-    const pop = e.currentTarget.closest('details');
-    pop?.removeAttribute('open');
-    pop?.querySelector('summary')?.focus();
-  };
-
   return (
-    <details
-      data-pop
-      className={`${styles.menu} ${styles.pillPop}`}
-      onToggle={(e) => {
-        setOpen(e.currentTarget.open);
-        onToggle?.(e);
-      }}
-    >
-      <summary className={`${styles.pill} ${summary.mine ? styles.pillMine : ''}`} aria-label={pillLabel(summary)}>
-        <span aria-hidden="true">{pillEmojis(summary).join('')}</span>
-        <span aria-hidden="true" className={styles.pillCount}>
-          {summary.total}
-        </span>
-      </summary>
-      <div className={styles.whoReacted} role="group" aria-label="Who reacted">
-        <p className={styles.menuQuote}>Reactions</p>
-        {failed ? <p className={styles.whoNote}>Couldn’t load who reacted. Try again in a moment.</p> : null}
-        {!people && !failed ? <p className={styles.whoNote}>Loading…</p> : null}
-        {groups.map((group) => (
-          <section key={group.emoji} className={styles.whoGroup}>
-            <h3>
-              {group.emoji} {group.people.length}
-            </h3>
-            <ul>
-              {group.people.map((person, i) => {
-                const mine = person.user?.id === myId;
-                const removable = mine && Boolean(onRemove);
-                const who = (
-                  <>
-                    <UiAvatar src={person.user?.photoUrl} name={person.user?.name || 'Former member'} size={30} />
-                    <span className={styles.whoName2}>
-                      {person.user?.name || 'Former member'}
-                      {mine ? ' (you)' : ''}
-                      {removable ? (
-                        <small>
-                          <span className={styles.onTouch}>Tap to remove</span>
-                          <span className={styles.onPointer}>Click to remove</span>
-                        </small>
-                      ) : null}
-                    </span>
-                  </>
-                );
-                return (
-                  <li key={`${person.user?.id || 'former'}-${i}`}>
-                    {removable ? (
-                      <button
-                        type="button"
-                        className={styles.whoRow}
-                        aria-label={`Remove your ${emojiName(person.emoji)} reaction`}
-                        onClick={(e) => {
-                          close(e);
-                          onRemove();
-                        }}
-                      >
-                        {who}
-                      </button>
-                    ) : (
-                      <span className={styles.whoRow}>{who}</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-        <button type="button" className={styles.menuCancel} onClick={close}>
-          Done
-        </button>
-      </div>
-    </details>
+    <button type="button" className={`${styles.pill} ${summary.mine ? styles.pillMine : ''}`} aria-label={pillLabel(summary)} onClick={onOpen}>
+      <span aria-hidden="true">{pillEmojis(summary).join('')}</span>
+      <span aria-hidden="true" className={styles.pillCount}>
+        {summary.total}
+      </span>
+    </button>
   );
+}
+
+// Who reacted with what (Message info's Reactions, components/chat/
+// MessageInfoPanel.js): one group per emoji, yours first, then the most
+// used. Your own row takes your reaction off (onRemove; null where you can't
+// react: a closed or read-only chat), and says "Removing…" while it does.
+export function ReactionList({ people, myId, onRemove, removing = false }) {
+  const groups = groupReactions(people || [], myId);
+  return groups.map((group) => (
+    <section key={group.emoji} className={styles.whoGroup}>
+      <h4>
+        {group.emoji} {group.people.length}
+      </h4>
+      <ul>
+        {group.people.map((person, i) => {
+          const mine = person.user?.id === myId;
+          const removable = mine && Boolean(onRemove);
+          const who = (
+            <>
+              <UiAvatar src={person.user?.photoUrl} name={person.user?.name || 'Former member'} size={36} />
+              <span className={styles.whoName2}>
+                {mine ? `${person.user?.name || 'You'} (you)` : person.user?.name || 'Former member'}
+                {removable ? (
+                  <small>
+                    {removing ? (
+                      'Removing…'
+                    ) : (
+                      <>
+                        <span className={styles.onTouch}>Tap to remove</span>
+                        <span className={styles.onPointer}>Click to remove</span>
+                      </>
+                    )}
+                  </small>
+                ) : null}
+              </span>
+            </>
+          );
+          return (
+            <li key={person.user?.id ?? `former-${i}`}>
+              {removable ? (
+                <button
+                  type="button"
+                  className={styles.whoRow}
+                  aria-label={removing ? 'Removing your reaction' : `Remove your ${emojiName(person.emoji)} reaction`}
+                  aria-disabled={removing || undefined}
+                  onClick={() => !removing && onRemove()}
+                >
+                  {who}
+                </button>
+              ) : (
+                <span className={styles.whoRow}>{who}</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ));
 }

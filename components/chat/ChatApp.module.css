@@ -614,8 +614,10 @@ a.convWho:focus-visible {
 
 /* A message's toolbar (MessageTools: React, Reply, More). It floats over
    the list and takes no room, so it never makes a message wrap sooner.
-   Shown on hover and whenever it has keyboard focus, so Tab reaches it.
-   It fades in, and goes at once (or it would be seen sliding back). */
+   Shown on hover and whenever it has keyboard focus (:focus-visible, so it
+   goes after a mouse click), so Tab reaches it. It fades in, and goes at
+   once (or it would be seen sliding back). The :has() is inside :is(), so a
+   browser without :has() keeps the [data-open] half of each rule. */
 .tools {
   position: absolute;
   display: flex;
@@ -629,8 +631,7 @@ a.convWho:focus-visible {
   pointer-events: none;
 }
 
-.tools:focus-within,
-.tools[data-open] {
+.tools:is(:has(:focus-visible), [data-open]) {
   opacity: 1;
   pointer-events: auto;
   transition: opacity var(--tools-fade) ease;
@@ -669,14 +670,12 @@ a.convWho:focus-visible {
   right: 0;
 }
 
-.bubbleRow > .tools:focus-within,
-.bubbleRow > .tools[data-open] {
+.bubbleRow > .tools:is(:has(:focus-visible), [data-open]) {
   left: 100%;
   border-left: 6px solid transparent;
 }
 
-.mine .bubbleRow > .tools:focus-within,
-.mine .bubbleRow > .tools[data-open] {
+.mine .bubbleRow > .tools:is(:has(:focus-visible), [data-open]) {
   left: auto;
   right: 100%;
   border-left: 0;
@@ -699,8 +698,7 @@ a.convWho:focus-visible {
 
 /* No room beside it (placeTools in ChatApp.js): above the bubble's far
    corner instead, just over its edge. */
-.bubbleRow > .tools[data-above]:focus-within,
-.bubbleRow > .tools[data-above][data-open] {
+.bubbleRow > .tools[data-above]:is(:has(:focus-visible), [data-open]) {
   top: auto;
   bottom: calc(100% - 6px);
   left: auto;
@@ -708,8 +706,7 @@ a.convWho:focus-visible {
   border: 0;
 }
 
-.mine .bubbleRow > .tools[data-above]:focus-within,
-.mine .bubbleRow > .tools[data-above][data-open] {
+.mine .bubbleRow > .tools[data-above]:is(:has(:focus-visible), [data-open]) {
   left: 0;
   right: auto;
 }
@@ -911,28 +908,34 @@ a.convWho:focus-visible {
   justify-content: flex-end;
 }
 
-.pillPop > summary.pill {
-  width: auto;
-  height: auto;
+.pill {
   min-height: 26px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 3px 9px;
+  border: 0;
   border-radius: 999px;
   background: var(--night-deep);
   box-shadow: 0 0 0 2px var(--night-navy), inset 0 0 0 1px var(--night-faint);
   color: var(--night-cream);
+  font: inherit;
   font-size: 14px;
   line-height: 1;
+  cursor: pointer;
 }
 
-.pillPop > summary.pill:hover {
+.pill:hover {
   background: var(--night-steel);
 }
 
+.pill:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
 /* Your own reaction is among them: outlined in gold. */
-.pillPop > summary.pillMine {
+.pill.pillMine {
   box-shadow: 0 0 0 2px var(--night-navy), inset 0 0 0 1.5px var(--night-gold);
 }
 
@@ -942,16 +945,13 @@ a.convWho:focus-visible {
   color: var(--night-mute);
 }
 
-/* Who reacted, with what: yours first. */
-.whoReacted {
-  min-width: 240px;
-  max-height: 320px;
-  overflow-y: auto;
-  text-align: left;
+/* Who reacted, with what (Message info's Reactions): yours first. */
+.whoGroup + .whoGroup {
+  margin-top: 6px;
 }
 
-.whoGroup h3 {
-  margin: 6px 8px 2px;
+.whoGroup h4 {
+  margin: 0 0 4px;
   font-size: 14px;
   font-weight: 600;
   color: var(--night-cream);
@@ -963,16 +963,36 @@ a.convWho:focus-visible {
   list-style: none;
 }
 
-.whoReacted .whoRow {
+.whoRow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--night-cream);
-  font-size: 14.5px;
+  font: inherit;
+  font-size: 15px;
   text-align: left;
+}
+
+button.whoRow {
+  cursor: pointer;
+}
+
+button.whoRow:hover {
+  background: rgba(247, 244, 237, 0.07);
+}
+
+button.whoRow:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: -2px;
+}
+
+button.whoRow[aria-disabled='true'] {
+  cursor: default;
 }
 
 .whoName2 {
@@ -982,7 +1002,7 @@ a.convWho:focus-visible {
 }
 
 .whoName2 small {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--night-mute);
 }
 
@@ -1757,6 +1777,286 @@ button.quoteMine:focus-visible {
   gap: 10px;
 }
 
+/* The read receipt under your latest message (components/chat/
+   ReceiptLine.js): "Read 9.41pm", "Read by 3", "Seen by 42", "Sent". It
+   opens Message info. */
+.receipt {
+  margin: 3px 4px 0;
+  text-align: right;
+}
+
+.receiptAnnouncement {
+  align-self: flex-end;
+  margin: -6px 4px 6px;
+}
+
+.receiptButton {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--night-mute);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.receiptButton:hover {
+  color: var(--night-cream);
+}
+
+.receiptButton:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 1px;
+}
+
+/* A link's card, under the words in its bubble (components/chat/
+   LinkPreviewCard.js): the picture (16:9, a muted block while it loads),
+   the site, the title (two lines) and the description (two lines). In the
+   bubble's own tones, as a reply's quote is. */
+.linkCard {
+  align-self: stretch;
+  min-width: 220px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(20, 29, 41, 0.55);
+  color: inherit;
+  text-decoration: none;
+  -webkit-user-drag: none;
+}
+
+a.linkCard:hover {
+  background: rgba(20, 29, 41, 0.75);
+}
+
+a.linkCard:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
+.linkCardMine {
+  background: rgba(28, 40, 55, 0.14);
+}
+
+a.linkCardMine:hover {
+  background: rgba(28, 40, 55, 0.22);
+}
+
+a.linkCardMine:focus-visible {
+  outline-color: var(--night-navy);
+}
+
+.linkCardImage {
+  display: block;
+  aspect-ratio: 16 / 9;
+  background: rgba(247, 244, 237, 0.08);
+}
+
+.linkCardMine .linkCardImage {
+  background: rgba(28, 40, 55, 0.12);
+}
+
+.linkCardImage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.linkCardWords {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  min-width: 0;
+}
+
+.linkCardSite {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--night-mute);
+}
+
+.linkCardMine .linkCardSite,
+.linkCardMine .linkCardDescription {
+  color: rgba(28, 40, 55, 0.75);
+}
+
+.linkCardTitle,
+.linkCardDescription {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.linkCardTitle {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.linkCardDescription {
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: rgba(247, 244, 237, 0.75);
+}
+
+/* Message info (components/chat/MessageInfoPanel.js). On a computer, a
+   panel over the right of the conversation (beside it on a laptop, below);
+   on a phone ([data-sheet], a modal dialog), a sheet along the bottom. */
+.messageInfo {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 6;
+  width: min(380px, 100%);
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: var(--night-deep);
+  color: var(--night-cream);
+  box-shadow: inset 1px 0 0 var(--night-faint), -18px 0 40px rgba(0, 0, 0, 0.25);
+  font-family: var(--night-body);
+  font-size: 15px;
+}
+
+.messageInfo[data-sheet] {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  height: auto;
+  border-radius: 14px 14px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: inset 0 1px 0 var(--night-faint), 0 -18px 40px rgba(0, 0, 0, 0.35);
+}
+
+.messageInfo::backdrop {
+  background: rgba(10, 15, 22, 0.6);
+}
+
+.messageInfoPanel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.messageInfo[data-sheet] .messageInfoPanel {
+  max-height: min(80dvh, 640px);
+}
+
+.messageInfoHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 16px 10px 24px;
+}
+
+.messageInfoHead h2 {
+  font-size: 20px;
+}
+
+.messageInfoHead h2:focus {
+  outline: none;
+}
+
+.messageInfoBody {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 22px;
+  align-content: start;
+  padding: 4px 16px 28px;
+}
+
+.infoSection h3 {
+  margin: 0 8px 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--night-cream);
+}
+
+.infoPeople {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.infoPerson {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 8px;
+  font-size: 15px;
+}
+
+.messageInfoNote {
+  margin: 0 8px;
+  font-size: 14.5px;
+  color: var(--night-mute);
+}
+
+.messageInfoNote b {
+  color: var(--night-cream);
+}
+
+/* Laptops: Message info sits beside the conversation, as chat info does. */
+@media (min-width: 1200px) {
+  .messageInfoOpen .convBody {
+    margin-right: 380px;
+  }
+
+  .messageInfoOpen .messageInfo {
+    box-shadow: inset 1px 0 0 var(--night-faint);
+  }
+}
+
+/* The one-time note about read receipts (components/chat/
+   ReadReceiptsNote.js), as the site's confirmations look. */
+.note {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  padding: 26px 26px 22px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--night-deep);
+  color: var(--night-cream);
+  box-shadow: inset 0 0 0 1px rgba(255, 212, 96, 0.35), 0 24px 60px rgba(0, 0, 0, 0.5);
+  font-family: var(--night-body);
+}
+
+.note::backdrop {
+  background: rgba(10, 15, 22, 0.7);
+}
+
+.noteBody h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.noteButtons {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
 /* Laptops: chat info sits beside the conversation instead of over it. */
 @media (min-width: 1200px) {
   .infoOpen .convBody {
@@ -1904,51 +2204,6 @@ button.quoteMine:focus-visible {
     max-width: 88%;
   }
 
-  /* Who reacted is a sheet along the bottom too (a narrow window with a
-     mouse; touch screens get every menu as a sheet, below). */
-  .pillPop[open] > summary::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: 59;
-    background: rgba(10, 16, 24, 0.6);
-    cursor: default;
-  }
-
-  .pillPop > div,
-  .pillPop[data-up] > div,
-  .pillPop[data-align] > div {
-    position: fixed;
-    z-index: 60;
-    top: auto;
-    left: 12px;
-    right: 12px;
-    bottom: calc(12px + env(safe-area-inset-bottom));
-    min-width: 0;
-    max-width: 480px;
-    margin: 0 auto;
-    padding: 8px;
-    border-radius: 14px;
-  }
-
-  .pillPop .menuQuote {
-    display: block;
-    margin: 0 0 4px;
-    padding: 8px 14px 12px;
-    font-size: 14px;
-    color: var(--night-mute);
-    box-shadow: inset 0 -1px 0 var(--night-faint);
-  }
-
-  .pillPop .menuCancel {
-    display: block;
-    margin-top: 4px;
-    min-height: 44px;
-    text-align: center !important;
-    color: var(--night-gold) !important;
-    box-shadow: inset 0 1px 0 var(--night-faint);
-  }
-
   /* The picker is a sheet along the bottom. */
   .emojiSheet {
     width: 100%;
@@ -2051,6 +2306,17 @@ button.quoteMine:focus-visible {
     -webkit-touch-callout: none;
   }
 
+  /* Nor does it offer to open or share a card's link: it opens the menu. */
+  .linkCard,
+  .linkCard img {
+    -webkit-touch-callout: none;
+  }
+
+  .receiptButton {
+    min-height: 32px;
+    padding: 6px 4px;
+  }
+
   .quickRow > .quickEmoji,
   .emojiRecentRow > .quickEmoji {
     width: 44px;
@@ -2070,10 +2336,6 @@ button.quoteMine:focus-visible {
     height: 44px;
   }
 
-  .whoReacted {
-    max-height: 60dvh;
-  }
-
   .emojiHost emoji-picker {
     --input-font-size: 16px;
   }
@@ -2083,7 +2345,7 @@ button.quoteMine:focus-visible {
     height: 44px;
   }
 
-  .pillPop > summary.pill {
+  .pill {
     min-height: 32px;
   }
 

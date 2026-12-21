@@ -3,7 +3,17 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatClient } from '@/lib/chatClient';
-import { applyEdit, applyPreview, applyQuotedChange, applyReaction, insertMessage, optimisticReaction } from '@/lib/chatMerge';
+import {
+  applyEdit,
+  applyPreview,
+  applyQuotedChange,
+  applyReaction,
+  applyReadState,
+  dropReadState,
+  insertMessage,
+  optimisticReaction
+} from '@/lib/chatMerge';
+import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
 import {
   JUMP_PAGES,
@@ -26,8 +36,12 @@ import EmptyState from '@/components/ui/EmptyState';
 import SearchField from '@/components/ui/SearchField';
 import { ChatInfoPanel, NewChatPanel, NewGroupPanel } from './GroupPanels';
 import EmojiPicker from './EmojiPicker';
+import LinkPreviewCard from './LinkPreviewCard';
+import MessageInfoPanel from './MessageInfoPanel';
 import MessageTools from './MessageTools';
 import { ReactionPill } from './Reactions';
+import ReadReceiptsNote from './ReadReceiptsNote';
+import ReceiptLine from './ReceiptLine';
 import { ComposerStrip, ReplyQuote } from './ReplyQuote';
 import styles from './ChatApp.module.css';
 import Button from '@/components/ui/Button';
@@ -40,8 +54,10 @@ const GROUP_GAP_MS = 5 * 60 * 1000;
 const HIGHLIGHT_MS = 1200;
 // Press and hold on a touch screen opens a message's menu.
 const LONG_PRESS_MS = 450;
+// The clear gap between a bubble and its toolbar (.tools' border, CSS).
+const TOOLS_GAP = 6;
 
-// Every popup in the chat (message menus, the quick reactions, who reacted)
+// Every popup in the chat (message menus, the quick reactions)
 // is a <details data-pop>.
 const POPS = 'details[data-pop]';
 const closePops = (except = null) =>
@@ -52,6 +68,11 @@ const closePops = (except = null) =>
 // ↑ to edit your last message is for a keyboard and mouse, not a phone.
 const finePointer = () => typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// A phone-sized window: Message info is a sheet along the bottom there.
+const narrowScreen = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
+// Read means the chat was open and on screen: the tab is showing and the
+// window has focus (not just open behind another one).
+const onScreenNow = () => document.visibilityState === 'visible' && document.hasFocus();
 
 const isUnread = (r) => r.unread > 0 && !r.muted;
 
@@ -225,7 +246,17 @@ export default function ChatApp({ me, initialOpen }) {
   const [announce, setAnnounce] = useState(false);
   const [typing, setTyping] = useState(null);
   const [error, setError] = useState(null);
-  const [panel, setPanelState] = useState(null); // 'newChat' | 'newGroup' | 'info'
+  const [panel, setPanelState] = useState(null); // 'newChat' | 'newGroup' | 'info' | 'messageInfo'
+  // The chat server's view of you: { id, name, readReceipts, readReceiptsNoteSeen }
+  // (from `ready`, then the `me` events when a setting changes anywhere).
+  const [chatUser, setChatUser] = useState(null);
+  // Where everyone else has read up to in the open chat (newest first), from
+  // the join, then live `read_state` events. Empty while your receipts are off.
+  const [readStates, setReadStates] = useState([]);
+  // Message info: { messageId, section, mine, sheet }.
+  const [infoTarget, setInfoTarget] = useState(null);
+  const infoTargetRef = useRef(null);
+  infoTargetRef.current = infoTarget;
   const [confirmDialog, confirmIt] = useConfirm();
   const inputRef = useRef(null);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -312,6 +343,21 @@ export default function ChatApp({ me, initialOpen }) {
     } catch {}
   }, []);
 
+  // Marks a chat read, but only while it's really on screen (the spec: the
+  // website marks read only when the tab is visible and focused).
+  // `refresh: false` when the list is being fetched again anyway.
+  const markRead = useCallback(
+    (roomId, { refresh = true } = {}) => {
+      const client = clientRef.current;
+      if (!client || !roomId || !onScreenNow()) return;
+      client
+        .request('read', { roomId })
+        .then(() => refresh && refreshRooms())
+        .catch(() => {});
+    },
+    [refreshRooms]
+  );
+
   // Connect once; tokens are fetched fresh on every (re)connect.
   useEffect(() => {
     let cancelled = false;
@@ -336,7 +382,13 @@ export default function ChatApp({ me, initialOpen }) {
       });
       clientRef.current = client;
       client.on('status', setStatus);
-      client.on('ready', refreshRooms);
+      client.on('ready', (user) => {
+        setChatUser(user || null);
+        refreshRooms();
+      });
+      // A setting changed (here, another browser or the app); the client has
+      // already merged it into its own user.
+      client.on('me', () => setChatUser(client.user ? { ...client.user } : null));
       client.on('rooms_changed', refreshRooms);
       client.on('unauthorized', () => setError('Your session has ended. Sign in again to keep chatting.'));
       client.connect();
@@ -364,13 +416,11 @@ export default function ChatApp({ me, initialOpen }) {
         const reply = await client.join(target);
         setOpen(reply);
         setMessages(reply.messages || []);
+        setReadStates(reply.readStates || []);
         noMoreHistory.current = (reply.messages || []).length < 50;
         oldestLoaded.current = reply.messages?.[0]?.createdAt || null;
         setAnnounce(false);
-        client
-          .request('read', { roomId: reply.roomId })
-          .then(refreshRooms)
-          .catch(() => {});
+        markRead(reply.roomId);
         const url = new URL(window.location.href);
         url.search = `?room=${encodeURIComponent(reply.roomId)}`;
         window.history.replaceState(null, '', url);
@@ -378,8 +428,19 @@ export default function ChatApp({ me, initialOpen }) {
         setError(friendlyError(e));
       }
     },
-    [refreshRooms, setPanel]
+    [markRead, setPanel]
   );
+
+  // Coming back to the tab, or to the window: the open chat is read now.
+  useEffect(() => {
+    const onBack = () => openRef.current && markRead(openRef.current.roomId);
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('focus', onBack);
+    return () => {
+      document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('focus', onBack);
+    };
+  }, [markRead]);
 
   // The chat page is pinned to the screen (app/chat/page.module.css). On a
   // phone, size it to the part the keyboard and the browser's bars leave
@@ -482,7 +543,7 @@ export default function ChatApp({ me, initialOpen }) {
         if (message.roomId === roomId) {
           upsert(message);
           setTyping(null);
-          if (document.visibilityState === 'visible') client.request('read', { roomId }).catch(() => {});
+          markRead(roomId, { refresh: false });
         }
         refreshRooms();
       }),
@@ -500,8 +561,9 @@ export default function ChatApp({ me, initialOpen }) {
             { id: messageId, deleted: true }
           )
         );
-        // Replying to or editing it: not any more.
+        // Replying to or editing it, or its Message info open: not any more.
         if (modeRef.current?.message.id === messageId) changeMode(null);
+        if (infoTargetRef.current?.messageId === messageId && panelRef.current === 'messageInfo') setPanel(null);
       }),
       // Someone's reaction, yours from another device, or the server's answer
       // to your own: its summary replaces what's shown (optimistic included).
@@ -517,6 +579,12 @@ export default function ChatApp({ me, initialOpen }) {
       }),
       // A message's link card arrived, changed or was removed.
       client.on('preview', (event) => event.roomId === roomId && setMessages((list) => applyPreview(list, event))),
+      // Read receipts: someone's read position moved (or is hidden: null).
+      client.on('read_state', (event) => event.roomId === roomId && setReadStates((list) => applyReadState(list, event))),
+      // Your receipts switched off (here, another browser or the app): you
+      // see no one's reads. Switched on, the client re-joins once the server
+      // says so, and `rejoined` brings them back.
+      client.on('me', ({ user: settings }) => settings?.readReceipts === false && setReadStates([])),
       // Renamed or new picture (groups, community).
       client.on('room_updated', (update) => {
         if (update.roomId !== roomId) return;
@@ -532,6 +600,8 @@ export default function ChatApp({ me, initialOpen }) {
       }),
       client.on('rejoined', (reply) => {
         if (reply.roomId !== roomId) return;
+        setReadStates(reply.readStates || []);
+        setOpen((o) => (o && o.roomId === reply.roomId ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : o));
         // Merge anything missed while offline; keep unsent messages and the
         // earlier pages already loaded.
         setMessages((list) => {
@@ -550,7 +620,7 @@ export default function ChatApp({ me, initialOpen }) {
       })
     ];
     return () => offs.forEach((off) => off());
-  }, [open?.roomId, refreshRooms, status, changeMode]);
+  }, [open?.roomId, refreshRooms, markRead, status, changeMode, setPanel]);
 
   // Another chat, or none: a reply, an edit, a search for a quote or the
   // emoji picker belong to the one before.
@@ -560,7 +630,8 @@ export default function ChatApp({ me, initialOpen }) {
     changeMode(null);
     setPicking(null);
     setJump(null);
-  }, [open?.roomId, changeMode]);
+    if (panelRef.current === 'messageInfo') setPanel(null);
+  }, [open?.roomId, changeMode, setPanel]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -867,8 +938,9 @@ export default function ChatApp({ me, initialOpen }) {
       send(e);
       return;
     }
-    // Escape cancels a reply or an edit.
-    if (e.key === 'Escape' && modeRef.current) {
+    // Escape cancels a reply or an edit, once nothing is open over the
+    // chat: an open popup or panel closes first (the Escape handler above).
+    if (e.key === 'Escape' && modeRef.current && !document.querySelector(`${POPS}[open]`) && !panelRef.current) {
       e.preventDefault();
       changeMode(null);
       return;
@@ -907,11 +979,33 @@ export default function ChatApp({ me, initialOpen }) {
       if (type === 'block') {
         setMessages((list) => list.filter((m) => m.sender?.id !== payload.userId));
         if (modeRef.current?.message.sender?.id === payload.userId) changeMode(null);
+        afterBlock(payload.userId);
       }
       if (type === 'report') setError(null);
     } catch (e) {
       setError(friendlyError(e));
     }
+  };
+
+  // You've blocked someone: their read goes at once. In a DM with them there
+  // are no receipts either way now; elsewhere the server's count of who could
+  // read your message (it leaves out anyone blocked) is asked for again.
+  const afterBlock = (userId) => {
+    setReadStates((list) => dropReadState(list, userId));
+    const room = openRef.current;
+    if (!room) return;
+    if (room.kind === 'DIRECT') {
+      setOpen((o) => (o && o.roomId === room.roomId ? { ...o, audience: 0 } : o));
+      return;
+    }
+    clientRef.current
+      ?.request('join', { roomId: room.roomId })
+      .then((reply) => {
+        if (reply.roomId !== openRef.current?.roomId) return;
+        setReadStates(reply.readStates || []);
+        setOpen((o) => (o && o.roomId === reply.roomId ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : o));
+      })
+      .catch(() => {});
   };
 
   // Reactions: not on group events, deleted or unsent messages, and only
@@ -925,19 +1019,50 @@ export default function ChatApp({ me, initialOpen }) {
   // One reaction per member: picking another replaces it, picking yours
   // again takes it off. Shown at once; put back if the server says no, but
   // only if nothing newer (the server's own summary) has replaced the guess.
+  // Resolves true when the server took it (false: nothing to do, or refused).
   const react = (message, picked) => {
     const client = clientRef.current;
     const latest = messagesRef.current.find((m) => m.id === message.id) || message;
-    if (!client || !canReplyTo(latest, openRef.current)) return;
+    if (!client || !canReplyTo(latest, openRef.current)) return Promise.resolve(false);
     const previous = latest.reactions?.mine ?? null;
     const next = nextReaction(previous, picked);
-    if (next === previous) return;
+    if (next === previous) return Promise.resolve(false);
     changeReactions(message.id, (summary) => optimisticReaction(summary, next, summary?.mine ?? null));
-    client.react(message.id, next).catch((err) => {
-      changeReactions(message.id, (summary) => ((summary?.mine ?? null) === next ? optimisticReaction(summary, previous, next) : summary));
-      setError(`${next === null ? 'Couldn’t remove your reaction.' : 'Couldn’t react.'} ${reactionError(err)}`);
-    });
+    return client.react(message.id, next).then(
+      () => true,
+      (err) => {
+        changeReactions(message.id, (summary) => ((summary?.mine ?? null) === next ? optimisticReaction(summary, previous, next) : summary));
+        setError(`${next === null ? 'Couldn’t remove your reaction.' : 'Couldn’t react.'} ${reactionError(err)}`);
+        return false;
+      }
+    );
   };
+  // Message info's "remove" on your own reaction: through react() when this
+  // browser knows which it is (so the pill changes at once), else straight to
+  // the server. Message info then asks the server what's true.
+  const removeReaction = (messageId) => {
+    const latest = messagesRef.current.find((m) => m.id === messageId);
+    if (latest?.reactions?.mine) return react(latest, latest.reactions.mine);
+    const client = clientRef.current;
+    if (!client) return Promise.resolve(false);
+    return client.react(messageId, null).then(
+      () => true,
+      (err) => {
+        setError(`Couldn’t remove your reaction. ${reactionError(err)}`);
+        return false;
+      }
+    );
+  };
+
+  // Message info (the receipt line, Info in your own message's menu, or a
+  // pill: `section: 'reactions'`). A sheet on a phone, a panel beside the
+  // chat on a computer, decided as it opens.
+  const openMessageInfo = (message, section = null) => {
+    if (!message?.id || message.status) return;
+    setInfoTarget({ messageId: message.id, section, mine: message.sender?.id === me.id, sheet: narrowScreen() });
+    setPanel('messageInfo');
+  };
+  const closeMessageInfo = () => setPanel(null);
   const openEmojiPicker = (message) => {
     setPickerWanted(true);
     setPicking(message.id);
@@ -981,8 +1106,8 @@ export default function ChatApp({ me, initialOpen }) {
     }
   };
 
-  // A message's menu, in the app's order. Message info (your own messages)
-  // goes after Remove preview, when it comes.
+  // A message's menu, in the app's order: Message info (Info, your own
+  // messages) goes after Remove preview.
   const messageMenuItems = (m) => {
     if (m.deleted || m.status) return [];
     const mine = m.sender?.id === me.id;
@@ -991,6 +1116,7 @@ export default function ChatApp({ me, initialOpen }) {
     if (m.body) items.push({ key: 'copy', label: 'Copy', run: () => copyText(m) });
     if (canEdit(m, me.id, open)) items.push({ key: 'edit', label: 'Edit', run: () => startEdit(m) });
     if (canRemovePreview(m, me.id)) items.push({ key: 'remove-preview', label: 'Remove preview', run: () => removePreview(m) });
+    if (mine) items.push({ key: 'info', label: 'Info', run: () => openMessageInfo(m) });
     if (!mine && m.sender) {
       items.push({
         key: 'report',
@@ -1046,13 +1172,32 @@ export default function ChatApp({ me, initialOpen }) {
     menu.open = true;
     return true;
   };
+  // The click from the lift (if the browser sends one) comes before any new
+  // touch, so the next pointerdown ends the swallowing: the first tap in the
+  // sheet always counts. Should no click come, it also ends a moment after
+  // the finger lifts.
   const swallowNextClick = () => {
+    let timer = null;
+    const release = () => {
+      clearTimeout(timer);
+      document.removeEventListener('click', swallow, { capture: true });
+      document.removeEventListener('pointerdown', release, { capture: true });
+      document.removeEventListener('pointerup', lifted, { capture: true });
+      document.removeEventListener('touchend', lifted, { capture: true });
+    };
     const swallow = (e) => {
       e.preventDefault();
       e.stopPropagation();
+      release();
     };
-    document.addEventListener('click', swallow, { capture: true, once: true });
-    setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 800);
+    const lifted = () => {
+      clearTimeout(timer);
+      timer = setTimeout(release, 400);
+    };
+    document.addEventListener('click', swallow, { capture: true });
+    document.addEventListener('pointerdown', release, { capture: true });
+    document.addEventListener('pointerup', lifted, { capture: true });
+    document.addEventListener('touchend', lifted, { capture: true });
   };
   const pressHandlers = (m) => ({
     onPointerDown: (e) => {
@@ -1106,6 +1251,26 @@ export default function ChatApp({ me, initialOpen }) {
     const room = rooms.find((r) => r.id === open.roomId);
     return (room && titleOf(room)) || titleOf({ kind: open.kind, title: open.title }) || 'Chat';
   }, [open, rooms]);
+
+  // Read receipts: the line under your latest sent message, if any
+  // (lib/chatReceipts.js: none before the launch, in a blocked DM, with your
+  // receipts off, or from a server that doesn't send them).
+  const receiptsOn = chatUser?.readReceipts !== false;
+  const receipt = useMemo(() => {
+    const target = open ? latestOwnMessage(messages, me.id) : null;
+    const result =
+      target &&
+      receiptLine({
+        message: target,
+        roomKind: open.kind,
+        readStates,
+        audience: open.audience,
+        myId: me.id,
+        readReceiptsFrom: open.readReceiptsFrom,
+        receiptsOn
+      });
+    return result ? { messageId: target.id, text: result.text } : null;
+  }, [open, messages, readStates, me.id, receiptsOn]);
   const openOther = open?.kind === 'DIRECT' ? openRoomInfo?.other : null;
   const openEventId = open?.eventId || openRoomInfo?.eventId || null;
   const openNight = openEventId ? nights[openEventId] || null : null;
@@ -1137,6 +1302,14 @@ export default function ChatApp({ me, initialOpen }) {
   // Deleted messages just disappear.
   const shown = messages.filter((m) => !m.deleted);
   const editing = mode?.kind === 'edit';
+  // Message info, while it's open.
+  const showInfo = panel === 'messageInfo' && Boolean(open && infoTarget);
+  const infoMessage = showInfo ? messages.find((m) => m.id === infoTarget.messageId) || null : null;
+  const infoReceipts =
+    showInfo &&
+    infoTarget.mine &&
+    Boolean(infoMessage) &&
+    receiptsApply({ message: infoMessage, myId: me.id, readReceiptsFrom: open.readReceiptsFrom, audience: open.audience, receiptsOn });
 
   // A message menu opens over the bubble, upwards in the lower half of the
   // list and from the right edge when there isn't room to the right, so it's
@@ -1170,7 +1343,8 @@ export default function ChatApp({ me, initialOpen }) {
     const box = list.getBoundingClientRect();
     const left = box.left + list.clientLeft + 4;
     const right = left + list.clientWidth - 8;
-    const width = tools.offsetWidth;
+    // Shown, it has the gap on its near side (a clear border it hasn't got yet).
+    const width = tools.offsetWidth + TOOLS_GAP;
     const fits = mine ? row.left - width >= left : row.right + width <= right;
     tools.toggleAttribute('data-above', !fits);
   };
@@ -1185,8 +1359,13 @@ export default function ChatApp({ me, initialOpen }) {
   }
 
   return (
-    <main className={`${styles.app} ${open || panel ? styles.hasOpen : ''} ${panel === 'info' && open ? styles.infoOpen : ''}`}>
+    <main
+      className={`${styles.app} ${open || panel ? styles.hasOpen : ''} ${panel === 'info' && open ? styles.infoOpen : ''} ${
+        showInfo && !infoTarget.sheet ? styles.messageInfoOpen : ''
+      }`}
+    >
       {confirmDialog}
+      <ReadReceiptsNote chatUser={chatUser} onSaved={(settings) => setChatUser((u) => (u ? { ...u, ...settings } : u))} onError={setError} />
       <aside className={styles.sidebar} aria-label="Your chats">
         <div className={styles.sidebarHead}>
           <h1>Chats</h1>
@@ -1332,6 +1511,22 @@ export default function ChatApp({ me, initialOpen }) {
             }}
           />
         ) : null}
+        {showInfo && clientRef.current ? (
+          <MessageInfoPanel
+            key={infoTarget.messageId}
+            client={clientRef.current}
+            messageId={infoTarget.messageId}
+            roomId={open.roomId}
+            roomKind={open.kind}
+            myId={me.id}
+            mine={infoTarget.mine}
+            receipts={infoReceipts}
+            section={infoTarget.section}
+            sheet={infoTarget.sheet}
+            onRemoveReaction={infoMessage && canReact(infoMessage) ? () => removeReaction(infoMessage.id) : null}
+            onClose={closeMessageInfo}
+          />
+        ) : null}
         {open ? (
           <div className={styles.convBody} inert={panel === 'newGroup' || panel === 'newChat'}>
             <header className={styles.convHead}>
@@ -1462,14 +1657,12 @@ export default function ChatApp({ me, initialOpen }) {
                 const pill =
                   sent && m.reactions?.total ? (
                     <div className={styles.reactionRow}>
-                      <ReactionPill
-                        client={clientRef.current}
-                        message={m}
-                        myId={me.id}
-                        onRemove={reactable ? () => react(m, m.reactions?.mine) : null}
-                        onToggle={placeMenu}
-                      />
+                      <ReactionPill summary={m.reactions} onOpen={() => openMessageInfo(m, 'reactions')} />
                     </div>
+                  ) : null;
+                const receiptRow =
+                  receipt?.messageId === m.id ? (
+                    <ReceiptLine text={receipt.text} announcement={m.kind === 'ANNOUNCEMENT'} onOpen={() => openMessageInfo(m)} />
                   ) : null;
                 const quote = m.replyTo && !m.deleted ? <ReplyQuote replyTo={m.replyTo} mine={mine} onOpen={() => openQuote(m)} /> : null;
                 const washed = highlight?.id === m.id ? styles.washed : '';
@@ -1491,6 +1684,7 @@ export default function ChatApp({ me, initialOpen }) {
                         </span>
                         {pill}
                       </div>
+                      {receiptRow}
                     </Fragment>
                   );
                 }
@@ -1568,11 +1762,13 @@ export default function ChatApp({ me, initialOpen }) {
                               </a>
                             ) : null}
                             {m.deleted ? <em>Message deleted</em> : m.body ? <span className={styles.text}>{m.body}</span> : null}
+                            {!m.deleted && m.preview?.title ? <LinkPreviewCard preview={m.preview} mine={mine} /> : null}
                           </div>
                           {tools}
                         </div>
                         {!startsGroup && !m.status && m.editedAt && !m.deleted ? <p className={styles.edited}>Edited</p> : null}
                         {pill}
+                        {receiptRow}
                       </div>
                     </div>
                   </Fragment>

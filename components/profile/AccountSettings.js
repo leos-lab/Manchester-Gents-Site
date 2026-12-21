@@ -53,8 +53,8 @@ const DELETE_COPY =
 
 // Your account: who you're signed in as, change password (keeps this browser
 // signed in, ends the others), sign out, emails about nights and club news,
-// and deleting the account.
-export default function AccountSettings({ email, emailNews = true }) {
+// chat read receipts, and deleting the account.
+export default function AccountSettings({ email, emailNews = true, readReceipts = true }) {
   const [open, setOpen] = useState(null); // 'password' | 'delete' | null
   const [status, setStatus] = useState(null);
   const passwordButton = useRef(null);
@@ -90,6 +90,7 @@ export default function AccountSettings({ email, emailNews = true }) {
       {open === 'password' ? <ChangePassword onDone={(message) => close('password', message)} /> : null}
       <div className={styles.rows}>
         <EmailNewsRow initial={emailNews} />
+        <ReadReceiptsRow initial={readReceipts} />
         <SettingRow
           title="Delete your account"
           stack
@@ -281,6 +282,46 @@ function EmailNewsRow({ initial }) {
         'New nights and club news. Reminders for nights you’re going to and account emails always arrive.'
       ) : (
         'Off. Reminders for nights you’re going to and account emails still arrive.'
+      )}
+    </SettingRow>
+  );
+}
+
+// "Read receipts" in chat: saved straight away with PATCH /api/v1/me
+// { readReceipts }, as the app's Profile switch. Off, nobody sees when you've
+// read their messages and you don't see others'. The chat server is told,
+// so open chats (here, other browsers, the app) follow at once. Shown at
+// once; a failed save goes back to the last setting the server confirmed.
+function ReadReceiptsRow({ initial }) {
+  const [on, setOn] = useState(initial !== false);
+  const saved = useRef(initial !== false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const change = async (next) => {
+    setOn(next);
+    setSaving(true);
+    setError(null);
+    try {
+      const data = await send('/api/v1/me', 'PATCH', { readReceipts: next });
+      saved.current = typeof data?.me?.readReceipts === 'boolean' ? data.me.readReceipts : next;
+      setOn(saved.current);
+    } catch (err) {
+      setOn(saved.current);
+      setError(friendlyError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <SettingRow title="Read receipts" control={<Switch checked={on} onChange={change} disabled={saving} label="Read receipts" />}>
+      {error ? (
+        <span role="alert" className={styles.rowError}>
+          {error}
+        </span>
+      ) : (
+        'Turn off to stop sharing when you’ve read messages. You won’t see others’ either.'
       )}
     </SettingRow>
   );

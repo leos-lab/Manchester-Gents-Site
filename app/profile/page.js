@@ -57,7 +57,8 @@ export default async function ProfilePage(props) {
       termsSignedAt: true,
       consentUpdatedAt: true,
       photoNoticeAgreedAt: true,
-      emailNews: true
+      emailNews: true,
+      readReceipts: true
     }
   });
 
@@ -65,7 +66,7 @@ export default async function ProfilePage(props) {
     redirect('/register');
   }
 
-  const { id, avatarUrl, bio, photoNoticeAgreedAt, emailNews, ...details } = user;
+  const { id, avatarUrl, bio, photoNoticeAgreedAt, emailNews, readReceipts, ...details } = user;
   const detailsForClient = {
     ...details,
     termsSignedAt: iso(user.termsSignedAt),
@@ -98,7 +99,7 @@ export default async function ProfilePage(props) {
         <ProfileDetails user={detailsForClient} />
         <PhotographyNoticeStatus agreedAt={iso(photoNoticeAgreedAt)} />
         <CommunityTerms user={detailsForClient} />
-        <AccountSettings email={user.email} emailNews={emailNews !== false} />
+        <AccountSettings email={user.email} emailNews={emailNews !== false} readReceipts={readReceipts !== false} />
       </main>
       <Footer />
     </PageShell>
