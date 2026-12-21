@@ -4,6 +4,7 @@
 // new app cases here.
 import { test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as website from '../lib/chatReplies.js';
 import * as app from '../mobile/src/lib/replies.js';
 
@@ -14,6 +15,12 @@ const IMPLEMENTATIONS = [
 
 nodeTest('the website and the app export the same names', () => {
   assert.deepEqual(Object.keys(website).sort(), Object.keys(app).sort());
+});
+
+nodeTest('the website file is the app file, byte for byte, under its 3-line header', () => {
+  const site = readFileSync(new URL('../lib/chatReplies.js', import.meta.url), 'utf8');
+  const original = readFileSync(new URL('../mobile/src/lib/replies.js', import.meta.url), 'utf8');
+  assert.equal(site.split('\n').slice(3).join('\n'), original);
 });
 
 for (const [where, lib] of IMPLEMENTATIONS) {
