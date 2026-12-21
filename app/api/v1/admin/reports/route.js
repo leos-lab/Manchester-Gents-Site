@@ -1,6 +1,7 @@
 import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
 import { getDisplayName } from '@/lib/displayName';
+import { reportedBody } from '@/lib/chatReportHistory';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -76,6 +77,7 @@ export const GET = v1(
           id: true,
           reason: true,
           createdAt: true,
+          bodyAtReport: true,
           reporter: { select: PERSON },
           message: {
             select: {
@@ -83,6 +85,9 @@ export const GET = v1(
               body: true,
               createdAt: true,
               deletedAt: true,
+              // Earlier versions, oldest first: a member can't edit a
+              // reported message out of trouble.
+              edits: { select: { body: true, editedAt: true }, orderBy: { editedAt: 'asc' } },
               user: { select: PERSON },
               room: { select: { kind: true, title: true, event: { select: { title: true } } } }
             }
@@ -99,6 +104,10 @@ export const GET = v1(
           id: r.message.id,
           body: r.message.deletedAt ? null : r.message.body,
           sentAt: r.message.createdAt,
+          // The text as first reported (null for reports from before edits
+          // existed), and every earlier version.
+          bodyAtReport: null,
+          edits: r.message.edits,
           author: person(r.message.user),
           where:
             r.message.room.kind === 'EVENT'
@@ -111,9 +120,10 @@ export const GET = v1(
         },
         reports: []
       };
-      entry.reports.push({ id: r.id, reason: r.reason, reportedAt: r.createdAt, reporter: person(r.reporter) });
+      entry.reports.push({ id: r.id, reason: r.reason, reportedAt: r.createdAt, bodyAtReport: r.bodyAtReport, reporter: person(r.reporter) });
       byMessage.set(r.message.id, entry);
     }
+    for (const entry of byMessage.values()) entry.message.bodyAtReport = reportedBody(entry.reports);
     return { items: [...byMessage.values()], banned: banned.map(person), contentReports };
   },
   { auth: 'admin' }

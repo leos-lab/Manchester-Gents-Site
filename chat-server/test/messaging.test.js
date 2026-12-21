@@ -400,3 +400,184 @@ test('replies: back-to-back replies with a plain message between arrive in send 
     assert.deepEqual(bodies, ['first reply', 'plain', 'second reply']);
   }
 });
+
+// Alex posts "Evening all" in his DM with Sam, from two phones.
+async function dmWithAlexMessage() {
+  const ctx = await setup();
+  const alex = await ctx.connect('alex');
+  const alexPhone2 = await ctx.connect('alex');
+  const sam = await ctx.connect('sam');
+  await ctx.say(alex, { type: 'dm', userId: 'sam' });
+  const roomId = alex.last('joined').roomId;
+  await ctx.say(alexPhone2, { type: 'join', roomId });
+  await ctx.say(sam, { type: 'join', roomId });
+  await ctx.say(alex, { type: 'send', roomId, clientId: 'a1', body: 'Evening all' });
+  return { ...ctx, alex, alexPhone2, sam, roomId, messageId: alex.last('sent').message.id };
+}
+
+const edits = (c) => c.inbox.filter((m) => m.type === 'edited');
+
+test('edits: the author edits his message and everyone in the chat, his other phone included, sees it live', async () => {
+  const { alex, alexPhone2, sam, say, roomId, messageId } = await dmWithAlexMessage();
+  await say(alex, { type: 'edit', messageId, body: '  Evening, all  ', ref: 'e1' });
+
+  const reply = alex.last('edited');
+  assert.equal(reply.ref, 'e1');
+  assert.equal(reply.message.id, messageId);
+  assert.equal(reply.message.body, 'Evening, all');
+  assert.ok(reply.message.editedAt, 'editedAt is set');
+  assert.deepEqual(reply.message.reactions, EMPTY, 'the reply is decorated for the editor');
+
+  for (const c of [sam, alexPhone2]) {
+    const event = c.last('edited');
+    assert.equal(event.message.id, messageId);
+    assert.equal(event.message.body, 'Evening, all');
+    assert.ok(event.message.editedAt);
+    assert.equal('reactions' in event.message, false, 'clients keep the reactions they have');
+  }
+  assert.equal(edits(alex).length, 1, 'the editor gets the reply, not the room event as well');
+
+  await say(sam, { type: 'history', roomId });
+  const shown = sam.last('history').messages.find((m) => m.id === messageId);
+  assert.equal(shown.body, 'Evening, all');
+  assert.ok(shown.editedAt);
+  assert.equal(await sql(`SELECT "body" FROM "ChatMessageEdit" WHERE "messageId" = '${messageId}'`), 'Evening all');
+});
+
+test('edits: every earlier version is kept, oldest first', async () => {
+  const { alex, say, messageId } = await dmWithAlexMessage();
+  await say(alex, { type: 'edit', messageId, body: 'Second' });
+  await say(alex, { type: 'edit', messageId, body: 'Third' });
+  assert.equal(
+    await sql(`SELECT string_agg("body", ',' ORDER BY "editedAt", "id") FROM "ChatMessageEdit" WHERE "messageId" = '${messageId}'`),
+    'Evening all,Second'
+  );
+  assert.equal(await sql(`SELECT "body" FROM "ChatMessage" WHERE "id" = '${messageId}'`), 'Third');
+});
+
+test('edits: only your own message', async () => {
+  const { sam, say, messageId } = await dmWithAlexMessage();
+  await say(sam, { type: 'edit', messageId, body: 'Hijacked' });
+  assert.equal(sam.last('error').code, 'forbidden');
+  assert.equal(await sql(`SELECT "body" FROM "ChatMessage" WHERE "id" = '${messageId}'`), 'Evening all');
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessageEdit"`), '0');
+  await say(sam, { type: 'edit', messageId: 'nope', body: 'Hello' });
+  assert.equal(sam.last('error').code, 'not_found');
+});
+
+test('edits: not deleted messages, locations or system lines', async () => {
+  const { alex, sam, say, roomId, messageId } = await dmWithAlexMessage();
+  await say(alex, { type: 'delete', messageId });
+  await say(alex, { type: 'edit', messageId, body: 'Back again' });
+  assert.equal(alex.last('error').code, 'not_editable');
+
+  await say(alex, { type: 'send', roomId, clientId: 'l1', location: { latitude: 53.48, longitude: -2.24, name: 'The Lodge' } });
+  await say(alex, { type: 'edit', messageId: alex.last('sent').message.id, body: 'Somewhere else' });
+  assert.equal(alex.last('error').code, 'not_editable');
+
+  await say(alex, { type: 'create_group', title: 'Pre-drinks', userIds: ['sam'] });
+  const line = alex.last('joined').messages.at(-1);
+  assert.equal(line.kind, 'SYSTEM');
+  await say(alex, { type: 'edit', messageId: line.id, body: 'Alex made the best group' });
+  assert.equal(alex.last('error').code, 'not_editable');
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessageEdit"`), '0');
+  assert.equal(edits(sam).length, 0);
+});
+
+test('edits: text needs words; a photo caption can be cleared; the send length limit applies', async () => {
+  const { alex, sam, say, roomId, messageId } = await dmWithAlexMessage();
+  await say(alex, { type: 'edit', messageId, body: '   ' });
+  assert.equal(alex.last('error').code, 'empty');
+  await say(alex, { type: 'edit', messageId, body: 'x'.repeat(2001) });
+  assert.equal(alex.last('error').code, 'too_long');
+  assert.equal(await sql(`SELECT "body" FROM "ChatMessage" WHERE "id" = '${messageId}'`), 'Evening all');
+
+  await say(alex, { type: 'send', roomId, clientId: 'p1', body: 'Look at this', imageUrl: 'pinstripe:abc123' });
+  const photoId = alex.last('sent').message.id;
+  await say(alex, { type: 'edit', messageId: photoId, body: '' });
+  assert.equal(alex.last('edited').message.body, null);
+  assert.equal(alex.last('edited').message.imageUrl, 'pinstripe:abc123');
+  assert.equal(sam.last('edited').message.body, null);
+  assert.equal(await sql(`SELECT "body" FROM "ChatMessageEdit" WHERE "messageId" = '${photoId}'`), 'Look at this');
+});
+
+test('edits: the same text again changes nothing and tells nobody', async () => {
+  const { alex, alexPhone2, sam, say, messageId } = await dmWithAlexMessage();
+  await say(alex, { type: 'edit', messageId, body: 'Evening all ', ref: 'same' });
+  assert.equal(alex.last('edited').ref, 'same');
+  assert.equal(alex.last('edited').message.body, 'Evening all');
+  assert.equal(alex.last('edited').message.editedAt, null);
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessageEdit"`), '0');
+  assert.equal(edits(sam).length + edits(alexPhone2).length, 0);
+});
+
+test('edits: announcements by their own sender only', async () => {
+  const { alex, admin, say, roomId } = await eventRoomWithMessage();
+  await say(admin, { type: 'announce', roomId, clientId: 'an1', body: 'Doors at 7' });
+  const announcementId = admin.last('sent').message.id;
+  await say(admin, { type: 'edit', messageId: announcementId, body: 'Doors at 7.30' });
+  assert.equal(admin.last('edited').message.body, 'Doors at 7.30');
+  assert.equal(alex.last('edited').message.kind, 'ANNOUNCEMENT');
+  await say(alex, { type: 'edit', messageId: announcementId, body: 'Doors at 9' });
+  assert.equal(alex.last('error').code, 'forbidden');
+});
+
+test('edits: not in a chat you can no longer post in', async () => {
+  const { alex, sam, say, messageId } = await dmWithAlexMessage();
+  await say(sam, { type: 'block', userId: 'alex' });
+  await say(alex, { type: 'edit', messageId, body: 'Sorry' });
+  assert.equal(alex.last('error').code, 'forbidden');
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessageEdit"`), '0');
+});
+
+test('edits: someone who blocked the author never hears of it; an edited reply keeps each viewer’s quote masking', async () => {
+  const { alex, sam, admin, say, roomId, messageId } = await eventRoomWithMessage();
+  // Alex has blocked the admin, whose message Sam replies to.
+  await say(alex, { type: 'block', userId: 'admin' });
+  await say(sam, { type: 'send', roomId, clientId: 'r1', body: 'Noted', replyToId: messageId });
+  const replyId = sam.last('sent').message.id;
+  await say(sam, { type: 'edit', messageId: replyId, body: 'Noted, see you there' });
+  assert.equal(alex.last('edited').message.body, 'Noted, see you there');
+  assert.equal(alex.last('edited').message.replyTo.blocked, true);
+  assert.equal(alex.last('edited').message.replyTo.text, null);
+  assert.equal(admin.last('edited').message.replyTo.text, 'Doors at 7');
+  assert.equal(sam.last('edited').message.replyTo.text, 'Doors at 7');
+
+  // The admin edits; Alex (who blocked him) hears nothing.
+  const before = edits(alex).length;
+  await say(admin, { type: 'edit', messageId, body: 'Doors at 7.30' });
+  assert.equal(edits(alex).length, before);
+  assert.equal(sam.last('edited').message.body, 'Doors at 7.30');
+});
+
+test('edits: editing the latest message refreshes members’ chat lists; an older one does not', async () => {
+  const { alex, sam, connect, say, roomId, messageId } = await dmWithAlexMessage();
+  const samElsewhere = await connect('sam'); // on the chat list, not in the chat
+  const olly = await connect('outsider');
+  const changes = (c) => c.inbox.filter((m) => m.type === 'rooms_changed').length;
+
+  await say(alex, { type: 'edit', messageId, body: 'Evening, all' });
+  assert.equal(changes(samElsewhere), 1);
+  assert.equal(changes(alex), 1);
+  assert.equal(changes(olly), 0, 'not to people outside the chat');
+
+  await say(sam, { type: 'send', roomId, clientId: 's1', body: 'Hello' });
+  await say(alex, { type: 'edit', messageId, body: 'Evening, everyone' });
+  assert.equal(changes(samElsewhere), 1, 'not the latest message any more');
+});
+
+test('edits after a report: the report keeps the reported text and the history has the original; no push', async () => {
+  const { alex, sam, say, pushes, messageId } = await dmWithAlexMessage();
+  await say(sam, { type: 'report', messageId, reason: 'Rude' });
+  const pushesBefore = pushes.length;
+  await say(alex, { type: 'edit', messageId, body: 'Something harmless' });
+  assert.equal(alex.last('edited').message.body, 'Something harmless');
+  assert.equal(await sql(`SELECT "bodyAtReport" FROM "ChatReport" WHERE "messageId" = '${messageId}'`), 'Evening all');
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessageEdit" WHERE "messageId" = '${messageId}'`), '1');
+  assert.equal(await sql(`SELECT "body" FROM "ChatMessageEdit" WHERE "messageId" = '${messageId}'`), 'Evening all');
+  assert.equal(pushes.length, pushesBefore, 'an edit sends no push');
+
+  // Reporting again (a new reason) keeps the text as first reported.
+  await say(sam, { type: 'report', messageId, reason: 'Still rude' });
+  assert.equal(await sql(`SELECT "bodyAtReport" FROM "ChatReport" WHERE "messageId" = '${messageId}'`), 'Evening all');
+});

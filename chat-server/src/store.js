@@ -504,6 +504,45 @@ export function createStore(pool) {
       return one(`SELECT * FROM "ChatMessage" WHERE "id" = $1`, [messageId]);
     },
 
+    // Saves an edit: the old body goes into ChatMessageEdit and the message
+    // takes the new one, in one statement (so one transaction). The row lock
+    // makes a second edit at the same moment wait and save this edit's text as
+    // its old body. Resolves the updated message, or null if it is gone or
+    // was deleted meanwhile.
+    async editMessage(messageId, body) {
+      const { rows } = await pool.query(
+        `WITH old AS (
+           SELECT "id", "body" FROM "ChatMessage" WHERE "id" = $1 AND "deletedAt" IS NULL FOR UPDATE
+         ), saved AS (
+           INSERT INTO "ChatMessageEdit" ("id", "messageId", "body") SELECT $3, "id", "body" FROM old
+         )
+         UPDATE "ChatMessage" m SET "body" = $2, "editedAt" = now() FROM old WHERE m."id" = old."id"
+         RETURNING m."id"`,
+        [messageId, body, newId()]
+      );
+      return rows.length ? this.messageWithSender(messageId) : null;
+    },
+
+    // The newest message still showing in a chat (what the chat list shows).
+    async latestMessageId(roomId) {
+      return (await one(`SELECT "id" FROM "ChatMessage" WHERE "roomId" = $1 AND "deletedAt" IS NULL ORDER BY "createdAt" DESC LIMIT 1`, [roomId]))?.id ?? null;
+    },
+
+    // Whose chat list shows this chat: everyone for the community chat (null),
+    // everyone going plus the admins for an event chat, the members otherwise.
+    async listedTo(room) {
+      if (room.kind === 'COMMUNITY') return null;
+      const { rows } =
+        room.kind === 'EVENT'
+          ? await pool.query(
+              `SELECT s."userId" FROM "EventSignup" s WHERE s."eventId" = $1 AND s."status" = 'CONFIRMED'
+               UNION SELECT u."id" FROM "User" u WHERE u."role" = 'ADMIN'`,
+              [room.eventId]
+            )
+          : await pool.query(`SELECT "userId" FROM "ChatRoomMember" WHERE "roomId" = $1`, [room.id]);
+      return new Set(rows.map((r) => r.userId));
+    },
+
     async softDelete(messageId) {
       await pool.query(`UPDATE "ChatMessage" SET "deletedAt" = now() WHERE "id" = $1`, [messageId]);
     },
@@ -587,8 +626,10 @@ export function createStore(pool) {
 
     async report(messageId, reporterId, reason) {
       await pool.query(
-        `INSERT INTO "ChatReport" ("id", "messageId", "reporterId", "reason")
-         VALUES ($1, $2, $3, $4)
+        // bodyAtReport: the text as it was reported, kept through later edits
+        // (and through a second report from the same member).
+        `INSERT INTO "ChatReport" ("id", "messageId", "reporterId", "reason", "bodyAtReport")
+         SELECT $1, m."id", $3, $4, m."body" FROM "ChatMessage" m WHERE m."id" = $2
          ON CONFLICT ("messageId", "reporterId") DO UPDATE SET "reason" = EXCLUDED."reason"`,
         [newId(), messageId, reporterId, reason ? String(reason).slice(0, 500) : null]
       );

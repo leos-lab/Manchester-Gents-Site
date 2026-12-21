@@ -139,6 +139,14 @@ export function chatPlace(where) {
   return `in the ${where} chat`;
 }
 
+// A reported message's text as it was reported, when it has been edited or
+// removed since (else null). Reports from before edits existed, and older
+// servers, carry no bodyAtReport.
+export function reportedText(message) {
+  const reported = message?.bodyAtReport;
+  return reported != null && reported !== message.body ? reported : null;
+}
+
 // What a member, photo or group report is about, mid-sentence.
 export function reportSubject(report) {
   const name = report?.target?.name;

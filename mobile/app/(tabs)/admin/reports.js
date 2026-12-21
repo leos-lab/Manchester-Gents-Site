@@ -11,7 +11,7 @@ import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { Heading } from '../../../src/components/admin/AdminUI';
-import { chatPlace, dayLabel, reportSubject } from '../../../src/components/admin/overview';
+import { chatPlace, dayLabel, reportedText, reportSubject } from '../../../src/components/admin/overview';
 import { colors, radius, space, type } from '../../../src/theme';
 
 const capitalised = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -99,6 +99,30 @@ export default function AdminReports() {
             <Text style={[styles.body, !item.message.body && styles.removed]} selectable>
               {item.message.body ?? 'Message already removed'}
             </Text>
+            {/* A member can edit a message after it's reported: what it said then, and every earlier version. */}
+            {reportedText(item.message) !== null ? (
+              <View style={styles.history}>
+                <Text style={styles.label}>As reported</Text>
+                <Text style={styles.body} selectable>
+                  {reportedText(item.message)}
+                </Text>
+              </View>
+            ) : null}
+            {item.message.edits?.length ? (
+              <View style={styles.history}>
+                <Text style={styles.label}>Edit history</Text>
+                {item.message.edits.map((e, i) => (
+                  <View key={`${i}:${e.editedAt}`}>
+                    <Text style={[styles.body, !e.body && styles.removed]} selectable>
+                      {e.body || 'No caption'}
+                    </Text>
+                    <Text style={styles.where}>
+                      Until {dayLabel(e.editedAt)} at {clockTime(e.editedAt)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {item.reports.map((r) => (
               <Text key={r.id} style={styles.report}>
                 Reported by {r.reporter?.name || 'a member'}
@@ -192,6 +216,8 @@ const styles = StyleSheet.create({
   author: { ...type.subhead, color: colors.gold, fontWeight: '700' },
   body: { ...type.callout, color: colors.text },
   removed: { color: colors.textFaint, fontStyle: 'italic' },
+  history: { gap: space.sm, paddingLeft: space.md, borderLeftWidth: 2, borderLeftColor: colors.hairline },
+  label: { ...type.footnote, color: colors.textMuted, fontWeight: '600' },
   report: { ...type.subhead, color: colors.textMuted },
   link: { ...type.subhead, color: colors.gold, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: space.md, marginTop: space.sm },

@@ -97,6 +97,7 @@ export class ChatHub {
         typing: this.typing,
         mute: this.mute,
         delete: this.deleteMessage,
+        edit: this.editMessage,
         report: this.report,
         block: this.block,
         unblock: this.unblock,
@@ -349,16 +350,23 @@ export class ChatHub {
     });
   }
 
-  // A brand-new message to everyone in the room. Plain messages look the same
-  // to all, so they share one payload; a reply's quote can differ per viewer
-  // (blocks), so each connection gets its own.
-  async broadcastMessage(roomId, message, { except } = {}) {
-    const plain = this.fresh(message);
-    const quote = message.replyTo;
-    if (!message.replyToId || !quote) return this.broadcast(roomId, { type: 'message', message: plain }, { except });
+  // A brand-new message to everyone in the room.
+  broadcastMessage(roomId, message, { except } = {}) {
+    return this.sendToRoom(roomId, 'message', this.fresh(message), { except });
+  }
+
+  // A message (new or edited) to everyone in the room who sees its sender's
+  // messages. Plain messages look the same to all, so they share one payload;
+  // a reply's quote can differ per viewer (blocks), so it goes out in two
+  // versions: one query finds who gets the masked one, then the send itself
+  // is synchronous, so messages keep their order.
+  async sendToRoom(roomId, type, message, { except } = {}) {
     const conns = [...(this.rooms.get(roomId) || [])].filter((c) => c !== except && !(message.sender && c.state.blocked?.has(message.sender.id)));
-    // One query: which of these viewers has the quoted author blocked? Then
-    // the send itself is synchronous, so messages keep their order.
+    const quote = message.replyTo;
+    if (!message.replyToId || !quote) {
+      for (const c of conns) c.send({ type, message });
+      return;
+    }
     const authorId = quote.sender?.id;
     const blockedByAuthor = authorId
       ? await this.store.blockedByAmong(
@@ -366,10 +374,10 @@ export class ChatHub {
           conns.map((c) => c.state.user.id)
         )
       : new Set();
-    const masked = { ...plain, replyTo: { ...quote, text: null, imageUrl: null, blocked: true } };
+    const masked = { ...message, replyTo: { ...quote, text: null, imageUrl: null, blocked: true } };
     for (const c of conns) {
       const hide = authorId && (c.state.blocked?.has(authorId) || blockedByAuthor.has(c.state.user.id));
-      c.send({ type: 'message', message: hide ? masked : plain });
+      c.send({ type, message: hide ? masked : message });
     }
   }
 
@@ -569,6 +577,43 @@ export class ChatHub {
     await this.store.softDelete(msg.id);
     this.broadcast(msg.roomId, { type: 'deleted', roomId: msg.roomId, messageId: msg.id });
     this.reply(conn, req, { type: 'ok' });
+  }
+
+  // Your own text message or photo caption (or your own announcement), any
+  // time. Earlier versions are kept for the admins' report screens. No push.
+  async editMessage(conn, req) {
+    const body = typeof req.body === 'string' ? req.body.trim() : '';
+    if (body.length > MAX_BODY) return this.fail(conn, req, 'too_long', `Keep it under ${MAX_BODY} characters.`);
+    if (this.rateLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
+    const user = conn.state.user;
+    const msg = typeof req.messageId === 'string' ? await this.store.getMessage(req.messageId) : null;
+    if (!msg) return this.fail(conn, req, 'not_found', 'Message not found.');
+    if (msg.userId !== user.id) return this.fail(conn, req, 'forbidden', 'Not your message.');
+    if (msg.deletedAt || !['TEXT', 'IMAGE', 'ANNOUNCEMENT'].includes(msg.kind)) return this.fail(conn, req, 'not_editable', 'You can’t edit that.');
+    // A photo can lose its caption; text needs some words.
+    if (!body && msg.kind !== 'IMAGE') return this.fail(conn, req, 'empty', 'Message is empty.');
+    const access = await this.store.getAccess(user, msg.roomId);
+    if (!access.canPost) return this.fail(conn, req, 'forbidden', 'You can’t post in this chat.');
+
+    const viewer = this.viewer(conn);
+    // The same words again: nothing to save or tell anyone.
+    if (body === (msg.body ?? '')) {
+      const current = await this.store.messageWithSender(msg.id);
+      if (!current) return this.fail(conn, req, 'not_found', 'Message not found.');
+      const [shown] = await this.decorate([current], viewer);
+      return this.reply(conn, req, { type: 'edited', message: shown });
+    }
+    const message = await this.store.editMessage(msg.id, body || null);
+    if (!message) return this.fail(conn, req, 'not_editable', 'You can’t edit that.');
+    const [shown] = await this.decorate([message], viewer);
+    this.reply(conn, req, { type: 'edited', message: shown });
+    // Without reactions: everyone keeps the ones they have.
+    await this.sendToRoom(msg.roomId, 'edited', message, { except: conn });
+    // The chat list shows the latest message's words.
+    if ((await this.store.latestMessageId(msg.roomId)) === msg.id) {
+      const listedTo = await this.store.listedTo(access.room);
+      this.conns.forEach((c) => c.state.user && (!listedTo || listedTo.has(c.state.user.id)) && c.send({ type: 'rooms_changed' }));
+    }
   }
 
   async report(conn, req) {

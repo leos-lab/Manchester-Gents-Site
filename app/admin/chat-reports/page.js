@@ -7,7 +7,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import { ReportActions, LiftBan } from '@/components/admin/ReportActions';
 import ContentReports from '@/components/admin/ContentReports';
 import { personFor, PERSON_SELECT } from '@/lib/adminData';
-import { ago, shortDate, londonDateLabel, countWords } from '@/lib/adminTime';
+import { ago, shortDate, londonDateLabel, dateAndTime, countWords } from '@/lib/adminTime';
+import { reportedBody, asReported } from '@/lib/chatReportHistory';
 import { clockTime } from '@/lib/tonight';
 import styles from './page.module.css';
 
@@ -45,7 +46,16 @@ export default async function ChatReportsPage(props) {
       where: { status: 'OPEN' },
       orderBy: { createdAt: 'desc' },
       take: 200,
-      select: { id: true, reason: true, createdAt: true, reporter: { select: PERSON }, message: { select: MESSAGE } }
+      select: {
+        id: true,
+        reason: true,
+        createdAt: true,
+        bodyAtReport: true,
+        reporter: { select: PERSON },
+        // Earlier versions, oldest first: a reported message can't be edited
+        // out of trouble.
+        message: { select: { ...MESSAGE, edits: { select: { id: true, body: true, editedAt: true }, orderBy: { editedAt: 'asc' } } } }
+      }
     }),
     prisma.chatReport.findMany({
       where: { status: { not: 'OPEN' }, resolvedAt: { not: null } },
@@ -69,6 +79,8 @@ export default async function ChatReportsPage(props) {
     item.reports.push(r);
   }
   const current = items.find((i) => i.message.id === searchParams?.message) || items[0] || null;
+  // The text as first reported, when it has been edited or removed since.
+  const reportedText = current ? asReported(reportedBody(current.reports), current.message.deletedAt ? null : current.message.body) : null;
 
   // The conversation around it: event and community chats only. Direct
   // messages and group chats show the reported message alone.
@@ -241,6 +253,25 @@ export default async function ChatReportsPage(props) {
                         <span className={styles.time}>{clockTime(m.createdAt)}</span>
                       </b>
                       <p>{m.deletedAt ? <em className={styles.time}>Removed</em> : m.kind === 'IMAGE' ? <em className={styles.time}>A photo</em> : m.body}</p>
+                      {reported && reportedText !== null ? (
+                        <div className={styles.history}>
+                          <span className={styles.label}>As reported</span>
+                          <p>{reportedText}</p>
+                        </div>
+                      ) : null}
+                      {reported && m.edits.length ? (
+                        <div className={styles.history}>
+                          <span className={styles.label}>Edit history</span>
+                          <ol>
+                            {m.edits.map((e) => (
+                              <li key={e.id}>
+                                <p>{e.body || <em className={styles.time}>No caption</em>}</p>
+                                <span className={styles.time}>Until {dateAndTime(e.editedAt, now)}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      ) : null}
                       {reported ? (
                         <span className={styles.why}>
                           {current.reports

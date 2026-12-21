@@ -18,6 +18,7 @@ import {
   nightLine,
   nightOver,
   nightRowLines,
+  reportedText,
   reportSubject
 } from '../src/components/admin/overview.js';
 import { CENTRE, TALL, WIDE, coverPayload, cropBox, emptySourceText, firstSource, parseCoverFocus, tapToPoint } from '../src/components/admin/coverFocus.js';
@@ -246,4 +247,12 @@ test('a night in progress isn’t over until its end, or 06:00 the morning after
   // A daytime start: not over later that morning.
   assert.equal(nightOver({ startTime: '2027-01-08T10:00:00Z' }, at('2027-01-08T11:00:00Z')), false);
   assert.equal(nightOver({ startTime: 'nonsense' }, at('2027-01-08T11:00:00Z')), false);
+});
+
+test('a reported message shows "As reported" only when it has changed since', () => {
+  assert.equal(reportedText({ body: 'Something harmless', bodyAtReport: 'Rude words' }), 'Rude words');
+  assert.equal(reportedText({ body: 'Rude words', bodyAtReport: 'Rude words' }), null);
+  assert.equal(reportedText({ body: null, bodyAtReport: 'Rude words' }), 'Rude words', 'removed since');
+  assert.equal(reportedText({ body: 'Anything', bodyAtReport: null }), null, 'reported before edits existed');
+  assert.equal(reportedText({ body: 'Anything' }), null, 'an older server');
 });
