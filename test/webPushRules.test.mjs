@@ -1,7 +1,7 @@
 // Unit tests for lib/webPushRules.js (npm run test:unit). No database.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSubscription, isPushServiceEndpoint, webPushNotices, webPushPath, eventIdOf, cut } from '../lib/webPushRules.js';
+import { parseSubscription, isPushServiceEndpoint, webPushNotices, webPushPath, eventIdOf, cut, browserOnlyIds } from '../lib/webPushRules.js';
 
 // The shape of a real PushSubscription.toJSON() (random values).
 const P256DH = 'B' + 'A1b2_C3-d4'.repeat(8) + 'xyzwvu';
@@ -119,4 +119,13 @@ test('paths: which event a notification is about', () => {
   assert.equal(eventIdOf({ eventId: 'ev2', url: 'mcrgents://event/ev2' }), 'ev2');
   assert.equal(eventIdOf({ roomId: 'community' }), null);
   assert.equal(eventIdOf(undefined), null);
+});
+
+test('new nights: browsers of members the app push doesn’t reach, each once', () => {
+  // Sam and Alex have the app (pushToUsers relays to their browsers too); Olly
+  // and Leo have browsers only, Olly with two.
+  assert.deepEqual(browserOnlyIds(['sam', 'alex', 'sam'], ['olly', 'sam', 'leo', 'olly']), ['olly', 'leo']);
+  assert.deepEqual(browserOnlyIds([], ['olly']), ['olly']);
+  assert.deepEqual(browserOnlyIds(['sam'], []), []);
+  assert.deepEqual(browserOnlyIds(undefined, undefined), []);
 });
