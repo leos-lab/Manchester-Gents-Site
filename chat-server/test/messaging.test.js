@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sql, setup } from './setup.js';
+import { sql, setup, pool } from './setup.js';
+import { createStore } from '../src/store.js';
 
 const EMPTY = { counts: [], total: 0, mine: null };
 
@@ -615,7 +616,7 @@ test('read receipts: a read before the launch time does not count; one after doe
   await setRead('sam', '2026-11-30 12:00');
   await say(alex, { type: 'join', roomId });
   assert.deepEqual(alex.last('joined').readStates, []);
-  assert.equal(alex.last('joined').readReceiptsFrom, '2026-12-01T00:00:00Z');
+  assert.equal(alex.last('joined').readReceiptsFrom, '2026-12-01T00:00:00.000Z');
 
   await setRead('sam', '2026-12-02 12:00');
   await say(alex, { type: 'join', roomId });
@@ -923,4 +924,69 @@ test('read receipts in event chats are about the night’s attendees: an admin r
     ['sam']
   );
   assert.deepEqual(alex.last('message_info').notYet, [], 'read by everyone');
+});
+
+test('read receipts: the launch time always reaches clients as ISO; a value that isn’t a time shows nothing and breaks nothing', async () => {
+  const { roomId } = await dmWithAlexMessage();
+  await sql(`UPDATE "GlobalSetting" SET "value" = '2026-12-01T01:00:00+01:00' WHERE "key" = 'readReceiptsFrom'`);
+  const warnings = [];
+  const store = createStore(pool, { log: { warn: (...a) => warnings.push(a.join(' ')) } });
+  assert.equal(await store.readReceiptsFrom(), '2026-12-01T00:00:00.000Z');
+
+  await sql(`UPDATE "GlobalSetting" SET "value" = 'soon' WHERE "key" = 'readReceiptsFrom'`);
+  const fresh = createStore(pool, { log: { warn: (...a) => warnings.push(a.join(' ')) } });
+  assert.equal(await fresh.readReceiptsFrom(), null);
+  await fresh.markRead(roomId, 'sam');
+  assert.equal(warnings.length, 1, 'said once');
+  assert.match(warnings[0], /readReceiptsFrom/);
+
+  // Through the hub (a new setup reads the setting afresh): reads still save
+  // and unread counts still work; no receipts show.
+  const ctx = await setup();
+  await sql(`UPDATE "GlobalSetting" SET "value" = 'soon' WHERE "key" = 'readReceiptsFrom'`);
+  const a = await ctx.connect('alex');
+  const s = await ctx.connect('sam');
+  await ctx.say(a, { type: 'dm', userId: 'sam' });
+  const dm = a.last('joined').roomId;
+  await ctx.say(s, { type: 'join', roomId: dm });
+  await ctx.say(a, { type: 'send', roomId: dm, clientId: 'x1', body: 'Evening' });
+  a.inbox.length = 0;
+  await ctx.say(s, { type: 'read', roomId: dm, ref: 'r' });
+  assert.deepEqual(s.last('read'), { type: 'read', roomId: dm, ref: 'r' });
+  assert.deepEqual(readStatesOf(a), []);
+  await ctx.say(a, { type: 'join', roomId: dm });
+  assert.deepEqual(a.last('joined').readStates, []);
+  assert.equal(a.last('joined').readReceiptsFrom, null);
+  await ctx.say(s, { type: 'rooms' });
+  assert.equal(s.last('rooms').rooms.find((r) => r.id === dm).unread, 0);
+});
+
+test('read receipts: audience leaves out anyone blocked either way with the viewer, so "everyone" is reachable', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  const olly = await connect('outsider');
+  await say(alex, { type: 'create_group', title: 'Pre-drinks', userIds: ['sam', 'outsider'] });
+  const roomId = alex.last('joined').roomId;
+  assert.equal(alex.last('joined').audience, 2);
+
+  await say(alex, { type: 'block', userId: 'sam' });
+  await say(alex, { type: 'join', roomId });
+  assert.equal(alex.last('joined').audience, 1, 'Sam, whom he blocked, is left out');
+  await say(sam, { type: 'join', roomId });
+  assert.equal(sam.last('joined').audience, 1, 'and Alex, who blocked Sam, from Sam’s count');
+
+  await say(alex, { type: 'send', roomId, clientId: 'g1', body: 'Seven at the Lodge?' });
+  const messageId = alex.last('sent').message.id;
+  await say(olly, { type: 'join', roomId });
+  await say(olly, { type: 'read', roomId });
+  await say(alex, { type: 'join', roomId });
+  const joined = alex.last('joined');
+  assert.equal(joined.readStates.length, joined.audience, 'read by everyone');
+  await say(alex, { type: 'message_info', messageId });
+  assert.deepEqual(alex.last('message_info').notYet, []);
+
+  // A DM with someone blocked: nobody to read it.
+  await say(alex, { type: 'dm', userId: 'sam' });
+  assert.equal(alex.last('joined').audience, 0);
 });

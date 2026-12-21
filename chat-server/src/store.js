@@ -170,9 +170,23 @@ const PERSON_COLUMNS = `u."id", u."firstName", u."lastName", u."preferredName", 
 
 const RECEIPTS_FROM_TTL_MS = 60_000;
 
-export function createStore(pool) {
+export function createStore(pool, { log = console } = {}) {
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null;
   let receiptsFrom = null; // { at, promise }: the launch time, cached a minute
+  let warnedReceiptsFrom = false;
+
+  // The launch time as an ISO string, or null when it's missing or isn't a
+  // time (said once in the log: receipts then show nothing, and nothing else
+  // breaks, since only a valid ISO string reaches the SQL).
+  const parseReceiptsFrom = (value) => {
+    const time = value ? Date.parse(value) : NaN;
+    if (!Number.isNaN(time)) return new Date(time).toISOString();
+    if (value && !warnedReceiptsFrom) {
+      warnedReceiptsFrom = true;
+      log.warn?.('GlobalSetting readReceiptsFrom is not a time; read receipts show nothing until it is fixed:', JSON.stringify(value));
+    }
+    return null;
+  };
 
   return {
     async getSessionVersion() {
@@ -658,9 +672,7 @@ export function createStore(pool) {
       if (!receiptsFrom || Date.now() - receiptsFrom.at >= RECEIPTS_FROM_TTL_MS) {
         const entry = {
           at: Date.now(),
-          promise: one(`SELECT "value" FROM "GlobalSetting" WHERE "key" = 'readReceiptsFrom'`).then((row) =>
-            row?.value && !Number.isNaN(Date.parse(row.value)) ? row.value : null
-          )
+          promise: one(`SELECT "value" FROM "GlobalSetting" WHERE "key" = 'readReceiptsFrom'`).then((row) => parseReceiptsFrom(row?.value))
         };
         entry.promise.catch(() => receiptsFrom === entry && (receiptsFrom = null));
         receiptsFrom = entry;
@@ -708,15 +720,22 @@ export function createStore(pool) {
       return rows.map((r) => ({ roomId: r.roomId, at: r.at ? new Date(r.at).toISOString() : null }));
     },
 
-    // How many people a sender's message could be read by: 1 in a DM, the
-    // other members of a group, everyone else going to an event (an admin
-    // sender who isn't going leaves the count as it is). null for the
-    // community chat (not shown).
-    async receiptAudience(access, senderId) {
-      const { kind, id } = access.room;
-      if (kind === 'COMMUNITY') return null;
-      if (kind === 'DIRECT') return 1;
-      const row = await one(`SELECT count(*)::int AS "n" FROM "User" u JOIN "ChatRoom" r ON r."id" = $1 WHERE ${IN_RECEIPTS} AND u."id" <> $2`, [id, senderId]);
+    // How many people the viewer's messages could be read by, as they see
+    // it: the same people readStates and notYetRead can show (the other
+    // person in a DM, the other members of a group, everyone else going to
+    // an event), less anyone blocked either way with the viewer. So "Read by
+    // everyone" is reached exactly when Message info's "not yet" is empty.
+    // null for the community chat (not shown).
+    async receiptAudience(access, viewer) {
+      if (access.room.kind === 'COMMUNITY') return null;
+      const row = await one(
+        `SELECT count(*)::int AS "n" FROM "User" u JOIN "ChatRoom" r ON r."id" = $1
+          WHERE ${IN_RECEIPTS}
+            AND u."id" <> $2
+            AND NOT (u."id" = ANY($3::text[]))
+            AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = u."id" AND b."blockedId" = $2)`,
+        [access.room.id, viewer.id, [...viewer.blocked]]
+      );
       return row.n;
     },
 
