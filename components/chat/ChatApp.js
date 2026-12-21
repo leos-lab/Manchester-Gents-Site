@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatClient } from '@/lib/chatClient';
+import { awayTimer, canMarkRead } from '@/lib/chatPresence';
 import {
   applyEdit,
   applyPreview,
@@ -73,8 +74,9 @@ const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('
 // A phone-sized window: Message info is a sheet along the bottom there.
 const narrowScreen = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
 // Read means the chat was open and on screen: the tab is showing and the
-// window has focus (not just open behind another one).
-const onScreenNow = () => document.visibilityState === 'visible' && document.hasFocus();
+// window has focus (not just open behind another one), and the chat is
+// connected now (lib/chatPresence.js).
+const onScreenNow = (client) => canMarkRead({ visible: document.visibilityState === 'visible', focused: document.hasFocus(), status: client.status });
 
 const isUnread = (r) => r.unread > 0 && !r.muted;
 
@@ -266,13 +268,15 @@ export default function ChatApp({ me, initialOpen }) {
   const panelTrigger = useRef(null);
   const panelRef = useRef(null);
   panelRef.current = panel;
-  const setPanel = useCallback((next) => {
+  // returnFocus false: closed from somewhere else that has focus (Escape in
+  // the composer), which keeps it.
+  const setPanel = useCallback((next, { returnFocus = true } = {}) => {
     const current = panelRef.current;
     if (next && !current) panelTrigger.current = document.activeElement;
     if (!next && current) {
       const back = panelTrigger.current;
       panelTrigger.current = null;
-      if (back && back.isConnected) requestAnimationFrame(() => back.focus?.());
+      if (returnFocus && back && back.isConnected) requestAnimationFrame(() => back.focus?.());
     }
     panelRef.current = next;
     setPanelState(next);
@@ -351,10 +355,10 @@ export default function ChatApp({ me, initialOpen }) {
   const markRead = useCallback(
     (roomId, { refresh = true } = {}) => {
       const client = clientRef.current;
-      if (!client || !roomId || !onScreenNow()) return;
+      if (!client || !roomId || !onScreenNow(client)) return;
       client
-        .request('read', { roomId })
-        .then(() => refresh && refreshRooms())
+        .markRead(roomId)
+        .then((reply) => reply && refresh && refreshRooms())
         .catch(() => {});
     },
     [refreshRooms]
@@ -432,6 +436,32 @@ export default function ChatApp({ me, initialOpen }) {
     },
     [markRead, setPanel]
   );
+
+  // Back to the list: out of the chat's room on the server too, or it would
+  // count this member as looking at it (and hold back their pushes).
+  const closeRoom = useCallback(() => {
+    const roomId = openRef.current?.roomId;
+    if (roomId) clientRef.current?.leave(roomId);
+    setOpen(null);
+  }, []);
+
+  // A tab hidden a while (lib/chatPresence.js AWAY_AFTER_MS) leaves the open
+  // chat's room, so the member gets pushes for it; shown again, the chat
+  // re-joins and `rejoined` merges what was missed (and marks it read).
+  const openRoomId = open?.roomId;
+  useEffect(() => {
+    const client = clientRef.current;
+    if (!client || !openRoomId) return undefined;
+    const away = awayTimer({ onAway: () => client.hide(openRoomId), onBack: () => client.show(openRoomId) });
+    const onChange = () => (document.visibilityState === 'hidden' ? away.hidden() : away.visible());
+    onChange();
+    document.addEventListener('visibilitychange', onChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onChange);
+      // Another chat, or none: openRoom and closeRoom have left this one.
+      away.cancel();
+    };
+  }, [openRoomId]);
 
   // A tapped notification, when this tab was already on chat: the service
   // worker (public/sw.js) focuses it and says which chat to open. Its link is
@@ -518,7 +548,10 @@ export default function ChatApp({ me, initialOpen }) {
       }
       if (panel) {
         e.preventDefault();
-        setPanel(null);
+        // Pressed in the composer (or anywhere else that has focus): focus
+        // stays there.
+        const focused = e.target && e.target !== document.body && e.target !== document.documentElement;
+        setPanel(null, { returnFocus: !focused });
         return;
       }
       if (modeRef.current) {
@@ -622,6 +655,9 @@ export default function ChatApp({ me, initialOpen }) {
       }),
       client.on('rejoined', (reply) => {
         if (reply.roomId !== roomId) return;
+        // Back online, or back in the tab: anything missed is read now (if
+        // the chat is on screen).
+        markRead(roomId, { refresh: false });
         setReadStates(reply.readStates || []);
         setOpen((o) => (o && o.roomId === reply.roomId ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : o));
         // Merge anything missed while offline; keep unsent messages and the
@@ -1435,7 +1471,7 @@ export default function ChatApp({ me, initialOpen }) {
         />
         {status !== 'ready' ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</p> : null}
         {/* After the read receipts note, which comes first (it needs the chat server's `ready`). */}
-        <NotificationsBanner waiting={!chatUser || chatUser.readReceiptsNoteSeen === false} />
+        <NotificationsBanner userId={me.id} waiting={!chatUser || chatUser.readReceiptsNoteSeen === false} />
 
         {shownRooms.length ? (
           <ul className={styles.rooms} aria-label={needle ? 'Chats that match' : `${FOLDERS.find((f) => f.key === folder).label} chats`}>
@@ -1531,7 +1567,7 @@ export default function ChatApp({ me, initialOpen }) {
             onClose={() => setPanel(null)}
             onLeft={() => {
               setPanel(null);
-              setOpen(null);
+              closeRoom();
             }}
           />
         ) : null}
@@ -1554,7 +1590,7 @@ export default function ChatApp({ me, initialOpen }) {
         {open ? (
           <div className={styles.convBody} inert={panel === 'newGroup' || panel === 'newChat'}>
             <header className={styles.convHead}>
-              <button type="button" className={styles.back} onClick={() => setOpen(null)} aria-label="Back to your chats">
+              <button type="button" className={styles.back} onClick={closeRoom} aria-label="Back to your chats">
                 <svg
                   viewBox="0 0 24 24"
                   width="22"

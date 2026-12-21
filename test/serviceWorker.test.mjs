@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 
 const SOURCE = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
 const ORIGIN = 'https://dev.manchestergents.com';
@@ -24,7 +25,7 @@ const page = (status = 200, extra = {}) => ({ ok: status >= 200 && status < 300,
 // A fresh worker each time, with what it was given and what it did.
 function worker({ network, caches: startCaches = {}, windows = [] } = {}) {
   const handlers = {};
-  const log = { shown: [], opened: [], focused: [], posted: [], put: [], deleted: [], skipWaiting: 0, claimed: 0, fetched: [] };
+  const log = { shown: [], opened: [], focused: [], posted: [], steps: [], put: [], deleted: [], skipWaiting: 0, claimed: 0, fetched: [] };
   const stores = new Map(Object.entries(startCaches).map(([name, entries]) => [name, new Map(Object.entries(entries))]));
   const keyOf = (req) => new URL(typeof req === 'string' ? req : req.url, ORIGIN).pathname;
   const cacheApi = {
@@ -61,8 +62,11 @@ function worker({ network, caches: startCaches = {}, windows = [] } = {}) {
     postMessage(message) {
       // Copied out of the sandbox, as a real postMessage copies it.
       log.posted.push([w.id, JSON.parse(JSON.stringify(message))]);
+      log.steps.push(`post ${w.id}`);
     },
     async focus() {
+      log.steps.push(`focus ${w.id}`);
+      if (w.focusFails) throw new Error('Not allowed to focus a window.');
       log.focused.push(w.id);
       return this;
     }
@@ -139,7 +143,8 @@ test('push: shows the title, body, chat tag and icon, and keeps the link', async
   assert.equal(options.body, 'Pint?');
   assert.equal(options.icon, ICON);
   assert.equal(options.tag, 'room-r1');
-  assert.equal(options.renotify, false);
+  // The next message in the same chat replaces this one and still sounds.
+  assert.equal(options.renotify, true);
   assert.equal(options.data.url, `${ORIGIN}/chat?room=r1`);
 });
 
@@ -231,6 +236,35 @@ test('notificationclick: an open chat tab is told which chat to open, and focuse
   assert.deepEqual(w.log.opened, []);
   assert.equal(w.log.matchAll.type, 'window');
   assert.equal(w.log.matchAll.includeUncontrolled, true);
+});
+
+test('notificationclick: the chat tab is focused before it is told which chat to open', async () => {
+  const w = worker({ windows: [{ id: 'chat', url: `${ORIGIN}/chat?room=old` }] });
+  await w.fire('notificationclick', click('/chat?room=r1'));
+  assert.deepEqual(w.log.steps, ['focus chat', 'post chat']);
+});
+
+test('notificationclick: a chat tab that can’t be focused is left alone, and a new window opens', async () => {
+  const w = worker({ windows: [{ id: 'chat', url: `${ORIGIN}/chat?room=old`, focusFails: true }] });
+  await w.fire('notificationclick', click('/chat?room=r1'));
+  assert.deepEqual(w.log.posted, [], 'the tab the member is not looking at keeps its chat');
+  assert.deepEqual(w.log.opened, [`${ORIGIN}/chat?room=r1`]);
+});
+
+test('the service worker is always checked with the server: no-cache on Workers and in next.config.js', async () => {
+  const file = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+  const block = file.match(/^\/sw\.js\n((?:[ \t]+.*\n?)+)/m);
+  assert.ok(block, 'public/_headers has a /sw.js block');
+  assert.match(block[1], /^\s+Cache-Control: no-cache\s*$/m);
+
+  const config = createRequire(import.meta.url)('../next.config.js');
+  const rules = await config.headers();
+  const sw = rules.find((rule) => rule.source === '/sw.js');
+  assert.ok(sw, 'next.config.js has a /sw.js rule');
+  assert.deepEqual(
+    sw.headers.filter((h) => h.key.toLowerCase() === 'cache-control').map((h) => h.value),
+    ['no-cache']
+  );
 });
 
 test('notificationclick: a chat link with no chat tab opens a new window', async () => {

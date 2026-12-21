@@ -54,10 +54,11 @@ function readPush(data) {
     icon: ICON,
     data: { url: siteUrl(payload.url) }
   };
-  // One chat's notifications replace each other, quietly.
+  // One chat's notifications replace each other, and each new one still
+  // sounds (a second message in the same chat isn't silent).
   if (typeof payload.tag === 'string' && payload.tag) {
     options.tag = payload.tag;
-    options.renotify = false;
+    options.renotify = true;
   }
   return { title, options };
 }
@@ -96,12 +97,17 @@ async function openPage(href) {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const pick = pickWindow(windows, href);
   if (pick) {
-    if (pick.tell) pick.client.postMessage({ type: 'open', url: href });
+    // Focused first, then told which chat to open: a tab that can't be
+    // focused keeps the chat it has, and a new window opens instead.
+    let focused = true;
     try {
       await pick.client.focus();
-      return;
     } catch (e) {
-      // Not allowed to focus it: open a new window instead.
+      focused = false;
+    }
+    if (focused) {
+      if (pick.tell) pick.client.postMessage({ type: 'open', url: href });
+      return;
     }
   }
   if (self.clients.openWindow) await self.clients.openWindow(href);

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import UiAvatar from '@/components/ui/Avatar';
-import { reactionError } from '@/lib/chatReactions';
+import { infoRefresher, reactionError } from '@/lib/chatReactions';
+import { loadMessageInfo } from '@/lib/chatMessageInfo';
 import { readAtLabel } from '@/lib/chatReceipts';
 import { ReactionList } from './Reactions';
 import styles from './ChatApp.module.css';
@@ -29,18 +30,9 @@ const SECTIONS = [
   { key: 'reactions', show: () => true, Component: ReactionsSection }
 ];
 
-// One request for everything shown. If the server says it isn't yours after
-// all (`forbidden`), the reactions alone.
-async function load(client, messageId, mine) {
-  if (mine) {
-    try {
-      return await client.messageInfo(messageId);
-    } catch (error) {
-      if (error?.code !== 'forbidden') throw error;
-    }
-  }
-  return { messageId, readBy: null, notYet: null, reactions: await client.reactions(messageId) };
-}
+// One request for everything shown (lib/chatMessageInfo.js): the reactions
+// alone if it isn't yours after all, or the chat server is an older one.
+const load = loadMessageInfo;
 
 const personKey = (person, i) => person.user?.id ?? `former-${i}`;
 
@@ -105,27 +97,26 @@ export default function MessageInfoPanel({ client, messageId, roomId, roomKind, 
   }, [refresh]);
 
   // Live: someone reacts (or takes one off), or someone's read moves in this
-  // chat, while this is open. Reads come in bursts, so at most one request a
-  // second for them.
-  const readTimer = useRef(null);
+  // chat, while this is open. They come in bursts, so at most one request
+  // every two seconds (infoRefresher in lib/chatReactions.js).
   useEffect(() => {
     if (!client) return undefined;
+    const refresher = infoRefresher(refresh);
     const offs = [
-      client.on('reaction', (event) => event.messageId === messageId && refresh()),
-      client.on('read_state', (event) => {
-        if (!mine || event.roomId !== roomId || readTimer.current) return;
-        readTimer.current = setTimeout(() => {
-          readTimer.current = null;
-          refresh();
-        }, 1000);
-      })
+      client.on('reaction', (event) => event.messageId === messageId && refresher.poke()),
+      client.on('read_state', (event) => mine && event.roomId === roomId && refresher.poke())
     ];
     return () => {
       offs.forEach((off) => off());
-      clearTimeout(readTimer.current);
-      readTimer.current = null;
+      refresher.cancel();
     };
   }, [client, messageId, roomId, mine, refresh]);
+
+  // Opened again on another section of the same message (a reaction pill
+  // after Info): scroll to it once more.
+  useEffect(() => {
+    scrolled.current = false;
+  }, [section]);
 
   // Open it (a sheet is modal), and put focus on its heading.
   useEffect(() => {

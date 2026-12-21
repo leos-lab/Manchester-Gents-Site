@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import {
   DISMISSED_KEY,
   HOME_SCREEN_TEXT,
+  OWNER_KEY,
+  subscriptionAction,
   TURN_ON_TEXT,
   bannerView,
   isAppleMobile,
@@ -95,6 +97,30 @@ test('bannerView: iPhone and iPad in a browser tab explain the Home Screen inste
   assert.equal(view({ appleMobile: true, dismissed: true }), 'hidden');
   assert.equal(view({ appleMobile: true, waiting: true }), 'hidden');
   assert.equal(view({ appleMobile: true, publicKey: null }), 'hidden');
+});
+
+test('bannerView: allowed in this browser but not for this member (a shared computer): offered again, same words', () => {
+  assert.equal(view({ permission: 'granted', subscribed: false }), 'turnOn');
+  assert.equal(view({ permission: 'granted', subscribed: true }), 'hidden');
+  assert.equal(view({ permission: 'granted', subscribed: false, dismissed: true }), 'hidden');
+  assert.equal(view({ permission: 'denied', subscribed: false }), 'hidden');
+});
+
+test('subscriptionAction: whose this browser’s notifications are decides what a load does', () => {
+  assert.equal(OWNER_KEY, 'mg.notify.owner');
+  const act = (extra) => subscriptionAction({ status: 'authenticated', userId: 'alex', owner: 'alex', permission: 'granted', hasSubscription: true, ...extra });
+  assert.equal(act({}), 'resave', 'his own: saved again (or made again if gone)');
+  assert.equal(act({ hasSubscription: false }), 'resave');
+  assert.equal(act({ owner: 'sam' }), 'release', 'someone else’s: removed, and the banner offers');
+  assert.equal(act({ owner: null }), 'release', 'nobody’s known: removed too');
+  assert.equal(act({ owner: 'sam', hasSubscription: false }), 'none', 'nothing to remove; the banner offers');
+  assert.equal(act({ owner: null, hasSubscription: false }), 'none');
+  assert.equal(act({ permission: 'default' }), 'none');
+  assert.equal(act({ permission: 'denied', owner: 'sam' }), 'none');
+  assert.equal(act({ status: 'loading' }), 'none');
+  assert.equal(act({ status: 'unauthenticated', userId: null }), 'forget', 'signed out: the subscription goes');
+  assert.equal(act({ status: 'unauthenticated', userId: null, hasSubscription: false, owner: null }), 'none');
+  assert.equal(act({ status: 'unauthenticated', userId: null, hasSubscription: false }), 'forget', 'the owner is forgotten too');
 });
 
 test('bannerView: after a failed subscribe or save, it stays to try again', () => {

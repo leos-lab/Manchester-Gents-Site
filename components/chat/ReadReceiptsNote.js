@@ -15,15 +15,20 @@ import styles from './ChatApp.module.css';
 // It opens, as a modal dialog, when:
 //   - the chat server's `ready` has come, and says `readReceiptsNoteSeen`
 //     is false (a server that doesn't send it shows nothing);
-//   - no other dialog is open (a confirmation, the emoji picker, Message
-//     info): it waits until there's none;
+//   - no other dialog or message menu is open (a confirmation, the emoji
+//     picker, Message info, a message's menu): it waits until there's none;
 //   - it hasn't opened yet for this member since the page loaded.
 // Done (or Escape, or a click on the backdrop) marks the note seen and saves
 // the switch, with PATCH /api/v1/me. Until the member touches it, the switch
 // follows the setting (another device may change it while this is open),
 // and read receipts are only sent if the member changed them here
 // (noteUpdate in lib/chatReceipts.js). If the save fails, the note is closed
-// for this visit and comes back next time.
+// for this visit and comes back next time. Seen in another tab (or the app)
+// while it's open here, with the switch untouched: it just closes, with
+// nothing to save.
+
+// Other dialogs and message menus it waits for.
+const OTHERS_OPEN = 'dialog[open], details[data-pop][open]';
 
 // Members it has opened for since the page loaded.
 const opened = new Set();
@@ -59,7 +64,7 @@ export default function ReadReceiptsNote({ chatUser, onSaved, onError }) {
     let timer = null;
     const tryOpen = () => {
       if (opened.has(id)) return;
-      if (document.querySelector('dialog[open]')) {
+      if (document.querySelector(OTHERS_OPEN)) {
         timer = setTimeout(tryOpen, RETRY_MS);
         return;
       }
@@ -91,6 +96,15 @@ export default function ReadReceiptsNote({ chatUser, onSaved, onError }) {
     touched.current = true;
     setOn(value);
   };
+
+  // Seen elsewhere meanwhile, and nothing changed here: close, no PATCH.
+  const seenElsewhere = chatUser?.readReceiptsNoteSeen === true;
+  useEffect(() => {
+    if (!showing || !seenElsewhere || touched.current || saved.current) return;
+    saved.current = true;
+    dialogRef.current?.close();
+    setShowing(false);
+  }, [showing, seenElsewhere]);
 
   // Done, Escape or the backdrop: save once, then close.
   const finish = async () => {

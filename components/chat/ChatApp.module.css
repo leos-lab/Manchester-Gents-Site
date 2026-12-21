@@ -1937,7 +1937,6 @@ a.linkCardMine:focus-visible {
   width: 100%;
   height: auto;
   border-radius: 14px 14px 0 0;
-  padding-bottom: env(safe-area-inset-bottom);
   box-shadow: inset 0 1px 0 var(--night-faint), 0 -18px 40px rgba(0, 0, 0, 0.35);
 }
 
@@ -1953,6 +1952,9 @@ a.linkCardMine:focus-visible {
 
 .messageInfo[data-sheet] .messageInfoPanel {
   max-height: min(80dvh, 640px);
+  /* On the panel, not the dialog: a click on the dialog itself is the
+     backdrop (it closes the sheet). */
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .messageInfoHead {
@@ -2031,7 +2033,9 @@ a.linkCardMine:focus-visible {
 .note {
   width: min(440px, calc(100vw - 32px));
   max-width: none;
-  padding: 26px 26px 22px;
+  /* The padding is .noteBody's: a click anywhere on the dialog itself is
+     the backdrop (it counts as Done), so none of the dialog may be padding. */
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: var(--night-deep);
@@ -2042,6 +2046,10 @@ a.linkCardMine:focus-visible {
 
 .note::backdrop {
   background: rgba(10, 15, 22, 0.7);
+}
+
+.noteBody {
+  padding: 26px 26px 22px;
 }
 
 .noteBody h2 {

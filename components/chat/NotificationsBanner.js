@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { buttonClass } from '@/components/ui/Button';
 import { DISMISSED_KEY, HOME_SCREEN_TEXT, TURN_ON_TEXT, bannerView, isAppleMobile, isStandalone } from '@/lib/webNotify';
-import { getPublicKey, pushSupported, subscribeAndSave } from '@/lib/webPushClient';
+import { getPublicKey, notifyOwner, pushSupported, subscribeAndSave } from '@/lib/webPushClient';
 import styles from './ChatApp.module.css';
 
 // Chat's one-time offer of browser notifications (the spec's "Turn on
@@ -12,6 +12,9 @@ import styles from './ChatApp.module.css';
 //   - hidden where the browser can't, once the browser has been asked,
 //     after "Not now" (localStorage mg.notify.dismissed), and while web push
 //     is off (no public key);
+//   - allowed in this browser but for another member (a shared computer:
+//     localStorage mg.notify.owner isn't this member), it's offered with the
+//     same words, and a tap subscribes without asking the browser again;
 //   - on iPhone and iPad in a browser tab, where Apple only allows
 //     notifications for a site opened from the Home Screen, it explains how
 //     to add it instead;
@@ -33,7 +36,7 @@ function askPermission() {
   });
 }
 
-export default function NotificationsBanner({ waiting = false }) {
+export default function NotificationsBanner({ userId, waiting = false }) {
   const [env, setEnv] = useState(null);
   const [dismissed, setDismissed] = useState(false);
   const [publicKey, setPublicKey] = useState(null);
@@ -56,6 +59,9 @@ export default function NotificationsBanner({ waiting = false }) {
     const next = {
       supported: pushSupported(),
       permission: 'Notification' in window ? Notification.permission : undefined,
+      // Allowed here: whether it's this member's (lib/webPushClient.js removes
+      // anyone else's on load).
+      subscribed: 'Notification' in window && Notification.permission === 'granted' ? notifyOwner() === userId : undefined,
       appleMobile: isAppleMobile({ userAgent: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints || 0 }),
       standalone: isStandalone({
         navigatorStandalone: navigator.standalone,
@@ -71,7 +77,7 @@ export default function NotificationsBanner({ waiting = false }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userId]);
 
   // What it would show if nothing else were first. While it's turning on
   // (permission granted, still saving), it stays.
@@ -103,13 +109,14 @@ export default function NotificationsBanner({ waiting = false }) {
       setEnv((e) => ({ ...e, permission }));
       if (permission === 'default') setClosed(true);
       if (permission !== 'granted') return;
-      await subscribeAndSave(publicKey);
+      await subscribeAndSave(publicKey, { owner: userId });
+      setEnv((e) => ({ ...e, subscribed: true }));
     } catch {
       setFailed(true);
     } finally {
       setBusy(false);
     }
-  }, [publicKey]);
+  }, [publicKey, userId]);
 
   const notNow = () => {
     try {
