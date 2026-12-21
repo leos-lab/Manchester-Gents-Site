@@ -137,6 +137,18 @@ test('syncSubscription: someone else’s (or nobody’s known) subscription on t
   assert.deepEqual(steps(), []);
 });
 
+test('syncSubscription: with storage blocked, the member’s subscription is left alone', async () => {
+  install({ existing: fakeSubscription('https://fcm.googleapis.com/fcm/send/mine') });
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new Error('SecurityError: storage is blocked');
+    }
+  });
+  await syncSubscription({ userId: 'alex' });
+  assert.deepEqual(steps(), [], 'not removed, not taken over');
+});
+
 test('forgetSignedOut: a signed-out browser drops its subscription and who it was for', async () => {
   install({ existing: fakeSubscription('https://fcm.googleapis.com/fcm/send/mine'), owner: 'alex' });
   await forgetSignedOut();

@@ -28,6 +28,10 @@ import styles from './ChatApp.module.css';
 const ERROR = 'Couldn’t turn on notifications. Please try again.';
 const OTHERS_OPEN = 'dialog[open], details[data-pop][open]';
 
+// Whether this browser's notifications are this member's; unknown (storage
+// blocked) leaves the banner hidden, as nothing could be remembered anyway.
+const ownedBy = (owner, userId) => (owner === undefined ? undefined : owner === userId);
+
 function askPermission() {
   // Older Safari only has the callback form.
   return new Promise((resolve) => {
@@ -61,7 +65,7 @@ export default function NotificationsBanner({ userId, waiting = false }) {
       permission: 'Notification' in window ? Notification.permission : undefined,
       // Allowed here: whether it's this member's (lib/webPushClient.js removes
       // anyone else's on load).
-      subscribed: 'Notification' in window && Notification.permission === 'granted' ? notifyOwner() === userId : undefined,
+      subscribed: 'Notification' in window && Notification.permission === 'granted' ? ownedBy(notifyOwner(), userId) : undefined,
       appleMobile: isAppleMobile({ userAgent: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints || 0 }),
       standalone: isStandalone({
         navigatorStandalone: navigator.standalone,

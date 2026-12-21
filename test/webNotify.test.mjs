@@ -115,6 +115,9 @@ test('subscriptionAction: whose this browser’s notifications are decides what 
   assert.equal(act({ owner: null }), 'release', 'nobody’s known: removed too');
   assert.equal(act({ owner: 'sam', hasSubscription: false }), 'none', 'nothing to remove; the banner offers');
   assert.equal(act({ owner: null, hasSubscription: false }), 'none');
+  // Storage blocked: whose it is can't be known, so it's left as it is.
+  assert.equal(act({ owner: undefined }), 'none');
+  assert.equal(act({ owner: undefined, hasSubscription: false }), 'none');
   assert.equal(act({ permission: 'default' }), 'none');
   assert.equal(act({ permission: 'denied', owner: 'sam' }), 'none');
   assert.equal(act({ status: 'loading' }), 'none');

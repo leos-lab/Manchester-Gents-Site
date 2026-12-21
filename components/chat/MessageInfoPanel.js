@@ -96,15 +96,18 @@ export default function MessageInfoPanel({ client, messageId, roomId, roomKind, 
     refresh();
   }, [refresh]);
 
-  // Live: someone reacts (or takes one off), or someone's read moves in this
-  // chat, while this is open. They come in bursts, so at most one request
+  // Live: someone reacts (or takes one off), someone's read moves in this
+  // chat, or the chat re-joins, while this is open. They come in bursts, so at most one request
   // every two seconds (infoRefresher in lib/chatReactions.js).
   useEffect(() => {
     if (!client) return undefined;
     const refresher = infoRefresher(refresh);
     const offs = [
       client.on('reaction', (event) => event.messageId === messageId && refresher.poke()),
-      client.on('read_state', (event) => mine && event.roomId === roomId && refresher.poke())
+      client.on('read_state', (event) => mine && event.roomId === roomId && refresher.poke()),
+      // Back online, or the tab back after a while hidden (out of the room
+      // meanwhile): whatever changed is fetched again.
+      client.on('rejoined', (reply) => reply.roomId === roomId && refresher.poke())
     ];
     return () => {
       offs.forEach((off) => off());

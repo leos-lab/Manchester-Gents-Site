@@ -111,8 +111,11 @@ export const metadata = {
 export default async function RootLayout({ children }) {
   // The session from the server (shared with the page through getSession's
   // cache), so the nav is right on the first paint instead of showing the
-  // signed-out links until /api/auth/session answers.
-  const session = await getSession().catch(() => null);
+  // signed-out links until /api/auth/session answers. If reading it fails,
+  // undefined (not null, which means signed out): the browser asks
+  // /api/auth/session itself, so a server hiccup never looks like a sign-out
+  // (components/ServiceWorker.js removes a signed-out browser's notifications).
+  const session = await getSession().catch(() => undefined);
   return (
     <html lang="en-GB" className={`${headingFont.variable} ${bodyFont.variable}`} suppressHydrationWarning>
       <body>

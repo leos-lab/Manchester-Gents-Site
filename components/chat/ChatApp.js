@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Link from 'next/link';
 import { ChatClient } from '@/lib/chatClient';
 import { awayTimer, canMarkRead } from '@/lib/chatPresence';
+import { focusStaysOnEscape } from '@/lib/chatFocus';
 import {
   applyEdit,
   applyPreview,
@@ -548,10 +549,10 @@ export default function ChatApp({ me, initialOpen }) {
       }
       if (panel) {
         e.preventDefault();
-        // Pressed in the composer (or anywhere else that has focus): focus
-        // stays there.
-        const focused = e.target && e.target !== document.body && e.target !== document.documentElement;
-        setPanel(null, { returnFocus: !focused });
+        // Pressed in the composer (anywhere outside the panel): focus stays
+        // there. From inside the panel: back to what opened it.
+        const stays = focusStaysOnEscape(e.target, { panelSelector: `.${CSS.escape(styles.panel)}`, doc: document });
+        setPanel(null, { returnFocus: !stays });
         return;
       }
       if (modeRef.current) {
