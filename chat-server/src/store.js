@@ -627,10 +627,12 @@ export function createStore(pool) {
     async report(messageId, reporterId, reason) {
       await pool.query(
         // bodyAtReport: the text as it was reported, kept through later edits
-        // (and through a second report from the same member).
+        // and a second report from the same member (which fills it in only
+        // when an older report has none).
         `INSERT INTO "ChatReport" ("id", "messageId", "reporterId", "reason", "bodyAtReport")
          SELECT $1, m."id", $3, $4, m."body" FROM "ChatMessage" m WHERE m."id" = $2
-         ON CONFLICT ("messageId", "reporterId") DO UPDATE SET "reason" = EXCLUDED."reason"`,
+         ON CONFLICT ("messageId", "reporterId") DO UPDATE
+           SET "reason" = EXCLUDED."reason", "bodyAtReport" = COALESCE("ChatReport"."bodyAtReport", EXCLUDED."bodyAtReport")`,
         [newId(), messageId, reporterId, reason ? String(reason).slice(0, 500) : null]
       );
     },

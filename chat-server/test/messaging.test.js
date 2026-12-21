@@ -593,3 +593,13 @@ test('edits after a report: the report keeps the reported text and the history h
   await say(sam, { type: 'report', messageId, reason: 'Still rude' });
   assert.equal(await sql(`SELECT "bodyAtReport" FROM "ChatReport" WHERE "messageId" = '${messageId}'`), 'Evening all');
 });
+
+test('reports: a report from before edits existed gets the text when the same member reports again', async () => {
+  const { alex, sam, say, messageId } = await dmWithAlexMessage();
+  await say(sam, { type: 'report', messageId, reason: 'Rude' });
+  await sql(`UPDATE "ChatReport" SET "bodyAtReport" = NULL WHERE "messageId" = '${messageId}'`);
+  await say(alex, { type: 'edit', messageId, body: 'Still rude' });
+  await say(sam, { type: 'report', messageId, reason: 'Again' });
+  assert.equal(await sql(`SELECT "bodyAtReport" FROM "ChatReport" WHERE "messageId" = '${messageId}'`), 'Still rude');
+  assert.equal(await sql(`SELECT "reason" FROM "ChatReport" WHERE "messageId" = '${messageId}'`), 'Again');
+});

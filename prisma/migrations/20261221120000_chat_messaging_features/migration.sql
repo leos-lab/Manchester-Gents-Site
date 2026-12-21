@@ -10,6 +10,10 @@ ADD COLUMN     "previewRemoved" BOOLEAN NOT NULL DEFAULT false;
 -- AlterTable
 ALTER TABLE "ChatReport" ADD COLUMN     "bodyAtReport" TEXT;
 
+-- Reports made before edits existed: the message hasn't changed since, so
+-- its text now is the text as reported.
+UPDATE "ChatReport" r SET "bodyAtReport" = m."body" FROM "ChatMessage" m WHERE m."id" = r."messageId" AND r."bodyAtReport" IS NULL;
+
 -- CreateTable
 CREATE TABLE "ChatReaction" (
     "messageId" TEXT NOT NULL,
