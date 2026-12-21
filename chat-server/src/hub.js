@@ -1,12 +1,23 @@
 // Transport-agnostic chat logic. A "conn" is anything with send(obj) and close().
 // server.js plugs real WebSockets in; tests plug in fakes.
 import { verifyChatToken } from './token.js';
-import { COMMUNITY_ROOM_ID, displayName } from './store.js';
+import { COMMUNITY_ROOM_ID, displayName, emptyReactions } from './store.js';
+import { isSingleEmoji } from './emoji.js';
 
 const MAX_BODY = 2000;
 const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 12;
 const TYPING_TTL_MS = 4000;
+const PUSH_QUOTE_MAX = 60;
+
+// A message as the push names it: its words, cut short, or what it is.
+function quoteForPush(msg) {
+  if (msg.kind === 'LOCATION') return 'your location';
+  const text = (msg.body || '').replace(/\s+/g, ' ').trim();
+  if (!text) return msg.imageUrl ? 'your photo' : 'your message';
+  const chars = [...text];
+  return `"${chars.length > PUSH_QUOTE_MAX ? chars.slice(0, PUSH_QUOTE_MAX).join('') + '…' : text}"`;
+}
 
 // { latitude, longitude, name? } with sane coordinates, or null.
 function parseLocation(loc) {
@@ -51,8 +62,7 @@ export class ChatHub {
     for (const c of this.rooms.get(roomId) || []) {
       if (c === except) continue;
       // Hide messages from people this member has blocked.
-      if (payload.type === 'message' && payload.message.sender &&
-          c.state.blocked?.has(payload.message.sender.id)) continue;
+      if (payload.type === 'message' && payload.message.sender && c.state.blocked?.has(payload.message.sender.id)) continue;
       c.send(payload);
     }
   }
@@ -75,6 +85,8 @@ export class ChatHub {
       if (!conn.state.user) return this.fail(conn, req, 'unauthenticated', 'Send auth first.');
       const handler = {
         rooms: this.rooms_,
+        react: this.react,
+        reactions: this.reactionsList,
         join: this.join,
         dm: this.dm,
         leave: this.leave,
@@ -110,10 +122,7 @@ export class ChatHub {
     // app's long sign-in token is signed with a key this server doesn't hold.
     const claims = verifyChatToken(req.token, this.secret);
     if (!claims || claims.kind !== 'chat') return this.fail(conn, req, 'bad_token', 'Sign in again.');
-    const [user, version] = await Promise.all([
-      this.store.getUser(claims.sub),
-      this.store.getSessionVersion()
-    ]);
+    const [user, version] = await Promise.all([this.store.getUser(claims.sub), this.store.getSessionVersion()]);
     // Same kill switches as the site: the global version logs everyone out; a
     // member's own version (bumped on password reset) signs out just them.
     if (!user || claims.sv !== version || (claims.uv ?? 0) !== (user.sessionVersion ?? 0)) {
@@ -161,7 +170,7 @@ export class ChatHub {
       canManage: Boolean(access.canManage),
       closesAt: access.closesAt || null,
       muted: access.muted,
-      messages: this.filterBlocked(conn, messages)
+      messages: await this.decorate(this.filterBlocked(conn, messages), this.viewer(conn))
     });
   }
 
@@ -216,8 +225,7 @@ export class ChatHub {
     if (req.roomId === COMMUNITY_ROOM_ID) await this.store.communityRoom();
     const access = await this.store.getAccess(conn.state.user, req.roomId);
     if (!access.canRead || access.room?.kind === 'DIRECT') return this.fail(conn, req, 'forbidden', 'Not in this chat.');
-    const members =
-      access.room.kind === 'GROUP' ? await this.store.groupMembers(req.roomId) : await this.store.roomMembers(access.room);
+    const members = access.room.kind === 'GROUP' ? await this.store.groupMembers(req.roomId) : await this.store.roomMembers(access.room);
     this.reply(conn, req, { type: 'group_members', roomId: req.roomId, members });
   }
 
@@ -284,7 +292,7 @@ export class ChatHub {
   // A line in the chat about what happened (created, added, left).
   async systemMessage(roomId, actor, body) {
     const { message } = await this.store.insertMessage({ roomId, userId: actor.id, kind: 'SYSTEM', body });
-    this.broadcast(roomId, { type: 'message', message });
+    this.broadcast(roomId, { type: 'message', message: this.fresh(message) });
   }
 
   // Start (or reopen) a DM with any member.
@@ -311,8 +319,28 @@ export class ChatHub {
     this.reply(conn, req, {
       type: 'history',
       roomId: req.roomId,
-      messages: this.filterBlocked(conn, messages)
+      messages: await this.decorate(this.filterBlocked(conn, messages), this.viewer(conn))
     });
+  }
+
+  // Who is looking: their id and the people they've blocked.
+  viewer(conn) {
+    return { id: conn.state.user.id, blocked: conn.state.blocked };
+  }
+
+  // Every message the hub sends to one member goes through here: the fields
+  // that differ per viewer (reactions) are added for that viewer. Deleted
+  // messages show none.
+  async decorate(messages, viewer) {
+    const live = messages.filter((m) => !m.deleted).map((m) => m.id);
+    const reactions = await this.store.reactionSummaries(live, viewer);
+    return messages.map((m) => ({ ...m, reactions: reactions.get(m.id) || emptyReactions() }));
+  }
+
+  // A brand-new message looks the same to everyone (nobody has reacted yet),
+  // so one payload goes to the whole room.
+  fresh(message) {
+    return { ...message, reactions: emptyReactions() };
   }
 
   filterBlocked(conn, messages) {
@@ -332,8 +360,7 @@ export class ChatHub {
     const body = typeof req.body === 'string' ? req.body.trim() : '';
     // Photos are uploaded through the website first (stored privately on
     // Pinstripe as "pinstripe:<id>"; only people in the chat can load them).
-    const imageUrl =
-      typeof req.imageUrl === 'string' && /^pinstripe:[A-Za-z0-9_-]+$/.test(req.imageUrl) ? req.imageUrl : null;
+    const imageUrl = typeof req.imageUrl === 'string' && /^pinstripe:[A-Za-z0-9_-]+$/.test(req.imageUrl) ? req.imageUrl : null;
     const location = parseLocation(req.location);
     if (!body && !imageUrl && !location) return this.fail(conn, req, 'empty', 'Message is empty.');
     if (body.length > MAX_BODY) return this.fail(conn, req, 'too_long', `Keep it under ${MAX_BODY} characters.`);
@@ -355,9 +382,10 @@ export class ChatHub {
       replyToId: req.replyToId || null,
       clientId: typeof req.clientId === 'string' ? req.clientId.slice(0, 64) : null
     });
-    this.reply(conn, req, { type: 'sent', clientId: message.clientId, message });
+    const [shown] = await this.decorate([message], this.viewer(conn));
+    this.reply(conn, req, { type: 'sent', clientId: message.clientId, message: shown });
     if (duplicate) return;
-    this.broadcast(req.roomId, { type: 'message', message }, { except: conn });
+    this.broadcast(req.roomId, { type: 'message', message: this.fresh(message) }, { except: conn });
 
     const isAnnouncement = kind === 'ANNOUNCEMENT';
     // The community chat is busy; only announcements there send a push.
@@ -401,6 +429,81 @@ export class ChatHub {
     for (const c of this.rooms.get(req.roomId) || []) {
       if (c !== conn && !c.state.blocked?.has(user.id)) c.send(payload);
     }
+  }
+
+  // A message the member can see: in a chat they can read, not deleted.
+  async reactable(conn, req) {
+    const msg = typeof req.messageId === 'string' ? await this.store.getMessage(req.messageId) : null;
+    const access = msg ? await this.store.getAccess(conn.state.user, msg.roomId) : null;
+    if (msg && !access.canRead) {
+      this.fail(conn, req, 'forbidden', 'Not in this chat.');
+      return null;
+    }
+    if (!msg || msg.deletedAt) {
+      this.fail(conn, req, 'not_found', 'Message not found.');
+      return null;
+    }
+    return { msg, access };
+  }
+
+  // One reaction per member per message; emoji null takes it off.
+  async react(conn, req) {
+    const emoji = req.emoji === null ? null : isSingleEmoji(req.emoji) ? req.emoji : undefined;
+    if (emoji === undefined) return this.fail(conn, req, 'bad_emoji', 'Pick one emoji.');
+    if (this.rateLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
+    const found = await this.reactable(conn, req);
+    if (!found) return;
+    const { msg, access } = found;
+    if (!access.canPost) return this.fail(conn, req, 'forbidden', 'You can’t react in this chat.');
+    const user = conn.state.user;
+    const changed = await this.store.setReaction(msg.id, user.id, emoji);
+    this.reply(conn, req, { type: 'ok' });
+    if (!changed) return;
+    await this.sendReaction(msg, conn);
+    if (emoji) await this.pushReaction(conn, msg, access, emoji);
+  }
+
+  // Everyone in the chat gets the summary as they see it. Nobody hears about
+  // a reaction from someone they've blocked or who has blocked them.
+  async sendReaction(msg, reactorConn) {
+    const reactor = reactorConn.state.user.id;
+    const byViewer = new Map();
+    for (const c of this.rooms.get(msg.roomId) || []) {
+      const id = c.state.user.id;
+      if (c.state.blocked.has(reactor) || reactorConn.state.blocked.has(id)) continue;
+      if (!byViewer.has(id)) byViewer.set(id, { viewer: this.viewer(c), conns: [] });
+      byViewer.get(id).conns.push(c);
+    }
+    for (const { viewer, conns } of byViewer.values()) {
+      const reactions = (await this.store.reactionSummaries([msg.id], viewer)).get(msg.id);
+      for (const c of conns) c.send({ type: 'reaction', roomId: msg.roomId, messageId: msg.id, reactions });
+    }
+  }
+
+  // The author hears about it in DMs and groups (event and community chats
+  // are too busy), unless they're in the chat, muted it, or blocked either way.
+  async pushReaction(conn, msg, access, emoji) {
+    const user = conn.state.user;
+    const kind = access.room.kind;
+    if (!this.sendPush || (kind !== 'DIRECT' && kind !== 'GROUP')) return;
+    if (!msg.userId || msg.userId === user.id || conn.state.blocked.has(msg.userId)) return;
+    const targets = (await this.store.pushTargets(access, user.id, { excludeUserIds: this.onlineUserIds(msg.roomId) })).filter((t) => t.userId === msg.userId);
+    if (!targets.length) return;
+    this.sendPush(targets, {
+      title: displayName(user),
+      body: `reacted ${emoji} to ${quoteForPush(msg)}`,
+      data: { roomId: msg.roomId, messageId: msg.id, url: `mcrgents://chat/${msg.roomId}` },
+      threadId: `room-${msg.roomId}`
+    }).catch((e) => this.log.error('push failed', e));
+  }
+
+  // Who reacted to a message, with what.
+  async reactionsList(conn, req) {
+    if (this.rateLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
+    const found = await this.reactable(conn, req);
+    if (!found) return;
+    const people = await this.store.reactionPeople(found.msg.id, this.viewer(conn));
+    this.reply(conn, req, { type: 'reactions', messageId: found.msg.id, people });
   }
 
   async mute(conn, req) {
@@ -475,7 +578,7 @@ export class ChatHub {
   async onMessageCreated({ roomId, messageId }) {
     const message = await this.store.messageWithSender(messageId);
     if (!message || message.roomId !== roomId) return;
-    this.broadcast(roomId, { type: 'message', message });
+    this.broadcast(roomId, { type: 'message', message: this.fresh(message) });
     this.conns.forEach((c) => c.state.user && c.send({ type: 'rooms_changed' }));
   }
 

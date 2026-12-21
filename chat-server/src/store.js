@@ -65,10 +65,7 @@ export function shapeMessage(row) {
     kind: row.kind,
     body: deleted ? null : row.body,
     imageUrl: deleted ? null : row.imageUrl,
-    location:
-      !deleted && row.kind === 'LOCATION'
-        ? { latitude: row.latitude, longitude: row.longitude, name: row.placeName || null }
-        : null,
+    location: !deleted && row.kind === 'LOCATION' ? { latitude: row.latitude, longitude: row.longitude, name: row.placeName || null } : null,
     replyToId: row.replyToId,
     clientId: row.clientId,
     createdAt: row.createdAt,
@@ -85,6 +82,28 @@ export function shapeMessage(row) {
       : null
   };
 }
+
+// A message's reactions as one viewer sees them.
+export function emptyReactions() {
+  return { counts: [], total: 0, mine: null };
+}
+
+// rows: one message's reactions, oldest first. Counts are by most used, ties
+// going to the emoji reacted first.
+function summariseReactions(rows, viewerId) {
+  const counts = new Map();
+  for (const r of rows) counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1);
+  return {
+    counts: [...counts].map(([emoji, count]) => ({ emoji, count })).sort((a, b) => b.count - a.count),
+    total: rows.length,
+    mine: rows.find((r) => r.userId === viewerId)?.emoji ?? null
+  };
+}
+
+// Reactions a viewer may see: none from people they've blocked ($2, the hub's
+// copy of their blocks) or from people who've blocked them ($3).
+const VISIBLE_REACTION = `NOT (r."userId" = ANY($2::text[]))
+  AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = r."userId" AND b."blockedId" = $3)`;
 
 export function createStore(pool) {
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null;
@@ -126,10 +145,7 @@ export function createStore(pool) {
     },
 
     async communityRoom() {
-      await pool.query(
-        `INSERT INTO "ChatRoom" ("id", "kind") VALUES ($1, 'COMMUNITY') ON CONFLICT ("id") DO NOTHING`,
-        [COMMUNITY_ROOM_ID]
-      );
+      await pool.query(`INSERT INTO "ChatRoom" ("id", "kind") VALUES ($1, 'COMMUNITY') ON CONFLICT ("id") DO NOTHING`, [COMMUNITY_ROOM_ID]);
       return one(`SELECT * FROM "ChatRoom" WHERE "id" = $1`, [COMMUNITY_ROOM_ID]);
     },
 
@@ -366,13 +382,7 @@ export function createStore(pool) {
         kind: r.kind,
         eventId: r.eventId,
         title:
-          r.kind === 'EVENT'
-            ? r.title
-            : r.kind === 'COMMUNITY'
-              ? 'Community'
-              : r.kind === 'GROUP'
-                ? r.groupTitle || 'Group'
-                : shapePerson(r, 'other')?.name,
+          r.kind === 'EVENT' ? r.title : r.kind === 'COMMUNITY' ? 'Community' : r.kind === 'GROUP' ? r.groupTitle || 'Group' : shapePerson(r, 'other')?.name,
         regarding: r.regardingId ? { id: r.regardingId, title: r.regardingTitle, slug: r.regardingSlug } : null,
         photoUrl: r.photoUrl || null,
         closed: r.kind === 'EVENT' ? (eventChatClosesAt(r.startTime, r.endTime) ?? now) < now : false,
@@ -411,8 +421,17 @@ export function createStore(pool) {
          ON CONFLICT ("roomId", "clientId") DO NOTHING
          RETURNING "id"`,
         [
-          newId(), roomId, userId, kind, body ?? null, imageUrl ?? null, replyToId ?? null, clientId ?? null,
-          location?.latitude ?? null, location?.longitude ?? null, location?.name ?? null
+          newId(),
+          roomId,
+          userId,
+          kind,
+          body ?? null,
+          imageUrl ?? null,
+          replyToId ?? null,
+          clientId ?? null,
+          location?.latitude ?? null,
+          location?.longitude ?? null,
+          location?.name ?? null
         ]
       );
       if (inserted) {
@@ -445,6 +464,52 @@ export function createStore(pool) {
       await pool.query(`UPDATE "ChatMessage" SET "deletedAt" = now() WHERE "id" = $1`, [messageId]);
     },
 
+    // One reaction per member per message: a new emoji replaces the old one,
+    // null takes it off. Resolves true when something changed.
+    async setReaction(messageId, userId, emoji) {
+      if (emoji === null) {
+        const { rows } = await pool.query(`DELETE FROM "ChatReaction" WHERE "messageId" = $1 AND "userId" = $2 RETURNING "emoji"`, [messageId, userId]);
+        return rows.length > 0;
+      }
+      const { rows } = await pool.query(
+        `INSERT INTO "ChatReaction" ("messageId", "userId", "emoji") VALUES ($1, $2, $3)
+         ON CONFLICT ("messageId", "userId") DO UPDATE SET "emoji" = EXCLUDED."emoji", "createdAt" = now()
+          WHERE "ChatReaction"."emoji" IS DISTINCT FROM EXCLUDED."emoji"
+         RETURNING "emoji"`,
+        [messageId, userId, emoji]
+      );
+      return rows.length > 0;
+    },
+
+    // messageId -> summary, for every id asked about (empty when none).
+    async reactionSummaries(messageIds, viewer) {
+      const summaries = new Map(messageIds.map((id) => [id, emptyReactions()]));
+      if (!messageIds.length) return summaries;
+      const { rows } = await pool.query(
+        `SELECT r."messageId", r."userId", r."emoji" FROM "ChatReaction" r
+          WHERE r."messageId" = ANY($1::text[]) AND ${VISIBLE_REACTION}
+          ORDER BY r."createdAt", r."userId"`,
+        [messageIds, [...viewer.blocked], viewer.id]
+      );
+      const byMessage = new Map();
+      for (const r of rows) byMessage.set(r.messageId, [...(byMessage.get(r.messageId) || []), r]);
+      for (const [id, list] of byMessage) summaries.set(id, summariseReactions(list, viewer.id));
+      return summaries;
+    },
+
+    // Who reacted with what: the viewer first, then newest first.
+    async reactionPeople(messageId, viewer) {
+      const { rows } = await pool.query(
+        `SELECT r."emoji", r."createdAt", u."id", u."firstName", u."lastName", u."preferredName",
+                u."shareFirstName", u."name", u."instagramHandle", u."avatarUrl"
+           FROM "ChatReaction" r JOIN "User" u ON u."id" = r."userId"
+          WHERE r."messageId" = $1 AND ${VISIBLE_REACTION}
+          ORDER BY (r."userId" = $3) DESC, r."createdAt" DESC, r."userId"`,
+        [messageId, [...viewer.blocked], viewer.id]
+      );
+      return rows.map((u) => ({ user: { id: u.id, name: displayName(u), photoUrl: u.avatarUrl || null }, emoji: u.emoji, at: u.createdAt }));
+    },
+
     async markRead(roomId, userId) {
       await pool.query(
         `INSERT INTO "ChatRoomMember" ("roomId", "userId", "lastReadAt") VALUES ($1, $2, now())
@@ -471,23 +536,15 @@ export function createStore(pool) {
     },
 
     async block(blockerId, blockedId) {
-      await pool.query(
-        `INSERT INTO "UserBlock" ("blockerId", "blockedId") VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [blockerId, blockedId]
-      );
+      await pool.query(`INSERT INTO "UserBlock" ("blockerId", "blockedId") VALUES ($1, $2) ON CONFLICT DO NOTHING`, [blockerId, blockedId]);
     },
 
     async unblock(blockerId, blockedId) {
-      await pool.query(`DELETE FROM "UserBlock" WHERE "blockerId" = $1 AND "blockedId" = $2`, [
-        blockerId,
-        blockedId
-      ]);
+      await pool.query(`DELETE FROM "UserBlock" WHERE "blockerId" = $1 AND "blockedId" = $2`, [blockerId, blockedId]);
     },
 
     async blockedIds(userId) {
-      const { rows } = await pool.query(`SELECT "blockedId" FROM "UserBlock" WHERE "blockerId" = $1`, [
-        userId
-      ]);
+      const { rows } = await pool.query(`SELECT "blockedId" FROM "UserBlock" WHERE "blockerId" = $1`, [userId]);
       return rows.map((r) => r.blockedId);
     },
 
