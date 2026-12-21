@@ -86,9 +86,17 @@ test('reactions: counts by most used, then first reacted; who reacted, viewer fi
   assert.equal(new Date(list.people[2].at).toISOString(), new Date('2026-12-01T10:00:00Z').toISOString());
 });
 
+test('reactions: a plain-text heart counts with the emoji heart', async () => {
+  const { alex, sam, say, messageId } = await eventRoomWithMessage();
+  await say(alex, { type: 'react', messageId, emoji: '❤' });
+  await say(sam, { type: 'react', messageId, emoji: '❤️' });
+  assert.deepEqual(alex.last('reaction').reactions, { counts: [{ emoji: '❤️', count: 2 }], total: 2, mine: '❤️' });
+  assert.equal(await sql(`SELECT count(DISTINCT "emoji") FROM "ChatReaction"`), '1');
+});
+
 test('reactions: anything but one emoji is refused', async () => {
   const { alex, say, messageId } = await dmWithMessage();
-  for (const emoji of ['hello', '❤️❤️', undefined, 7]) {
+  for (const emoji of ['hello', '❤️❤️', undefined, 7, '👍' + '\u0301'.repeat(20), '👍\u{E0068}', '👍\u200D']) {
     await say(alex, { type: 'react', messageId, emoji });
     assert.equal(alex.last('error').code, 'bad_emoji', String(emoji));
   }

@@ -2,7 +2,7 @@
 // server.js plugs real WebSockets in; tests plug in fakes.
 import { verifyChatToken } from './token.js';
 import { COMMUNITY_ROOM_ID, displayName, emptyReactions } from './store.js';
-import { isSingleEmoji } from './emoji.js';
+import { normaliseEmoji } from './emoji.js';
 
 const MAX_BODY = 2000;
 const RATE_WINDOW_MS = 10_000;
@@ -448,8 +448,8 @@ export class ChatHub {
 
   // One reaction per member per message; emoji null takes it off.
   async react(conn, req) {
-    const emoji = req.emoji === null ? null : isSingleEmoji(req.emoji) ? req.emoji : undefined;
-    if (emoji === undefined) return this.fail(conn, req, 'bad_emoji', 'Pick one emoji.');
+    const emoji = req.emoji === null ? null : normaliseEmoji(req.emoji);
+    if (emoji === null && req.emoji !== null) return this.fail(conn, req, 'bad_emoji', 'Pick one emoji.');
     if (this.rateLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
     const found = await this.reactable(conn, req);
     if (!found) return;
