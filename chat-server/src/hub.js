@@ -3,12 +3,19 @@
 import { verifyChatToken } from './token.js';
 import { COMMUNITY_ROOM_ID, displayName, emptyReactions } from './store.js';
 import { normaliseEmoji } from './emoji.js';
+import { firstLink } from './links.js';
 
 const MAX_BODY = 2000;
 const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 12;
 const TYPING_TTL_MS = 4000;
 const PUSH_QUOTE_MAX = 60;
+// Link previews: this many asked of the website at once; later ones wait in
+// line (up to PREVIEW_QUEUE_MAX, beyond which they're dropped).
+const PREVIEWS_AT_ONCE = 4;
+const PREVIEW_QUEUE_MAX = 200;
+// Messages that can carry a link preview (the ones whose words can be edited).
+const PREVIEW_KINDS = new Set(['TEXT', 'IMAGE', 'ANNOUNCEMENT']);
 
 // A message as the push names it: its words, cut short, or what it is.
 function quoteForPush(msg) {
@@ -36,13 +43,19 @@ function receiptSettings(user) {
 }
 
 export class ChatHub {
-  constructor({ store, sendPush, secret, log = console }) {
+  // requestPreview: (url) => Promise<{ id } | null>, the website's link
+  // previews (see previewClient.js). Without it there are no previews.
+  constructor({ store, sendPush, secret, requestPreview = null, log = console }) {
     this.store = store;
     this.sendPush = sendPush;
     this.secret = secret;
+    this.requestPreview = requestPreview;
     this.log = log;
     this.rooms = new Map(); // roomId -> Set<conn>
     this.conns = new Set();
+    this.previewQueue = []; // waiting preview requests
+    this.previewsInFlight = 0;
+    this.previewWaiters = []; // resolved when no preview request is left (tests)
   }
 
   attach(conn) {
@@ -104,6 +117,7 @@ export class ChatHub {
         mute: this.mute,
         delete: this.deleteMessage,
         edit: this.editMessage,
+        remove_preview: this.removePreview,
         report: this.report,
         block: this.block,
         unblock: this.unblock,
@@ -456,6 +470,7 @@ export class ChatHub {
     this.reply(conn, req, { type: 'sent', clientId: message.clientId, message: shown });
     if (duplicate) return;
     await this.broadcastMessage(req.roomId, message, { except: conn });
+    if (PREVIEW_KINDS.has(message.kind)) this.queuePreview(message.id, firstLink(message.body));
 
     const isAnnouncement = kind === 'ANNOUNCEMENT';
     // The community chat is busy; only announcements there send a push.
@@ -663,17 +678,89 @@ export class ChatHub {
       const [shown] = await this.decorate([current], viewer);
       return this.reply(conn, req, { type: 'edited', message: shown });
     }
-    const message = await this.store.editMessage(msg.id, body || null);
-    if (!message) return this.fail(conn, req, 'not_editable', 'You can’t edit that.');
+    // The same first link keeps its preview (not asked for again); a new
+    // link clears the old card and asks for the new one; no link clears it.
+    // A preview the sender removed stays removed.
+    const link = firstLink(body);
+    const keepPreview = link === firstLink(msg.body);
+    const saved = await this.store.editMessage(msg.id, body || null, { keepPreview, seenBody: msg.body });
+    if (!saved) return this.fail(conn, req, 'not_editable', 'You can’t edit that.');
+    const { message, previewCleared, stale } = saved;
     const [shown] = await this.decorate([message], viewer);
     this.reply(conn, req, { type: 'edited', message: shown });
     // Without reactions: everyone keeps the ones they have.
     await this.sendToRoom(msg.roomId, 'edited', message, { except: conn });
+    if (previewCleared) this.sendPreview(msg.roomId, msg.id, user.id, null);
+    if (!msg.previewRemoved && (!keepPreview || stale)) this.queuePreview(msg.id, link);
     // The chat list shows the latest message's words.
     if ((await this.store.latestMessageId(msg.roomId)) === msg.id) {
       const listedTo = await this.store.listedTo(access.room);
       this.conns.forEach((c) => c.state.user && (!listedTo || listedTo.has(c.state.user.id)) && c.send({ type: 'rooms_changed' }));
     }
+  }
+
+  // The sender doesn't want their message's card (Remove preview). Saying it
+  // twice is fine; everyone hears once.
+  async removePreview(conn, req) {
+    const found = await this.reactable(conn, req);
+    if (!found) return;
+    const { msg } = found;
+    if (msg.userId !== conn.state.user.id) return this.fail(conn, req, 'forbidden', 'Not your message.');
+    const changed = await this.store.removePreview(msg.id);
+    this.reply(conn, req, { type: 'ok' });
+    if (changed) this.sendPreview(msg.roomId, msg.id, msg.userId, null);
+  }
+
+  // A message's preview (or null: gone) to everyone in the chat who sees its
+  // sender's messages. The same for every viewer, and no queries, so it
+  // keeps its place in the order.
+  sendPreview(roomId, messageId, senderId, preview) {
+    const payload = { type: 'preview', roomId, messageId, preview };
+    for (const c of this.rooms.get(roomId) || []) {
+      if (senderId && c.state.blocked?.has(senderId)) continue;
+      c.send(payload);
+    }
+  }
+
+  // Asks the website about a message's link, without holding up the send or
+  // edit. The answer is kept only if the message still wants it (see
+  // store.setPreview); errors are logged, never thrown.
+  queuePreview(messageId, url) {
+    if (!this.requestPreview || !url) return;
+    if (this.previewQueue.length >= PREVIEW_QUEUE_MAX) {
+      this.log.warn?.('link preview queue full; skipped one');
+      return;
+    }
+    this.previewQueue.push({ messageId, url });
+    this.pumpPreviews();
+  }
+
+  pumpPreviews() {
+    while (this.previewsInFlight < PREVIEWS_AT_ONCE && this.previewQueue.length) {
+      const { messageId, url } = this.previewQueue.shift();
+      this.previewsInFlight++;
+      Promise.resolve()
+        .then(() => this.fetchPreview(messageId, url))
+        .catch((error) => this.log.error('link preview failed', error?.message || error))
+        .finally(() => {
+          this.previewsInFlight--;
+          this.pumpPreviews();
+          if (!this.previewsInFlight && !this.previewQueue.length) this.previewWaiters.splice(0).forEach((resolve) => resolve());
+        });
+    }
+  }
+
+  async fetchPreview(messageId, url) {
+    const answer = await this.requestPreview(url);
+    if (!answer?.id) return;
+    const saved = await this.store.setPreview(messageId, answer.id, url);
+    if (saved) this.sendPreview(saved.roomId, messageId, saved.senderId, saved.preview);
+  }
+
+  // Resolves once no preview request is waiting or running.
+  previewsSettled() {
+    if (!this.previewsInFlight && !this.previewQueue.length) return Promise.resolve();
+    return new Promise((resolve) => this.previewWaiters.push(resolve));
   }
 
   async report(conn, req) {

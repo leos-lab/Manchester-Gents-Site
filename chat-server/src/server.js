@@ -5,24 +5,27 @@ import { WebSocketServer } from 'ws';
 import { ChatHub } from './hub.js';
 import { createStore } from './store.js';
 import { createPusher } from './push.js';
+import { createPreviewClient, parseWebsiteUrl } from './previewClient.js';
 
-const {
-  DATABASE_URL,
-  CHAT_TOKEN_SECRET,
-  EXPO_ACCESS_TOKEN,
-  PORT = '8080',
-  ALLOWED_ORIGINS = ''
-} = process.env;
+const { DATABASE_URL, CHAT_TOKEN_SECRET, EXPO_ACCESS_TOKEN, PORT = '8080', ALLOWED_ORIGINS = '', WEBSITE_URL, LINK_PREVIEW_SECRET } = process.env;
 
 if (!DATABASE_URL || !CHAT_TOKEN_SECRET) {
   console.error('DATABASE_URL and CHAT_TOKEN_SECRET are required.');
   process.exit(1);
 }
 
+// Link previews come from the website (WEBSITE_URL, with LINK_PREVIEW_SECRET);
+// this server never opens members' links. Off without both, or if
+// WEBSITE_URL isn't https (http only for localhost).
+let requestPreview = null;
+if (!WEBSITE_URL || !LINK_PREVIEW_SECRET) console.log('link previews off: WEBSITE_URL and LINK_PREVIEW_SECRET are not both set');
+else if (!parseWebsiteUrl(WEBSITE_URL)) console.error('link previews off: WEBSITE_URL must be https (http only for localhost)');
+else requestPreview = createPreviewClient({ websiteUrl: WEBSITE_URL, secret: LINK_PREVIEW_SECRET });
+
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
 const store = createStore(pool);
 const sendPush = createPusher({ store, accessToken: EXPO_ACCESS_TOKEN });
-const hub = new ChatHub({ store, sendPush, secret: CHAT_TOKEN_SECRET });
+const hub = new ChatHub({ store, sendPush, secret: CHAT_TOKEN_SECRET, requestPreview });
 const origins = ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
 
 // Membership changes come from a trigger on EventSignup. LISTEN needs a direct

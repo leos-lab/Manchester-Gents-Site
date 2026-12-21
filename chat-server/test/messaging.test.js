@@ -990,3 +990,283 @@ test('read receipts: audience leaves out anyone blocked either way with the view
   await say(alex, { type: 'dm', userId: 'sam' });
   assert.equal(alex.last('joined').audience, 0);
 });
+
+// Link previews. The website is never called: a stub stands in for it, and
+// the previews it names are rows put in LinkPreview here.
+const LP1 = {
+  id: 'lp1',
+  url: 'https://manchestergents.com/events/x',
+  kind: 'night',
+  title: 'Lodge Social: January',
+  description: 'Doors at 7',
+  siteName: 'Manchester Gents',
+  imagePath: '/api/v1/link-preview/lp1/image?v=276a1ac00ba4'
+};
+const LP2 = { id: 'lp2', url: 'https://b.com', kind: 'web', title: 'B', description: null, siteName: null, imagePath: null };
+
+function insertPreviews() {
+  return sql(`INSERT INTO "LinkPreview" ("id","url","kind","title","description","siteName","imageUrl") VALUES
+    ('lp1','https://manchestergents.com/events/x','night','Lodge Social: January','Doors at 7','Manchester Gents','https://example.com/a.jpg'),
+    ('lp2','https://b.com','web','B',NULL,NULL,NULL)`);
+}
+
+// Answers each link with the preview id in `answers` (or none), as the website would.
+function previewStub(answers = { 'https://manchestergents.com/events/x': 'lp1', 'https://b.com': 'lp2' }) {
+  const asked = [];
+  const fn = async (url) => {
+    asked.push(url);
+    return answers[url] ? { id: answers[url], url, kind: 'web', title: 'x', description: null, siteName: null, hasImage: false, imageVersion: null } : null;
+  };
+  fn.asked = asked;
+  return fn;
+}
+
+// Holds every request until the test answers it.
+function heldStub() {
+  const pending = [];
+  const fn = (url) => new Promise((resolve) => pending.push({ url, answer: (id) => resolve(id ? { id, url } : null) }));
+  fn.pending = pending;
+  return fn;
+}
+
+const previews = (c) => c.inbox.filter((m) => m.type === 'preview');
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+// Alex (two phones) and Sam in their DM, with previews from `requestPreview`.
+async function dmWithPreviews(requestPreview = previewStub(), options = {}) {
+  const ctx = await setup({ requestPreview, ...options });
+  await insertPreviews();
+  const alex = await ctx.connect('alex');
+  const alexPhone2 = await ctx.connect('alex');
+  const sam = await ctx.connect('sam');
+  await ctx.say(alex, { type: 'dm', userId: 'sam' });
+  const roomId = alex.last('joined').roomId;
+  await ctx.say(alexPhone2, { type: 'join', roomId });
+  await ctx.say(sam, { type: 'join', roomId });
+  const send = async (clientId, body) => {
+    await ctx.say(alex, { type: 'send', roomId, clientId, body });
+    return alex.last('sent').message.id;
+  };
+  return { ...ctx, alex, alexPhone2, sam, roomId, requestPreview, send, settled: () => ctx.hub.previewsSettled() };
+}
+
+test('link previews: after a send with a link, everyone in the chat gets the preview; join and history carry it', async () => {
+  const { alex, alexPhone2, sam, say, roomId, requestPreview, send, settled } = await dmWithPreviews();
+  const messageId = await send('l1', 'see manchestergents.com/events/x.');
+  assert.equal(alex.last('sent').message.preview, null, 'not there yet when sent');
+  assert.equal(sam.last('message').message.preview, null);
+  await settled();
+
+  assert.deepEqual(requestPreview.asked, ['https://manchestergents.com/events/x']);
+  for (const c of [alex, alexPhone2, sam]) {
+    assert.deepEqual(previews(c), [{ type: 'preview', roomId, messageId, preview: LP1 }]);
+  }
+  await say(sam, { type: 'history', roomId });
+  assert.deepEqual(sam.last('history').messages.find((m) => m.id === messageId).preview, LP1);
+  await say(alex, { type: 'join', roomId });
+  assert.deepEqual(alex.last('joined').messages.find((m) => m.id === messageId).preview, LP1);
+
+  await send('l2', 'no links here');
+  await settled();
+  assert.equal(requestPreview.asked.length, 1, 'nothing asked for a message without a link');
+  await say(alex, { type: 'send', roomId, clientId: 'l1', body: 'see manchestergents.com/events/x.' });
+  await settled();
+  assert.equal(requestPreview.asked.length, 1, 'nor for a retried send that already landed');
+  assert.deepEqual(alex.last('sent').message.preview, LP1, 'which comes back with its preview');
+});
+
+test('link previews: no picture means no imagePath; a preview the website deleted, or a deleted message, shows none', async () => {
+  const { sam, say, roomId, send, settled } = await dmWithPreviews();
+  const b = await send('l1', 'try https://b.com');
+  const x = await send('l2', 'and manchestergents.com/events/x');
+  await settled();
+  assert.deepEqual(sam.last('preview'), { type: 'preview', roomId, messageId: x, preview: LP1 });
+  assert.deepEqual(previews(sam).find((p) => p.messageId === b).preview, LP2);
+
+  await sql(`DELETE FROM "LinkPreview" WHERE "id" = 'lp2'`);
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = now() WHERE "id" = '${x}'`);
+  await say(sam, { type: 'history', roomId });
+  const shown = sam.last('history').messages;
+  assert.equal(shown.find((m) => m.id === b).preview, null);
+  assert.equal(shown.find((m) => m.id === x).preview, null);
+});
+
+test('remove_preview: the sender only; tells everyone once; stays removed through edits', async () => {
+  const { alex, alexPhone2, sam, say, roomId, requestPreview, send, settled } = await dmWithPreviews();
+  const messageId = await send('l1', 'see manchestergents.com/events/x');
+  await settled();
+
+  await say(sam, { type: 'remove_preview', messageId, ref: 'no' });
+  assert.deepEqual(sam.last('error'), { type: 'error', code: 'forbidden', message: 'Not your message.', ref: 'no' });
+  assert.equal(previews(alex).length, 1);
+
+  await say(alex, { type: 'remove_preview', messageId, ref: 'rp' });
+  assert.deepEqual(alex.last('ok'), { type: 'ok', ref: 'rp' });
+  for (const c of [alex, alexPhone2, sam]) assert.deepEqual(c.last('preview'), { type: 'preview', roomId, messageId, preview: null });
+  await say(alex, { type: 'remove_preview', messageId, ref: 'again' });
+  assert.deepEqual(alex.last('ok'), { type: 'ok', ref: 'again' }, 'removing twice is fine');
+  assert.equal(previews(sam).length, 2, 'and tells nobody again');
+  await say(sam, { type: 'history', roomId });
+  assert.equal(sam.last('history').messages.find((m) => m.id === messageId).preview, null);
+
+  await say(alex, { type: 'edit', messageId, body: 'see https://b.com instead' });
+  await settled();
+  assert.equal(requestPreview.asked.length, 1, 'an edit does not bring a removed preview back');
+  assert.equal(sam.last('edited').message.preview, null);
+  assert.equal(previews(sam).length, 2);
+
+  await say(alex, { type: 'remove_preview', messageId: 'nope' });
+  assert.equal(alex.last('error').code, 'not_found');
+  await say(alex, { type: 'delete', messageId });
+  await say(alex, { type: 'remove_preview', messageId });
+  assert.equal(alex.last('error').code, 'not_found');
+});
+
+test('remove_preview: not in a chat you cannot read', async () => {
+  const { connect, say, send, settled } = await dmWithPreviews();
+  const messageId = await send('l1', 'see manchestergents.com/events/x');
+  await settled();
+  const olly = await connect('outsider');
+  await say(olly, { type: 'remove_preview', messageId });
+  assert.equal(olly.last('error').code, 'forbidden');
+  assert.equal(await sql(`SELECT "previewRemoved" FROM "ChatMessage" WHERE "id" = '${messageId}'`), 'false');
+});
+
+test('edits: keeping the link keeps its preview; changing it clears it and asks for the new one; editing it out clears it', async () => {
+  const { alex, sam, say, roomId, requestPreview, send, settled } = await dmWithPreviews();
+  const messageId = await send('l1', 'see manchestergents.com/events/x');
+  await settled();
+  const nulls = () => previews(sam).filter((p) => p.preview === null).length;
+
+  await say(alex, { type: 'edit', messageId, body: 'see manchestergents.com/events/x tonight' });
+  await settled();
+  assert.equal(requestPreview.asked.length, 1, 'the same link is not asked for again');
+  assert.deepEqual(alex.last('edited').message.preview, LP1);
+  assert.deepEqual(sam.last('edited').message.preview, LP1);
+  assert.equal(previews(sam).length, 1);
+
+  await say(alex, { type: 'edit', messageId, body: 'see https://b.com' });
+  assert.equal(sam.last('edited').message.preview, null, 'the old card goes with the old link');
+  await settled();
+  assert.deepEqual(requestPreview.asked, ['https://manchestergents.com/events/x', 'https://b.com']);
+  assert.deepEqual(
+    previews(sam).map((p) => p.preview?.id ?? null),
+    ['lp1', null, 'lp2']
+  );
+
+  await say(alex, { type: 'edit', messageId, body: 'never mind' });
+  await settled();
+  assert.equal(requestPreview.asked.length, 2);
+  assert.equal(nulls(), 2);
+  assert.deepEqual(sam.last('preview'), { type: 'preview', roomId, messageId, preview: null });
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessage" WHERE "id" = '${messageId}' AND "linkPreviewId" IS NULL`), '1');
+
+  await say(alex, { type: 'edit', messageId, body: 'still no link' });
+  await settled();
+  assert.equal(nulls(), 2, 'no preview, nothing to clear');
+});
+
+test('link previews: a website answer of none, or a failure, tells nobody', async () => {
+  const { alex, sam, send, settled } = await dmWithPreviews(previewStub({}));
+  const messageId = await send('l1', 'see manchestergents.com/events/x');
+  await settled();
+  assert.equal(previews(alex).length + previews(sam).length, 0);
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessage" WHERE "id" = '${messageId}' AND "linkPreviewId" IS NULL`), '1');
+
+  const errors = [];
+  const failing = await dmWithPreviews(
+    async () => {
+      throw new Error('website down');
+    },
+    { log: { error: (...a) => errors.push(a.join(' ')) } }
+  );
+  await failing.send('l1', 'see manchestergents.com/events/x');
+  assert.ok(failing.alex.last('sent'), 'the send itself is not held up');
+  await failing.settled();
+  assert.equal(previews(failing.sam).length, 0);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /website down/);
+});
+
+test('link previews: a late answer is dropped if the link changed, the message was deleted or its preview removed', async () => {
+  const held = heldStub();
+  const { alex, sam, say, roomId, send, settled } = await dmWithPreviews(held);
+  const edited = await send('l1', 'see manchestergents.com/events/x');
+  await say(alex, { type: 'edit', messageId: edited, body: 'see https://b.com' });
+  const deleted = await send('l2', 'see manchestergents.com/events/x');
+  await say(alex, { type: 'delete', messageId: deleted });
+  const removed = await send('l3', 'see manchestergents.com/events/x');
+  await say(alex, { type: 'remove_preview', messageId: removed });
+  assert.equal(held.pending.length, 4);
+
+  for (const p of held.pending) p.answer(p.url === 'https://b.com' ? 'lp2' : 'lp1');
+  await settled();
+  assert.deepEqual(
+    previews(sam).map((p) => [p.messageId, p.preview?.id ?? null]),
+    [
+      [removed, null],
+      [edited, 'lp2']
+    ]
+  );
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessage" WHERE "linkPreviewId" IS NOT NULL`), '1');
+  await say(sam, { type: 'history', roomId });
+  assert.deepEqual(sam.last('history').messages.find((m) => m.id === edited).preview, LP2);
+});
+
+test('link previews: nobody who blocked the sender hears of them', async () => {
+  const ctx = await setup({ requestPreview: previewStub() });
+  await insertPreviews();
+  const alex = await ctx.connect('alex');
+  const sam = await ctx.connect('sam');
+  const admin = await ctx.connect('admin');
+  for (const c of [alex, sam, admin]) await ctx.say(c, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  await ctx.say(sam, { type: 'block', userId: 'admin' });
+  await ctx.say(admin, { type: 'send', roomId, clientId: 'e1', body: 'Details: manchestergents.com/events/x' });
+  await ctx.hub.previewsSettled();
+  assert.equal(previews(alex).length, 1);
+  assert.equal(previews(admin).length, 1);
+  assert.equal(previews(sam).length, 0);
+});
+
+test('link previews: at most 4 asked for at once; the rest wait their turn', async () => {
+  const held = heldStub();
+  const { send, settled } = await dmWithPreviews(held);
+  for (let i = 0; i < 7; i++) await send(`q${i}`, `link ${i}: https://b.com/${i}`);
+  assert.equal(held.pending.length, 4);
+  let answered = 0;
+  while (answered < held.pending.length) {
+    held.pending[answered++].answer(null);
+    await tick();
+    assert.ok(held.pending.length - answered <= 4);
+  }
+  await settled();
+  assert.deepEqual(
+    held.pending.map((p) => p.url),
+    [0, 1, 2, 3, 4, 5, 6].map((i) => `https://b.com/${i}`)
+  );
+});
+
+test('link previews: off without a website; messages still send', async () => {
+  const { connect, say, hub } = await setup();
+  const alex = await connect('alex');
+  await say(alex, { type: 'join', eventId: 'ev1' });
+  await say(alex, { type: 'send', roomId: alex.last('joined').roomId, clientId: 'x', body: 'see manchestergents.com/events/x' });
+  assert.equal(alex.last('sent').message.preview, null);
+  await hub.previewsSettled();
+  assert.equal(previews(alex).length, 0);
+});
+
+test('store edit: the preview stays only if the text it saw is still the text being replaced', async () => {
+  const { store, send } = await dmWithPreviews();
+  const messageId = await send('l1', 'see manchestergents.com/events/x');
+  await sql(`UPDATE "ChatMessage" SET "linkPreviewId" = 'lp1' WHERE "id" = '${messageId}'`);
+
+  const kept = await store.editMessage(messageId, 'see manchestergents.com/events/x now', { keepPreview: true, seenBody: 'see manchestergents.com/events/x' });
+  assert.deepEqual([kept.previewCleared, kept.stale], [false, false]);
+  assert.deepEqual(kept.message.preview, LP1);
+
+  const stale = await store.editMessage(messageId, 'see manchestergents.com/events/x later', { keepPreview: true, seenBody: 'something older' });
+  assert.deepEqual([stale.previewCleared, stale.stale], [true, true], 'someone else edited it meanwhile: the card can’t be trusted');
+  assert.equal(stale.message.preview, null);
+});

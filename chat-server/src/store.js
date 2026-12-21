@@ -1,6 +1,7 @@
 // All database access for the chat server. Uses the same Postgres database
 // (and Prisma-created tables) as the Manchester Gents site.
 import { randomBytes } from 'node:crypto';
+import { firstLink, previewImagePath } from './links.js';
 
 export const PAGE_SIZE = 50;
 export const COMMUNITY_ROOM_ID = 'community';
@@ -66,6 +67,29 @@ const REPLY_JOIN = `
   LEFT JOIN "ChatMessage" rt ON rt."id" = m."replyToId" AND rt."roomId" = m."roomId"
   LEFT JOIN "User" ru ON ru."id" = rt."userId"`;
 
+// The message's link preview, joined in as "lp". The row can go (the website
+// deletes old or gone previews; linkPreviewId is then set null).
+const PREVIEW_COLUMNS = `
+  lp."id" AS "lpId", lp."url" AS "lpUrl", lp."kind" AS "lpKind", lp."title" AS "lpTitle", lp."description" AS "lpDescription",
+  lp."siteName" AS "lpSiteName", lp."imageUrl" AS "lpImageUrl"`;
+const PREVIEW_JOIN = `
+  LEFT JOIN "LinkPreview" lp ON lp."id" = m."linkPreviewId"`;
+
+// The card under a message, as every viewer sees it. The picture's own URL
+// stays on the server: clients load it through the website (imagePath).
+function shapePreview(row) {
+  if (!row.lpId) return null;
+  return {
+    id: row.lpId,
+    url: row.lpUrl,
+    kind: row.lpKind,
+    title: row.lpTitle,
+    description: row.lpDescription ?? null,
+    siteName: row.lpSiteName ?? null,
+    imagePath: previewImagePath(row.lpId, row.lpImageUrl)
+  };
+}
+
 const QUOTE_LENGTH = 200;
 const segmenter = new Intl.Segmenter();
 
@@ -107,6 +131,8 @@ export function shapeMessage(row) {
     location: !deleted && row.kind === 'LOCATION' ? { latitude: row.latitude, longitude: row.longitude, name: row.placeName || null } : null,
     replyToId: row.replyToId,
     replyTo: shapeReplyTo(row),
+    // None once the sender removed it, or the message was deleted.
+    preview: deleted || row.previewRemoved ? null : shapePreview(row),
     clientId: row.clientId,
     createdAt: row.createdAt,
     editedAt: row.editedAt,
@@ -483,10 +509,11 @@ export function createStore(pool, { log = console } = {}) {
 
     async history(roomId, before, limit = PAGE_SIZE) {
       const { rows } = await pool.query(
-        `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS}
+        `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS}, ${PREVIEW_COLUMNS}
            FROM "ChatMessage" m
            LEFT JOIN "User" u ON u."id" = m."userId"
            ${REPLY_JOIN}
+           ${PREVIEW_JOIN}
           WHERE m."roomId" = $1 AND ($2::timestamp IS NULL OR m."createdAt" < $2)
           ORDER BY m."createdAt" DESC
           LIMIT $3`,
@@ -521,9 +548,10 @@ export function createStore(pool, { log = console } = {}) {
       }
       // No row = the client retried a send that already landed; return the original.
       const full = await one(
-        `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS} FROM "ChatMessage" m
+        `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS}, ${PREVIEW_COLUMNS} FROM "ChatMessage" m
            LEFT JOIN "User" u ON u."id" = m."userId"
            ${REPLY_JOIN}
+           ${PREVIEW_JOIN}
           WHERE ${inserted ? `m."id" = $1` : `m."roomId" = $1 AND m."clientId" = $2`}`,
         inserted ? [inserted.id] : [roomId, clientId]
       );
@@ -532,9 +560,10 @@ export function createStore(pool, { log = console } = {}) {
 
     async messageWithSender(messageId) {
       const row = await one(
-        `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS} FROM "ChatMessage" m
+        `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS}, ${PREVIEW_COLUMNS} FROM "ChatMessage" m
            LEFT JOIN "User" u ON u."id" = m."userId"
            ${REPLY_JOIN}
+           ${PREVIEW_JOIN}
           WHERE m."id" = $1`,
         [messageId]
       );
@@ -548,20 +577,62 @@ export function createStore(pool, { log = console } = {}) {
     // Saves an edit: the old body goes into ChatMessageEdit and the message
     // takes the new one, in one statement (so one transaction). The row lock
     // makes a second edit at the same moment wait and save this edit's text as
-    // its old body. Resolves the updated message, or null if it is gone or
-    // was deleted meanwhile.
-    async editMessage(messageId, body) {
-      const { rows } = await pool.query(
+    // its old body.
+    // The link preview stays only when keepPreview (the hub found the same
+    // first link in seenBody, the text it read) and seenBody is still the
+    // text being replaced; if another edit got in between, the card can't be
+    // trusted, so it goes (stale: true, and the hub asks again).
+    // Resolves { message, previewCleared, stale }, or null if the message is
+    // gone or was deleted meanwhile.
+    async editMessage(messageId, body, { keepPreview = false, seenBody = null } = {}) {
+      const row = await one(
         `WITH old AS (
-           SELECT "id", "body" FROM "ChatMessage" WHERE "id" = $1 AND "deletedAt" IS NULL FOR UPDATE
+           SELECT "id", "body", "linkPreviewId" FROM "ChatMessage" WHERE "id" = $1 AND "deletedAt" IS NULL FOR UPDATE
          ), saved AS (
            INSERT INTO "ChatMessageEdit" ("id", "messageId", "body") SELECT $3, "id", "body" FROM old
          )
-         UPDATE "ChatMessage" m SET "body" = $2, "editedAt" = now() FROM old WHERE m."id" = old."id"
-         RETURNING m."id"`,
-        [messageId, body, newId()]
+         UPDATE "ChatMessage" m SET "body" = $2, "editedAt" = now(),
+                "linkPreviewId" = CASE WHEN $4::boolean AND old."body" IS NOT DISTINCT FROM $5::text THEN old."linkPreviewId" END
+           FROM old WHERE m."id" = old."id"
+         RETURNING old."linkPreviewId" AS "hadPreview", m."linkPreviewId" AS "nowPreview",
+                   old."body" IS DISTINCT FROM $5::text AS "stale"`,
+        [messageId, body, newId(), keepPreview, seenBody]
       );
-      return rows.length ? this.messageWithSender(messageId) : null;
+      if (!row) return null;
+      const message = await this.messageWithSender(messageId);
+      return message && { message, previewCleared: Boolean(row.hadPreview) && !row.nowPreview, stale: Boolean(row.stale) };
+    },
+
+    // Puts the website's preview on a message, if it's still wanted: the
+    // message is there, not deleted, the sender hasn't removed its preview,
+    // and its first link is still the one asked about (it may have been
+    // edited while the website looked). The UPDATE is conditional on the text
+    // checked, so an edit in between makes it miss and check again. Resolves
+    // { roomId, senderId, preview } when it was set, else null.
+    async setPreview(messageId, previewId, url) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const msg = await one(`SELECT "body", "deletedAt", "previewRemoved", "linkPreviewId" FROM "ChatMessage" WHERE "id" = $1`, [messageId]);
+        if (!msg || msg.deletedAt || msg.previewRemoved || msg.linkPreviewId === previewId || firstLink(msg.body) !== url) return null;
+        const row = await one(
+          `UPDATE "ChatMessage" m SET "linkPreviewId" = lp."id"
+             FROM "LinkPreview" lp
+            WHERE m."id" = $1 AND lp."id" = $2
+              AND m."deletedAt" IS NULL AND NOT m."previewRemoved" AND m."body" IS NOT DISTINCT FROM $3::text
+          RETURNING m."roomId", m."userId", ${PREVIEW_COLUMNS}`,
+          [messageId, previewId, msg.body]
+        );
+        if (row) return { roomId: row.roomId, senderId: row.userId, preview: shapePreview(row) };
+      }
+      return null;
+    },
+
+    // The sender doesn't want the card. Resolves true the first time.
+    async removePreview(messageId) {
+      const { rows } = await pool.query(
+        `UPDATE "ChatMessage" SET "previewRemoved" = true, "linkPreviewId" = NULL WHERE "id" = $1 AND NOT "previewRemoved" RETURNING "id"`,
+        [messageId]
+      );
+      return rows.length > 0;
     },
 
     // The newest message still showing in a chat (what the chat list shows).

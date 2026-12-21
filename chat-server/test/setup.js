@@ -43,11 +43,23 @@ export function fakeConn() {
   return { inbox, send: (m) => inbox.push(m), close() {}, last: (t) => [...inbox].reverse().find((m) => m.type === t) };
 }
 
-export async function setup() {
+// requestPreview: a stand-in for the website's link previews (never the real
+// one). log: replaces the default, which fails the test on any logged error.
+export async function setup({ requestPreview, log } = {}) {
   await seed();
   const pushes = [];
   const store = createStore(pool);
-  const hub = new ChatHub({ store, secret: SECRET, sendPush: async (targets, msg) => pushes.push({ targets, msg }), log: { error: (...a) => { throw new Error(a.join(' ')); } } });
+  const hub = new ChatHub({
+    store,
+    secret: SECRET,
+    sendPush: async (targets, msg) => pushes.push({ targets, msg }),
+    requestPreview,
+    log: log || {
+      error: (...a) => {
+        throw new Error(a.join(' '));
+      }
+    }
+  });
   const connect = async (userId, sv = '7') => {
     const c = fakeConn();
     hub.attach(c);
