@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useIsFocused, useRouter } from 'expo-router';
 import { Alert } from '../../lib/alert';
 import { api } from '../../lib/api';
+import { noteUpdate } from '../../lib/receipts';
 import { useAuth } from '../../context/AuthContext';
 import { useChat } from '../../context/ChatContext';
 import { fitSheet } from '../../navigation';
@@ -55,32 +56,54 @@ export function ReadReceiptsNote() {
   return null;
 }
 
-// The sheet: the sentence, a Read receipts switch (on unless they're
-// already off) and Done. Dragged down, it counts as Done.
+// The sheet: the sentence, a Read receipts switch (the current setting, on
+// by default) and Done. Dragged down, it counts as Done.
+// Until the member touches it, the switch follows the setting (another
+// device may change it while this is open), and Done only marks the note
+// seen: read receipts are sent only when the member changed them here
+// (noteUpdate in src/lib/receipts.js).
 export function ReadReceiptsNoteSheet() {
   const router = useRouter();
   const padding = useSheetPadding(space.xl);
   const { updateUser: updateAuthUser } = useAuth();
   const { user: chatUser, updateUser: updateChatUser } = useChat();
-  const [on, setOn] = useState(chatUser?.readReceipts !== false);
+  const current = chatUser?.readReceipts !== false;
+  const [on, setOn] = useState(current);
   const [busy, setBusy] = useState(false);
+  const touched = useRef(false);
   const onRef = useRef(on);
   onRef.current = on;
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  useEffect(() => {
+    if (!touched.current) setOn(current);
+  }, [current]);
+  const change = (value) => {
+    touched.current = true;
+    setOn(value);
+  };
   const saved = useRef(false); // Done pressed (or the sheet dragged away)
   const mounted = useRef(true);
 
   const save = async () => {
     if (saved.current) return;
     saved.current = true;
-    const readReceipts = onRef.current;
+    const update = noteUpdate({ touched: touched.current, chosen: onRef.current, current: currentRef.current });
     try {
-      const { me } = await api.updateMe({ readReceipts, readReceiptsNoteSeen: true });
+      const { me } = await api.updateMe(update);
       if (me) await updateAuthUser(me);
-      updateChatUser({ readReceipts: typeof me?.readReceipts === 'boolean' ? me.readReceipts : readReceipts, readReceiptsNoteSeen: true });
+      updateChatUser({
+        ...(typeof me?.readReceipts === 'boolean'
+          ? { readReceipts: me.readReceipts }
+          : 'readReceipts' in update
+            ? { readReceipts: update.readReceipts }
+            : null),
+        readReceiptsNoteSeen: true
+      });
     } catch {
       // Closed for now; it comes back next launch. Turning them off didn't
-      // happen, so say so (on, nothing changed).
-      if (!readReceipts) {
+      // happen, so say so (anything else changed nothing).
+      if (update.readReceipts === false) {
         Alert.alert('Couldn’t turn read receipts off', 'They’re still on. You can turn them off in Profile, or we’ll ask again next time you open the app.');
       }
     }
@@ -109,7 +132,7 @@ export function ReadReceiptsNoteSheet() {
         People can now see when you’ve read their messages
       </ThemedText>
       <View style={styles.setting}>
-        <NativeSwitch label="Read receipts" value={on} onValueChange={setOn} disabled={busy} />
+        <NativeSwitch label="Read receipts" value={on} onValueChange={change} disabled={busy} />
         <ThemedText variant="footnote" tone="muted">
           Turn off to stop sharing when you’ve read messages. You won’t see others’ either. You can change this later in Profile.
         </ThemedText>

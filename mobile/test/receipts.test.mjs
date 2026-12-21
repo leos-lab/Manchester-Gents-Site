@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { latestOwnMessage, readAtLabel, readWhen, receiptLine, receiptsApply } from '../src/lib/receipts.js';
+import { latestOwnMessage, noteUpdate, readAtLabel, readWhen, receiptLine, receiptsApply } from '../src/lib/receipts.js';
 
 // Monday 21 December 2026, 10pm (London is on GMT in December).
 const NOW = new Date('2026-12-21T22:00:00Z');
@@ -148,4 +148,29 @@ test('readWhen and readAtLabel (Message info rows)', () => {
   assert.equal(readAtLabel('2026-12-14T08:00:00Z', NOW), '14 Dec, 8am');
   assert.equal(readAtLabel('2025-12-14T08:00:00Z', NOW), '14 Dec 2025, 8am');
   assert.equal(readAtLabel(null, NOW), '');
+});
+
+test('community: audience null still counts readers ("Seen by 3")', () => {
+  const states = [read('a', '2026-12-21T21:40:00Z'), read('b', '2026-12-21T21:41:00Z'), read('c', '2026-12-21T21:42:00Z')];
+  assert.deepEqual(line({ roomKind: 'COMMUNITY', audience: null, readStates: states }), { text: 'Seen by 3', readers: 3 });
+});
+
+test('a read with no time (hidden) is never counted', () => {
+  assert.deepEqual(line({ readStates: [read('sam', null)] }), { text: 'Sent', readers: 0 });
+  const states = [read('sam', null), read('olly', '2026-12-21T21:45:00Z')];
+  assert.deepEqual(line({ roomKind: 'GROUP', audience: 2, readStates: states }), { text: 'Read by 1', readers: 1 });
+});
+
+test('noteUpdate: the note sends read receipts only when the member changed the switch', () => {
+  // Untouched: only the note, so a choice made on another device stands.
+  assert.deepEqual(noteUpdate({ touched: false, chosen: true, current: false }), { readReceiptsNoteSeen: true });
+  assert.deepEqual(noteUpdate({ touched: false, chosen: true, current: true }), { readReceiptsNoteSeen: true });
+  // Touched, and different from the latest known setting.
+  assert.deepEqual(noteUpdate({ touched: true, chosen: false, current: true }), { readReceipts: false, readReceiptsNoteSeen: true });
+  // Touched, but already what the server has (switched back, or the same
+  // choice made elsewhere): nothing to change.
+  assert.deepEqual(noteUpdate({ touched: true, chosen: true, current: true }), { readReceiptsNoteSeen: true });
+  assert.deepEqual(noteUpdate({ touched: true, chosen: false, current: false }), { readReceiptsNoteSeen: true });
+  // No known setting: a touched switch is sent.
+  assert.deepEqual(noteUpdate({ touched: true, chosen: false, current: undefined }), { readReceipts: false, readReceiptsNoteSeen: true });
 });

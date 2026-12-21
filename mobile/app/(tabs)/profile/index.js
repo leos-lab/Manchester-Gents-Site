@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { REFERENCE_PHOTO_TEXT } from '../../../src/lib/copy';
 import { Linking, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../../../src/lib/alert';
@@ -66,12 +66,18 @@ function ProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [emailNews, setEmailNews] = useState(user?.emailNews !== false);
   const [savingEmail, setSavingEmail] = useState(false);
+  // The latest saved settings, for putting a switch back after a failed
+  // save (a change that arrived meanwhile wins over the value before).
+  const emailNewsSaved = useRef(user?.emailNews !== false);
+  emailNewsSaved.current = user?.emailNews !== false;
   // Read receipts: the chat server's copy when connected (it follows a
   // change made on another device), else the profile's.
   const { user: chatUser, updateUser: updateChatUser } = useChat();
   const receiptsSetting = typeof chatUser?.readReceipts === 'boolean' ? chatUser.readReceipts : user?.readReceipts !== false;
   const [readReceipts, setReadReceipts] = useState(receiptsSetting);
   const [savingReceipts, setSavingReceipts] = useState(false);
+  const receiptsSaved = useRef(receiptsSetting);
+  receiptsSaved.current = receiptsSetting;
 
   useEffect(() => {
     if (typeof user?.emailNews === 'boolean') setEmailNews(user.emailNews);
@@ -183,7 +189,7 @@ function ProfileScreen() {
       const { me } = await api.updateMe({ emailNews: value });
       await updateUser(me);
     } catch (e) {
-      setEmailNews(!value);
+      setEmailNews(emailNewsSaved.current);
       Alert.alert('Couldn’t change your emails', e.message);
     } finally {
       setSavingEmail(false);
@@ -199,7 +205,7 @@ function ProfileScreen() {
       await updateUser(me);
       updateChatUser({ readReceipts: typeof me?.readReceipts === 'boolean' ? me.readReceipts : value });
     } catch (e) {
-      setReadReceipts(!value);
+      setReadReceipts(receiptsSaved.current);
       Alert.alert('Couldn’t change read receipts', e.message);
     } finally {
       setSavingReceipts(false);

@@ -102,3 +102,13 @@ export function receiptLine({ message, roomKind, readStates, audience, myId, rea
   if (roomKind === 'COMMUNITY') return n ? { text: `Seen by ${n}`, readers: n } : { text: 'Sent', readers: 0 };
   return null;
 }
+
+// What the one-time note's Done sends (PATCH /api/v1/me). The note is always
+// marked seen; read receipts only if the member changed the switch and it
+// now differs from the latest known setting (`current`, which follows `me`),
+// so a choice made on another device while the note was open stands.
+export function noteUpdate({ touched, chosen, current }) {
+  const update = { readReceiptsNoteSeen: true };
+  if (touched && typeof chosen === 'boolean' && chosen !== current) return { readReceipts: chosen, ...update };
+  return update;
+}

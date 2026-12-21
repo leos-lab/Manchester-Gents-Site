@@ -106,18 +106,14 @@ export function ChatProvider({ children }) {
     };
   }, [token, chatUrl, refreshRooms]);
 
-  // Receipt settings just saved here (PATCH /api/v1/me): applied at once, as
-  // the `me` event that follows would (open chats drop or re-fetch their read
-  // states). The server's own `me` then changes nothing.
+  // Receipt settings just saved here (PATCH /api/v1/me): shown at once
+  // (receipt lines hide or show by `user.readReceipts`). The client itself
+  // is left to the server's `me` event that follows: only then does the
+  // chat server see the new setting, so only then does switching back on
+  // re-join open chats for their read states (a re-join straight after the
+  // save could still get none, and the `me` wouldn't re-join again).
   const updateUser = useCallback((settings) => {
-    const c = clientRef.current;
-    if (!settings) return;
-    if (c) {
-      c.applyMe(settings);
-      c.emit('me', { type: 'me', user: settings });
-    } else {
-      setUser((u) => (u ? { ...u, ...settings } : u));
-    }
+    if (settings) setUser((u) => (u ? { ...u, ...settings } : u));
   }, []);
 
   const unreadTotal = rooms.reduce((sum, r) => sum + (r.muted ? 0 : r.unread || 0), 0);

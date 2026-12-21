@@ -332,6 +332,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         client
           .request('join', { roomId })
           .then((reply) => {
+            if (reply.roomId !== roomId) return;
             setReadStates(reply.readStates || []);
             setRoom((r) => (r && r.roomId === reply.roomId ? { ...r, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : r));
           })
