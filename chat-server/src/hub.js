@@ -164,7 +164,7 @@ export class ChatHub {
     const [messages, readStates, audience, readReceiptsFrom] = await Promise.all([
       this.store.history(roomId),
       this.store.readStates(roomId, viewer),
-      this.store.receiptAudience(access),
+      this.store.receiptAudience(access, viewer.id),
       this.store.readReceiptsFrom()
     ]);
     this.reply(conn, req, {

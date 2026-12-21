@@ -154,13 +154,14 @@ function countedRead(from, readAt = 'm."lastReadAt"') {
   return `(u."readReceipts" AND ${readAt} >= GREATEST(${launch}, COALESCE(u."readReceiptsOnAt", ${launch})))`;
 }
 
-// Could member u read chat r? The same rule as getAccess: a DM's or group's
-// members, everyone going to an event (while its chat is on) plus the site's
-// admins, every member for the community chat.
-const CAN_READ = `CASE r."kind"
-    WHEN 'EVENT' THEN u."role" = 'ADMIN' OR EXISTS (
-      SELECT 1 FROM "EventSignup" s JOIN "Event" e ON e."id" = s."eventId"
-       WHERE s."eventId" = r."eventId" AND s."userId" = u."id" AND s."status" = 'CONFIRMED' AND e."chatEnabled")
+// Is member u one of the people receipts are about in chat r? A DM's or
+// group's members, every member for the community chat, and for an event
+// chat the night's attendees (everyone going, as the member list and pushes
+// count them): site admins who can read an event chat but aren't going are
+// left out, as readers and as "not yet".
+const IN_RECEIPTS = `CASE r."kind"
+    WHEN 'EVENT' THEN EXISTS (
+      SELECT 1 FROM "EventSignup" s WHERE s."eventId" = r."eventId" AND s."userId" = u."id" AND s."status" = 'CONFIRMED')
     WHEN 'COMMUNITY' THEN NOT u."isPlaceholder"
     ELSE EXISTS (SELECT 1 FROM "ChatRoomMember" cm WHERE cm."roomId" = r."id" AND cm."userId" = u."id")
   END`;
@@ -635,7 +636,7 @@ export function createStore(pool) {
     },
 
     // Resolves { at, counted }: the new read position (ISO) and whether it
-    // counts for read receipts (see countedRead).
+    // counts for read receipts (see countedRead and IN_RECEIPTS).
     async markRead(roomId, userId) {
       const from = await this.readReceiptsFrom();
       const row = await one(
@@ -644,7 +645,8 @@ export function createStore(pool) {
            ON CONFLICT ("roomId", "userId") DO UPDATE SET "lastReadAt" = now()
            RETURNING "userId", "lastReadAt"
          )
-         SELECT m."lastReadAt" AS "at", ${countedRead('$3')} AS "counted" FROM m JOIN "User" u ON u."id" = m."userId"`,
+         SELECT m."lastReadAt" AS "at", ${countedRead('$3')} AND ${IN_RECEIPTS} AS "counted"
+           FROM m JOIN "User" u ON u."id" = m."userId" JOIN "ChatRoom" r ON r."id" = $1`,
         [roomId, userId, from]
       );
       return { at: new Date(row.at).toISOString(), counted: Boolean(row.counted) };
@@ -667,9 +669,9 @@ export function createStore(pool) {
     },
 
     // Where everyone else in a chat has read up to, as this viewer may see it:
-    // only reads that count (see countedRead), only people who can still read
-    // the chat, nobody blocked either way, newest first. Nothing at all for a
-    // viewer with receipts off.
+    // only reads that count (see countedRead), only people receipts are
+    // about (IN_RECEIPTS), nobody blocked either way, newest first. Nothing
+    // at all for a viewer with receipts off.
     async readStates(roomId, viewer) {
       if (viewer.readReceipts === false) return [];
       const from = await this.readReceiptsFrom();
@@ -680,7 +682,7 @@ export function createStore(pool) {
            JOIN "User" u ON u."id" = m."userId"
           WHERE m."roomId" = $1 AND m."userId" <> $2 AND m."lastReadAt" IS NOT NULL
             AND ${countedRead('$3')}
-            AND ${CAN_READ}
+            AND ${IN_RECEIPTS}
             AND NOT (m."userId" = ANY($4::text[]))
             AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = m."userId" AND b."blockedId" = $2)
           ORDER BY m."lastReadAt" DESC, u."id"`,
@@ -691,12 +693,12 @@ export function createStore(pool) {
 
     // One member's read position in each of these chats, as others see it:
     // at is null when it doesn't count (receipts off, or not read since they
-    // switched them on) or they can no longer read the chat.
+    // switched them on) or receipts are no longer about them there.
     async memberReadStates(userId, roomIds) {
       if (!roomIds.length) return [];
       const from = await this.readReceiptsFrom();
       const { rows } = await pool.query(
-        `SELECT m."roomId", CASE WHEN ${countedRead('$3')} AND ${CAN_READ} THEN m."lastReadAt" END AS "at"
+        `SELECT m."roomId", CASE WHEN ${countedRead('$3')} AND ${IN_RECEIPTS} THEN m."lastReadAt" END AS "at"
            FROM "ChatRoomMember" m
            JOIN "ChatRoom" r ON r."id" = m."roomId"
            JOIN "User" u ON u."id" = m."userId"
@@ -706,23 +708,25 @@ export function createStore(pool) {
       return rows.map((r) => ({ roomId: r.roomId, at: r.at ? new Date(r.at).toISOString() : null }));
     },
 
-    // How many people could read the chat, the sender aside: 1 in a DM, the
-    // other members of a group, or everyone else who can read an event chat.
-    // null for the community chat (not shown).
-    async receiptAudience(access) {
+    // How many people a sender's message could be read by: 1 in a DM, the
+    // other members of a group, everyone else going to an event (an admin
+    // sender who isn't going leaves the count as it is). null for the
+    // community chat (not shown).
+    async receiptAudience(access, senderId) {
       const { kind, id } = access.room;
       if (kind === 'COMMUNITY') return null;
       if (kind === 'DIRECT') return 1;
-      const row = await one(`SELECT count(*)::int AS "n" FROM "User" u JOIN "ChatRoom" r ON r."id" = $1 WHERE ${CAN_READ}`, [id]);
-      return Math.max(0, row.n - 1);
+      const row = await one(`SELECT count(*)::int AS "n" FROM "User" u JOIN "ChatRoom" r ON r."id" = $1 WHERE ${IN_RECEIPTS} AND u."id" <> $2`, [id, senderId]);
+      return row.n;
     },
 
-    // Who could read the chat but isn't in excludeIds (the sender and those
-    // who've read), leaving out anyone blocked either way with the viewer.
+    // Who receipts are about in the chat (IN_RECEIPTS) but isn't in
+    // excludeIds (the sender and those who've read), leaving out anyone
+    // blocked either way with the viewer.
     async notYetRead(roomId, viewer, excludeIds) {
       const { rows } = await pool.query(
         `SELECT ${PERSON_COLUMNS} FROM "User" u JOIN "ChatRoom" r ON r."id" = $1
-          WHERE ${CAN_READ}
+          WHERE ${IN_RECEIPTS}
             AND NOT (u."id" = ANY($2::text[]))
             AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = u."id" AND b."blockedId" = $3)
           ORDER BY u."firstName", u."id"`,

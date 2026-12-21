@@ -722,7 +722,10 @@ test('read receipts: none between members who have blocked each other, either wa
     ['alex', 'sam'],
     ['sam', 'alex']
   ]) {
-    const { hub, alex, sam, admin, say, roomId } = await eventRoomWithMessage();
+    const { hub, alex, sam, admin, say, roomId, connect } = await eventRoomWithMessage();
+    await sql(`INSERT INTO "EventSignup" ("id","userId","eventId") VALUES ('s3','outsider','ev1')`);
+    const olly = await connect('outsider');
+    await say(olly, { type: 'join', roomId });
     const conns = { alex, sam };
     await say(conns[blocker], { type: 'block', userId: blocked });
     for (const c of [alex, sam, admin]) c.inbox.length = 0;
@@ -737,15 +740,15 @@ test('read receipts: none between members who have blocked each other, either wa
     await say(alex, { type: 'read', roomId });
     assert.deepEqual(readStatesOf(sam), [], `${blocker} blocked ${blocked}: sam hears nothing of alex`);
 
-    await say(admin, { type: 'read', roomId });
+    await say(olly, { type: 'read', roomId });
     for (const c of [alex, sam]) await say(c, { type: 'join', roomId });
     assert.deepEqual(
       alex.last('joined').readStates.map((s) => s.userId),
-      ['admin']
+      ['outsider']
     );
     assert.deepEqual(
       sam.last('joined').readStates.map((s) => s.userId),
-      ['admin']
+      ['outsider']
     );
 
     // Nor when he switches receipts on or off.
@@ -762,16 +765,19 @@ test('read receipts: none between members who have blocked each other, either wa
 });
 
 test('read receipts: who could read the chat, the sender aside', async () => {
-  const { say, alex, sam } = await dmWithAlexMessage();
+  const { say, connect, alex, sam } = await dmWithAlexMessage();
   assert.equal(alex.last('joined').audience, 1);
   assert.equal(sam.last('joined').audience, 1);
 
-  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
-  // Alex and Sam are going; the admin can read every event chat.
-  assert.equal(alex.last('joined').audience, 2);
+  const admin = await connect('admin');
+  for (const c of [alex, sam, admin]) await say(c, { type: 'join', eventId: 'ev1' });
+  // Alex and Sam are going. The admin can read every event chat but isn't
+  // going, so receipts aren't about him: his own messages count both.
+  assert.equal(alex.last('joined').audience, 1);
+  assert.equal(admin.last('joined').audience, 2);
   await sql(`UPDATE "EventSignup" SET "status" = 'CANCELLED' WHERE "userId" = 'sam'`);
   await say(alex, { type: 'join', eventId: 'ev1' });
-  assert.equal(alex.last('joined').audience, 1);
+  assert.equal(alex.last('joined').audience, 0);
 
   await say(alex, { type: 'create_group', title: 'Pre-drinks', userIds: ['sam', 'outsider'] });
   assert.equal(alex.last('joined').audience, 2);
@@ -799,23 +805,27 @@ test('message info: who read your message and when, who hasn’t yet, and the re
     [{ id: 'sam', name: 'Sam', photoUrl: null }]
   );
   assert.ok(info.readBy[0].at);
-  assert.deepEqual(
-    info.notYet.map((r) => r.user.id),
-    ['admin', 'outsider']
-  );
-  assert.deepEqual(info.notYet[1], { user: { id: 'outsider', name: 'Olly', photoUrl: null } });
+  assert.deepEqual(info.notYet, [{ user: { id: 'outsider', name: 'Olly', photoUrl: null } }], 'the admin isn’t going, so isn’t listed');
   assert.deepEqual(
     info.reactions.map((p) => [p.user.id, p.emoji]),
     [['sam', '🥃']]
   );
 
   // A read from before the message doesn't count for it.
-  await say(admin, { type: 'read', roomId });
-  await setRead('admin', '2026-12-02 12:00');
+  await say(olly, { type: 'read', roomId });
+  await setRead('outsider', '2026-12-02 12:00');
   await say(alex, { type: 'message_info', messageId });
   assert.deepEqual(
     alex.last('message_info').notYet.map((r) => r.user.id),
-    ['admin', 'outsider']
+    ['outsider']
+  );
+
+  // The admin reading it changes nothing.
+  await say(admin, { type: 'read', roomId });
+  await say(alex, { type: 'message_info', messageId });
+  assert.deepEqual(
+    alex.last('message_info').readBy.map((r) => r.user.id),
+    ['sam']
   );
 
   // Someone with receipts off is never in "read by", but can be in "not yet".
@@ -824,7 +834,7 @@ test('message info: who read your message and when, who hasn’t yet, and the re
   assert.deepEqual(alex.last('message_info').readBy, []);
   assert.deepEqual(
     alex.last('message_info').notYet.map((r) => r.user.id),
-    ['admin', 'outsider', 'sam']
+    ['outsider', 'sam']
   );
 
   // Blocked either way: in neither list.
@@ -832,14 +842,13 @@ test('message info: who read your message and when, who hasn’t yet, and the re
   await say(alex, { type: 'message_info', messageId });
   assert.deepEqual(
     alex.last('message_info').notYet.map((r) => r.user.id),
-    ['admin', 'sam']
-  );
-  await say(alex, { type: 'block', userId: 'admin' });
-  await say(alex, { type: 'message_info', messageId });
-  assert.deepEqual(
-    alex.last('message_info').notYet.map((r) => r.user.id),
     ['sam']
   );
+  await sql(`UPDATE "User" SET "readReceipts" = true WHERE "id" = 'sam'`);
+  await say(alex, { type: 'block', userId: 'sam' });
+  await say(alex, { type: 'message_info', messageId });
+  assert.deepEqual(alex.last('message_info').readBy, []);
+  assert.deepEqual(alex.last('message_info').notYet, []);
 
   // Only for your own messages.
   await say(sam, { type: 'message_info', messageId });
@@ -883,4 +892,35 @@ test('message info: in the community chat there is no "not yet" list; before the
   await say(alex, { type: 'message_info', messageId });
   assert.deepEqual(alex.last('message_info').readBy, []);
   assert.equal(alex.last('message_info').notYet, null);
+});
+
+test('read receipts in event chats are about the night’s attendees: an admin reading changes no count', async () => {
+  const { alex, sam, admin, say, roomId } = await eventRoomWithMessage();
+  await say(alex, { type: 'send', roomId, clientId: 'a1', body: 'See you there' });
+  const messageId = alex.last('sent').message.id;
+  for (const c of [alex, sam]) c.inbox.length = 0;
+
+  await say(admin, { type: 'read', roomId });
+  assert.deepEqual(readStatesOf(alex), [], 'no read_state for the admin');
+  assert.deepEqual(readStatesOf(sam), []);
+  await say(alex, { type: 'join', roomId });
+  assert.deepEqual(alex.last('joined').readStates, []);
+  assert.equal(alex.last('joined').audience, 1, 'everyone = Sam');
+
+  await say(sam, { type: 'read', roomId });
+  assert.deepEqual(
+    readStatesOf(alex).map((s) => s.userId),
+    ['sam']
+  );
+  assert.deepEqual(
+    readStatesOf(admin).map((s) => s.userId),
+    ['sam'],
+    'an admin viewing still sees the attendees’ receipts'
+  );
+  await say(alex, { type: 'message_info', messageId });
+  assert.deepEqual(
+    alex.last('message_info').readBy.map((r) => r.user.id),
+    ['sam']
+  );
+  assert.deepEqual(alex.last('message_info').notYet, [], 'read by everyone');
 });
