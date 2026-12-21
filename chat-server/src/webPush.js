@@ -2,6 +2,7 @@
 // Only this server holds the VAPID private key: the website hands its own
 // browser sends over as `web_push` notices (see parseWebPushNotice).
 import { getVapidHeaders, sendNotification } from 'web-push';
+import { isPushServiceEndpoint } from './pushServices.js';
 
 const TTL = 24 * 3600; // a browser that's off for a day doesn't need old news
 const CONCURRENCY = 10; // a big announcement mustn't open hundreds of sockets at once
@@ -26,24 +27,9 @@ export function sitePath(path) {
   return path;
 }
 
-// The browsers' own push services. This server posts to the endpoint, which
-// a member's browser supplied, so nothing else is ever sent to (a member's own
-// server, an address on the home network). The website refuses the same list
-// when a browser subscribes (lib/webPushRules.js).
-const PUSH_SERVICE_HOSTS = ['fcm.googleapis.com', 'android.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com', 'push.apple.com'];
-
-export function isPushServiceEndpoint(endpoint) {
-  if (typeof endpoint !== 'string' || endpoint.length > 1024) return false;
-  let url;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== 'https:' || url.port || url.username || url.password) return false;
-  const host = url.hostname.toLowerCase();
-  return PUSH_SERVICE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
-}
+// Which endpoints this server will post to: src/pushServices.js (no
+// dependencies, so the website's tests can check it against its own list).
+export { isPushServiceEndpoint };
 
 // The host only: an endpoint is a capability URL, so it's never logged whole.
 function hostOf(endpoint) {

@@ -140,10 +140,10 @@ test('the website and the chat server allow the same push services', async () =>
     return JSON.parse(match[1].replace(/'/g, '"'));
   };
   const website = hostsIn('../lib/webPushRules.js');
-  assert.deepEqual(hostsIn('../chat-server/src/webPush.js'), website);
+  assert.deepEqual(hostsIn('../chat-server/src/pushServices.js'), website);
   assert.ok(website.length > 0);
 
-  const server = await import('../chat-server/src/webPush.js');
+  const server = await import('../chat-server/src/pushServices.js');
   for (const endpoint of [
     ...website.map((host) => `https://${host}/x`),
     ...website.map((host) => `https://edge.${host}/x`),

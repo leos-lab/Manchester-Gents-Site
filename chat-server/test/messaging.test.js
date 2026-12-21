@@ -1468,8 +1468,55 @@ test(
       assert.ok((await off(`SELECT ${epoch('"editedAt"')} FROM "ChatMessageEdit" WHERE "messageId" = '${message.id}'`)) < 120, 'edit editedAt');
       assert.ok((await off(`SELECT ${epoch('"createdAt"')} FROM "ChatReaction" WHERE "messageId" = '${message.id}'`)) < 120, 'reaction createdAt');
       assert.ok((await off(`SELECT ${epoch('"lastMessageAt"')} FROM "ChatRoom" WHERE "id" = '${room.id}'`)) < 120, 'room lastMessageAt');
+      // Memberships: their createdAt is the "since" unread counts compare with messages.
+      assert.ok(
+        (await off(`SELECT ${epoch('"createdAt"')} FROM "ChatRoomMember" WHERE "roomId" = '${room.id}' AND "userId" = 'alex'`)) < 120,
+        'DM member createdAt'
+      );
+      const group = await store.createGroup({ creatorId: 'alex', title: 'Pre-drinks', userIds: ['sam'] });
+      assert.ok((await off(`SELECT ${epoch('max("createdAt")')} FROM "ChatRoomMember" WHERE "roomId" = '${group.id}'`)) < 120, 'group member createdAt');
+      assert.ok((await off(`SELECT ${epoch('min("createdAt")')} FROM "ChatRoomMember" WHERE "roomId" = '${group.id}'`)) < 120, 'group member createdAt');
+      await store.communityRoom();
+      await store.setMuted('community', 'sam', true);
+      assert.ok(
+        (await off(`SELECT ${epoch('"createdAt"')} FROM "ChatRoomMember" WHERE "roomId" = 'community' AND "userId" = 'sam'`)) < 120,
+        'mute row createdAt'
+      );
     } finally {
       await tzPool.end();
     }
   }
 );
+
+test('reactions: one failed lookup doesn’t stop the reactions queued behind it', async () => {
+  const errors = [];
+  const { connect, say, store } = await setup({ log: { error: (...a) => errors.push(a.join(' ')) } });
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  await say(alex, { type: 'dm', userId: 'sam' });
+  const roomId = alex.last('joined').roomId;
+  await say(sam, { type: 'join', roomId });
+  await say(sam, { type: 'send', roomId, clientId: 'q1', body: 'Evening' });
+  const messageId = sam.last('sent').message.id;
+
+  const real = store.reactionRows.bind(store);
+  let calls = 0;
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  store.reactionRows = async (...args) => {
+    calls += 1;
+    if (calls === 1) {
+      await held;
+      throw new Error('lookup failed');
+    }
+    return real(...args);
+  };
+  const first = say(alex, { type: 'react', messageId, emoji: '🥃' });
+  await new Promise((r) => setTimeout(r, 50));
+  const second = say(sam, { type: 'react', messageId, emoji: '❤️' });
+  await new Promise((r) => setTimeout(r, 50));
+  release();
+  await Promise.all([first, second]);
+  assert.equal(alex.last('reaction')?.reactions.total, 2, 'the second reaction still reaches everyone');
+  assert.equal(errors.length, 1, 'the failure is logged once');
+});

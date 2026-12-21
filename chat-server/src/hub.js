@@ -619,10 +619,11 @@ export class ChatHub {
   // a reaction from someone they've blocked or who has blocked them. One
   // lookup of the message's reactions, then each viewer's summary is worked
   // out here and the sends are synchronous. A message's reaction sends run one
-  // after another, so the newest summary always arrives last.
+  // after another, so the newest summary always arrives last. One that fails
+  // is logged by its own request (handle) and doesn't stop the next.
   sendReaction(msg, reactorConn) {
     const previous = this.reactionSends.get(msg.id) || Promise.resolve();
-    const next = previous.then(() => this.sendReactionNow(msg, reactorConn));
+    const next = previous.catch(() => {}).then(() => this.sendReactionNow(msg, reactorConn));
     this.reactionSends.set(msg.id, next);
     const forget = () => this.reactionSends.get(msg.id) === next && this.reactionSends.delete(msg.id);
     next.then(forget, forget);

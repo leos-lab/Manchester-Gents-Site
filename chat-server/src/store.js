@@ -293,8 +293,8 @@ export function createStore(pool, { log = console } = {}) {
     // Adds members (skipping placeholders and existing ones); returns who was added.
     async addGroupMembers(roomId, userIds) {
       const { rows } = await pool.query(
-        `INSERT INTO "ChatRoomMember" ("roomId", "userId")
-         SELECT $1, u."id" FROM "User" u WHERE u."id" = ANY($2::text[]) AND NOT u."isPlaceholder"
+        `INSERT INTO "ChatRoomMember" ("roomId", "userId", "createdAt")
+         SELECT $1, u."id", ${NOW} FROM "User" u WHERE u."id" = ANY($2::text[]) AND NOT u."isPlaceholder"
          ON CONFLICT DO NOTHING
          RETURNING "userId"`,
         [roomId, [...new Set(userIds)]]
@@ -352,7 +352,7 @@ export function createStore(pool, { log = console } = {}) {
       );
       const room = await one(`SELECT * FROM "ChatRoom" WHERE "directKey" = $1`, [key]);
       await pool.query(
-        `INSERT INTO "ChatRoomMember" ("roomId", "userId") VALUES ($1, $2), ($1, $3)
+        `INSERT INTO "ChatRoomMember" ("roomId", "userId", "createdAt") VALUES ($1, $2, ${NOW}), ($1, $3, ${NOW})
          ON CONFLICT DO NOTHING`,
         [room.id, userA, userB]
       );
@@ -860,7 +860,7 @@ export function createStore(pool, { log = console } = {}) {
 
     async setMuted(roomId, userId, muted) {
       await pool.query(
-        `INSERT INTO "ChatRoomMember" ("roomId", "userId", "muted") VALUES ($1, $2, $3)
+        `INSERT INTO "ChatRoomMember" ("roomId", "userId", "muted", "createdAt") VALUES ($1, $2, $3, ${NOW})
          ON CONFLICT ("roomId", "userId") DO UPDATE SET "muted" = $3`,
         [roomId, userId, Boolean(muted)]
       );
