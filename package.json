@@ -12,6 +12,7 @@
     "prisma:migrate": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "prisma:seed": "node prisma/seed.js",
+    "emoji:data": "node scripts/emoji-data.mjs",
     "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"test/**/*.test.mjs\"",
     "test:e2e": "node --test --test-concurrency=1 e2e/*.e2e.test.mjs",
     "test:e2e:setup": "node e2e/setup.mjs",
@@ -31,6 +32,7 @@
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.0",
     "date-fns": "^3.2.0",
+    "emoji-picker-element": "^1.30.2",
     "next": "^15.5.29",
     "next-auth": "^4.24.15",
     "next-themes": "^0.4.6",
@@ -44,6 +46,7 @@
     "zod": "^3.22.4"
   },
   "devDependencies": {
+    "emoji-picker-element-data": "^1.9.0",
     "eslint": "8.56.0",
     "eslint-config-next": "^15.5.29",
     "prisma": "^6.19.3",
