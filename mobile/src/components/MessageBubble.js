@@ -35,6 +35,7 @@ import { canReplyTo, quoteLabel } from '../lib/replies';
 //               message a reply quotes
 //   highlighted just jumped to from a quote (a gold wash that fades): a
 //               number that goes up with each jump, 0 for none
+//   footer      shown under the time (your latest message's read receipt)
 // A reply shows its quote at the top of the bubble; an edited message says
 // "Edited" before its time.
 // The handlers take the message back, so one set serves the whole list and
@@ -50,6 +51,7 @@ function MessageBubbleBase({
   canReact = false,
   canReply = false,
   highlighted = 0,
+  footer = null,
   onReply: replyTo,
   onPressQuote: pressQuote,
   onReact: react,
@@ -108,6 +110,7 @@ function MessageBubbleBase({
             <ReactionPill reactions={message.reactions} onPress={onPressReactions} />
           </View>
         ) : null}
+        {footer}
       </SwipeReply>
     );
   }
@@ -199,6 +202,7 @@ function MessageBubbleBase({
           ) : (
             <View style={styles.tight} />
           )}
+          {footer}
         </View>
       </View>
     </SwipeReply>

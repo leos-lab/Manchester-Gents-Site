@@ -25,7 +25,9 @@ import { MessageBubble } from '../components/MessageBubble';
 import { ReactionBar } from '../components/chat/ReactionBar';
 import { ComposerStrip } from '../components/chat/ComposerStrip';
 import { HIGHLIGHT_MS } from '../components/chat/SwipeReply';
-import { applyEdit, applyPreview, applyQuotedChange, applyReaction, insertMessage, optimisticReaction } from '../lib/chatMerge';
+import { ReceiptLine } from '../components/chat/ReceiptLine';
+import { applyEdit, applyPreview, applyQuotedChange, applyReaction, applyReadState, dropReadState, insertMessage, optimisticReaction } from '../lib/chatMerge';
+import { latestOwnMessage, receiptLine, receiptsApply } from '../lib/receipts';
 import { nextReaction, reactionError } from '../lib/reactions';
 import {
   canEdit,
@@ -79,9 +81,15 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // Profiles and other chats open inside the tab this chat is in (N10).
   const href = useTabHref();
   const insets = useSafeAreaInsets();
-  const { client, status, refreshRooms, configured } = useChat();
+  const { client, status, refreshRooms, configured, user: chatUser } = useChat();
   const { user } = useAuth();
   const [room, setRoom] = useState(null); // joined reply
+  // Where the others have read up to (newest first): the joined reply's,
+  // then live `read_state` events. Empty while your receipts are off.
+  const [readStates, setReadStates] = useState([]);
+  const receiptsOn = chatUser?.readReceipts !== false;
+  const roomRef = useRef(room);
+  roomRef.current = room;
   const [messages, setMessages] = useState([]); // oldest -> newest
   // The latest list, for handlers that outlive a render (reactions).
   const messagesRef = useRef(messages);
@@ -193,6 +201,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     // Another chat: earlier pages and searches are for the old one.
     roomEpoch.current += 1;
     olderRequest.current = null;
+    // The old chat's page can't clear its own spinner once the chat changes.
+    setLoadingOlder(false);
     const target =
       params.roomId && params.roomId !== 'new' ? { roomId: params.roomId } : params.userId ? { userId: params.userId } : { eventId: params.eventId };
     client
@@ -201,6 +211,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         if (cancelled) return;
         setRoom(reply);
         setMessages(reply.messages || []);
+        setReadStates(reply.readStates || []);
         noMoreHistory.current = (reply.messages || []).length < 50;
         oldestLoaded.current = reply.messages?.[0]?.createdAt || null;
         setMode(null);
@@ -249,7 +260,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         const message = messagesRef.current.find((m) => m.id === pick.messageId);
         if (!message) return;
         pick.handled = true;
-        handlers.current.react(message, pick.emoji);
+        // Message info waits on it, then asks the server what's true.
+        pick.result = handlers.current.react(message, pick.emoji);
       }),
       // An edit (someone's, or yours from here or another phone); quotes of
       // the message follow it.
@@ -302,8 +314,33 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         clearTimeout(typingTimer.current);
         typingTimer.current = setTimeout(() => setTyping(null), 4000);
       }),
+      // Read receipts: someone's read position moved (or is hidden: null).
+      client.on('read_state', (event) => event.roomId === roomId && setReadStates((list) => applyReadState(list, event))),
+      // Your receipts switched off (here or on another device): you see no
+      // one's reads. Switched on, the client re-joins and `rejoined` has them.
+      client.on('me', ({ user: settings }) => settings?.readReceipts === false && setReadStates([])),
+      // You blocked or unblocked someone (here, chat info or their profile):
+      // their read goes at once, and the server's own count of who could
+      // read your message (it leaves out anyone blocked) is fetched again.
+      client.on('block_changed', ({ userId, blocked }) => {
+        if (blocked) setReadStates((list) => dropReadState(list, userId));
+        // A DM with them: no receipts either way now (and the chat closes).
+        if (blocked && roomRef.current?.kind === 'DIRECT' && roomRef.current.otherUserId === userId) {
+          setRoom((r) => (r ? { ...r, audience: 0 } : r));
+          return;
+        }
+        client
+          .request('join', { roomId })
+          .then((reply) => {
+            setReadStates(reply.readStates || []);
+            setRoom((r) => (r && r.roomId === reply.roomId ? { ...r, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : r));
+          })
+          .catch(() => {});
+      }),
       client.on('rejoined', (reply) => {
         if (reply.roomId !== roomId) return;
+        setReadStates(reply.readStates || []);
+        setRoom((r) => (r ? { ...r, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : r));
         // Merge anything missed while offline, keep unsent messages.
         setMessages((list) => {
           const unsent = list.filter((m) => m.status === 'pending' || m.status === 'failed');
@@ -566,26 +603,51 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     });
   // One reaction per member: picking another replaces it, picking yours
   // again takes it off. Shown at once; put back if the server says no.
+  // Resolves true once the server has it, false if nothing changed or it
+  // was refused.
   const react = (message, picked) => {
-    if (!client || !message?.id) return;
+    if (!client || !message?.id) return Promise.resolve(false);
     const latest = messagesRef.current.find((m) => m.id === message.id) || message;
     const previous = latest.reactions?.mine ?? null;
     const next = nextReaction(previous, picked);
-    if (next === previous) return;
+    if (next === previous) return Promise.resolve(false);
     Haptics.selectionAsync().catch(() => {});
     changeReactions(message.id, (summary) => optimisticReaction(summary, next, summary?.mine ?? null));
-    client.react(message.id, next).catch((error) => {
-      // Only if nothing newer has replaced the guess.
-      changeReactions(message.id, (summary) => ((summary?.mine ?? null) === next ? optimisticReaction(summary, previous, next) : summary));
-      Alert.alert('Couldn’t react', reactionError(error));
-    });
+    return client
+      .react(message.id, next)
+      .then(() => true)
+      .catch((error) => {
+        // Only if nothing newer has replaced the guess.
+        changeReactions(message.id, (summary) => ((summary?.mine ?? null) === next ? optimisticReaction(summary, previous, next) : summary));
+        Alert.alert(next === null ? 'Couldn’t remove reaction' : 'Couldn’t react', reactionError(error));
+        return false;
+      });
   };
   // The full picker (app/emoji-picker.js), and who reacted (app/message-info.js).
   const openEmojiPicker = (message) => {
     const latest = messagesRef.current.find((m) => m.id === message.id) || message;
     router.push({ pathname: '/emoji-picker', params: { messageId: message.id, mine: latest.reactions?.mine ?? '' } });
   };
-  const openReactions = (message) => router.push({ pathname: '/message-info', params: { messageId: message.id, section: 'reactions' } });
+  // Message info: for your own messages who has read it (when receipts
+  // apply to it) and the reactions; for others', the reactions only.
+  const openMessageInfo = (message, section) => {
+    const mine = message.sender?.id === myId;
+    const receipts =
+      mine &&
+      receiptsApply({ message, myId, readReceiptsFrom: room?.readReceiptsFrom, audience: room?.audience, receiptsOn: chatUser?.readReceipts !== false });
+    router.push({
+      pathname: '/message-info',
+      params: {
+        messageId: message.id,
+        roomId: roomId || '',
+        kind: room?.kind || '',
+        mine: mine ? '1' : '',
+        receipts: receipts ? '1' : '',
+        ...(section ? { section } : null)
+      }
+    });
+  };
+  const openReactions = (message) => openMessageInfo(message, 'reactions');
 
   // Reply (a swipe, or the menu): the strip above the message box says to
   // whom, and the next message sent quotes it.
@@ -657,6 +719,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     if (canRemovePreview(message, myId)) {
       options.push({ key: 'remove-preview', label: 'Remove preview', icon: 'eye.slash', onPress: () => removePreview(message) });
     }
+    if (mine && message.kind !== 'SYSTEM') options.push({ key: 'info', label: 'Info', icon: 'info.circle', onPress: () => openMessageInfo(message) });
     if (message.sender && !mine) {
       options.push({
         key: 'view',
@@ -714,6 +777,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           client
             .request('block', { userId: sender.id })
             .then(() => {
+              client.emit('block_changed', { userId: sender.id, blocked: true });
               if (isDm) close();
               else setMessages((list) => list.filter((m) => m.sender?.id !== sender.id));
               if (modeRef.current?.message.sender?.id === sender.id) setMode(null);
@@ -780,6 +844,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     react,
     openEmojiPicker,
     openReactions,
+    openMessageInfo,
     startReply,
     openQuote,
     openSender: (m) => m.sender && router.push(href(`/member/${m.sender.id}`))
@@ -866,7 +931,24 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     clearTimeout(scrollRetryTimer.current);
     scrollRetryTimer.current = setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduceMotion }), 120);
   };
-  const listExtra = useMemo(() => ({ fontScale, highlight, canPost: room?.canPost }), [fontScale, highlight, room?.canPost]);
+  // Read receipts: the line under your latest sent message, if any.
+  const receipt = useMemo(() => {
+    const target = room ? latestOwnMessage(messages, myId) : null;
+    const result =
+      target &&
+      receiptLine({
+        message: target,
+        roomKind: room.kind,
+        readStates,
+        audience: room.audience,
+        myId,
+        readReceiptsFrom: room.readReceiptsFrom,
+        receiptsOn
+      });
+    return result ? { messageId: target.id, text: result.text } : null;
+  }, [room, messages, myId, readStates, receiptsOn]);
+  const receiptKey = receipt ? `${receipt.messageId} ${receipt.text}` : '';
+  const listExtra = useMemo(() => ({ fontScale, highlight, canPost: room?.canPost, receiptKey }), [fontScale, highlight, room?.canPost, receiptKey]);
 
   const isDm = room?.kind === 'DIRECT';
   const isGroup = room?.kind === 'GROUP';
@@ -1080,6 +1162,15 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                     canReply={Boolean(room.canPost)}
                     highlighted={highlight?.id === item.message.id ? highlight.n : 0}
                     {...bubbleHandlers}
+                    footer={
+                      receipt?.messageId === item.message.id ? (
+                        <ReceiptLine
+                          text={receipt.text}
+                          announcement={item.message.kind === 'ANNOUNCEMENT'}
+                          onPress={() => handlers.current.openMessageInfo(item.message)}
+                        />
+                      ) : null
+                    }
                   />
                 )
               }

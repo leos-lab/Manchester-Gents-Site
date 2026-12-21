@@ -17,6 +17,8 @@ export function ChatProvider({ children }) {
   // The member as the chat server sees them: { id, name, isAdmin,
   // readReceipts, readReceiptsNoteSeen }. From `ready`; the receipt settings
   // follow `me` when they change on this or another device.
+  // readReceiptsNoteSeen is null from a server that doesn't send it (the
+  // one-time note is only shown when it's false).
   const [user, setUser] = useState(null);
 
   const refreshRooms = useCallback(async () => {
@@ -56,7 +58,8 @@ export function ChatProvider({ children }) {
     const offs = [
       c.on('status', setStatus),
       c.on('ready', (me) => {
-        setUser({ ...me, readReceipts: me?.readReceipts !== false, readReceiptsNoteSeen: Boolean(me?.readReceiptsNoteSeen) });
+        const noteSeen = me?.readReceiptsNoteSeen;
+        setUser({ ...me, readReceipts: me?.readReceipts !== false, readReceiptsNoteSeen: typeof noteSeen === 'boolean' ? noteSeen : null });
         refreshRooms();
       }),
       // The client re-joins open chats itself when receipts come back on.
@@ -103,6 +106,20 @@ export function ChatProvider({ children }) {
     };
   }, [token, chatUrl, refreshRooms]);
 
+  // Receipt settings just saved here (PATCH /api/v1/me): applied at once, as
+  // the `me` event that follows would (open chats drop or re-fetch their read
+  // states). The server's own `me` then changes nothing.
+  const updateUser = useCallback((settings) => {
+    const c = clientRef.current;
+    if (!settings) return;
+    if (c) {
+      c.applyMe(settings);
+      c.emit('me', { type: 'me', user: settings });
+    } else {
+      setUser((u) => (u ? { ...u, ...settings } : u));
+    }
+  }, []);
+
   const unreadTotal = rooms.reduce((sum, r) => sum + (r.muted ? 0 : r.unread || 0), 0);
 
   // The app icon's badge: unread messages in chats that aren't muted.
@@ -115,8 +132,8 @@ export function ChatProvider({ children }) {
   }, [unreadTotal, token, status]);
 
   const value = useMemo(
-    () => ({ client, status, user, rooms, unreadTotal, refreshRooms, configured: Boolean(chatUrl) }),
-    [client, status, user, rooms, unreadTotal, refreshRooms, chatUrl]
+    () => ({ client, status, user, updateUser, rooms, unreadTotal, refreshRooms, configured: Boolean(chatUrl) }),
+    [client, status, user, updateUser, rooms, unreadTotal, refreshRooms, chatUrl]
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

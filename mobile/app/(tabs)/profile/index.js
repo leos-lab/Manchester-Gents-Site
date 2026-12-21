@@ -9,6 +9,7 @@ import Constants from 'expo-constants';
 import { COMPATIBLE_PHOTOS } from '../../../src/lib/filePart';
 import { launchPicker } from '../../../src/lib/pickImage';
 import { useAuth } from '../../../src/context/AuthContext';
+import { useChat } from '../../../src/context/ChatContext';
 import { api, uploadToPinstripe } from '../../../src/lib/api';
 import { showActions } from '../../../src/lib/actionSheet';
 import { longDate, memberSince } from '../../../src/lib/format';
@@ -65,10 +66,19 @@ function ProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [emailNews, setEmailNews] = useState(user?.emailNews !== false);
   const [savingEmail, setSavingEmail] = useState(false);
+  // Read receipts: the chat server's copy when connected (it follows a
+  // change made on another device), else the profile's.
+  const { user: chatUser, updateUser: updateChatUser } = useChat();
+  const receiptsSetting = typeof chatUser?.readReceipts === 'boolean' ? chatUser.readReceipts : user?.readReceipts !== false;
+  const [readReceipts, setReadReceipts] = useState(receiptsSetting);
+  const [savingReceipts, setSavingReceipts] = useState(false);
 
   useEffect(() => {
     if (typeof user?.emailNews === 'boolean') setEmailNews(user.emailNews);
   }, [user?.emailNews]);
+  useEffect(() => {
+    setReadReceipts(receiptsSetting);
+  }, [receiptsSetting]);
 
   const loadAll = useCallback(
     (fresh = false) => {
@@ -177,6 +187,22 @@ function ProfileScreen() {
       Alert.alert('Couldn’t change your emails', e.message);
     } finally {
       setSavingEmail(false);
+    }
+  };
+
+  // Shown at once; put back if it didn't save.
+  const changeReadReceipts = async (value) => {
+    setReadReceipts(value);
+    setSavingReceipts(true);
+    try {
+      const { me } = await api.updateMe({ readReceipts: value });
+      await updateUser(me);
+      updateChatUser({ readReceipts: typeof me?.readReceipts === 'boolean' ? me.readReceipts : value });
+    } catch (e) {
+      setReadReceipts(!value);
+      Alert.alert('Couldn’t change read receipts', e.message);
+    } finally {
+      setSavingReceipts(false);
     }
   };
 
@@ -437,6 +463,12 @@ function ProfileScreen() {
                     announcements and "haven't replied yet" reminders; reminders
                     for nights you're going to and account emails still come. */}
                 New nights, reminders and news. Emails about your account and the nights you’re going to always arrive.
+              </ThemedText>
+            </View>
+            <View style={styles.setting}>
+              <NativeSwitch label="Read receipts" value={readReceipts} onValueChange={changeReadReceipts} disabled={savingReceipts} />
+              <ThemedText variant="footnote" tone="muted">
+                Turn off to stop sharing when you’ve read messages. You won’t see others’ either.
               </ThemedText>
             </View>
             <View style={styles.rows}>

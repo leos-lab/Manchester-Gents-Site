@@ -19,6 +19,7 @@ import { ChatRoom } from '../../../src/screens/ChatRoom';
 import { useDefaultSelection, useFoldToStack, useKeptScroll, useSelection, useSplit } from '../../../src/lib/duo';
 import { useChatNights } from '../../../src/lib/chatNights';
 import { CoverImage, coverOf } from '../../../src/components/night';
+import { ReadReceiptsNote } from '../../../src/components/chat/ReadReceiptsNote';
 
 // Folders: event chats move to Archived 48 hours after the event (they're
 // read-only by then); Active is everything else; Unread is anything waiting.
@@ -197,6 +198,8 @@ export default function Chats() {
           moving the pane beside it. */}
       <Stack.Screen options={{ headerLargeTitle: !split, ...large.options }} />
       <NotificationToolbar />
+      {/* Once per member: the note about read receipts, with the switch. */}
+      <ReadReceiptsNote />
       <SplitView
         split={split}
         list={list}

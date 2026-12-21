@@ -81,7 +81,12 @@ export default function ChatInfo() {
       {
         text: 'Block',
         style: 'destructive',
-        onPress: () => client.request('block', { userId: m.id }).catch((e) => Alert.alert('Couldn’t block', e.message))
+        // An open chat drops their read receipt (src/screens/ChatRoom.js).
+        onPress: () =>
+          client
+            .request('block', { userId: m.id })
+            .then(() => client.emit('block_changed', { userId: m.id, blocked: true }))
+            .catch((e) => Alert.alert('Couldn’t block', e.message))
       }
     ]);
 

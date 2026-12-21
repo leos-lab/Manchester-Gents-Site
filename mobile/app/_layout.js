@@ -95,10 +95,12 @@ function Navigator() {
         {/* Who to credit for photos being added to a night's gallery. */}
         <Stack.Screen name="upload-credit" options={{ ...sheetOptions, title: 'Add photos', sheetAllowedDetents: [0.5, 1] }} />
         <Stack.Screen name="chat-info" options={{ title: '' }} />
-        {/* A message's reactions (and, later, who's read it), and every emoji
-            to react with: a sheet on iOS, a modal on Android. */}
+        {/* A message's reactions and who's read it, and every emoji to react
+            with: a sheet on iOS, a modal on Android. */}
         <Stack.Screen name="message-info" options={{ ...detailSheetOptions, title: 'Message info', sheetAllowedDetents: [0.5, 1] }} />
         <Stack.Screen name="emoji-picker" options={{ ...detailSheetOptions, title: 'Choose a reaction', sheetAllowedDetents: [0.6, 1] }} />
+        {/* Once per member: read receipts are here, with the switch (src/components/chat/ReadReceiptsNote.js). */}
+        <Stack.Screen name="read-receipts-note" options={{ ...fitSheetOptions, title: 'Read receipts' }} />
         <Stack.Screen
           name="photos"
           // Transparent, so dragging a photo down shows the gallery behind it.

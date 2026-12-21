@@ -81,6 +81,8 @@ export default function MemberProfile() {
       setBlockBusy(true);
       try {
         await client.request(blocking ? 'block' : 'unblock', { userId: member.id });
+        // An open chat with them updates its read receipts (src/screens/ChatRoom.js).
+        client.emit('block_changed', { userId: member.id, blocked: blocking });
         await load();
       } catch (e) {
         Alert.alert(
