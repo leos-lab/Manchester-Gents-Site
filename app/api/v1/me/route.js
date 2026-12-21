@@ -11,6 +11,7 @@ import { refreshedAppToken } from '@/lib/appToken';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
+import { forgetMemberPreviews } from '@/lib/linkPreview';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -211,6 +212,8 @@ export const DELETE = v1(async ({ request, user }) => {
     throw new ApiError('Could not delete your photos just now. Please try again.', 503);
   });
   await prisma.user.delete({ where: { id: user.id } });
+  // Link cards for their page in chats go now, not when the link is next posted.
+  await forgetMemberPreviews(user.id).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));
   // Their open chat connections close (the chat server finds no such member).
   await notifyChat({ type: 'user_changed', userId: user.id }).catch(() => {});
   return { deleted: true };

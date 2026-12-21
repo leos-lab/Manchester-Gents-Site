@@ -12,7 +12,9 @@ import {
   ownPagePreview,
   isOwnHost,
   previewForClient,
-  secretMatches
+  secretMatches,
+  isMemberPreviewUrl,
+  forgetMemberPreviews
 } from '../lib/linkPreview.js';
 
 // ---------- normaliseUrl ----------
@@ -661,4 +663,58 @@ test('secretMatches: the Bearer secret, exactly', () => {
   // No secret set means nobody gets in.
   assert.equal(secretMatches('Bearer ', ''), false);
   assert.equal(secretMatches('Bearer undefined', undefined), false);
+});
+
+// ---------- forgetting a deleted member ----------
+
+test('isMemberPreviewUrl: the member’s page on any of our hosts, in the forms getPreview keys', () => {
+  for (const url of [
+    'https://www.manchestergents.com/members/u1',
+    'https://manchestergents.com/members/u1/',
+    'http://dev.manchestergents.com/members/u1',
+    'https://uat.manchestergents.com/members/u1?from=chat',
+    'https://www.manchestergents.com:443/members/u1'
+  ]) {
+    assert.equal(isMemberPreviewUrl(url, 'u1'), true, url);
+  }
+  for (const url of [
+    'https://www.manchestergents.com/members/u10',
+    'https://www.manchestergents.com/members/u1/photos',
+    'https://www.manchestergents.com/events/u1',
+    'https://example.com/members/u1',
+    'https://chat.manchestergents.com/members/u1',
+    'not a url'
+  ]) {
+    assert.equal(isMemberPreviewUrl(url, 'u1'), false, url);
+  }
+  assert.equal(isMemberPreviewUrl('https://www.manchestergents.com/members/u1', ''), false);
+});
+
+test('forgetMemberPreviews: deletes only that member’s cards', async () => {
+  const rows = [
+    { id: 'a', url: 'https://www.manchestergents.com/members/u1', kind: 'member' },
+    { id: 'b', url: 'https://dev.manchestergents.com/members/u1/', kind: 'member' },
+    { id: 'c', url: 'https://www.manchestergents.com/members/u1?x=1', kind: 'member' },
+    { id: 'd', url: 'https://www.manchestergents.com/members/u10', kind: 'member' },
+    { id: 'e', url: 'https://example.com/members/u1', kind: 'web' },
+    { id: 'f', url: 'https://www.manchestergents.com/events/january-social', kind: 'night' }
+  ];
+  const asked = [];
+  let removed = [];
+  const store = {
+    async memberCandidates(fragment) {
+      asked.push(fragment);
+      return rows.filter((r) => r.url.includes(fragment));
+    },
+    async removeIds(ids) {
+      removed = ids;
+    }
+  };
+  assert.equal(await forgetMemberPreviews('u1', { store }), 3);
+  assert.deepEqual(removed.sort(), ['a', 'b', 'c']);
+  assert.deepEqual(asked, ['/members/u1']);
+  removed = [];
+  assert.equal(await forgetMemberPreviews('nobody', { store }), 0);
+  assert.deepEqual(removed, []);
+  assert.equal(await forgetMemberPreviews('', { store }), 0);
 });

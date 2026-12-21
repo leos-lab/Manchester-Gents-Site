@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { notifyChat } from '@/lib/chatNotify';
+import { forgetMemberPreviews } from '@/lib/linkPreview';
 import { requireAuth } from '@/lib/auth';
 import { friendlyError } from '@/lib/friendlyError';
 
@@ -65,6 +66,11 @@ export async function PATCH(request, props) {
         isPlaceholder: true
       }
     });
+    // Made a placeholder: their page has no card any more (ownPagePreview
+    // skips placeholders), so drop the stored ones now.
+    if (updated.isPlaceholder) {
+      await forgetMemberPreviews(userId).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));
+    }
 
     return Response.json({ member: updated });
   } catch (error) {
@@ -95,6 +101,8 @@ export async function DELETE(request, props) {
   }
   try {
     await prisma.user.delete({ where: { id: userId } });
+    // Link cards for their page in chats go now.
+    await forgetMemberPreviews(userId).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));
     await notifyChat({ type: 'user_changed', userId }).catch(() => {});
     return Response.json({ success: true });
   } catch (error) {
