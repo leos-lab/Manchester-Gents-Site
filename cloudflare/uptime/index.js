@@ -2,21 +2,13 @@
 // Checks each site, the photo API and the chat servers. Emails ALERT_TO when a
 // check fails twice in a row, and again when it recovers. State lives in KV.
 // GET / on the Worker shows the latest results (no secrets).
-// Secrets: ALERT_TO, SMTP_USER, SMTP_PASS. Vars: SMTP_HOST, SMTP_PORT, ALERT_FROM.
+// Secrets: ALERT_TO, SMTP_USER, SMTP_PASS. Vars: SMTP_HOST, SMTP_PORT, ALERT_FROM,
+// STATUS_URL (optional). The email itself: alertEmail.js.
 import { connect } from 'cloudflare:sockets';
 import { WorkerMailer } from 'worker-mailer/dist/index.mjs';
+import { renderAlert } from './alertEmail.js';
+import { CHECKS } from './checks.js';
 
-const CHECKS = [
-  { name: 'Prod website', url: 'https://www.manchestergents.com/' },
-  { name: 'UAT website', url: 'https://uat.manchestergents.com/' },
-  { name: 'Dev website', url: 'https://dev.manchestergents.com/api/health', json: true },
-  { name: 'Photos (Pinstripe API)', url: 'https://api.pinstripehq.com/api/sites' },
-  { name: 'Chat (dev)', url: 'https://chat-dev.manchestergents.com/health' },
-  { name: 'Chat (UAT)', url: 'https://chat-uat.manchestergents.com/health' },
-  // PinstripeHQ DB pooler (PgBouncer). After the cloud switch this host is the Hetzner server,
-  // so this one check covers the cloud database too (KB plans/cloud-switch-over.md).
-  { name: 'Database (db.pinstripehq.com)', tcp: { hostname: 'db.pinstripehq.com', port: 6432 }, url: 'postgres://db.pinstripehq.com:6432' }
-];
 const FAILS_BEFORE_ALERT = 2;
 const TIMEOUT_MS = 15_000;
 
@@ -62,7 +54,7 @@ async function runCheck(check) {
   }
 }
 
-async function sendEmail(env, subject, text) {
+async function sendEmail(env, { subject, text, html }) {
   if (!env.ALERT_TO || !env.SMTP_USER || !env.SMTP_PASS) return;
   await WorkerMailer.send(
     {
@@ -72,49 +64,51 @@ async function sendEmail(env, subject, text) {
       credentials: { username: env.SMTP_USER, password: env.SMTP_PASS },
       authType: ['plain', 'login']
     },
-    { from: { name: 'MG uptime', email: env.ALERT_FROM }, to: env.ALERT_TO, subject, text }
+    { from: { name: 'MG uptime', email: env.ALERT_FROM }, to: env.ALERT_TO, subject, text, html }
   );
 }
 
-async function sweep(env) {
+async function sweep(env, statusUrl) {
   const previous = (await env.STATE.get('state', 'json')) || {};
+  const now = new Date();
   const results = await Promise.all(CHECKS.map(async (c) => ({ ...c, ...(await runCheck(c)) })));
   const next = {};
-  const changes = [];
+  const report = [];
   for (const r of results) {
     const before = previous[r.name] || { fails: 0, alerted: false };
     const fails = r.ok ? 0 : before.fails + 1;
+    // When this run of failures started (kept across sweeps until it passes).
+    const since = r.ok ? null : before.fails && before.since ? before.since : now.toISOString();
     let alerted = before.alerted;
+    let change = null;
+    let downFor = null;
     if (!r.ok && fails >= FAILS_BEFORE_ALERT && !before.alerted) {
-      changes.push(`DOWN: ${r.name} (${r.detail}) ${r.url}`);
+      change = 'down';
       alerted = true;
     }
     if (r.ok && before.alerted) {
-      changes.push(`BACK UP: ${r.name} (${r.ms} ms)`);
+      change = 'up';
       alerted = false;
+      downFor = before.since ? now - new Date(before.since) : null;
     }
-    next[r.name] = { ok: r.ok, fails, alerted, detail: r.detail, ms: r.ms, at: new Date().toISOString() };
+    next[r.name] = { ok: r.ok, fails, alerted, since, detail: r.detail, ms: r.ms, at: now.toISOString() };
+    report.push({ ...r, fails, since, alerted, change, downFor });
   }
   await env.STATE.put('state', JSON.stringify(next));
-  if (changes.length) {
-    const down = changes.filter((c) => c.startsWith('DOWN')).length;
-    await sendEmail(
-      env,
-      down ? `Manchester Gents: ${down} check${down > 1 ? 's' : ''} down` : 'Manchester Gents: back up',
-      `${changes.join('\n')}\n\nAll checks:\n${results.map((r) => `${r.ok ? 'ok  ' : 'FAIL'} ${r.name}: ${r.detail}`).join('\n')}`
-    );
+  if (report.some((r) => r.change)) {
+    await sendEmail(env, renderAlert({ results: report, now, statusUrl }));
   }
   return next;
 }
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(sweep(env));
+    ctx.waitUntil(sweep(env, env.STATUS_URL || 'https://mg-uptime.leoleung.workers.dev/'));
   },
   async fetch(request, env) {
     const state = (await env.STATE.get('state', 'json')) || {};
     return Response.json(
-      Object.fromEntries(Object.entries(state).map(([k, v]) => [k, { ok: v.ok, detail: v.detail, ms: v.ms, at: v.at }])),
+      Object.fromEntries(Object.entries(state).map(([k, v]) => [k, { ok: v.ok, detail: v.detail, ms: v.ms, at: v.at, since: v.since ?? null }])),
       { headers: { 'Cache-Control': 'no-store' } }
     );
   }
