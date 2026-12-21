@@ -57,6 +57,45 @@ function shapePerson(row, prefix = '') {
   };
 }
 
+// The message a reply quotes, joined in as "rt" (message) and "ru" (its sender).
+const REPLY_COLUMNS = `
+  rt."id" AS "rtId", rt."kind" AS "rtKind", rt."body" AS "rtBody", rt."imageUrl" AS "rtImageUrl", rt."deletedAt" AS "rtDeletedAt",
+  ru."id" AS "rtSenderId", ru."firstName" AS "rtSenderFirstName", ru."lastName" AS "rtSenderLastName", ru."preferredName" AS "rtSenderPreferredName",
+  ru."shareFirstName" AS "rtSenderShareFirstName", ru."name" AS "rtSenderName", ru."instagramHandle" AS "rtSenderInstagramHandle"`;
+const REPLY_JOIN = `
+  LEFT JOIN "ChatMessage" rt ON rt."id" = m."replyToId" AND rt."roomId" = m."roomId"
+  LEFT JOIN "User" ru ON ru."id" = rt."userId"`;
+
+const QUOTE_LENGTH = 200;
+const segmenter = new Intl.Segmenter();
+
+// First 200 characters as people see them (whole emoji, no cut ZWJ sequences).
+function firstGraphemes(text, max = QUOTE_LENGTH) {
+  if (!text) return null;
+  const out = [];
+  for (const { segment } of segmenter.segment(text)) {
+    if (out.length === max) break;
+    out.push(segment);
+  }
+  return out.join('');
+}
+
+// What a reply quotes, before the viewer's blocks are applied (the hub does
+// that per viewer; see ChatHub.decorate).
+function shapeReplyTo(row) {
+  if (!row.replyToId || !row.rtId) return null;
+  const deleted = Boolean(row.rtDeletedAt);
+  return {
+    id: row.rtId,
+    kind: row.rtKind,
+    sender: row.rtSenderId ? { id: row.rtSenderId, name: shapePerson(row, 'rtSender').name } : null,
+    text: deleted || row.rtKind === 'LOCATION' ? null : firstGraphemes(row.rtBody),
+    imageUrl: deleted ? null : row.rtImageUrl || null,
+    deleted,
+    blocked: false
+  };
+}
+
 export function shapeMessage(row) {
   const deleted = Boolean(row.deletedAt);
   return {
@@ -67,6 +106,7 @@ export function shapeMessage(row) {
     imageUrl: deleted ? null : row.imageUrl,
     location: !deleted && row.kind === 'LOCATION' ? { latitude: row.latitude, longitude: row.longitude, name: row.placeName || null } : null,
     replyToId: row.replyToId,
+    replyTo: shapeReplyTo(row),
     clientId: row.clientId,
     createdAt: row.createdAt,
     editedAt: row.editedAt,
@@ -402,9 +442,10 @@ export function createStore(pool) {
 
     async history(roomId, before, limit = PAGE_SIZE) {
       const { rows } = await pool.query(
-        `SELECT m.*, ${SENDER_COLUMNS}
+        `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS}
            FROM "ChatMessage" m
            LEFT JOIN "User" u ON u."id" = m."userId"
+           ${REPLY_JOIN}
           WHERE m."roomId" = $1 AND ($2::timestamp IS NULL OR m."createdAt" < $2)
           ORDER BY m."createdAt" DESC
           LIMIT $3`,
@@ -439,8 +480,9 @@ export function createStore(pool) {
       }
       // No row = the client retried a send that already landed; return the original.
       const full = await one(
-        `SELECT m.*, ${SENDER_COLUMNS} FROM "ChatMessage" m
+        `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS} FROM "ChatMessage" m
            LEFT JOIN "User" u ON u."id" = m."userId"
+           ${REPLY_JOIN}
           WHERE ${inserted ? `m."id" = $1` : `m."roomId" = $1 AND m."clientId" = $2`}`,
         inserted ? [inserted.id] : [roomId, clientId]
       );
@@ -449,8 +491,10 @@ export function createStore(pool) {
 
     async messageWithSender(messageId) {
       const row = await one(
-        `SELECT m.*, ${SENDER_COLUMNS} FROM "ChatMessage" m
-           LEFT JOIN "User" u ON u."id" = m."userId" WHERE m."id" = $1`,
+        `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS} FROM "ChatMessage" m
+           LEFT JOIN "User" u ON u."id" = m."userId"
+           ${REPLY_JOIN}
+          WHERE m."id" = $1`,
         [messageId]
       );
       return row ? shapeMessage(row) : null;
@@ -508,6 +552,14 @@ export function createStore(pool) {
         [messageId, [...viewer.blocked], viewer.id]
       );
       return rows.map((u) => ({ user: { id: u.id, name: displayName(u), photoUrl: u.avatarUrl || null }, emoji: u.emoji, at: u.createdAt }));
+    },
+
+    // Which of these people have blocked the viewer? (Their words are hidden
+    // from the viewer even in a quote.)
+    async blockersAmong(viewerId, userIds) {
+      if (!userIds.length) return new Set();
+      const { rows } = await pool.query(`SELECT "blockerId" FROM "UserBlock" WHERE "blockedId" = $1 AND "blockerId" = ANY($2::text[])`, [viewerId, userIds]);
+      return new Set(rows.map((r) => r.blockerId));
     },
 
     async markRead(roomId, userId) {

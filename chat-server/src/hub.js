@@ -292,7 +292,7 @@ export class ChatHub {
   // A line in the chat about what happened (created, added, left).
   async systemMessage(roomId, actor, body) {
     const { message } = await this.store.insertMessage({ roomId, userId: actor.id, kind: 'SYSTEM', body });
-    this.broadcast(roomId, { type: 'message', message: this.fresh(message) });
+    await this.broadcastMessage(roomId, message);
   }
 
   // Start (or reopen) a DM with any member.
@@ -334,7 +334,31 @@ export class ChatHub {
   async decorate(messages, viewer) {
     const live = messages.filter((m) => !m.deleted).map((m) => m.id);
     const reactions = await this.store.reactionSummaries(live, viewer);
-    return messages.map((m) => ({ ...m, reactions: reactions.get(m.id) || emptyReactions() }));
+    // A quote hides its text and photo from a viewer who blocked its author,
+    // or whose author blocked them.
+    const authors = [...new Set(messages.map((m) => m.replyTo?.sender?.id).filter((id) => id && !viewer.blocked.has(id)))];
+    const blockedBy = await this.store.blockersAmong(viewer.id, authors);
+    return messages.map((m) => {
+      const out = { ...m, reactions: reactions.get(m.id) || emptyReactions() };
+      const q = m.replyTo;
+      if (q) {
+        const hide = q.sender && (viewer.blocked.has(q.sender.id) || blockedBy.has(q.sender.id));
+        out.replyTo = hide ? { ...q, text: null, imageUrl: null, blocked: true } : q;
+      }
+      return out;
+    });
+  }
+
+  // A brand-new message to everyone in the room. Plain messages look the same
+  // to all, so they share one payload; a reply's quote can differ per viewer
+  // (blocks), so each connection gets its own.
+  async broadcastMessage(roomId, message, { except } = {}) {
+    if (!message.replyToId) return this.broadcast(roomId, { type: 'message', message: this.fresh(message) }, { except });
+    for (const c of [...(this.rooms.get(roomId) || [])]) {
+      if (c === except || (message.sender && c.state.blocked?.has(message.sender.id))) continue;
+      const [shown] = await this.decorate([message], this.viewer(c));
+      c.send({ type: 'message', message: shown });
+    }
   }
 
   // A brand-new message looks the same to everyone (nobody has reacted yet),
@@ -372,6 +396,13 @@ export class ChatHub {
       return this.fail(conn, req, 'forbidden', 'Announcements are for admins in event and community chats.');
     }
 
+    // A reply must quote a message in this same chat (never one from another).
+    const replyToId = typeof req.replyToId === 'string' && req.replyToId ? req.replyToId : null;
+    if (replyToId) {
+      const original = await this.store.getMessage(replyToId);
+      if (!original || original.roomId !== req.roomId) return this.fail(conn, req, 'bad_reply', 'Couldn’t find that message.');
+    }
+
     const { message, duplicate } = await this.store.insertMessage({
       roomId: req.roomId,
       userId: user.id,
@@ -379,13 +410,13 @@ export class ChatHub {
       body: body || null,
       imageUrl,
       location,
-      replyToId: req.replyToId || null,
+      replyToId,
       clientId: typeof req.clientId === 'string' ? req.clientId.slice(0, 64) : null
     });
     const [shown] = await this.decorate([message], this.viewer(conn));
     this.reply(conn, req, { type: 'sent', clientId: message.clientId, message: shown });
     if (duplicate) return;
-    this.broadcast(req.roomId, { type: 'message', message: this.fresh(message) }, { except: conn });
+    await this.broadcastMessage(req.roomId, message, { except: conn });
 
     const isAnnouncement = kind === 'ANNOUNCEMENT';
     // The community chat is busy; only announcements there send a push.
@@ -579,7 +610,7 @@ export class ChatHub {
   async onMessageCreated({ roomId, messageId }) {
     const message = await this.store.messageWithSender(messageId);
     if (!message || message.roomId !== roomId) return;
-    this.broadcast(roomId, { type: 'message', message: this.fresh(message) });
+    await this.broadcastMessage(roomId, message);
     this.conns.forEach((c) => c.state.user && c.send({ type: 'rooms_changed' }));
   }
 

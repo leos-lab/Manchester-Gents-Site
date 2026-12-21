@@ -283,3 +283,104 @@ test('reaction pushes in group chats; not to someone the reactor has blocked', a
   await say(alex, { type: 'react', messageId, emoji: '❤️' });
   assert.equal(pushes.length, before + 1, 'no push to someone the reactor has blocked');
 });
+
+// Alex posts "Evening all" in the DM; Sam replies to it.
+async function dmWithReply() {
+  const ctx = await setup();
+  const alex = await ctx.connect('alex');
+  const sam = await ctx.connect('sam');
+  await ctx.say(alex, { type: 'dm', userId: 'sam' });
+  const roomId = alex.last('joined').roomId;
+  await ctx.say(sam, { type: 'join', roomId });
+  await ctx.say(alex, { type: 'send', roomId, clientId: 'o1', body: 'Evening all' });
+  const originalId = alex.last('sent').message.id;
+  await ctx.say(sam, { type: 'send', roomId, clientId: 'r1', body: 'Evening!', replyToId: originalId });
+  return { ...ctx, alex, sam, roomId, originalId };
+}
+
+test('replies: the quote carries the original text and sender, live and in history', async () => {
+  const { alex, sam, say, roomId, originalId } = await dmWithReply();
+  const expected = { id: originalId, kind: 'TEXT', sender: { id: 'alex', name: 'Alex' }, text: 'Evening all', imageUrl: null, deleted: false, blocked: false };
+  assert.deepEqual(sam.last('sent').message.replyTo, expected);
+  assert.equal(sam.last('sent').message.replyToId, originalId);
+  assert.deepEqual(alex.last('message').message.replyTo, expected);
+  await say(alex, { type: 'history', roomId });
+  const history = alex.last('history').messages;
+  assert.equal(history[0].replyTo, null);
+  assert.deepEqual(history[1].replyTo, expected);
+});
+
+test('replies: a reply to a message in another chat is refused', async () => {
+  const { alex, say, messageId } = await eventRoomWithMessage();
+  await say(alex, { type: 'dm', userId: 'sam' });
+  const roomId = alex.last('joined').roomId;
+  await say(alex, { type: 'send', roomId, clientId: 'x1', body: 'Sneaky', replyToId: messageId });
+  assert.equal(alex.last('error').code, 'bad_reply');
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessage" WHERE "roomId" = '${roomId}'`), '0');
+  await say(alex, { type: 'send', roomId, clientId: 'x2', body: 'Nothing there', replyToId: 'nope' });
+  assert.equal(alex.last('error').code, 'bad_reply');
+});
+
+test('replies: a deleted original shows deleted with no text', async () => {
+  const { alex, sam, say, roomId, originalId } = await dmWithReply();
+  await say(alex, { type: 'delete', messageId: originalId });
+  await say(sam, { type: 'history', roomId });
+  const quote = sam.last('history').messages.at(-1).replyTo;
+  assert.equal(quote.deleted, true);
+  assert.equal(quote.text, null);
+  assert.equal(quote.imageUrl, null);
+  assert.equal(quote.sender.name, 'Alex');
+});
+
+test('replies: a viewer who blocked the original author, or was blocked by them, sees a blocked quote; others read it', async () => {
+  const { alex, sam, admin, say, roomId, messageId } = await eventRoomWithMessage();
+  // Alex has blocked the admin; the admin has blocked Sam.
+  await say(alex, { type: 'block', userId: 'admin' });
+  await say(admin, { type: 'block', userId: 'sam' });
+  await say(sam, { type: 'send', roomId, clientId: 'r1', body: 'Noted', replyToId: messageId });
+  const sent = sam.last('sent').message;
+  assert.equal(sent.replyTo.blocked, true, 'the author blocked the replier');
+  assert.equal(sent.replyTo.text, null);
+  assert.equal(admin.last('message')?.message.body === 'Noted', false, 'the admin blocked Sam so never sees the reply');
+  assert.equal(alex.last('message')?.message.body === 'Noted', true);
+  assert.equal(alex.last('message').message.replyTo.blocked, true, 'Alex blocked the admin');
+  assert.equal(alex.last('message').message.replyTo.text, null);
+  await say(alex, { type: 'history', roomId });
+  assert.equal(alex.last('history').messages.at(-1).replyTo.blocked, true);
+});
+
+test('replies: a plain-message viewer outside the blocks still reads the quote live', async () => {
+  const { alex, sam, say, roomId, messageId } = await eventRoomWithMessage();
+  await say(sam, { type: 'send', roomId, clientId: 'r1', body: 'Noted', replyToId: messageId });
+  assert.equal(alex.last('message').message.replyTo.text, 'Doors at 7');
+  assert.equal(alex.last('message').message.replyTo.blocked, false);
+});
+
+test('replies: photo quotes show the caption and photo, locations show no text, long text cuts by whole emoji', async () => {
+  const { alex, sam, say, roomId } = await dmWithReply();
+  await say(alex, { type: 'send', roomId, clientId: 'p1', body: 'Look at this', imageUrl: 'pinstripe:abc123' });
+  const photoId = alex.last('sent').message.id;
+  await say(alex, { type: 'send', roomId, clientId: 'l1', location: { latitude: 53.48, longitude: -2.24, name: 'The Lodge' } });
+  const locationId = alex.last('sent').message.id;
+  const family = '👩‍💻';
+  await say(alex, { type: 'send', roomId, clientId: 't1', body: family.repeat(201) });
+  const longId = alex.last('sent').message.id;
+  for (const [i, id] of [photoId, locationId, longId].entries()) await say(sam, { type: 'send', roomId, clientId: `q${i}`, body: 'Ha', replyToId: id });
+  await say(sam, { type: 'history', roomId });
+  const quotes = sam
+    .last('history')
+    .messages.filter((m) => m.replyToId && m.body === 'Ha')
+    .map((m) => m.replyTo);
+  assert.deepEqual(quotes[0], {
+    id: photoId,
+    kind: 'IMAGE',
+    sender: { id: 'alex', name: 'Alex' },
+    text: 'Look at this',
+    imageUrl: 'pinstripe:abc123',
+    deleted: false,
+    blocked: false
+  });
+  assert.equal(quotes[1].kind, 'LOCATION');
+  assert.equal(quotes[1].text, null);
+  assert.equal(quotes[2].text, family.repeat(200));
+});
