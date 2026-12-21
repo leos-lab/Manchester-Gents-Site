@@ -6,6 +6,7 @@ import { getBaseUrl } from "@/lib/appUrl";
 import { sendRsvpReminderEmail, sendAdminMessageEmail } from "@/lib/email";
 import { unsubscribeUrl } from "@/lib/unsubscribe";
 import { pushToUsers, hasPushToken } from "@/lib/expoPush";
+import { relayWebPush } from "@/lib/webPushRelay";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -101,11 +102,15 @@ export async function POST(request) {
     // everyone else still gets the Instagram DM.
     // (The admin table always sends its message template; that text is for the
     // Instagram DM, so app users get the short push version instead.)
-    if (await hasPushToken(member.id)) {
-      const dateLabel = format(new Date(event.startTime), "EEE d MMM");
+    const dateLabel = format(new Date(event.startTime), "EEE d MMM");
+    const push = {
+      title: `Are you coming to ${event.title}?`,
+      body: `Hi ${memberName}, are you joining us on ${dateLabel}? Tap to count yourself in.`,
+    };
+    const onApp = await hasPushToken(member.id);
+    if (onApp) {
       const delivered = await pushToUsers([member.id], {
-        title: `Are you coming to ${event.title}?`,
-        body: `Hi ${memberName}, are you joining us on ${dateLabel}? Tap to count yourself in.`,
+        ...push,
         data: { eventId: event.id, url: `mcrgents://event/${event.id}` },
       });
       if (delivered > 0) {
@@ -134,6 +139,9 @@ export async function POST(request) {
         { status: 503 }
       );
     }
+    // Not on the app: his browsers get it too, alongside the email (an app
+    // member's browsers already had it from pushToUsers).
+    if (!onApp) await browserReminder(member.id, { ...push, path: `/events/${event.slug}` });
     return NextResponse.json({ ok: true, via: "email" });
   } catch (error) {
     console.error("Admin RSVP reminder send error:", error);
@@ -164,7 +172,8 @@ async function remindGoing(member, event) {
   const venue = event.location ? ` at ${event.location.split(",")[0].trim()}` : "";
   const title = `See you at ${event.title}`;
   const body = `Hi ${name}, a reminder that you're going on ${when}${venue}. If you can't make it any more, give your place back so someone on the waiting list can come.`;
-  if (await hasPushToken(member.id)) {
+  const onApp = await hasPushToken(member.id);
+  if (onApp) {
     const delivered = await pushToUsers([member.id], {
       title,
       body,
@@ -185,5 +194,12 @@ async function remindGoing(member, event) {
   if (!result.sent) {
     return NextResponse.json({ error: "Email isn't set up on the website (SMTP settings missing)." }, { status: 503 });
   }
+  if (!onApp) await browserReminder(member.id, { title, body, path: `/events/${event.slug}` });
   return NextResponse.json({ ok: true, via: "email" });
+}
+
+// Browser notifications never replace the email: a browser can't confirm
+// anyone saw it. A failure here doesn't fail the reminder.
+async function browserReminder(userId, message) {
+  await relayWebPush([userId], message).catch((error) => console.error("Browser reminder failed", error?.code || error?.message));
 }
