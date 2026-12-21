@@ -384,3 +384,19 @@ test('replies: photo quotes show the caption and photo, locations show no text, 
   assert.equal(quotes[1].text, null);
   assert.equal(quotes[2].text, family.repeat(200));
 });
+
+test('replies: back-to-back replies with a plain message between arrive in send order for everyone', async () => {
+  const { alex, sam, admin, say, roomId, messageId } = await eventRoomWithMessage();
+  await Promise.all([
+    say(sam, { type: 'send', roomId, clientId: 'o1', body: 'first reply', replyToId: messageId }),
+    say(sam, { type: 'send', roomId, clientId: 'o2', body: 'plain' }),
+    say(sam, { type: 'send', roomId, clientId: 'o3', body: 'second reply', replyToId: messageId })
+  ]);
+  for (const c of [alex, admin]) {
+    const bodies = c.inbox
+      .filter((m) => m.type === 'message')
+      .map((m) => m.message.body)
+      .filter((b) => ['first reply', 'plain', 'second reply'].includes(b));
+    assert.deepEqual(bodies, ['first reply', 'plain', 'second reply']);
+  }
+});

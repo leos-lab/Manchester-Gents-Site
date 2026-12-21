@@ -353,11 +353,23 @@ export class ChatHub {
   // to all, so they share one payload; a reply's quote can differ per viewer
   // (blocks), so each connection gets its own.
   async broadcastMessage(roomId, message, { except } = {}) {
-    if (!message.replyToId) return this.broadcast(roomId, { type: 'message', message: this.fresh(message) }, { except });
-    for (const c of [...(this.rooms.get(roomId) || [])]) {
-      if (c === except || (message.sender && c.state.blocked?.has(message.sender.id))) continue;
-      const [shown] = await this.decorate([message], this.viewer(c));
-      c.send({ type: 'message', message: shown });
+    const plain = this.fresh(message);
+    const quote = message.replyTo;
+    if (!message.replyToId || !quote) return this.broadcast(roomId, { type: 'message', message: plain }, { except });
+    const conns = [...(this.rooms.get(roomId) || [])].filter((c) => c !== except && !(message.sender && c.state.blocked?.has(message.sender.id)));
+    // One query: which of these viewers has the quoted author blocked? Then
+    // the send itself is synchronous, so messages keep their order.
+    const authorId = quote.sender?.id;
+    const blockedByAuthor = authorId
+      ? await this.store.blockedByAmong(
+          authorId,
+          conns.map((c) => c.state.user.id)
+        )
+      : new Set();
+    const masked = { ...plain, replyTo: { ...quote, text: null, imageUrl: null, blocked: true } };
+    for (const c of conns) {
+      const hide = authorId && (c.state.blocked?.has(authorId) || blockedByAuthor.has(c.state.user.id));
+      c.send({ type: 'message', message: hide ? masked : plain });
     }
   }
 

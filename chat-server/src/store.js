@@ -562,6 +562,13 @@ export function createStore(pool) {
       return new Set(rows.map((r) => r.blockerId));
     },
 
+    // Of these viewers, who has this author blocked?
+    async blockedByAmong(authorId, viewerIds) {
+      if (!viewerIds.length) return new Set();
+      const { rows } = await pool.query(`SELECT "blockedId" FROM "UserBlock" WHERE "blockerId" = $1 AND "blockedId" = ANY($2::text[])`, [authorId, viewerIds]);
+      return new Set(rows.map((r) => r.blockedId));
+    },
+
     async markRead(roomId, userId) {
       await pool.query(
         `INSERT INTO "ChatRoomMember" ("roomId", "userId", "lastReadAt") VALUES ($1, $2, now())
