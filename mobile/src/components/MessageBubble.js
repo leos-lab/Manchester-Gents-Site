@@ -7,10 +7,12 @@ import { clockTime } from '../lib/format';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { MessageMenu, NATIVE_MESSAGE_MENU } from './MessageMenu';
+import { LinkPreviewCard } from './chat/LinkPreviewCard';
 import { ReactionPill } from './chat/ReactionPill';
 import { ReplyQuote } from './chat/ReplyQuote';
 import { SwipeReply } from './chat/SwipeReply';
 import { canReplyTo, quoteLabel } from '../lib/replies';
+import { cardLabel } from '../lib/linkRoutes';
 
 // One message. Inside a chat the day dividers say the day, so a message
 // shows its time ("8.52pm"), and only once under the last of a run from one
@@ -36,6 +38,8 @@ import { canReplyTo, quoteLabel } from '../lib/replies';
 //   highlighted just jumped to from a quote (a gold wash that fades): a
 //               number that goes up with each jump, 0 for none
 //   footer      shown under the time (your latest message's read receipt)
+//   onPressLink(message) opens the link a preview card shows (the card sits
+//               under the text; never on deleted messages)
 // A reply shows its quote at the top of the bubble; an edited message says
 // "Edited" before its time.
 // The handlers take the message back, so one set serves the whole list and
@@ -54,6 +58,7 @@ function MessageBubbleBase({
   footer = null,
   onReply: replyTo,
   onPressQuote: pressQuote,
+  onPressLink: pressLink,
   onReact: react,
   onMoreReactions: moreReactions,
   onPressReactions: pressReactions,
@@ -72,14 +77,21 @@ function MessageBubbleBase({
   const onPressQuote = pressQuote && message.replyTo ? () => pressQuote(message) : undefined;
   // VoiceOver and TalkBack users reply without swiping, and open a quote
   // (the bubble is one element to them, so the quote can't be tapped alone).
+  const card = !message.deleted && message.preview?.title ? message.preview : null;
+  const onPressLink = card && pressLink ? () => pressLink(message) : undefined;
   const quoteOpens = Boolean(onPressQuote) && !message.deleted && !message.replyTo?.blocked;
-  const a11yActions = [replyable && { name: 'reply', label: 'Reply' }, quoteOpens && { name: 'quote', label: 'Show the original message' }].filter(Boolean);
+  const a11yActions = [
+    replyable && { name: 'reply', label: 'Reply' },
+    quoteOpens && { name: 'quote', label: 'Show the original message' },
+    onPressLink && { name: 'link', label: cardLabel(card) }
+  ].filter(Boolean);
   const replyAction = a11yActions.length
     ? {
         accessibilityActions: a11yActions,
         onAccessibilityAction: (event) => {
           if (event.nativeEvent.actionName === 'reply') onReply?.();
           if (event.nativeEvent.actionName === 'quote') onPressQuote?.();
+          if (event.nativeEvent.actionName === 'link') onPressLink?.();
         }
       }
     : null;
@@ -156,6 +168,7 @@ function MessageBubbleBase({
           {message.deleted ? 'Message deleted' : <Linked text={message.body} mine={mine} />}
         </Text>
       ) : null}
+      {card ? <LinkPreviewCard preview={card} mine={mine} onPress={onPressLink} onLongPress={nativeMenu ? undefined : onLongPress} /> : null}
     </Pressable>
   );
   return (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../lib/alert';
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
@@ -12,6 +12,8 @@ import { launchPicker } from '../lib/pickImage';
 import * as Location from 'expo-location';
 import { useChat } from '../context/ChatContext';
 import { api } from '../lib/api';
+import { API_URL } from '../config';
+import { findNightId, linkTarget } from '../lib/linkRoutes';
 import { Avatar } from '../components/Avatar';
 import { useAuth } from '../context/AuthContext';
 import { setActiveRoom } from '../lib/push';
@@ -677,6 +679,28 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     });
   };
 
+  // Tapping a link card: our own nights, photos and members open in the app
+  // (a night by slug is looked up to its id); everything else, and anything
+  // that can't be found, opens in the browser.
+  const openLink = async (message) => {
+    const preview = message.preview;
+    const target = linkTarget(preview, { apiUrl: API_URL });
+    if (!target) return;
+    const browser = () => Linking.openURL(preview.url).catch(() => Alert.alert('Couldn’t open that link'));
+    try {
+      if (target.type === 'member') return router.push(href(`/member/${encodeURIComponent(target.id)}`));
+      if (target.type === 'screen') return router.push(target.path);
+      if (target.type === 'night' || target.type === 'gallery') {
+        const id = await findNightId(target.slug, api);
+        if (!id) return browser();
+        return router.push(href(`/${target.type === 'night' ? 'event' : 'gallery'}/${encodeURIComponent(id)}`));
+      }
+      return browser();
+    } catch {
+      return browser();
+    }
+  };
+
   // Tapping a quote: the original, scrolled to and washed gold for a moment.
   // Not loaded yet, earlier messages load (up to JUMP_PAGES pages) until it
   // is. One you've blocked can't be opened.
@@ -848,6 +872,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     openMessageInfo,
     startReply,
     openQuote,
+    openLink,
     openSender: (m) => m.sender && router.push(href(`/member/${m.sender.id}`))
   };
   const bubbleHandlers = useMemo(
@@ -861,7 +886,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       onMoreReactions: (m) => handlers.current.openEmojiPicker(m),
       onPressReactions: (m) => handlers.current.openReactions(m),
       onReply: (m) => handlers.current.startReply(m),
-      onPressQuote: (m) => handlers.current.openQuote(m)
+      onPressQuote: (m) => handlers.current.openQuote(m),
+      onPressLink: (m) => handlers.current.openLink(m)
     }),
     []
   );
