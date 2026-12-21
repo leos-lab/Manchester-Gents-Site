@@ -139,10 +139,7 @@ function isCrossSiteWrite(req) {
 const maintenanceSwitchOn = () => ['1', 'true', 'on'].includes(String(process.env.MAINTENANCE_MODE || '').toLowerCase());
 
 function maintenanceJson() {
-  return NextResponse.json(
-    { error: MAINTENANCE_TEXT, maintenance: true },
-    { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } }
-  );
+  return NextResponse.json({ error: MAINTENANCE_TEXT, maintenance: true }, { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } });
 }
 
 // Pages get the branded "Back shortly" page; API callers (the app) get JSON.
@@ -166,18 +163,25 @@ const STATIC_PUBLIC_PATH =
 // plus /api/health, which must answer even when the database (and so every gate) is down.
 // These must bail out before any network call, or a request to one of them re-enters
 // middleware, which fetches them again, recursing exponentially.
-const INTERNAL_STATUS_PATH =
-  /^\/api\/(auth|gate|beta-access|health)(\/|$)/;
+const INTERNAL_STATUS_PATH = /^\/api\/(auth|gate|beta-access|health)(\/|$)/;
 
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
-const BETA_PUBLIC_PATH =
-  /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|coming-soon|photo-notice)/;
+const BETA_PUBLIC_PATH = /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|coming-soon|photo-notice)/;
 // The API calls those pages make (their own account, asking for access). Every
 // other API answers 403 to them, so the test copies' real member data stays
 // behind the beta (the app's own sign-in already refuses non-beta members).
-const BETA_PUBLIC_API =
-  /^\/api\/(auth|gate|health|beta-access|beta-requests|register|email|photo-notice|profile|member-photos|v1\/auth|v1\/me(\/avatar.*)?$)/;
+const BETA_PUBLIC_API = /^\/api\/(auth|gate|health|beta-access|beta-requests|register|email|photo-notice|profile|member-photos|v1\/auth|v1\/me(\/avatar.*)?$)/;
+
+// Requests from the iOS/Android app: the app's own API (/api/v1), sign-up,
+// and anything it sends with its bearer token or its client header (see
+// mobile/src/lib/api.js). Each route still checks who's asking itself; this
+// only decides whether the coming-soon gate applies.
+function isAppApiRequest(req, pathname) {
+  if (/^\/api\/(v1|register)(\/|$)/.test(pathname)) return true;
+  if ((req.headers.get('authorization') || '').startsWith('Bearer ')) return true;
+  return req.headers.get('x-mg-client') === 'app';
+}
 
 async function hasBetaAccess(req) {
   try {
@@ -201,8 +205,12 @@ async function gateRequest(req) {
     return NextResponse.json({ error: 'This request came from another site.' }, { status: 403 });
   }
 
+  const isApi = pathname.startsWith('/api/');
+
   // manchestergents.com → www.manchestergents.com (sign-in cookies live on www).
-  if (requestHost(req.headers).split(':')[0] === 'manchestergents.com') {
+  // API calls are answered on either host: redirecting a POST or a request
+  // with an Authorization header isn't safe (clients may drop the body or header).
+  if (!isApi && requestHost(req.headers).split(':')[0] === 'manchestergents.com') {
     const url = req.nextUrl.clone();
     url.host = 'www.manchestergents.com';
     url.protocol = 'https:';
@@ -214,7 +222,6 @@ async function gateRequest(req) {
     return NextResponse.next();
   }
 
-  const isApi = pathname.startsWith('/api/');
   // MAINTENANCE_MODE=1 (e.g. during a prod migration): the whole site.
   if (maintenanceSwitchOn()) {
     return maintenanceResponse(isApi);
@@ -228,8 +235,7 @@ async function gateRequest(req) {
   if (comingSoon.unavailable && !IS_PREVIEW) {
     return maintenanceResponse(isApi);
   }
-  const hasExpired =
-    comingSoon.disableAtMs !== null && Date.now() >= comingSoon.disableAtMs;
+  const hasExpired = comingSoon.disableAtMs !== null && Date.now() >= comingSoon.disableAtMs;
   const comingSoonActive = comingSoon.enabled && !hasExpired;
 
   const isComingSoonPublicPath =
@@ -253,15 +259,20 @@ async function gateRequest(req) {
     }
   }
 
-  const hasValidVersion =
-    Boolean(token?.sessionVersion) &&
-    Boolean(currentSessionVersion) &&
-    token.sessionVersion === currentSessionVersion;
+  const hasValidVersion = Boolean(token?.sessionVersion) && Boolean(currentSessionVersion) && token.sessionVersion === currentSessionVersion;
   const validToken = hasValidVersion ? token : null;
 
   const isAdmin = validToken?.role === 'ADMIN';
 
-  if (comingSoonActive && !isComingSoonPublicPath) {
+  // The app keeps working for everyone while the website shows coming soon.
+  const isAppApi = isApi && isAppApiRequest(req, pathname);
+
+  if (comingSoonActive && !isComingSoonPublicPath && !isAppApi) {
+    // Other API callers get JSON they can read, not the coming-soon page.
+    if (isApi && !isAdmin) {
+      return NextResponse.json({ error: 'The site is coming soon.', comingSoon: true }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
     const isAdminLoginPath = pathname.startsWith('/login') || pathname.startsWith('/register');
 
     if (isAdminLoginPath && (isAdmin || searchParams.has('admin'))) {
@@ -309,8 +320,7 @@ async function gateRequest(req) {
     const photoNotice = await getPhotoNoticeState(req);
     if (photoNotice.enabled) {
       const agreedMs = parseDateToMs(validToken.photoNoticeAgreedAt);
-      const needsAcknowledgment =
-        !agreedMs || (photoNotice.updatedAtMs !== null && agreedMs < photoNotice.updatedAtMs);
+      const needsAcknowledgment = !agreedMs || (photoNotice.updatedAtMs !== null && agreedMs < photoNotice.updatedAtMs);
 
       if (needsAcknowledgment) {
         const redirectUrl = req.nextUrl.clone();

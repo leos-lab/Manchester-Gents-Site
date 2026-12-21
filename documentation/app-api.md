@@ -5,6 +5,9 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
 `/api/v2` for breaking changes.
 
 ## Auth
+- Every `/api/v1` reply carries `Vary: Authorization, Cookie` and is never
+  kept by the phone: `no-store`, or `private, no-cache` for the routes that
+  used `cacheSeconds` (2026-12-21).
 - `POST /api/v1/auth/login` `{ identifier, password }` → `{ token, user, chatUrl }`.
   Same credentials as the website (email or Instagram handle). The token is an
   HS256 JWT (`lib/appToken.js`) signed with `APP_TOKEN_SECRET` (falls back to
@@ -14,14 +17,26 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   limits: 10/min per IP and account, 40/min per IP.
 - Send it as `Authorization: Bearer <token>`. Website routes still accept the
   NextAuth cookie (`lib/requestUser.js`).
+- Renewal (2026-12-21): once the token in use is over 30 days old,
+  `GET /api/v1/me` adds `refreshedToken` (a new 60-day app token for the same
+  member and session version). Store it in place of the old one. Not sent to
+  the website (cookie sessions) or for younger tokens.
+- While the website shows coming soon (2026-12-21), the app keeps working for
+  everyone: `/api/v1/*`, `/api/register` and any `/api/*` request with
+  `Authorization: Bearer …` or `X-MG-Client: app` skip the gate (middleware.js
+  `isAppApiRequest`). Other `/api/*` callers get `503 { error, comingSoon: true }`
+  (admins with a website session still get through). `/api/*` is answered on
+  both `manchestergents.com` and `www` (no 308 to www for API calls).
 - `GET /api/v1/chat/token` → `{ token, chatUrl }`: a 1-hour chat token. The app and
   the website's chat page open the WebSocket with this, never with the sign-in
   token; the chat server only accepts `kind: 'chat'` (2026-12-01).
 - Sign-up (`POST /api/register`) requires `ageConfirmed: true` ("I'm 18 or over",
   saved as `ageConfirmedAt`) and takes `emailNews?: boolean`. New passwords: 8+.
+  Validation problems: `400 { error, field }`, the first problem in plain words
+  and the field it's about (`lib/registerErrors.js`, 2026-12-21).
 
 ## Me
-- `GET /api/v1/me` → own profile, incl. `eventsAttended`.
+- `GET /api/v1/me` → `{ me, refreshedToken? }`: own profile, incl. `eventsAttended` (`refreshedToken`: see Auth).
 - `GET /api/v1/me` also returns `emailNews` (emails about nights and club news);
   `PATCH /api/v1/me { emailNews }` turns them on or off. Emails carry a signed
   one-click unsubscribe link (`/api/email/unsubscribe?t=…`, GET or POST).
@@ -32,13 +47,20 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   `GET /api/v1/admin/reports` → `contentReports`, and act with
   `POST /api/v1/admin/content-reports/:id { action: 'resolve'|'dismiss' }`.
 - `PATCH /api/v1/me` `{ bio?, preferredName?, shareFirstName?, instagramHandle?, acceptTerms?, generalPhotoConsent?, groupFaceConsent?, otherFaceConsent?, taggingConsent? }` (the four photo preferences are booleans and set `consentUpdatedAt`; `GET` returns them as `photoConsents`, `null` = not answered).
-- `POST /api/profile/password` `{ currentPassword, newPassword }` → `{ changed, token }`: other sign-ins end, use the new token (see api-reference.md).
+  `instagramHandle: ''` or `null` clears it (stored as a `noinsta_…` stand-in, never shown: `instagram` is then `null` in every public member shape). `preferredContactMethod`: 3–200 characters, the website's limit (2026-12-21).
+- `POST /api/profile/password` `{ currentPassword, newPassword, pushToken? }` → `{ changed, token }`: other sign-ins end, use the new token (see api-reference.md). The member's other push tokens are removed; send this phone's Expo `pushToken` to keep it (2026-12-21).
 - `DELETE /api/v1/me` `{ password }` → deletes the account and the member's photos (App Store requirement).
 - Avatar (public profile picture, via Pinstripe):
   1. `POST /api/v1/me/avatar` → `{ upload: { url, token, kind, field } }`
   2. POST the image to `upload.url` as multipart (`file`, `kind=avatar`) with `Authorization: Bearer <upload.token>` — straight to Pinstripe
   3. `PUT /api/v1/me/avatar` `{ photoId }` → sets it; `DELETE` removes it
-- `POST /api/v1/push-tokens` `{ token, platform: "ios"|"android" }` / `DELETE` `{ token }`
+- `POST /api/v1/push-tokens` `{ token, platform: "ios"|"android" }` (signed in) / `DELETE` `{ token }`
+  (2026-12-21: no sign-in needed, so a phone whose sign-in has already ended can
+  still stop pushes; knowing the Expo token is the proof, and only that row
+  goes. `400` if it isn't an Expo push token, else `{ ok: true }`).
+  Push tokens are also removed when a member's sign-ins end: password change
+  or reset (that member's), "log everyone out" (everyone's). The app registers
+  again after it next signs in.
 - `GET /api/v1/me/evenings` → "Your evenings", as the website's dashboard (2026-12-01):
   `{ gentsMet: [{ member, nights }], gentsMetCount, nightsAttended: [card + photoCount?], nightsAttendedCount }`.
   `gentsMet`: everyone at one of your past nights (public member shape), most nights
@@ -46,7 +68,7 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   `nightsAttended`: past published nights you had a confirmed place at, newest first, as
   event cards (below); the latest 12 carry `photoCount` when the gallery answers
   (`nightPhotoCount`: 2.5 s timeout, cached 5 min per night). 3 DB queries.
-  `Cache-Control: private, max-age=60`.
+  `Cache-Control: private, no-cache` (2026-12-21: was `max-age=60`; iOS's URL cache isn't keyed by sign-in).
 
 ## Events
 - `GET /api/v1/events?scope=upcoming|past` → event cards (`lib/eventFields.js` `toEventCard`):
@@ -57,6 +79,8 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   carry `photoCount` when the gallery answers within 2.5 s (the same cached
   count as the website’s What’s on shelf); missing means unknown. 2 DB queries (Prisma loads your RSVP separately).
 - `GET /api/v1/events/:id` → detail; `attendees` only shown to confirmed attendees and admins; `canChat`;
+  `attendeeCount`/`spotsLeft` count every confirmed place, placeholders included (as the list and
+  the RSVP's capacity check do); `attendees` (faces) leave placeholders out (2026-12-21);
   `createdAt`; past nights add `photoCount` as above. 3 DB queries (was 4: your RSVP now comes with the guest list).
 - `POST /api/v1/events/:id/rsvp` `{ specialRequests? }` / `DELETE` → RSVP / cancel.
   Same rules as the website (`lib/rsvp.js`). Confirming joins the event chat.
@@ -78,7 +102,7 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   team", "No nights yet"). `clubTotal` (everyone, you included) only on the unfiltered
   wall. `cursor` is opaque: pass back `nextCursor` (null on the last page).
   3 DB queries (met counts + next night together, then members with their night
-  counts). `Cache-Control: private, max-age=60`.
+  counts). `Cache-Control: private, no-cache` (2026-12-21: was `max-age=60`; iOS's URL cache isn't keyed by sign-in).
 - `GET /api/v1/members/:id` → profile: name, `avatarUrl`, bio, `memberSince`,
   `eventsAttended`, `instagram { handle, url }`, `canMessage`, `blockedByMe`, `isMe`, and
   the nights you share, as the website profile: `nightsTogether` (event cards with

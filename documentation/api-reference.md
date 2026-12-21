@@ -10,7 +10,7 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - **Responses:**
   - `201` `{ user: { id, email, instagramHandle } }`
   - `409` if email or handle already exists.
-  - `400` if validation fails (handled by Zod).
+  - `400 { error, field }` if validation fails: the first problem in plain words and the field it's about (`lib/registerErrors.js`; was a 500 until 2026-12-21).
   - `500` generic failure.
 - **Notes:** Password stored hashed; sets all consent booleans, timestamps.
 
@@ -33,7 +33,7 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 ### `POST /api/auth/reset-password`
 - **Purpose:** Finalise a password reset using a valid token.
 - **Payload:** `{ token, password }` validated with `passwordResetSchema`.
-- **Behaviour:** Verifies that the token is unused/unexpired, updates the user password hash, marks the token as used, clears other tokens, and bumps the session version (signs out existing sessions).
+- **Behaviour:** Verifies that the token is unused/unexpired, updates the user password hash, marks the token as used, clears other tokens, and bumps the session version (signs out existing sessions and removes the member's push tokens).
 - **Responses:** `200 { success: true }`, `400` when the token is invalid/expired, `500` on server error.
 
 ## Profile
@@ -126,6 +126,12 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - `POST /api/admin/members/{userId}/chat-ban` bans from chat (DELETE lifts it). `DELETE /api/admin/members/{userId}` refuses your own account.
 - `POST /api/admin/rsvp-reminders/send` takes `kind: 'going'` to remind someone already going.
 - `POST /api/v1/admin/announcements` takes `email: true` to also email audience members without the app (50 per request, one at a time, the rest after the reply; `EMAIL_REDIRECT_TO` applies). Reply adds `email: { sent, failed, queued }`.
+- `POST /api/v1/admin/announcements` (2026-12-21): the Announcement record and the chat post are written first, then the push goes out. A push or email failure after that still replies `200` with `note` ("Posted, but the phone notifications didn't go out."), so a retry never pushes everyone twice.
+- `GET /api/v1/admin/settings` → `comingSoon: { enabled, disableAt, active }` (2026-12-21): `active` = enabled and `disableAt` not yet reached, the same rule as `POST /api/admin/coming-soon` and the middleware. `POST /api/admin/coming-soon { enabled, disableAt }`: `disableAt: null` or `''` clears the switch-off time; leaving `disableAt` out keeps it.
+- `POST /api/admin/events/{eventId}/attendees` (2026-12-21): gents already on the list as `CANCELLED` or `WAITLISTED` are moved to going (as `PATCH …/attendees/{userId}`: no capacity limit for admins, and he gets the "You're going" push) and come back in `created` (and `movedToGoing`); only gents already going are `skipped`. The placeholder-table path counts them in `stats.added`.
+- `POST /api/admin/placeholders`: a bad row is `400 { error }` ("Line 2: Instagram handles can only use letters, numbers, full stops and underscores."), not a 500. `PATCH /api/admin/members/{userId}`: an email another member uses is `409 { error: 'Another member already uses that email.' }`; no such member `404`.
+- New-report pushes to admins (`POST /api/v1/reports`) open `/admin/reports` (the app's screen; the website's notifications page maps it to `/admin/chat-reports`).
+- `GET /api/v1/chat/messages/{messageId}/image`: readable by the same people as the chat server's `getAccess` (`lib/chatAccess.js`): DMs and group chats only their members (site admins included), the community chat every member but placeholders, event chats site admins and members going when the night's chat is on. Group photos no longer 500.
 - Dismissing a chat report dismisses every open report on that message.
 
 ### Chat, app and push APIs
@@ -133,9 +139,9 @@ See `documentation/app-api.md` (the Instagram attendee sync route was removed wh
 
 ### App API additions for the website/app gaps (2026-12-01)
 Full shapes in `documentation/app-api.md`. All need a signed-in member (app token or website session).
-- `GET /api/v1/members?filter=everyone|new|met|going&q=&cursor=&limit=` – the members wall, paginated (60, max 100), public fields plus `met`, `nightsTogether`, `nightsCount`, `joined`, `newThisWeek`, `note`. `Cache-Control: private, max-age=60`.
+- `GET /api/v1/members?filter=everyone|new|met|going&q=&cursor=&limit=` – the members wall, paginated (60, max 100), public fields plus `met`, `nightsTogether`, `nightsCount`, `joined`, `newThisWeek`, `note`. `Cache-Control: private, no-cache` (was `max-age=60` until 2026-12-21).
 - `GET /api/v1/members/{userId}` – adds `nightsTogether` (cards, both going then both been), `nightsTogetherCount`, `bothGoingCount`.
-- `GET /api/v1/me/evenings` – `{ gentsMet, gentsMetCount, nightsAttended, nightsAttendedCount }`. `Cache-Control: private, max-age=60`.
+- `GET /api/v1/me/evenings` – `{ gentsMet, gentsMetCount, nightsAttended, nightsAttendedCount }`. `Cache-Control: private, no-cache` (was `max-age=60` until 2026-12-21).
 - Event cards (`GET /api/v1/events`, `GET /api/v1/events/{eventId}`) add `createdAt`; past nights add `photoCount` (latest 12 in the list, 2.5 s limit, cached 5 minutes).
 - Shared code: `lib/memberWall.js` (wall note, filters, order; also used by `/members`), `lib/memberNights.js` (`gentsMetCounts` is now one query, `pastNightsCount` for `_count` selects), `lib/eventFields.js` (`toEventCard`), `lib/nightPhotos.js` (photo counts with a time limit), `lib/apiV1.js` (`v1(handler, { cacheSeconds })`).
 

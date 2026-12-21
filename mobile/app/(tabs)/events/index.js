@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
+import { useLargeTitle } from '../../../src/components/LargeTitle';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Button } from '../../../src/components/Button';
 import { colors, space, MAX_CONTENT_WIDTH } from '../../../src/theme';
@@ -29,6 +30,7 @@ export default function Events() {
   const eventHref = (s) => ({ pathname: '/events/event/[id]', params: { id: s.id, pane: 'events' } });
   useFoldToStack({ split, selected, href: eventHref });
   const kept = useKeptScroll('events', split);
+  const large = useLargeTitle('What’s on', !split);
   const { overview, error, reload } = useNights();
   const [refreshing, setRefreshing] = useState(false);
   const [width, setWidth] = useState(0);
@@ -58,7 +60,11 @@ export default function Events() {
         <ScrollView
           ref={kept.ref}
           {...kept.scrollProps}
-          scrollEventThrottle={32}
+          onScroll={(e) => {
+            kept.scrollProps.onScroll?.(e);
+            large.onScroll?.(e);
+          }}
+          scrollEventThrottle={large.onScroll ? 16 : 32}
           style={styles.list}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={[styles.container, gutter]}
@@ -67,6 +73,7 @@ export default function Events() {
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
         >
+          {large.header}
           <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))} style={styles.inner}>
             {error && !overview ? (
               <EmptyState symbol="wifi.exclamationmark" title="Can’t load the nights" message={error}>
@@ -129,7 +136,7 @@ export default function Events() {
     <>
       {/* A large title would change the header's height as the list scrolls,
           moving the pane beside it. */}
-      <Stack.Screen options={{ headerLargeTitle: !split }} />
+      <Stack.Screen options={{ headerLargeTitle: !split, ...large.options }} />
       <NotificationToolbar />
       <SplitView
         split={split}

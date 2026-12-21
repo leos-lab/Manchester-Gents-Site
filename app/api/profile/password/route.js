@@ -12,7 +12,9 @@ export const runtime = 'nodejs';
 // Same minimum as sign-up and password reset (lib/validators.js).
 const schema = z.object({
   currentPassword: z.string().min(1, 'Enter your current password.'),
-  newPassword: z.string().min(8, 'Use at least 8 characters for your new password.').max(200, 'That password is too long.')
+  newPassword: z.string().min(8, 'Use at least 8 characters for your new password.').max(200, 'That password is too long.'),
+  // The app may send this phone's Expo push token so it keeps getting pushes.
+  pushToken: z.string().max(200).optional()
 });
 
 // Change password while signed in (website session or app token). Every other
@@ -22,7 +24,7 @@ const schema = z.object({
 // - app: a fresh `token`
 export const POST = v1(async ({ request, user }) => {
   if (await isRateLimited(request, 'RL_LOGIN', user.id)) return tooManyRequests();
-  const { currentPassword, newPassword } = schema.parse(await request.json().catch(() => ({})));
+  const { currentPassword, newPassword, pushToken } = schema.parse(await request.json().catch(() => ({})));
 
   const account = await prisma.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
   if (!account || !(await verifyPassword(currentPassword, account.passwordHash))) {
@@ -34,7 +36,8 @@ export const POST = v1(async ({ request, user }) => {
 
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(newPassword) } });
   await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
-  const userSessionVersion = await bumpUserSessionVersion(user.id);
+  // The other phones' push tokens go; this phone's stays if the app sent it.
+  const userSessionVersion = await bumpUserSessionVersion(user.id, { keepPushToken: user.via === 'app' ? pushToken : undefined });
 
   if (user.via === 'app') {
     if (!appTokenConfigured()) return { changed: true, token: null };

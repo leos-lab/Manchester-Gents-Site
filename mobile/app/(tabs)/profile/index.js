@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { REFERENCE_PHOTO_TEXT } from '../../../src/lib/copy';
-import { Alert, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Linking, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import Animated from 'react-native-reanimated';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
+import Constants from 'expo-constants';
 import { COMPATIBLE_PHOTOS } from '../../../src/lib/filePart';
-import * as ImagePicker from 'expo-image-picker';
+import { launchPicker } from '../../../src/lib/pickImage';
 import { useAuth } from '../../../src/context/AuthContext';
 import { api, uploadToPinstripe } from '../../../src/lib/api';
 import { showActions } from '../../../src/lib/actionSheet';
@@ -32,6 +34,10 @@ const firstNameOf = (user) => user?.preferredName || user?.firstName || user?.na
 const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const inWords = (n) => NUMBER_WORDS[n] || String(n);
 const TAB = 'profile';
+const SUPPORT_EMAIL = 'hello@manchestergents.com';
+// "Version 1.0.0", plus the build's variant on the test builds.
+const VARIANT = Constants.expoConfig?.extra?.variant;
+const VERSION_LINE = `Version ${Constants.expoConfig?.version || '1.0.0'}${VARIANT && VARIANT !== 'production' ? ` (${VARIANT === 'uat' ? 'UAT' : VARIANT})` : ''}`;
 
 // Your evenings (the next night you're going to, the gents you've met, the
 // nights you've been to), then how members see you and your settings.
@@ -49,12 +55,13 @@ function ProfileScreen() {
   const headerHeight = useHeaderHeight();
   const gutter = useGutter(space.gutter);
   const edge = useScrollEdge();
-  const { user, refreshMe, signOut } = useAuth();
+  const { user, refreshMe, updateUser, signOut } = useAuth();
   const runAction = useNightActions(TAB);
   const { overview, reload } = useNights();
   const [evenings, setEvenings] = useState(null);
   const [nextDetail, setNextDetail] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [emailNews, setEmailNews] = useState(user?.emailNews !== false);
   const [savingEmail, setSavingEmail] = useState(false);
@@ -102,13 +109,9 @@ function ProfileScreen() {
 
   const pickAvatar = async (source) => {
     const options = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85, ...COMPATIBLE_PHOTOS };
-    if (source === 'camera') {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) return;
-    }
-    const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
+    // A refused camera explains how to turn it on (src/lib/pickImage.js).
+    const asset = await launchPicker(source, options);
+    if (!asset) return;
     setUploading(true);
     try {
       const { upload } = await api.avatarUploadTarget();
@@ -131,21 +134,31 @@ function ProfileScreen() {
       title: 'Your photo',
       message: 'Members see it on your profile and next to your messages.',
       items: [
-        { label: 'Choose from library', onPress: () => pickAvatar('library') },
-        { label: 'Take photo', onPress: () => pickAvatar('camera') },
-        user?.avatarUrl
-          ? {
-              label: 'Remove photo',
-              destructive: true,
-              onPress: () =>
-                api
-                  .removeAvatar()
-                  .then(refreshMe)
-                  .catch((e) => Alert.alert('Couldn’t remove your photo', e.message))
-            }
-          : null
+        { label: 'Choose from library', icon: 'photo.on.rectangle', onPress: () => pickAvatar('library') },
+        { label: 'Take photo', icon: 'camera', onPress: () => pickAvatar('camera') },
+        user?.avatarUrl ? { label: 'Remove photo', icon: 'trash', destructive: true, onPress: confirmRemoveAvatar } : null
       ]
     });
+
+  const confirmRemoveAvatar = () =>
+    Alert.alert('Remove your photo?', 'Members will see your initial instead until you add another.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          setRemoving(true);
+          try {
+            await api.removeAvatar();
+            await refreshMe().catch(() => {});
+          } catch (e) {
+            Alert.alert('Couldn’t remove your photo', e.message);
+          } finally {
+            setRemoving(false);
+          }
+        }
+      }
+    ]);
 
   const confirmSignOut = () =>
     Alert.alert('Sign out?', undefined, [
@@ -157,8 +170,8 @@ function ProfileScreen() {
     setEmailNews(value);
     setSavingEmail(true);
     try {
-      await api.updateMe({ emailNews: value });
-      refreshMe().catch(() => {});
+      const { me } = await api.updateMe({ emailNews: value });
+      await updateUser(me);
     } catch (e) {
       setEmailNews(!value);
       Alert.alert('Couldn’t change your emails', e.message);
@@ -249,10 +262,16 @@ function ProfileScreen() {
             never opens looking like Home; your next night comes after. */}
         <View style={[styles.identity, gutter, { paddingTop: headerHeight + space.lg }]}>
           <View style={[styles.me, stacked && styles.meStacked]}>
-            <Pressable onPress={changeAvatar} disabled={uploading} accessibilityRole="button" accessibilityLabel="Change your photo" style={styles.meAvatar}>
+            <Pressable
+              onPress={changeAvatar}
+              disabled={uploading || removing}
+              accessibilityRole="button"
+              accessibilityLabel="Change your photo"
+              style={styles.meAvatar}
+            >
               <Avatar name={user.name} uri={user.avatarUrl} size={wide ? 112 : 88} ring />
               <ThemedText variant="footnote" tone="gold" weight="600">
-                {uploading ? 'Uploading…' : user.avatarUrl ? 'Change' : 'Add a photo'}
+                {uploading ? 'Uploading…' : removing ? 'Removing…' : user.avatarUrl ? 'Change' : 'Add a photo'}
               </ThemedText>
             </Pressable>
             <View style={[styles.meText, stacked && styles.meTextStacked]}>
@@ -436,6 +455,25 @@ function ProfileScreen() {
               <Row label="Delete your account" symbol="trash" danger onPress={() => router.push('/delete-account')} />
             </View>
           </Section>
+
+          {/* The foot: a way to reach the team, and which version this is. */}
+          <View style={styles.foot}>
+            <ThemedText variant="subhead" tone="muted" style={styles.footText}>
+              Need a hand?{' '}
+              <ThemedText
+                variant="subhead"
+                tone="gold"
+                weight="600"
+                onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => Alert.alert('Contact the team', `Email us at ${SUPPORT_EMAIL}.`))}
+                accessibilityRole="link"
+              >
+                Contact the team
+              </ThemedText>
+            </ThemedText>
+            <ThemedText variant="footnote" tone="muted" style={styles.footText} selectable>
+              {VERSION_LINE}
+            </ThemedText>
+          </View>
         </View>
       </Animated.ScrollView>
       <ScrollEdgeFade edge={edge} height={headerHeight + space.xl} />
@@ -533,5 +571,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.hairlineFaint
   },
   rowPressed: { opacity: 0.7 },
-  rowIcon: { width: 22, height: 22 }
+  rowIcon: { width: 22, height: 22 },
+  foot: { alignItems: 'center', gap: space.xs, paddingBottom: space.lg },
+  footText: { textAlign: 'center' }
 });

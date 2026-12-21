@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { ActivityIndicator, Alert, FlatList, PixelRatio, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, PixelRatio, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert } from '../../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { COMPATIBLE_PHOTOS } from '../../src/lib/filePart';
 import * as ImagePicker from 'expo-image-picker';
@@ -132,6 +133,10 @@ export default function Gallery() {
 
   // Saves originals to the photo library one at a time, with progress.
   const saveMany = async (list) => {
+    if (!list.length) {
+      setSaving(null);
+      return;
+    }
     let failed = 0;
     setSaving({ done: 0, total: list.length });
     for (const [i, photo] of list.entries()) {
@@ -148,9 +153,15 @@ export default function Gallery() {
       setSaving({ done: i + 1, total: list.length });
     }
     setSaving(null);
+    const saved = list.length - failed;
+    if (!saved) {
+      // Nothing saved: say so, and stay in select mode to try again.
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      Alert.alert(list.length === 1 ? 'Couldn’t save the photo' : 'Couldn’t save the photos', 'Check your connection and try again in a moment.');
+      return;
+    }
     stopSelecting();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    const saved = list.length - failed;
     Alert.alert(
       `Saved ${saved} ${saved === 1 ? 'photo' : 'photos'} to Photos`,
       failed ? `${failed} couldn’t be saved. Try those again in a moment.` : undefined

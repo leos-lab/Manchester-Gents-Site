@@ -157,3 +157,78 @@ test('app chat client: DMs open by member and stay private', { skip: !dbUp && 't
   assert.equal(listed.title, 'Alex');
   alex.close(); sam.close();
 });
+
+// No database needed: a fake socket that answers join/send itself.
+function fakeServer({ refuse = false } = {}) {
+  const sent = [];
+  class FakeSocket {
+    constructor() {
+      setTimeout(() => this.onopen?.(), 0);
+    }
+    send(data) {
+      const msg = JSON.parse(data);
+      sent.push(msg);
+      const reply = (r) => setTimeout(() => this.onmessage?.({ data: JSON.stringify(r) }), 0);
+      if (msg.type === 'auth') reply({ type: 'ready', ref: 'auth', user: { id: 'u1', name: 'Alfie' } });
+      else if (msg.type === 'join') reply({ type: 'joined', ref: msg.ref, roomId: msg.roomId, messages: [] });
+      else if (msg.type === 'send' || msg.type === 'announce') {
+        if (refuse) reply({ type: 'error', ref: msg.ref, code: 'rate_limited', message: 'Slow down.' });
+        else reply({ type: 'sent', ref: msg.ref, clientId: msg.clientId, message: { id: 'x', roomId: msg.roomId, clientId: msg.clientId } });
+      }
+    }
+    close() {
+      this.onclose?.();
+    }
+  }
+  return { sent, FakeSocket };
+}
+
+test('chat client: a room open twice keeps live updates until both close', async () => {
+  const { sent, FakeSocket } = fakeServer();
+  const client = new ChatClient({ url: 'fake://', getToken: async () => 't', WebSocketImpl: FakeSocket });
+  client.connect();
+  await until(() => client.status === 'ready');
+  await client.join({ roomId: 'r1' });
+  await client.join({ roomId: 'r1' });
+  client.leave('r1');
+  assert.equal(client.joined.has('r1'), true);
+  assert.equal(sent.filter((m) => m.type === 'leave').length, 0);
+  client.leave('r1');
+  assert.equal(client.joined.has('r1'), false);
+  assert.equal(sent.filter((m) => m.type === 'leave').length, 1);
+  client.close();
+});
+
+test('chat client: retry resends a refused photo with its photo', async () => {
+  const { sent, FakeSocket } = fakeServer({ refuse: true });
+  const client = new ChatClient({ url: 'fake://', getToken: async () => 't', WebSocketImpl: FakeSocket });
+  client.connect();
+  await until(() => client.status === 'ready');
+  const failures = [];
+  client.on('send_failed', (f) => failures.push(f));
+  const optimistic = client.send('r1', { body: 'Look', imageUrl: 'pinstripe:9' });
+  await until(() => failures.length === 1);
+  client.retry(optimistic.clientId);
+  await until(() => failures.length === 2);
+  const sends = sent.filter((m) => m.type === 'send');
+  assert.equal(sends.length, 2);
+  assert.equal(sends[1].imageUrl, 'pinstripe:9');
+  assert.equal(sends[1].clientId, optimistic.clientId);
+  client.close();
+});
+
+test('chat client: suspend drops the socket and keeps unsent messages', async () => {
+  const { FakeSocket } = fakeServer();
+  const client = new ChatClient({ url: 'fake://', getToken: async () => 't', WebSocketImpl: FakeSocket });
+  client.connect();
+  await until(() => client.status === 'ready');
+  client.suspend();
+  assert.equal(client.status, 'offline');
+  assert.equal(client.socket, null);
+  client.send('r1', { body: 'Sent while away' });
+  assert.equal(client.outbox.size, 1);
+  client.reconnectNow();
+  await until(() => client.status === 'ready');
+  await until(() => client.outbox.size === 0);
+  client.close();
+});

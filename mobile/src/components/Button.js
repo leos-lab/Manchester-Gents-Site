@@ -1,5 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
-import { colors, radius, shadows, space, type } from '../theme';
+import { colors, radius, shadows, space, type, ripple } from '../theme';
+
+const ANDROID = process.env.EXPO_OS === 'android';
 
 // The app's button. No haptic of its own: the screen fires one when the
 // press commits something (an RSVP, a send), not on every tap.
@@ -15,21 +17,19 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', loadi
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       onPress={onPress}
+      android_ripple={ripple}
       style={({ pressed }) => [
         styles.base,
         size === 'sm' && styles.small,
         v.container,
-        pressed && styles.pressed,
+        // Android shows the ripple instead.
+        pressed && !ANDROID && styles.pressed,
         loading && styles.disabled,
         disabled && !loading && (v.disabled ? v.disabled.container : styles.disabled),
         style
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={v.text.color} />
-      ) : (
-        <Text style={[styles.label, v.text, disabled && v.disabled?.text]}>{title}</Text>
-      )}
+      {loading ? <ActivityIndicator color={v.text.color} /> : <Text style={[styles.label, v.text, disabled && v.disabled?.text]}>{title}</Text>}
     </Pressable>
   );
 }
@@ -57,7 +57,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     paddingHorizontal: space.xl,
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    // Keeps Android's ripple inside the pill.
+    overflow: 'hidden'
   },
   small: { minHeight: 42, paddingHorizontal: space.lgx },
   label: { ...type.headline, textAlign: 'center' },

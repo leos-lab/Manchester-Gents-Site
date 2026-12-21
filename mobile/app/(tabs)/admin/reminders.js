@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { testNightIds } from '../../../src/lib/testNights';

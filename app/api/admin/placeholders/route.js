@@ -3,6 +3,7 @@ import { placeholderBatchSchema } from '@/lib/validators';
 import { requireAuth } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import { hashPassword } from '@/lib/password';
+import { friendlyError } from '@/lib/friendlyError';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -76,6 +77,16 @@ export async function POST(request) {
 
     return Response.json({ created, skipped }, { status: 201 });
   } catch (error) {
+    if (error?.name === 'ZodError') {
+      // e.g. "Line 2: Instagram handles can only use letters, numbers, full stops and underscores."
+      const issue = error.issues?.[0];
+      const line = issue?.path?.[0] === 'users' && Number.isInteger(issue.path[1]) ? `Line ${issue.path[1] + 1}: ` : '';
+      const message = friendlyError(issue?.message, 'Check the names and Instagram handles and try again.');
+      return Response.json({ error: `${line}${message}` }, { status: 400 });
+    }
+    if (error instanceof SyntaxError) {
+      return Response.json({ error: 'Check the names and Instagram handles and try again.' }, { status: 400 });
+    }
     console.error('Create placeholder members error:', error);
     return Response.json({ error: 'Unable to create placeholder members.' }, { status: 500 });
   }

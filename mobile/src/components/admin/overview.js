@@ -2,7 +2,7 @@
 // (app/admin/page.js, components/admin/NightHeader.js): the night at the top,
 // "Needs you" and "Coming up". Plain functions with no React or native
 // imports, so test/admin.test.mjs can run them in Node.
-import { clockTime, currentNight, londonParts, nightSentence, numberWords, venueShortName } from '../../lib/tonight.js';
+import { clockTime, currentNight, londonParts, nightPhase, nightSentence, numberWords, venueShortName } from '../../lib/tonight.js';
 
 const DAY = 86_400_000;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -53,7 +53,20 @@ export function coverNote(event, cover) {
   return 'No cover yet.';
 }
 
-const isPast = (event, now) => new Date(event.startTime) < now;
+// Whether a night is over, for the Nights list: a night in progress stays
+// under Coming up until its end time, or without one until 06:00 London time
+// the morning after (the same rule as "tonight" in src/lib/tonight.js).
+export function nightOver(event, now = new Date()) {
+  const start = new Date(event?.startTime);
+  const at = new Date(now);
+  if (Number.isNaN(start.getTime()) || start >= at) return false;
+  const end = event.endTime ? new Date(event.endTime) : null;
+  if (end && !Number.isNaN(end.getTime())) return end < at;
+  const phase = nightPhase(event, at);
+  return phase !== 'tonight' && phase !== 'thisWeek';
+}
+
+const isPast = (event, now) => nightOver(event, now);
 
 // A row in the Nights list: when and where, then how it stands.
 //   cover  the night's resolved cover (src/lib/cover.js), for what it shows
@@ -71,7 +84,10 @@ export function nightRowLines(event, now = new Date(), cover = null) {
 // The night the overview leads with (published nights only, as on the
 // website): { event, phase } or null.
 export function adminNight(events, now = new Date()) {
-  return currentNight((events || []).filter((e) => e.published), now);
+  return currentNight(
+    (events || []).filter((e) => e.published),
+    now
+  );
 }
 
 // The big sentence for that night.
@@ -100,9 +116,7 @@ export function nightLine(event, phase, counts, { lastReminder = null, now = new
       ? `${going} ${going === 1 ? 'gent is' : 'gents are'} going`
       : 'No one has said they’re coming yet';
   const waitingText = waiting ? ` and ${countWords(waiting)} ${waiting === 1 ? 'gent is' : 'gents are'} on the waiting list` : '';
-  const reminders = lastReminder
-    ? ` Reminders went out on ${dayLabel(lastReminder, now)}.`
-    : ' Reminders haven’t gone out yet.';
+  const reminders = lastReminder ? ` Reminders went out on ${dayLabel(lastReminder, now)}.` : ' Reminders haven’t gone out yet.';
   return `${place}${taken}${waitingText}.${reminders}`;
 }
 
@@ -158,7 +172,12 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
     });
   }
   if (items.length > 3) {
-    todo.push({ key: 'chat-more', text: `${countWords(items.length - 3, { capital: true })} more reported messages are waiting.`, action: 'See them all', href: '/admin/reports' });
+    todo.push({
+      key: 'chat-more',
+      text: `${countWords(items.length - 3, { capital: true })} more reported messages are waiting.`,
+      action: 'See them all',
+      href: '/admin/reports'
+    });
   }
 
   const open = (reports?.contentReports || []).filter((r) => !r.status || r.status === 'OPEN');

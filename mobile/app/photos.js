@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList as RNFlatList, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList as RNFlatList, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert } from '../src/lib/alert';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../../src/lib/alert';
 import { SheetCancel } from '../../src/components/SheetCancel';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
@@ -7,6 +8,7 @@ import { useAuth } from '../../src/context/AuthContext';
 import { useContent } from '../../src/lib/content';
 import { useSheetPadding } from '../../src/lib/layout';
 import { Button } from '../../src/components/Button';
+import { EmptyState } from '../../src/components/EmptyState';
 import { colors, radius, space, type } from '../../src/theme';
 
 // Community guidelines, privacy policy and photography notice, from the same
@@ -14,17 +16,18 @@ import { colors, radius, space, type } from '../../src/theme';
 export default function InfoPage() {
   const { page, accept } = useLocalSearchParams();
   const router = useRouter();
-  const { signedIn, refreshMe } = useAuth();
+  const { signedIn, updateUser } = useAuth();
   const gutter = useSheetPadding(space.xl);
   const { content, error, retry } = useContent();
   const [saving, setSaving] = useState(false);
 
   // ?accept=1 (from Profile): members re-accept updated guidelines here.
   const agree = async () => {
+    if (saving) return;
     setSaving(true);
     try {
-      await api.updateMe({ acceptTerms: true });
-      await refreshMe();
+      const { me } = await api.updateMe({ acceptTerms: true });
+      await updateUser(me);
       router.back();
     } catch (e) {
       Alert.alert('Couldn’t save', e.message);
@@ -35,7 +38,13 @@ export default function InfoPage() {
   if (!content) {
     return (
       <View style={[styles.screen, styles.center]}>
-        {error ? <Button title="Try again" variant="secondary" onPress={retry} /> : <ActivityIndicator color={colors.gold} />}
+        {error ? (
+          <EmptyState symbol="wifi.exclamationmark" title="Can’t load this page" message={error}>
+            <Button title="Try again" variant="secondary" onPress={retry} />
+          </EmptyState>
+        ) : (
+          <ActivityIndicator color={colors.gold} />
+        )}
       </View>
     );
   }
@@ -63,40 +72,46 @@ export default function InfoPage() {
           </Text>
         ))}
         {footer}
-        {accept && signedIn && page === 'guidelines' ? <Button title="I agree to all five" onPress={agree} loading={saving} /> : null}
+        {accept && signedIn && page === 'guidelines' && items?.length ? <Button title="I agree to all five" onPress={agree} loading={saving} /> : null}
       </ScrollView>
     </>
   );
 }
 
 // The privacy policy with its headings, lists and table, as on the website
-// (L8). Older API replies only had `paragraphs`.
+// (L8). Older API replies only had `paragraphs`. A part missing from the
+// reply shows a short line rather than crashing the sheet.
+const MISSING = ['This page isn’t available right now. Please try again later.'];
+
 function describe(page, content) {
   if (page === 'privacy') {
-    const { title, sections, paragraphs, updated } = content.privacy;
-    if (!sections?.length) return { title, paragraphs };
+    const { title = 'Privacy policy', sections, paragraphs, updated } = content.privacy || {};
+    if (!sections?.length) return { title, paragraphs: paragraphs?.length ? paragraphs : MISSING };
     return { title, intro: updated ? `Last updated ${updated}.` : null, sections };
   }
   if (page === 'photography') {
-    const { title, paragraphs, contact } = content.photographyNotice;
+    const { title = 'Photography notice', paragraphs, contact } = content.photographyNotice || {};
+    const email = contact?.email || 'hello@manchestergents.com';
     return {
       title,
-      paragraphs,
+      paragraphs: paragraphs?.length ? paragraphs : MISSING,
       footer: (
         <Text style={styles.text}>
           Questions? Email{' '}
-          <Text style={styles.link} onPress={() => Linking.openURL(`mailto:${contact.email}`)}>
-            {contact.email}
+          <Text style={styles.link} onPress={() => Linking.openURL(`mailto:${email}`).catch(() => {})} accessibilityRole="link">
+            {email}
           </Text>
           .
         </Text>
       )
     };
   }
+  const items = Array.isArray(content.guidelines) ? content.guidelines : [];
   return {
     title: 'Community guidelines',
     intro: 'Every member agrees to these when they join. They keep Manchester Gents a safe, welcoming space.',
-    items: content.guidelines
+    items,
+    paragraphs: items.length ? null : MISSING
   };
 }
 

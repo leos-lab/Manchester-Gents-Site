@@ -21,6 +21,7 @@ export default function ForgotPassword() {
   const [error, setError] = useState(null);
 
   const submit = async () => {
+    if (busy) return;
     if (identifier.trim().length < 2) {
       setError('Enter your email or Instagram username.');
       return;

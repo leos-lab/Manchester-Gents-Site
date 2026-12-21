@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../lib/alert';
 import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api, privateImage } from '../lib/api';
 import { useLoader } from '../lib/useLoader';
+import { useSelection } from '../lib/duo';
 import { firstName, memberSince } from '../lib/format';
 import { lines, nightWhenLine } from '../components/admin/overview';
 import { SwitchRow } from '../components/admin/AdminUI';
@@ -12,6 +14,7 @@ import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { Content } from '../components/Content';
+import { EmptyState } from '../components/EmptyState';
 import { Field } from '../components/Form';
 import { ListGroup, ListRow } from '../components/ListGroup';
 import { colors, radius, space, type } from '../theme';
@@ -26,13 +29,47 @@ const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLE
 export function AdminMember({ id, embedded = false, onRemoved }) {
   const router = useRouter();
   const { user: me } = useAuth();
-  const { data, refreshing, refresh, reload } = useLoader(() => api.admin.member(id));
+  const [gone, setGone] = useState(false); // removed (here or by another admin)
+  const { data, error, refreshing, refresh, reload } = useLoader(() =>
+    api.admin.member(id).catch((e) => {
+      if (e.status === 404) setGone(true);
+      throw e;
+    })
+  );
+  // The member open beside the Members list (iPhone Duo): once he's removed
+  // from a pushed page, unfolding mustn't open him there again.
+  const [selectedMember, selectMember] = useSelection('members');
+  const leave = () => {
+    if (selectedMember?.id === id) selectMember(null);
+    if (embedded) onRemoved?.();
+    else if (router.canGoBack()) router.back();
+    else router.replace('/admin/members');
+  };
+  useEffect(() => {
+    if (gone) leave();
+    // leave() reads the latest props; run it once, when he has gone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gone]);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   // A photo full size: a full-screen route in the Admin tab (app/(tabs)/admin/photo.js).
   const openPhoto = (params) => router.push({ pathname: '/admin/photo', params });
 
-  if (!data) return <View style={styles.screen} />;
+  if (!data) {
+    return (
+      <View style={[styles.screen, styles.center]}>
+        {error ? (
+          gone ? (
+            <EmptyState symbol="person.2" title="This member has been removed" />
+          ) : (
+            <EmptyState symbol="exclamationmark.triangle" title="Can’t load this member" message={error}>
+              <Button title="Try again" variant="secondary" onPress={refresh} loading={refreshing} />
+            </EmptyState>
+          )
+        ) : null}
+      </View>
+    );
+  }
   const { member, events } = data;
 
   const startEditing = () =>
@@ -98,8 +135,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
         onPress: async () => {
           try {
             await api.admin.deleteMember(member.id);
-            if (embedded) onRemoved?.();
-            else router.back();
+            leave();
           } catch (e) {
             Alert.alert('Couldn’t remove', e.message);
           }
@@ -205,7 +241,9 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
                   onValueChange={set('shareFirstName')}
                 />
               </View>
-              {!member.isPlaceholder ? <Field label="Email" value={editing.email} onChangeText={set('email')} autoCapitalize="none" keyboardType="email-address" /> : null}
+              {!member.isPlaceholder ? (
+                <Field label="Email" value={editing.email} onChangeText={set('email')} autoCapitalize="none" keyboardType="email-address" />
+              ) : null}
               <Field label="Phone" value={editing.phoneNumber} onChangeText={set('phoneNumber')} keyboardType="phone-pad" />
               <View style={styles.row}>
                 <Button title="Cancel" variant="secondary" style={styles.flex} onPress={() => setEditing(null)} />
@@ -215,10 +253,16 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
           ) : (
             <ListGroup title="Contact">
               {member.instagramHandle ? (
-                <ListRow symbol="camera" title={`@${member.instagramHandle}`} onPress={() => Linking.openURL(`https://instagram.com/${encodeURIComponent(member.instagramHandle)}`)} />
+                <ListRow
+                  symbol="camera"
+                  title={`@${member.instagramHandle}`}
+                  onPress={() => Linking.openURL(`https://instagram.com/${encodeURIComponent(member.instagramHandle)}`)}
+                />
               ) : null}
               {member.email ? <ListRow symbol="envelope" title={member.email} onPress={() => Linking.openURL(`mailto:${member.email}`)} /> : null}
-              {member.phoneNumber ? <ListRow symbol="phone" title={member.phoneNumber} onPress={() => Linking.openURL(`tel:${member.phoneNumber.replace(/\s/g, '')}`)} /> : null}
+              {member.phoneNumber ? (
+                <ListRow symbol="phone" title={member.phoneNumber} onPress={() => Linking.openURL(`tel:${member.phoneNumber.replace(/\s/g, '')}`)} />
+              ) : null}
               {member.preferredContactMethod ? <ListRow symbol="text.bubble" title={member.preferredContactMethod} /> : null}
               <ListRow symbol="pencil" title="Edit details" onPress={startEditing} />
               {!member.isPlaceholder ? (
@@ -271,7 +315,10 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             </ListGroup>
           ) : null}
 
-          <ListGroup title="Chat" footer={member.chatBanned ? 'Banned members can read their chats but can’t post. Bans are made from chat reports.' : undefined}>
+          <ListGroup
+            title="Chat"
+            footer={member.chatBanned ? 'Banned members can read their chats but can’t post. Bans are made from chat reports.' : undefined}
+          >
             {member.chatBanned ? (
               <ListRow symbol="checkmark.bubble" title="Let them post again" onPress={unban} />
             ) : (
@@ -280,10 +327,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
           </ListGroup>
 
           {!member.isPlaceholder && !(member.isAdmin && isMe) ? (
-            <ListGroup
-              title="Admin"
-              footer={member.isAdmin ? undefined : 'Admins manage nights, guest lists, members and reports.'}
-            >
+            <ListGroup title="Admin" footer={member.isAdmin ? undefined : 'Admins manage nights, guest lists, members and reports.'}>
               {member.isAdmin ? (
                 <ListRow symbol="lock.shield" title={`Remove ${first} as an admin`} destructive chevron={false} onPress={() => setRole('MEMBER')} />
               ) : (
@@ -305,6 +349,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
+  center: { justifyContent: 'center' },
   content: { padding: space.lg, gap: space.xl, paddingBottom: space.tabBarClearance },
   photos: { flexDirection: 'row', justifyContent: 'center', gap: space.xl },
   photoBlock: { alignItems: 'center', gap: space.sm },

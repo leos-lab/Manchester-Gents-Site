@@ -24,6 +24,9 @@ const BUNDLE_ID = IS_DEV ? 'com.manchestergents.app.dev' : IS_UAT ? 'com.manches
 // Android push needs Firebase's google-services.json (download from Firebase).
 const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
 
+// The photo library's permission text (Info.plist and the image picker plugin).
+const PHOTOS_PERMISSION = 'Choose photos to send in chats, share to event galleries, use as your profile picture or send as your reference photo when joining.';
+
 // One entry of the privacy manifest's NSPrivacyCollectedDataTypes.
 const PURPOSE_APP = 'NSPrivacyCollectedDataTypePurposeAppFunctionality';
 const PURPOSE_MARKETING = 'NSPrivacyCollectedDataTypePurposeDeveloperAdvertising';
@@ -55,9 +58,11 @@ module.exports = ({ config }) => ({
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       LSApplicationQueriesSchemes: ['instagram'],
-      NSPhotoLibraryUsageDescription: 'Choose photos to send in chats, share to event galleries or use as your profile picture.',
+      // The expo-image-picker plugin's photosPermission below sets the same key
+      // and wins at prebuild, so keep the two in step.
+      NSPhotoLibraryUsageDescription: PHOTOS_PERMISSION,
       NSCameraUsageDescription: 'Take photos to send in chats or use as your profile picture.',
-      NSPhotoLibraryAddUsageDescription: 'Save event photos to your library.',
+      NSPhotoLibraryAddUsageDescription: 'Save event and chat photos to your library.',
       NSCalendarsWriteOnlyAccessUsageDescription: 'Add Manchester Gents events to your calendar.'
     },
     associatedDomains: ['applinks:manchestergents.com'],
@@ -85,7 +90,6 @@ module.exports = ({ config }) => ({
       foregroundImage: `./assets/images/adaptive-icon${ICON_SUFFIX}.png`,
       backgroundColor: '#1c2837'
     },
-    edgeToEdgeEnabled: true,
     // Requested by libraries but unused: the photo picker needs no media
     // permission, saving photos is write-only, calendar events go through the
     // system sheet, and there's no audio.
@@ -118,10 +122,7 @@ module.exports = ({ config }) => ({
         backgroundColor: '#1c2837'
       }
     ],
-    [
-      'expo-font',
-      { fonts: ['./assets/fonts/Thelorin.otf'] }
-    ],
+    ['expo-font', { fonts: ['./assets/fonts/Thelorin.otf'] }],
     [
       'expo-notifications',
       {
@@ -135,7 +136,7 @@ module.exports = ({ config }) => ({
     [
       'expo-image-picker',
       {
-        photosPermission: 'Choose photos to send in chats or use as your profile picture.',
+        photosPermission: PHOTOS_PERMISSION,
         cameraPermission: 'Take photos to send in chats or use as your profile picture.',
         microphonePermission: false
       }
@@ -157,7 +158,7 @@ module.exports = ({ config }) => ({
       }
     ],
     withoutFullAccuracyPurpose,
-    ['expo-media-library', { savePhotosPermission: 'Save event photos to your library.', isAccessMediaLocationEnabled: false }],
+    ['expo-media-library', { savePhotosPermission: 'Save event and chat photos to your library.', isAccessMediaLocationEnabled: false }],
     // React Native is patched (patches/react-native+*.patch: the keyboard Done
     // bar no longer reloads the keyboard on every keystroke), so iOS compiles it
     // from source instead of using the prebuilt copy.
@@ -169,8 +170,12 @@ module.exports = ({ config }) => ({
   extra: {
     // 'development' turns on developer-only screens (app/duo-preview).
     variant: VARIANT || 'production',
-    apiUrl: process.env.EXPO_PUBLIC_API_URL || `https://${IS_DEV ? 'dev.' : IS_UAT ? 'uat.' : ''}manchestergents.com`,
-    chatUrl: process.env.EXPO_PUBLIC_CHAT_URL || (IS_DEV ? 'wss://chat-dev.manchestergents.com/ws' : IS_UAT ? 'wss://chat-uat.manchestergents.com/ws' : null),
+    // The store app talks to www directly: manchestergents.com redirects there,
+    // and a redirect can drop the Authorization header.
+    apiUrl: process.env.EXPO_PUBLIC_API_URL || `https://${IS_DEV ? 'dev.' : IS_UAT ? 'uat.' : 'www.'}manchestergents.com`,
+    chatUrl:
+      process.env.EXPO_PUBLIC_CHAT_URL ||
+      (IS_DEV ? 'wss://chat-dev.manchestergents.com/ws' : IS_UAT ? 'wss://chat-uat.manchestergents.com/ws' : 'wss://chat.manchestergents.com/ws'),
     // Not secret; in the config because EAS cloud builds don't see .env files.
     eas: { projectId: process.env.EAS_PROJECT_ID || 'b34f34bb-c8af-4766-8f07-67df426d305e' }
   }

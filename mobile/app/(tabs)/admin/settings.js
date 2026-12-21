@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
@@ -42,12 +43,22 @@ export default function AdminSettings() {
       () => api.admin.setPhotoNotice(on)
     );
 
+  // The website shows the page while it's on and its switch-off time hasn't
+  // passed (`active`, from the server; worked out here if it's missing).
+  const soon = data?.comingSoon;
+  const soonExpired = Boolean(soon?.disableAt) && Date.now() >= new Date(soon.disableAt).getTime();
+  const soonActive = soon ? (typeof soon.active === 'boolean' ? soon.active : Boolean(soon.enabled) && !soonExpired) : false;
+
   const setComingSoon = (on) =>
     confirmSwitch(
       on ? 'Show the coming-soon page?' : 'Hide the coming-soon page?',
-      on ? 'Visitors to the website will see the coming-soon page instead of the site. Admins still see the full site.' : 'Visitors to the website will see the full site again.',
+      on
+        ? 'Visitors to the website will see the coming-soon page instead of the site. Admins still see the full site.'
+        : 'Visitors to the website will see the full site again.',
       on ? 'Show it' : 'Hide it',
-      () => api.admin.setComingSoon(on, data.comingSoon.disableAt)
+      // Switched on again after it switched itself off: no switch-off time,
+      // or it would be off again straight away.
+      () => api.admin.setComingSoon(on, on && soonExpired ? null : data.comingSoon.disableAt)
     );
 
   const signEveryoneOut = () =>
@@ -78,21 +89,19 @@ export default function AdminSettings() {
             <ListGroup
               title="Coming-soon page"
               footer={
-                data.comingSoon.disableAt
+                data.comingSoon.disableAt && !soonExpired
                   ? `Switches off automatically on ${new Date(data.comingSoon.disableAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.`
-                  : 'Shows the coming-soon page to visitors of the website. Admins still see the full site.'
+                  : data.comingSoon.disableAt && data.comingSoon.enabled
+                    ? `Switched itself off on ${new Date(data.comingSoon.disableAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. Visitors see the full site.`
+                    : 'Shows the coming-soon page to visitors of the website. Admins still see the full site.'
               }
             >
-              <SwitchRow key={`soon-${redraw}`} title="Show the coming-soon page" value={data.comingSoon.enabled} onValueChange={setComingSoon} />
+              <SwitchRow key={`soon-${redraw}`} title="Show the coming-soon page" value={soonActive} onValueChange={setComingSoon} />
             </ListGroup>
           </>
         ) : null}
         <ListGroup title="App access">
-          <ListRow
-            title="Requests to test the app"
-            subtitle="Approve or decline gents who asked for the app."
-            onPress={() => router.push('/admin/beta')}
-          />
+          <ListRow title="Requests to test the app" subtitle="Approve or decline gents who asked for the app." onPress={() => router.push('/admin/beta')} />
         </ListGroup>
         <ListGroup title="Sign-ins" footer="Signs every member out of the website and the app, you included. Use it if an account may have been taken over.">
           <ListRow title="Sign everyone out" destructive chevron={false} onPress={signEveryoneOut} />

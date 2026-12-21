@@ -9,6 +9,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { ChatProvider } from '../src/context/ChatContext';
+import { ActionSheetHost } from '../src/components/ActionSheetHost';
+import { DialogHost } from '../src/components/DialogHost';
 import { registerForPush, notificationPath } from '../src/lib/push';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
@@ -34,8 +36,14 @@ function Navigator() {
       const path = notificationPath(response);
       if (path) router.push(path, { withAnchor: true });
     };
+    // The tap that launched the app; cleared once handled, so signing out
+    // and in again doesn't open that chat a second time.
     Notifications.getLastNotificationResponseAsync()
-      .then((response) => response && open(response))
+      .then((response) => {
+        if (!response) return;
+        Notifications.clearLastNotificationResponseAsync?.().catch(() => {});
+        open(response);
+      })
       .catch(() => {});
     const sub = Notifications.addNotificationResponseReceivedListener(open);
     return () => sub.remove();
@@ -67,6 +75,7 @@ function Navigator() {
             scroll-edge blur covered every message and the title sat on top of
             them. Chats get a solid navy header and no edge effects. */}
         <Stack.Screen name="chat/[roomId]" options={{ title: 'Chat', ...chatScreenOptions }} />
+        <Stack.Screen name="chat-photo" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="member/[id]" options={{ title: '' }} />
         <Stack.Screen name="members" options={{ title: 'Members' }} />
         <Stack.Screen name="gallery/[eventId]" options={{ title: 'Photos' }} />
@@ -129,6 +138,8 @@ export default function RootLayout() {
               <StatusBar style="light" />
               <Navigator key={recoveries} />
               <MaintenanceOverlay />
+              {process.env.EXPO_OS !== 'ios' ? <ActionSheetHost /> : null}
+              {process.env.EXPO_OS === 'android' ? <DialogHost /> : null}
             </ChatProvider>
           </AuthProvider>
         </KeyboardProvider>

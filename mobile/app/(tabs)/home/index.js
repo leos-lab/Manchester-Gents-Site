@@ -10,6 +10,7 @@ import { useAuth } from '../../../src/context/AuthContext';
 import { useChat } from '../../../src/context/ChatContext';
 import { Avatar } from '../../../src/components/Avatar';
 import { Button } from '../../../src/components/Button';
+import { EmptyState } from '../../../src/components/EmptyState';
 import { ClubMark } from '../../../src/components/ClubMark';
 import { Icon } from '../../../src/components/Icon';
 import { PressableScale } from '../../../src/components/Motion';
@@ -62,7 +63,7 @@ function HomeScreen() {
   const { user } = useAuth();
   const { rooms } = useChat();
   const runAction = useNightActions(TAB);
-  const { overview, reload } = useNights();
+  const { overview, error, reload } = useNights();
   const [detail, setDetail] = useState(null); // the lead night's detail (guest list, chat)
   const [admin, setAdmin] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -125,6 +126,10 @@ function HomeScreen() {
   const nextUp = lead?.phase === 'after' ? later[0] : null;
   const season = nextUp ? later.slice(1) : later;
   const borrowedCover = season.some((e) => !['own', 'featured'].includes(coverOf(e)?.source));
+  // Next up's button, like the night's own: Count me in only while there's a
+  // place to ask for (not waitlisted, full or closed).
+  const nextStatus = nextUp ? rsvpStatus(nextUp) : null;
+  const nextCanRsvp = nextUp ? coverActions(nextUp, { now, status: nextStatus }).some((a) => a.key === 'rsvp') : false;
   const past = (overview?.past || []).slice(0, 8);
   const unread = rooms.filter((r) => r.unread > 0 && !r.muted && !r.closed).slice(0, 3);
   const community = rooms.find((r) => r.kind === 'COMMUNITY');
@@ -172,7 +177,13 @@ function HomeScreen() {
         scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} progressViewOffset={headerHeight} />}
       >
-        {!overview ? (
+        {error && !overview ? (
+          <View style={{ paddingTop: headerHeight }}>
+            <EmptyState symbol="wifi.exclamationmark" title="Can’t load the nights" message={error}>
+              <Button title="Try again" variant="secondary" onPress={refresh} />
+            </EmptyState>
+          </View>
+        ) : !overview ? (
           <NightCover event={{ id: 'loading' }} height={coverHeight(win)} width={win.width} topInset={headerHeight} credit={false}>
             <View style={styles.loadingLine} />
           </NightCover>
@@ -228,12 +239,13 @@ function HomeScreen() {
                     text: 'Add them to the night’s gallery so everyone can find themselves.',
                     link: { label: 'Add your photos', onPress: () => runAction({ key: 'photos' }, event) }
                   },
-                  status === 'CONFIRMED'
+                  // Only before it starts: a place can't be given back after.
+                  status === 'CONFIRMED' && giveBack
                     ? {
                         key: 'cancel',
                         title: 'Can’t make it after all?',
                         text: 'Give your place back so someone on the waiting list can still come. You’ll also leave the night’s chat.',
-                        link: { label: 'Give your place back', onPress: giveBack?.onPress }
+                        link: { label: 'Give your place back', onPress: giveBack.onPress }
                       }
                     : null
                 ]}
@@ -244,10 +256,14 @@ function HomeScreen() {
           {nextUp ? (
             <NightBand title={`Next up: ${nextUp.title}`} sub={`${nightWhere(nextUp, now)}.${placesLine(nextUp) ? ` ${placesLine(nextUp)}.` : ''}`}>
               <View style={styles.row}>
-                {rsvpStatus(nextUp) === 'CONFIRMED' ? (
+                {nextStatus === 'CONFIRMED' ? (
                   <Button title="You’re going: see the night" variant="outline" onPress={() => router.push(nightHref(nextUp.id, TAB))} />
-                ) : (
+                ) : nextStatus === 'WAITLISTED' ? (
+                  <Button title="You’re on the waiting list: see the night" variant="outline" onPress={() => router.push(nightHref(nextUp.id, TAB))} />
+                ) : nextCanRsvp ? (
                   <Button title="Count me in" onPress={() => router.push(nightHref(nextUp.id, TAB))} />
+                ) : (
+                  <Button title="See the night" variant="outline" onPress={() => router.push(nightHref(nextUp.id, TAB))} />
                 )}
               </View>
             </NightBand>

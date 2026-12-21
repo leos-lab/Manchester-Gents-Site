@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+import { Alert } from './alert';
 import { useRouter, useSegments } from 'expo-router';
 import { api } from './api';
 // The add-to-calendar sheet lives in the legacy API since SDK 58.

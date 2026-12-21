@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Alert } from '../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { api } from '../src/lib/api';
@@ -25,7 +26,7 @@ export default function CountMeIn() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const gutter = useSheetPadding(space.lg);
-  const { user, refreshMe } = useAuth();
+  const { user, updateUser } = useAuth();
   const [content, setContent] = useState(null);
   const [event, setEvent] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -53,11 +54,15 @@ export default function CountMeIn() {
   const guidelines = content?.guidelines || [];
 
   const countMeIn = async () => {
+    if (busy) return;
     setBusy(true);
     try {
-      if (needsNotice) {
-        await api.updateMe({ photoNoticeAgreed: true });
-        await refreshMe().catch(() => {});
+      // Counting in agrees to what this sheet showed: the guidelines (the
+      // server refuses an RSVP without them) and the photography notice.
+      const agreeing = { ...(termsAgreed ? {} : { acceptTerms: true }), ...(needsNotice ? { photoNoticeAgreed: true } : {}) };
+      if (Object.keys(agreeing).length) {
+        const { me } = await api.updateMe(agreeing);
+        await updateUser(me);
       }
       const reply = await api.rsvp(id, note.trim());
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -148,7 +153,7 @@ export default function CountMeIn() {
           <ThemedText variant="callout" weight="600">
             {notice.title}
           </ThemedText>
-          {notice.paragraphs.map((p, i) => (
+          {(notice.paragraphs || []).map((p, i) => (
             <ThemedText key={i} variant="subhead" tone="muted">
               {p}
             </ThemedText>

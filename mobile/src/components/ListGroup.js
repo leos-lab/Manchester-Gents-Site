@@ -1,6 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
-import { colors, radius, space, type } from '../theme';
+import { colors, radius, ripple, space, type } from '../theme';
+
+const ANDROID = process.env.EXPO_OS === 'android';
 
 // Grouped list in the style of iOS Settings, used across the admin screens
 // and chat info. The title is a plain sentence-case heading (system font,
@@ -47,7 +49,9 @@ export function ListRow({ title, subtitle, symbol, symbolColor, left, right, onP
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      android_ripple={ripple}
+      // Android shows the ripple instead.
+      style={({ pressed }) => [styles.row, pressed && !ANDROID && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >

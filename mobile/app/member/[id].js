@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert } from '../../src/lib/alert';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { api } from '../../src/lib/api';
@@ -41,16 +42,25 @@ export default function MemberProfile() {
   const { width } = useWindowDimensions();
   const headerHeight = useHeaderHeight();
   const [member, setMember] = useState(null);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null); // { message, status }
+  const [retrying, setRetrying] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const { member: m } = await api.member(id);
       setMember(m);
+      setError(null);
     } catch (e) {
-      setError(e.message);
+      setError({ message: e.message, status: e.status });
     }
   }, [id]);
+
+  const retry = async () => {
+    setRetrying(true);
+    await load();
+    setRetrying(false);
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -58,13 +68,29 @@ export default function MemberProfile() {
     }, [load])
   );
 
+  // Blocking goes through the chat server, so it needs the chat connection.
   const toggleBlock = () => {
+    if (blockBusy) return;
     const blocking = !member.blockedByMe;
-    const go = () =>
-      client
-        ?.request(blocking ? 'block' : 'unblock', { userId: member.id })
-        .then(load)
-        .catch((e) => Alert.alert('Something went wrong', e.message));
+    const firstName = member.name.split(' ')[0];
+    const go = async () => {
+      if (!client) {
+        Alert.alert('Chat isn’t connected', 'Blocking works through the chats. Check your connection and try again in a moment.');
+        return;
+      }
+      setBlockBusy(true);
+      try {
+        await client.request(blocking ? 'block' : 'unblock', { userId: member.id });
+        await load();
+      } catch (e) {
+        Alert.alert(
+          blocking ? `Couldn’t block ${firstName}` : `Couldn’t unblock ${firstName}`,
+          e?.code === 'timeout' ? 'The chats aren’t connected right now. Check your connection and try again.' : e?.message
+        );
+      } finally {
+        setBlockBusy(false);
+      }
+    };
     if (!blocking) return go();
     Alert.alert(`Block ${member.name}?`, 'You won’t see their messages in group chats, and neither of you can message the other.', [
       { text: 'Cancel', style: 'cancel' },
@@ -72,10 +98,18 @@ export default function MemberProfile() {
     ]);
   };
 
-  if (error) {
+  // Only when there's nothing to show: a failed refresh keeps the profile.
+  if (error && !member) {
+    const missing = error.status === 404;
     return (
       <View style={styles.screen}>
-        <EmptyState symbol="person.crop.circle.badge.exclamationmark" title="Member not found" message={error} />
+        {missing ? (
+          <EmptyState symbol="person.crop.circle.badge.exclamationmark" title="Member not found" message={error.message} />
+        ) : (
+          <EmptyState symbol="wifi.exclamationmark" title="Couldn’t load this profile" message={error.message}>
+            <Button title="Try again" variant="secondary" onPress={retry} loading={retrying} />
+          </EmptyState>
+        )}
       </View>
     );
   }
@@ -193,6 +227,8 @@ export default function MemberProfile() {
               variant={member.blockedByMe ? 'outline' : 'secondary'}
               size="sm"
               onPress={toggleBlock}
+              loading={blockBusy}
+              disabled={blockBusy}
               style={styles.block}
             />
           </Content>

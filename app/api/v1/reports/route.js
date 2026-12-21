@@ -51,13 +51,18 @@ export const POST = v1(async ({ request, user }) => {
   // every admin's phone (notifyAdmins skips test members).
   const eventId = body.eventId || roomEventId;
   const testNight = eventId
-    ? await prisma.event.findUnique({ where: { id: eventId }, select: { isTest: true } }).then((e) => Boolean(e?.isTest), () => false)
+    ? await prisma.event.findUnique({ where: { id: eventId }, select: { isTest: true } }).then(
+        (e) => Boolean(e?.isTest),
+        () => false
+      )
     : false;
   if (testNight) return { reported: true };
   await notifyAdmins({
     title: 'New report',
     body: `Someone reported ${WHAT[kind]}${body.reason ? `: ${body.reason.slice(0, 120)}` : '.'}`,
-    path: '/admin/chat-reports',
+    // The app's reports screen; the website's notifications page opens
+    // /admin/chat-reports for it (app/notifications/page.js webHref).
+    path: '/admin/reports',
     from: user.id
   });
   return { reported: true };

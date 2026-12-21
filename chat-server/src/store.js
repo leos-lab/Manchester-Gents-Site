@@ -313,14 +313,18 @@ export function createStore(pool) {
       if (!user.isPlaceholder) await this.communityRoom();
       const { rows } = await pool.query(
         `WITH visible AS (
-           SELECT r.* FROM "ChatRoom" r WHERE r."kind" = 'COMMUNITY' AND NOT $3::boolean
+           -- "since": when this member could first see the chat. Unread
+           -- counts start there, not at the chat's first message, so a new
+           -- member (or a chat never opened) isn't shown 99+.
+           SELECT r.*, (SELECT u."createdAt" FROM "User" u WHERE u."id" = $1) AS "since"
+             FROM "ChatRoom" r WHERE r."kind" = 'COMMUNITY' AND NOT $3::boolean
            UNION ALL
-           SELECT r.* FROM "ChatRoom" r
+           SELECT r.*, COALESCE(s."createdAt", now()) AS "since" FROM "ChatRoom" r
              JOIN "Event" e ON e."id" = r."eventId"
              LEFT JOIN "EventSignup" s ON s."eventId" = e."id" AND s."userId" = $1
             WHERE r."kind" = 'EVENT' AND e."chatEnabled" AND ($2::boolean OR s."status" = 'CONFIRMED')
            UNION ALL
-           SELECT r.* FROM "ChatRoom" r
+           SELECT r.*, m."createdAt" AS "since" FROM "ChatRoom" r
              JOIN "ChatRoomMember" m ON m."roomId" = r."id" AND m."userId" = $1
             WHERE (r."kind" = 'DIRECT' AND r."lastMessageAt" IS NOT NULL) OR r."kind" = 'GROUP'
          )
@@ -333,10 +337,15 @@ export function createStore(pool) {
                 o."name" AS "otherName", o."instagramHandle" AS "otherInstagramHandle",
                 o."avatarUrl" AS "otherAvatarUrl",
                 lm."body" AS "lastBody", lm."kind" AS "lastKind", lm."createdAt" AS "lastShownAt",
+                -- Unread: other members' messages since you last read the chat
+                -- (or could first see it). Not "X joined"-style lines, and not
+                -- from anyone you've blocked (you never see those).
                 (SELECT count(*)::int FROM "ChatMessage" m
                   WHERE m."roomId" = v."id" AND m."deletedAt" IS NULL
+                    AND m."kind" <> 'SYSTEM'
                     AND (m."userId" IS NULL OR m."userId" <> $1)
-                    AND m."createdAt" > COALESCE(me."lastReadAt", 'epoch')) AS "unread"
+                    AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = $1 AND b."blockedId" = m."userId")
+                    AND m."createdAt" > GREATEST(COALESCE(me."lastReadAt", 'epoch'), COALESCE(v."since", 'epoch'))) AS "unread"
            FROM visible v
            LEFT JOIN "Event" e ON e."id" = v."eventId"
            LEFT JOIN "Event" re ON re."id" = v."regardingEventId"

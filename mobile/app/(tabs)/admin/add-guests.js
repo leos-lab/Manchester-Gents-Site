@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api, request } from '../../../src/lib/api';
 import { lines } from '../../../src/components/admin/overview';
+import { addableMembers, listStatuses } from '../../../src/lib/door';
 import { useSheetPadding } from '../../../src/lib/layout';
 import { firstName } from '../../../src/lib/format';
 import { MemberAvatar } from '../../../src/components/MemberAvatar';
@@ -30,14 +32,15 @@ export default function AddGuests() {
   const [q, setQ] = useState('');
   const [members, setMembers] = useState([]);
   const [loaded, setLoaded] = useState(false);
-  const [existing, setExisting] = useState(new Set());
+  // Who's on the list already, id -> status: those going aren't offered.
+  const [existing, setExisting] = useState(new Map());
   const [picked, setPicked] = useState(new Map());
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.admin
       .event(eventId)
-      .then(({ attendees }) => setExisting(new Set(attendees.map((a) => a.member.id))))
+      .then(({ attendees }) => setExisting(listStatuses(attendees)))
       .catch(() => {});
   }, [eventId]);
 
@@ -60,18 +63,37 @@ export default function AddGuests() {
       return next;
     });
 
-  // At the door, everyone added has just walked in.
+  // A gent on the waiting list, or who gave his place back, is moved to
+  // going when he's added. The server does that itself; one that left him as
+  // he was lists him under `skipped`, so he's moved here.
+  const moveToGoing = async (result) => {
+    const stuck = (result?.skipped || []).map((u) => u.id).filter((id) => existing.get(id) && existing.get(id) !== 'CONFIRMED');
+    for (const id of stuck) await api.admin.setGuestStatus(eventId, id, 'CONFIRMED');
+  };
+
+  // At the door, everyone added has just walked in. One the server won't
+  // tick because he isn't going (409: still on the waiting list) is moved
+  // to going first, then ticked.
   const markHere = async (ids) => {
     const failed = [];
     for (const id of ids) {
       try {
         await api.admin.door(eventId, id, true);
-      } catch {
-        failed.push(id);
+      } catch (e) {
+        try {
+          if (e.status !== 409) throw e;
+          await api.admin.setGuestStatus(eventId, id, 'CONFIRMED');
+          await api.admin.door(eventId, id, true);
+        } catch {
+          failed.push(id);
+        }
       }
     }
     if (failed.length) {
-      Alert.alert('Added, but not marked as here', 'Tap them on the door list to mark them as here.');
+      Alert.alert(
+        failed.length === ids.length ? 'Added, but not marked as here' : `${failed.length} not marked as here`,
+        'They’re on the guest list. Tap them on the door list to mark them as here.'
+      );
     }
   };
 
@@ -79,7 +101,8 @@ export default function AddGuests() {
     setBusy(true);
     try {
       const ids = [...picked.keys()];
-      await api.admin.addGuests(eventId, ids);
+      const result = await api.admin.addGuests(eventId, ids);
+      await moveToGoing(result);
       if (door) await markHere(ids);
       router.back();
     } catch (e) {
@@ -97,6 +120,7 @@ export default function AddGuests() {
       await api.admin.addPlaceholders([{ firstName: newGuest.firstName.trim(), instagramHandle: handle }]);
       const result = await api.admin.addGuestByHandle(eventId, handle);
       const ids = [...(result.created || []), ...(result.skipped || [])].map((u) => u.id);
+      await moveToGoing(result);
       if (door) await markHere(ids);
       router.back();
     } catch (e) {
@@ -112,7 +136,9 @@ export default function AddGuests() {
       const { stats } = await request(`/api/admin/events/${encodeURIComponent(eventId)}/attendees`, { method: 'POST', body: { placeholderTable: several } });
       const parts = [`Added ${stats.added.length} to the guest list.`];
       if (stats.createdPlaceholders?.length) {
-        parts.push(`${stats.createdPlaceholders.length} ${stats.createdPlaceholders.length === 1 ? 'wasn’t' : 'weren’t'} signed up yet, so we added a profile for ${stats.createdPlaceholders.length === 1 ? 'him' : 'them'}.`);
+        parts.push(
+          `${stats.createdPlaceholders.length} ${stats.createdPlaceholders.length === 1 ? 'wasn’t' : 'weren’t'} signed up yet, so we added a profile for ${stats.createdPlaceholders.length === 1 ? 'him' : 'them'}.`
+        );
       }
       if (stats.already?.length) parts.push(`${stats.already.length} ${stats.already.length === 1 ? 'was' : 'were'} already on it.`);
       if (stats.skipped?.length) parts.push(`${stats.skipped.length} ${stats.skipped.length === 1 ? 'line was' : 'lines were'} skipped (no handle).`);
@@ -180,7 +206,7 @@ export default function AddGuests() {
     );
   }
 
-  const shown = members.filter((m) => !existing.has(m.id));
+  const shown = addableMembers(members, existing);
   const pickedNames = [...picked.values()].map((m) => firstName(m.name) || m.name);
   const them = picked.size === 1 ? 'him' : 'them';
   const status = picked.size
@@ -238,7 +264,11 @@ export default function AddGuests() {
             <ListRow
               left={<MemberAvatar member={m} size={36} />}
               title={m.name}
-              subtitle={lines(m.instagramHandle ? `@${m.instagramHandle}` : null, m.isPlaceholder ? 'Not signed up yet' : null)}
+              subtitle={lines(
+                m.instagramHandle ? `@${m.instagramHandle}` : null,
+                m.isPlaceholder ? 'Not signed up yet' : null,
+                existing.get(m.id) === 'WAITLISTED' ? 'On the waiting list' : existing.get(m.id) === 'CANCELLED' ? 'Gave his place back' : null
+              )}
               right={picked.has(m.id) ? <Icon name="checkmark.circle.fill" size={22} color={colors.gold} /> : <Text style={styles.add}>Add</Text>}
               chevron={false}
               accessibilityLabel={`${m.name}${picked.has(m.id) ? ', ticked' : ''}`}
@@ -253,9 +283,7 @@ export default function AddGuests() {
             <Text style={styles.empty}>{q.trim() ? `No one matches “${q.trim()}”.` : 'Everyone is already on the guest list.'}</Text>
           )
         }
-        ListFooterComponent={
-          <Button title="Not signed up yet? Add him by Instagram handle" variant="ghost" onPress={openNewGuest} style={styles.footer} />
-        }
+        ListFooterComponent={<Button title="Not signed up yet? Add him by Instagram handle" variant="ghost" onPress={openNewGuest} style={styles.footer} />}
       />
     </>
   );
@@ -274,7 +302,14 @@ const styles = StyleSheet.create({
   listContent: { flexGrow: 1 },
   // Navy behind the pinned search, so rows scroll under it rather than through it.
   header: { backgroundColor: colors.navy, paddingTop: space.lg, paddingBottom: space.md, gap: space.sm },
-  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: type.callout.fontSize, paddingHorizontal: space.lg, paddingVertical: space.md },
+  search: {
+    backgroundColor: colors.card,
+    borderRadius: radius.pill,
+    color: colors.text,
+    fontSize: type.callout.fontSize,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md
+  },
   status: { ...type.footnote, color: colors.textMuted, marginHorizontal: space.xs },
   cell: { backgroundColor: colors.card, overflow: 'hidden' },
   first: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { Button } from '../../../src/components/Button';
@@ -38,6 +39,9 @@ export default function Announce() {
   const [audience, setAudience] = useState('ALL');
   const [email, setEmail] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Set before the count is looked up, so a second tap meanwhile doesn't
+  // stack a second confirmation (state alone lands a render too late).
+  const asking = useRef(false);
   const event = data?.events.find((e) => e.id === eventId);
   // Who's going, so the test-site warning can stay away when it only goes to
   // test members (the e2e night).
@@ -76,10 +80,15 @@ export default function Announce() {
   // Before anything goes out: who gets it and how many, what lands on their
   // phones, and where else it's posted (M8).
   const send = async () => {
+    if (asking.current || busy) return;
     let count = audience === 'ALL' ? data?.memberCount : audience === 'GOING' ? going : null;
     if (audience === 'NOT_RSVPED') {
+      asking.current = true;
+      setBusy(true);
       // The reminders list knows who hasn't replied about the next night.
       const r = await api.admin.reminders().catch(() => null);
+      asking.current = false;
+      setBusy(false);
       if (r?.event?.id === eventId) count = r.members.length;
     }
     const people = (n) => `${n} ${n === 1 ? 'member' : 'members'}`;

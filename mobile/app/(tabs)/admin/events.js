@@ -9,7 +9,7 @@ import { HeaderActions } from '../../../src/components/HeaderActions';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { SplitView } from '../../../src/components/SplitView';
 import { NightRow } from '../../../src/components/admin/AdminUI';
-import { countWords, nightRowLines } from '../../../src/components/admin/overview';
+import { countWords, nightOver, nightRowLines } from '../../../src/components/admin/overview';
 import { AdminNight } from '../../../src/screens/AdminNight';
 import { useCoverResolver } from '../../../src/lib/useCovers';
 import { useDefaultSelection, useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
@@ -42,10 +42,12 @@ export default function AdminNights() {
   const coverOf = useCoverResolver();
   const now = new Date();
   const events = data?.events || [];
-  const future = events.filter((e) => new Date(e.startTime) >= now).reverse();
+  // A night on now stays under Coming up until it's over (its end, or 06:00
+  // the morning after), not under Past nights from the moment it starts.
+  const future = events.filter((e) => !nightOver(e, now)).reverse();
   const upcoming = future.filter((e) => e.published);
-  const drafts = events.filter((e) => !e.published && new Date(e.startTime) >= now).reverse();
-  const past = events.filter((e) => new Date(e.startTime) < now);
+  const drafts = future.filter((e) => !e.published);
+  const past = events.filter((e) => nightOver(e, now));
   // Test nights never lead, so they're not a job either (src/lib/testNights.js).
   const uncovered = upcoming.filter((e) => !e.coverImageUrl && !e.isTest);
 
@@ -65,6 +67,9 @@ export default function AdminNights() {
       }.${uncovered.length === 1 ? ` ${uncovered[0].title} still needs a cover.` : uncovered.length > 1 ? ` ${countWords(uncovered.length, { capital: true })} still need a cover.` : ''}`
     : null;
 
+  // A night planned from here opens beside the list (or, folded, pushed
+  // with pane=nights so unfolding moves it there).
+  const planHref = { pathname: '/admin/event-form', params: { pane: 'nights' } };
   const open = (e) => {
     select({ id: e.id });
     if (!split) router.push(nightHref(e));
@@ -83,7 +88,7 @@ export default function AdminNights() {
         {lead ? <Text style={styles.lead}>{lead}</Text> : null}
         <ListGroup title="Coming up">
           {upcoming.length ? upcoming.map(row) : <ListRow title="Nothing is published yet." />}
-          <ListRow symbol="plus.circle" title="Plan a night" onPress={() => router.push('/admin/event-form')} />
+          <ListRow symbol="plus.circle" title="Plan a night" onPress={() => router.push(planHref)} />
         </ListGroup>
         {drafts.length ? (
           <ListGroup title="Drafts" sub="Only admins can see these.">
@@ -107,6 +112,8 @@ export default function AdminNights() {
               key={selected.id}
               id={selected.id}
               embedded
+              // Published or unpublished beside the list: move it there too.
+              onChanged={reload}
               onRemoved={() => {
                 select(null);
                 reload();
@@ -130,7 +137,7 @@ export default function AdminNights() {
             label: 'Plan a night',
             icon: 'plus',
             hidden: !split,
-            onPress: () => router.push('/admin/event-form')
+            onPress: () => router.push(planHref)
           }
         ]}
       />

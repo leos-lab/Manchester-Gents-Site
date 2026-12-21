@@ -7,6 +7,8 @@ import { deleteAllMemberPhotos } from '@/lib/pinstripeMedia';
 import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib/publicProfile';
 import { getDisplayName } from '@/lib/displayName';
 import { photoSrc } from '@/lib/memberPhotoRef';
+import { refreshedAppToken } from '@/lib/appToken';
+import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 
 export const dynamic = 'force-dynamic';
@@ -62,10 +64,19 @@ async function loadMe(userId) {
   };
 }
 
-export const GET = v1(async ({ user }) => ({ me: await loadMe(user.id) }));
+// `refreshedToken` (app only): a new app token once the one in use is over 30
+// days old; the app stores it in place of the old one.
+export const GET = v1(async ({ user }) => {
+  const me = await loadMe(user.id);
+  const refreshedToken = refreshedAppToken(user);
+  return refreshedToken ? { me, refreshedToken } : { me };
+});
 
 const optional = (schema) =>
-  z.union([schema, z.literal(''), z.null()]).transform((v) => v || null).optional();
+  z
+    .union([schema, z.literal(''), z.null()])
+    .transform((v) => v || null)
+    .optional();
 
 // Everything the website's profile page can change, plus the bio and handle.
 const updateSchema = z.object({
@@ -76,12 +87,20 @@ const updateSchema = z.object({
   preferredName: optional(z.string().trim().min(1).max(60)),
   shareFirstName: z.boolean().optional(),
   phoneNumber: optional(z.string().trim().min(7, 'Please provide at least 7 digits.').max(30)),
-  preferredContactMethod: optional(z.string().trim().min(3, 'Please let us know how to reach you.').max(120)),
+  // Same limit as the website's profile and sign-up forms (lib/validators.js).
+  preferredContactMethod: optional(z.string().trim().min(3, 'Please let us know how to reach you.').max(200)),
+  // '' or null clears it (stored as a noinsta_ stand-in: see lib/instagramHandle.js).
   instagramHandle: z
-    .string()
-    .trim()
-    .transform((v) => v.replace(/^@/, '').toLowerCase())
-    .pipe(z.string().regex(/^[a-z0-9_.]{2,30}$/, 'That doesn’t look like an Instagram username.'))
+    .union([
+      z.literal(''),
+      z.null(),
+      z
+        .string()
+        .trim()
+        .transform((v) => v.replace(/^@/, '').toLowerCase())
+        .pipe(z.union([z.literal(''), z.string().regex(/^[a-z0-9_.]{2,30}$/, 'That doesn’t look like an Instagram username.')]))
+    ])
+    .transform((v) => v || null)
     .optional(),
   // A "pinstripe:<id>" ref from POST /api/profile/photo.
   referencePhoto: z.string().min(1).optional(),
@@ -96,16 +115,24 @@ const updateSchema = z.object({
 });
 
 export const PATCH = v1(async ({ request, user }) => {
-  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, referencePhoto, ...data } = updateSchema.parse(
-    await request.json()
-  );
+  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, referencePhoto, ...data } = updateSchema.parse(await request.json());
   const current = await prisma.user.findUnique({ where: { id: user.id } });
+  // Their own stand-in sent back unchanged (older app builds showed it).
+  if (data.instagramHandle && data.instagramHandle === current.instagramHandle) delete data.instagramHandle;
   if (data.instagramHandle) {
+    if (isFallbackHandle(data.instagramHandle)) throw new ApiError('That doesn’t look like an Instagram username.');
     const taken = await prisma.user.findFirst({
       where: { instagramHandle: data.instagramHandle, NOT: { id: user.id } },
       select: { id: true }
     });
     if (taken) throw new ApiError('That Instagram handle is already linked to another member.', 409);
+  } else if (data.instagramHandle === null) {
+    // Cleared: keep their stand-in if they already have one.
+    data.instagramHandle = isFallbackHandle(current.instagramHandle)
+      ? current.instagramHandle
+      : await generateFallbackHandle(data.firstName ?? current.firstName, data.lastName ?? current.lastName, async (candidate) =>
+          Boolean(await prisma.user.findUnique({ where: { instagramHandle: candidate }, select: { id: true } }))
+        );
   }
   const next = { ...current, ...data };
   if (next.shareFirstName === false && !next.preferredName) {

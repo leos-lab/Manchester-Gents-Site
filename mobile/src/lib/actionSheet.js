@@ -1,7 +1,13 @@
 import { ActionSheetIOS, Alert } from 'react-native';
 
-// A short list of choices: the native action sheet on iOS, an alert on
-// Android. items: [{ label, onPress, destructive }].
+// A short list of choices: the native action sheet on iOS, a sheet from the
+// bottom on Android (src/components/ActionSheetHost.js; an Android alert
+// shows only three buttons). items: [{ label, onPress, destructive }].
+let host = null;
+export function setActionSheetHost(fn) {
+  host = fn;
+}
+
 export function showActions({ title, message, items }) {
   const shown = (items || []).filter(Boolean);
   if (process.env.EXPO_OS === 'ios') {
@@ -11,6 +17,10 @@ export function showActions({ title, message, items }) {
       { title, message, options: labels, cancelButtonIndex: labels.length - 1, destructiveButtonIndex: destructive, userInterfaceStyle: 'dark' },
       (i) => shown[i]?.onPress?.()
     );
+    return;
+  }
+  if (host) {
+    host({ title, message, items: shown });
     return;
   }
   Alert.alert(title || '', message, [

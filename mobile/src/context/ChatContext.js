@@ -1,5 +1,6 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { ChatClient } from '../lib/chatClient';
 import { useAuth } from './AuthContext';
 import { api, ApiError } from '../lib/api';
@@ -8,7 +9,7 @@ const ChatContext = createContext(null);
 
 // One chat connection for the signed-in member, shared by every screen.
 export function ChatProvider({ children }) {
-  const { token, chatUrl } = useAuth();
+  const { token, chatUrl, updateChatUrl } = useAuth();
   const clientRef = useRef(null);
   const [client, setClient] = useState(null);
   const [status, setStatus] = useState('idle');
@@ -35,6 +36,9 @@ export function ChatProvider({ children }) {
       try {
         const reply = await api.chatToken();
         cached = { token: reply.token, until: Date.now() + 50 * 60 * 1000 };
+        // The website says where the chat server is; follow it if it moves
+        // (a changed URL reconnects through the effect below).
+        if (reply.chatUrl && reply.chatUrl !== chatUrl) updateChatUrl?.(reply.chatUrl);
         return reply.token;
       } catch (error) {
         // Signed out (401) ends the session; anything else is a network blip.
@@ -64,15 +68,24 @@ export function ChatProvider({ children }) {
       })
     ];
     c.connect();
+    // In the background the socket is dropped, so the chat server pushes new
+    // messages straight away (it skips members it sees online, and a dead
+    // socket only times out after up to a minute).
     const appState = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
         c.reconnectNow();
         refreshRooms();
+      } else if (next === 'background') {
+        c.suspend();
       }
     });
+    // The server only sends live messages for open chats; a push for another
+    // chat is the sign that the Chats list and badges are out of date.
+    const received = Notifications.addNotificationReceivedListener(() => refreshRooms());
     return () => {
       offs.forEach((off) => off());
       appState.remove();
+      received.remove();
       c.close();
       clientRef.current = null;
       setClient(null);
@@ -81,6 +94,15 @@ export function ChatProvider({ children }) {
   }, [token, chatUrl, refreshRooms]);
 
   const unreadTotal = rooms.reduce((sum, r) => sum + (r.muted ? 0 : r.unread || 0), 0);
+
+  // The app icon's badge: unread messages in chats that aren't muted.
+  useEffect(() => {
+    if (!token) {
+      Notifications.setBadgeCountAsync(0).catch(() => {});
+      return;
+    }
+    if (status === 'ready') Notifications.setBadgeCountAsync(unreadTotal).catch(() => {});
+  }, [unreadTotal, token, status]);
 
   const value = useMemo(
     () => ({ client, status, rooms, unreadTotal, refreshRooms, configured: Boolean(chatUrl) }),

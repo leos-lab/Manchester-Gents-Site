@@ -20,6 +20,9 @@ export const GET = v1(async ({ params, user }) => {
       chatEnabled: true,
       galleryUrl: true,
       featuredPhotoIds: true,
+      // Every confirmed place, placeholders included: the same count as the
+      // list (toEventCard) and as createRsvp's capacity check.
+      _count: { select: { attendees: { where: { status: 'CONFIRMED' } } } },
       attendees: {
         where: { OR: [{ status: 'CONFIRMED', user: { isPlaceholder: false } }, { userId: user.id }] },
         orderBy: { createdAt: 'asc' },
@@ -28,9 +31,11 @@ export const GET = v1(async ({ params, user }) => {
     }
   });
   if (!event) throw new ApiError('Event not found.', 404);
-  const { attendees: signups, galleryUrl, featuredPhotoIds, ...rest } = event;
+  const { attendees: signups, _count, galleryUrl, featuredPhotoIds, ...rest } = event;
+  const going = _count?.attendees ?? 0;
   const mine = signups.find((a) => a.userId === user.id);
   const myRsvp = mine ? { status: mine.status, specialRequests: mine.specialRequests } : null;
+  // Faces: real members only (placeholders count towards the places, above).
   const attendees = signups.filter((a) => a.status === 'CONFIRMED' && !a.user.isPlaceholder);
   const now = new Date();
   const isPast = event.startTime < now;
@@ -40,11 +45,10 @@ export const GET = v1(async ({ params, user }) => {
       ...rest,
       isPast,
       ...(Number.isInteger(photoCount) ? { photoCount } : {}),
-      attendeeCount: attendees.length,
-      spotsLeft: event.capacity ? Math.max(0, event.capacity - attendees.length) : null,
+      attendeeCount: going,
+      spotsLeft: event.capacity ? Math.max(0, event.capacity - going) : null,
       // Who's going is visible to people who are going (and admins), matching the chat.
-      attendees:
-        myRsvp?.status === 'CONFIRMED' || user.role === 'ADMIN' ? attendees.map((a) => toPublicMember(a.user)) : [],
+      attendees: myRsvp?.status === 'CONFIRMED' || user.role === 'ADMIN' ? attendees.map((a) => toPublicMember(a.user)) : [],
       myRsvp,
       canChat: event.chatEnabled && (myRsvp?.status === 'CONFIRMED' || user.role === 'ADMIN'),
       hasGallery: isPast || Boolean(galleryUrl)

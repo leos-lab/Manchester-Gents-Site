@@ -16,6 +16,7 @@ import {
   nightActions,
   nightHeaderLine,
   nightLine,
+  nightOver,
   nightRowLines,
   reportSubject
 } from '../src/components/admin/overview.js';
@@ -230,4 +231,19 @@ test('the test-site warning only goes when everyone is a test member', async () 
   assert.equal(onlyTestMembers([{ user: { isTest: true } }, { user: { isTest: false } }]), false);
   assert.equal(onlyTestMembers([]), false);
   assert.equal(onlyTestMembers(undefined), false);
+});
+
+test('a night in progress isn’t over until its end, or 06:00 the morning after', () => {
+  const start = '2027-01-08T19:00:00Z'; // 7pm in London (GMT)
+  const at = (iso) => new Date(iso);
+  assert.equal(nightOver({ startTime: start }, at('2027-01-08T18:00:00Z')), false); // still to come
+  assert.equal(nightOver({ startTime: start }, at('2027-01-08T22:30:00Z')), false); // on now
+  assert.equal(nightOver({ startTime: start }, at('2027-01-09T05:59:00Z')), false); // small hours
+  assert.equal(nightOver({ startTime: start }, at('2027-01-09T06:00:00Z')), true);
+  // With an end time, that's when it's over.
+  assert.equal(nightOver({ startTime: start, endTime: '2027-01-08T23:00:00Z' }, at('2027-01-08T22:59:00Z')), false);
+  assert.equal(nightOver({ startTime: start, endTime: '2027-01-08T23:00:00Z' }, at('2027-01-08T23:01:00Z')), true);
+  // A daytime start: not over later that morning.
+  assert.equal(nightOver({ startTime: '2027-01-08T10:00:00Z' }, at('2027-01-08T11:00:00Z')), false);
+  assert.equal(nightOver({ startTime: 'nonsense' }, at('2027-01-08T11:00:00Z')), false);
 });

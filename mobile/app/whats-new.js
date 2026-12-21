@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../src/lib/alert';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useAuth } from '../src/context/AuthContext';
@@ -59,7 +60,9 @@ export default function WhatsNew() {
   if (step === 'news') {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
-        <Text style={styles.title} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>The app has had an upgrade</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
+          The app has had an upgrade
+        </Text>
         <Text style={styles.text}>Here’s what’s new for Manchester Gents members.</Text>
         <View style={styles.list}>
           {UPGRADES.map((u) => (
@@ -76,10 +79,11 @@ export default function WhatsNew() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
-      <Text style={styles.title} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>Add a profile photo</Text>
+      <Text style={styles.title} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
+        Add a profile photo
+      </Text>
       <Text style={styles.text}>
-        Members see it on your profile and next to your messages. Your reference photo is private to the team unless you
-        choose to use it here.
+        Members see it on your profile and next to your messages. Your reference photo is private to the team unless you choose to use it here.
       </Text>
 
       <View style={styles.photos}>
@@ -108,9 +112,7 @@ export default function WhatsNew() {
           loading={busy === 'upload'}
           disabled={Boolean(busy)}
         />
-        {user?.avatarUrl ? (
-          <Button title="Keep my current photo" variant="secondary" onPress={() => finish(null, 'keep')} disabled={Boolean(busy)} />
-        ) : null}
+        {user?.avatarUrl ? <Button title="Keep my current photo" variant="secondary" onPress={() => finish(null, 'keep')} disabled={Boolean(busy)} /> : null}
         <Button
           title={user?.avatarUrl ? 'Remove my photo' : 'No profile photo for now'}
           variant="ghost"

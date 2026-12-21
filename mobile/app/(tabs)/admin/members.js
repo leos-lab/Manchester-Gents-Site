@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { Gutter } from '../../../src/lib/layout';
 import { memberSince } from '../../../src/lib/format';
@@ -61,6 +62,19 @@ export default function AdminMembers() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, placeholders]);
+
+  // Back on the list (from a member removed, edited or made an admin): load
+  // it again, so it doesn't show him as he was. The first focus is the
+  // search effect's load above.
+  const loadNow = useRef(load);
+  loadNow.current = load;
+  const focusedBefore = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBefore.current) loadNow.current();
+      focusedBefore.current = true;
+    }, [])
+  );
 
   const addPlaceholder = async () => {
     try {

@@ -31,6 +31,7 @@ export default function SignIn() {
   const side = { paddingLeft: space.gutter + insets.left, paddingRight: space.gutter + insets.right };
 
   const submit = async () => {
+    if (busy) return;
     if (!identifier.trim() || !password) {
       setError('Enter your email or Instagram username, and your password.');
       return;

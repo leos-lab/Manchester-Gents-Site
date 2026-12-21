@@ -26,13 +26,21 @@ const hub = new ChatHub({ store, sendPush, secret: CHAT_TOKEN_SECRET });
 const origins = ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
 
 // Membership changes come from a trigger on EventSignup. LISTEN needs a direct
-// (non-pooled) connection; reconnect if it drops.
+// (non-pooled) connection; reconnect if it drops. One reconnect per lost
+// connection: 'error' and 'end' can both fire, and a failed connect fires
+// 'error' too, which used to start two listeners (every message twice).
 async function listen() {
   const client = new pg.Client({ connectionString: process.env.DIRECT_DATABASE_URL || DATABASE_URL });
-  client.on('error', (e) => {
-    console.error('listen connection lost', e.message);
+  let retrying = false;
+  const retry = (why) => {
+    if (retrying) return;
+    retrying = true;
+    console.error('listen connection lost', why);
+    client.end().catch(() => {});
     setTimeout(listen, 3000);
-  });
+  };
+  client.on('error', (e) => retry(e.message));
+  client.on('end', () => retry('ended'));
   client.on('notification', (n) => {
     try {
       const payload = JSON.parse(n.payload);
@@ -51,9 +59,7 @@ async function listen() {
     await client.query('LISTEN mg_chat');
     console.log('listening for membership changes');
   } catch (e) {
-    console.error('listen failed', e.message);
-    client.end().catch(() => {});
-    setTimeout(listen, 3000);
+    retry(`connect failed: ${e.message}`);
   }
 }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api } from '../src/lib/api';
@@ -19,7 +20,8 @@ import { roomTitle } from '../src/lib/chatNames';
 import { reportHref } from '../src/lib/report';
 import { colors, DISPLAY_MAX_SCALE, space, type, radius } from '../src/theme';
 
-const choose = (title, actions) => showActions({ title, items: actions.map((a) => ({ label: a.label, destructive: a.destructive, onPress: a.run })) });
+const choose = (title, actions) =>
+  showActions({ title, items: actions.map((a) => ({ label: a.label, icon: a.icon, destructive: a.destructive, onPress: a.run })) });
 
 // A chat's details and who's in it (groups, the community chat, event chats).
 // Group admins change the picture and name, make others admins and remove
@@ -91,20 +93,25 @@ export default function ChatInfo() {
     );
 
   const memberActions = (m) => {
-    const actions = [{ label: 'View profile', run: () => router.push(`/member/${m.id}`) }];
+    const actions = [{ label: 'View profile', icon: 'person.crop.circle', run: () => router.push(`/member/${m.id}`) }];
     if (m.id !== user?.id) {
       actions.push(
-        { label: `Report ${m.name}`, run: () => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name })) },
-        { label: `Block ${m.name}`, run: () => block(m) }
+        { label: `Report ${m.name}`, icon: 'flag', run: () => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name })) },
+        { label: `Block ${m.name}`, icon: 'nosign', run: () => block(m) }
       );
     }
     if (isGroup && canManage && m.id !== user?.id) {
       actions.push(
         m.isAdmin
-          ? { label: 'Remove as admin', run: () => act('admin', () => client.request('set_admin', { roomId, userId: m.id, isAdmin: false })) }
-          : { label: 'Make admin', run: () => act('admin', () => client.request('set_admin', { roomId, userId: m.id, isAdmin: true })) },
+          ? {
+              label: 'Remove as admin',
+              icon: 'lock.shield',
+              run: () => act('admin', () => client.request('set_admin', { roomId, userId: m.id, isAdmin: false }))
+            }
+          : { label: 'Make admin', icon: 'lock.shield', run: () => act('admin', () => client.request('set_admin', { roomId, userId: m.id, isAdmin: true })) },
         {
           label: 'Remove from group',
+          icon: 'xmark.circle.fill',
           destructive: true,
           run: () => act('remove', () => client.request('remove_member', { roomId, userId: m.id }))
         }
@@ -123,7 +130,11 @@ export default function ChatInfo() {
           try {
             await client.request('leave_group', { roomId });
             refreshRooms();
-            router.replace('/chats');
+            // The open chat closes itself once it's back in front (it waits,
+            // so it doesn't close this screen instead): back to the Chats list,
+            // or an empty pane on the unfolded Duo.
+            client.emit('removed', { roomId, reason: 'left' });
+            router.back();
           } catch (e) {
             Alert.alert('Couldn’t leave', e.message);
           }

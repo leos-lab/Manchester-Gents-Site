@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
@@ -202,10 +203,20 @@ export default function CoverPicker() {
           <Text style={styles.hint}>Tap what matters. The cover is cropped around the dot: the wide frame on computers, the tall one on phones.</Text>
           <View style={styles.previews} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={[styles.preview, { height: previewHeight, width: Math.min(previewHeight * WIDE, inner - previewHeight * TALL - space.md) }]}>
-              <Image source={{ uri: cover.url }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ left: `${focus.x}%`, top: `${focus.y}%` }} />
+              <Image
+                source={{ uri: cover.url }}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                contentPosition={{ left: `${focus.x}%`, top: `${focus.y}%` }}
+              />
             </View>
             <View style={[styles.preview, { height: previewHeight, width: previewHeight * TALL }]}>
-              <Image source={{ uri: cover.url }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ left: `${tallFocus.x}%`, top: `${tallFocus.y}%` }} />
+              <Image
+                source={{ uri: cover.url }}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                contentPosition={{ left: `${tallFocus.x}%`, top: `${tallFocus.y}%` }}
+              />
             </View>
           </View>
           <Text style={styles.hint}>
@@ -255,7 +266,12 @@ export default function CoverPicker() {
               <Pressable
                 key={p.id}
                 onPress={() => choose(p)}
-                style={({ pressed }) => [styles.tile, { width: tile, height: Math.round((tile * 10) / 16) }, selected && styles.selected, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.tile,
+                  { width: tile, height: Math.round((tile * 10) / 16) },
+                  selected && styles.selected,
+                  pressed && styles.pressed
+                ]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: Boolean(selected) }}
                 accessibilityLabel={`Use ${p.label}`}
@@ -271,7 +287,6 @@ export default function CoverPicker() {
           <Text style={styles.link}>Show all {list.length}</Text>
         </Pressable>
       ) : null}
-
     </ScrollView>
   );
 }

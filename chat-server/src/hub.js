@@ -200,8 +200,11 @@ export class ChatHub {
     if (access.room?.kind !== 'GROUP' || !access.canRead) return this.fail(conn, req, 'forbidden', 'Not in this group.');
     await this.systemMessage(req.roomId, conn.state.user, `${displayName(conn.state.user)} left`);
     await this.store.removeGroupMember(req.roomId, conn.state.user.id);
+    // 'removed' closes the group on this member's other phones too; reason
+    // 'left' so the app doesn't tell them someone took them out.
     this.forEachConnOf(conn.state.user.id, (c) => {
       if (c.state.rooms.delete(req.roomId)) this.rooms.get(req.roomId)?.delete(c);
+      c.send({ type: 'removed', roomId: req.roomId, reason: 'left' });
       c.send({ type: 'rooms_changed' });
     });
     this.reply(conn, req, { type: 'left_group', roomId: req.roomId });
@@ -393,11 +396,11 @@ export class ChatHub {
     if (now - conn.state.typingAt < TYPING_TTL_MS / 2) return;
     conn.state.typingAt = now;
     const user = conn.state.user;
-    this.broadcast(
-      req.roomId,
-      { type: 'typing', roomId: req.roomId, user: { id: user.id, name: displayName(user) } },
-      { except: conn }
-    );
+    const payload = { type: 'typing', roomId: req.roomId, user: { id: user.id, name: displayName(user) } };
+    // Not to anyone who has blocked this member (they never see the messages).
+    for (const c of this.rooms.get(req.roomId) || []) {
+      if (c !== conn && !c.state.blocked?.has(user.id)) c.send(payload);
+    }
   }
 
   async mute(conn, req) {

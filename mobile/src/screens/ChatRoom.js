@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert } from '../lib/alert';
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { COMPATIBLE_PHOTOS } from '../lib/filePart';
-import * as ImagePicker from 'expo-image-picker';
+import { launchPicker } from '../lib/pickImage';
 import * as Location from 'expo-location';
 import { useChat } from '../context/ChatContext';
 import { api } from '../lib/api';
@@ -66,22 +67,35 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const [room, setRoom] = useState(null); // joined reply
   const [messages, setMessages] = useState([]); // oldest -> newest
   const [error, setError] = useState(null);
-  const [text, setTextState] = useState(() => getDraft(draftKey(params)));
-  const setText = (value) => {
-    setDraft(draftKey(params), value);
-    setTextState(value);
-  };
+  // The composer keeps its own text (typing doesn't re-render the messages).
+  const composerRef = useRef(null);
   // Leave this chat: back on the pushed screen, empty the pane when embedded.
   // Through a ref, because the live-update listeners below outlive renders.
+  // When another screen is on top (chat info, a profile), going back now
+  // would close that one instead, so it waits until this chat is in front.
+  const navigation = useNavigation();
+  const closePending = useRef(false);
   const closeRef = useRef(null);
-  closeRef.current = () => (embedded ? onClose?.() : router.back());
+  closeRef.current = () => {
+    if (embedded) return onClose?.();
+    if (navigation.isFocused()) router.back();
+    else closePending.current = true;
+  };
   const close = () => closeRef.current();
+  useFocusEffect(
+    useCallback(() => {
+      if (!closePending.current) return;
+      closePending.current = false;
+      router.back();
+    }, [router])
+  );
   const [announce, setAnnounce] = useState(false);
   // The bubbles are memoised: a text-size change re-renders them (M11).
   const { fontScale } = useWindowDimensions();
   const listRef = useRef(null);
   const [typing, setTyping] = useState(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const loadingOlderRef = useRef(false);
   const [noMoreHistory, setNoMoreHistory] = useState(false);
   const [other, setOther] = useState(null); // the other member in a DM
   const [attaching, setAttaching] = useState(false);
@@ -105,7 +119,6 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const composerPadding = useAnimatedStyle(() => ({
     paddingBottom: interpolate(keyboard.progress.value, [0, 1], [restingBottom.get(), space.sm])
   }));
-  const inputRef = useRef(null);
   // The list's width, for the widest a bubble gets (a native context menu
   // sizes to its bubble, so the bubble needs a width in points).
   const [listWidth, setListWidth] = useState(null);
@@ -191,9 +204,18 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           ...('photoUrl' in update ? { photoUrl: update.photoUrl } : {})
         }));
       }),
-      client.on('removed', ({ roomId: r }) => {
+      // Removed from this chat: an RSVP cancelled (eventId), a group admin
+      // removed you, or you left the group yourself (reason 'left', from chat
+      // info, which needs no alert).
+      client.on('removed', ({ roomId: r, eventId, reason }) => {
         if (r !== roomId) return;
         refreshRooms();
+        if (reason !== 'left') {
+          Alert.alert(
+            eventId ? 'You’ve left this chat' : 'You’re no longer in this group',
+            eventId ? 'You’re no longer going to this night, so you’ve left its chat.' : 'Someone who runs the group took you out of it.'
+          );
+        }
         close();
       }),
       client.on('typing', ({ roomId: r, user: who }) => {
@@ -211,11 +233,6 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           const older = list.filter((m) => !m.status && m.createdAt < (reply.messages[0]?.createdAt || ''));
           return [...older, ...reply.messages, ...unsent.filter((m) => !seen.has(m.clientId))];
         });
-      }),
-      client.on('removed', ({ roomId: r }) => {
-        if (r !== roomId) return;
-        Alert.alert('You’ve left this chat', 'You’re no longer going to this night, so you’ve left its chat.');
-        close();
       })
     ];
     return () => {
@@ -241,16 +258,23 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     }, [client, roomId, refreshRooms])
   );
 
+  // A ref as well as state: the list can ask twice before a render, which
+  // fetched the same page twice (repeated bubbles).
   const loadOlder = async () => {
-    if (!client || !roomId || loadingOlder || noMoreHistory || !messages.length) return;
+    if (!client || !roomId || loadingOlderRef.current || noMoreHistory || !messages.length) return;
+    loadingOlderRef.current = true;
     setLoadingOlder(true);
     try {
       const reply = await client.request('history', { roomId, before: messages[0].createdAt });
       if (reply.messages.length < 50) setNoMoreHistory(true);
-      setMessages((list) => [...reply.messages, ...list]);
+      setMessages((list) => {
+        const seen = new Set(list.map((m) => m.id));
+        return [...reply.messages.filter((m) => !seen.has(m.id)), ...list];
+      });
     } catch {
       // try again on next scroll
     } finally {
+      loadingOlderRef.current = false;
       setLoadingOlder(false);
     }
   };
@@ -259,7 +283,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const optimistic = client.send(roomId, { body, kind });
     setMessages((list) => [...list, optimistic]);
-    setText('');
+    composerRef.current?.clear();
     setAnnounce(false);
     // Your own message is always shown, even if you'd scrolled up (M6).
     listRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -299,8 +323,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     ]);
   };
 
-  const send = () => {
-    const body = text.trim();
+  const send = (body) => {
     if (!body || !client || !roomId) return;
     if (announce) {
       confirmAnnouncement(body);
@@ -312,10 +335,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // Photos go up through the website first (stored privately), then send.
   const sendPhoto = async (source) => {
     const options = { mediaTypes: ['images'], quality: 0.8, ...COMPATIBLE_PHOTOS };
-    if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return;
-    const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-    const asset = result.assets?.[0];
-    if (result.canceled || !asset) return;
+    // A refused camera explains how to turn it back on (src/lib/pickImage.js).
+    const asset = await launchPicker(source, options);
+    if (!asset) return;
     setAttaching(true);
     try {
       const { imageUrl } = await api.uploadChatImage({
@@ -323,10 +345,11 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         mimeType: asset.mimeType || 'image/jpeg',
         fileName: asset.fileName || 'photo.jpg'
       });
-      const body = text.trim() || undefined;
+      // Whatever's in the composer goes with the photo, as its caption.
+      const body = composerRef.current?.text().trim() || undefined;
       const optimistic = client.send(roomId, { body, imageUrl });
       setMessages((list) => [...list, { ...optimistic, localUri: asset.uri }]);
-      setText('');
+      composerRef.current?.clear();
     } catch (e) {
       Alert.alert('Couldn’t send the photo', e.message);
     } finally {
@@ -369,21 +392,20 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   const attach = () => {
     const actions = [
-      { label: 'Photo library', run: () => sendPhoto('library') },
-      { label: 'Take photo', run: () => sendPhoto('camera') },
-      ...(room?.kind === 'DIRECT' ? [{ label: 'Share my location', run: sendLocation }] : [])
+      { label: 'Photo library', icon: 'photo.on.rectangle', run: () => sendPhoto('library') },
+      { label: 'Take photo', icon: 'camera', run: () => sendPhoto('camera') },
+      ...(room?.kind === 'DIRECT' ? [{ label: 'Share my location', icon: 'mappin.and.ellipse', run: sendLocation }] : [])
     ];
-    showActions({ title: 'Send', items: actions.map((a) => ({ label: a.label, onPress: a.run })) });
+    showActions({ title: 'Send', items: actions.map((a) => ({ label: a.label, icon: a.icon, onPress: a.run })) });
   };
 
-  const onChangeText = (value) => {
-    setText(value);
+  const sendTyping = useCallback(() => {
     const now = Date.now();
-    if (client && roomId && value && now - lastTypingSent.current > 2500) {
+    if (client && roomId && now - lastTypingSent.current > 2500) {
       lastTypingSent.current = now;
       client.raw({ type: 'typing', roomId });
     }
-  };
+  }, [client, roomId]);
 
   const toggleMute = async () => {
     try {
@@ -420,7 +442,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   };
   const showMessageActions = (message) => {
     const items = messageActions(message);
-    if (items.length) showActions({ title: message.sender?.name ? `Message from ${message.sender.name}` : 'Message', items });
+    const mine = message.sender?.id === myId;
+    if (items.length) showActions({ title: mine ? 'Your message' : message.sender?.name ? `Message from ${message.sender.name}` : 'Message', items });
   };
 
   // Group chats with many members: messages are reported one by one.
@@ -450,7 +473,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // The keyboard is put away first: after the menu and the alert closed,
   // iOS gave the message field back its focus and the keyboard came up again.
   const remove = (message) => {
-    inputRef.current?.blur();
+    composerRef.current?.blur();
     Keyboard.dismiss();
     Alert.alert('Delete this message?', undefined, [
       { text: 'Cancel', style: 'cancel' },
@@ -466,10 +489,53 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     ]);
   };
 
+  // Sends it again as it was: a photo with its photo, an announcement as one.
   const retry = (message) => {
     setMessages((list) => list.map((m) => (m.clientId === message.clientId ? { ...m, status: 'pending' } : m)));
-    client.retry(message.clientId, roomId, message.body);
+    client.retry(message.clientId, {
+      roomId,
+      body: message.body || undefined,
+      imageUrl: message.imageUrl || undefined,
+      location: message.location || undefined,
+      kind: message.kind === 'ANNOUNCEMENT' ? 'announce' : 'send'
+    });
   };
+
+  // A photo, full screen (app/chat-photo.js): pinch to zoom, save, share.
+  const openPhoto = (message) => {
+    if (message.status || !message.imageUrl) return;
+    const isPrivate = message.imageUrl.startsWith('pinstripe:');
+    router.push({
+      pathname: '/chat-photo',
+      params: {
+        path: isPrivate ? `/api/v1/chat/messages/${encodeURIComponent(message.id)}/image?v=display` : '',
+        url: isPrivate ? '' : message.imageUrl,
+        from: message.sender?.name || '',
+        at: message.createdAt || ''
+      }
+    });
+  };
+
+  // One set of bubble handlers for the whole list, so the memoised bubbles
+  // don't re-render whenever this screen does (they take the message back).
+  const handlers = useRef({});
+  handlers.current = {
+    messageActions,
+    showMessageActions,
+    retry,
+    openPhoto,
+    openSender: (m) => m.sender && router.push(href(`/member/${m.sender.id}`))
+  };
+  const bubbleHandlers = useMemo(
+    () => ({
+      getActions: NATIVE_MESSAGE_MENU ? (m) => handlers.current.messageActions(m) : undefined,
+      onLongPress: (m) => handlers.current.showMessageActions(m),
+      onPressSender: (m) => handlers.current.openSender(m),
+      onRetry: (m) => handlers.current.retry(m),
+      onPressImage: (m) => handlers.current.openPhoto(m)
+    }),
+    []
+  );
 
   // Newest first for the inverted list, with day dividers and sender grouping:
   // the name above a run of messages from one member, the time once under
@@ -668,6 +734,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
               data={rows}
               keyExtractor={(r) => r.key}
               keyboardDismissMode="interactive"
+              // Reading older messages: new ones arriving don't push what
+              // you're reading up the screen; at the newest, they scroll in.
+              maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
               onEndReached={loadOlder}
               onEndReachedThreshold={0.3}
               ListFooterComponent={loadingOlder ? <ActivityIndicator color={colors.gold} style={styles.older} /> : null}
@@ -698,11 +767,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                     showSender={item.showSender}
                     showName={!isDm}
                     showTime={item.showTime}
-                    actions={NATIVE_MESSAGE_MENU ? messageActions(item.message) : undefined}
                     bubbleMax={bubbleMax}
-                    onLongPress={() => showMessageActions(item.message)}
-                    onPressSender={() => item.message.sender && router.push(href(`/member/${item.message.sender.id}`))}
-                    onRetry={() => retry(item.message)}
+                    {...bubbleHandlers}
                   />
                 )
               }
@@ -715,53 +781,20 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
             {typing ? <Text style={styles.typing}>{typing} is typing…</Text> : null}
             {status !== 'ready' ? <Text style={styles.offline}>Reconnecting… messages will send when you’re back online.</Text> : null}
             {room.canPost ? (
-              <Glass style={styles.composer} interactive>
-                <Pressable
-                  onPress={attach}
-                  disabled={attaching || announce}
-                  style={styles.attachButton}
-                  accessibilityRole="button"
-                  accessibilityLabel={isDm ? 'Send a photo or your location' : 'Send a photo'}
-                >
-                  {attaching ? <ActivityIndicator color={colors.gold} /> : <Icon name="plus.circle.fill" size={24} color={colors.gold} />}
-                </Pressable>
-                {client?.user?.isAdmin && room.kind !== 'DIRECT' ? (
-                  <Pressable
-                    onPress={() => setAnnounce((a) => !a)}
-                    style={[styles.announceToggle, announce && styles.announceOn]}
-                    hitSlop={6}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: announce }}
-                    accessibilityLabel="Announce"
-                    accessibilityHint="Sends the message to phones as a notification. You'll be asked first."
-                  >
-                    <Icon name="megaphone.fill" size={14} color={announce ? colors.navy : colors.gold} />
-                    <Text style={[styles.announceLabel, announce && styles.announceLabelOn]} maxFontSizeMultiplier={1.3}>
-                      Announce
-                    </Text>
-                  </Pressable>
-                ) : null}
-                <TextInput
-                  ref={inputRef}
-                  style={styles.input}
-                  placeholder={announce ? (room.kind === 'COMMUNITY' ? 'Announcement to every member…' : 'Announcement to everyone going…') : 'Message'}
-                  placeholderTextColor={colors.textFaint}
-                  value={text}
-                  onChangeText={onChangeText}
-                  multiline
-                  maxLength={2000}
-                  accessibilityLabel="Message"
-                />
-                <Pressable
-                  onPress={send}
-                  disabled={!text.trim() || checking}
-                  style={[styles.sendButton, !text.trim() && styles.sendDisabled]}
-                  accessibilityRole="button"
-                  accessibilityLabel={announce ? 'Send announcement' : 'Send message'}
-                >
-                  <Icon name="arrow.up" size={18} color={colors.navy} />
-                </Pressable>
-              </Glass>
+              <Composer
+                ref={composerRef}
+                draftKeys={[roomId, draftKey(params)]}
+                announce={announce}
+                canAnnounce={Boolean(client?.user?.isAdmin && room.kind !== 'DIRECT')}
+                onToggleAnnounce={() => setAnnounce((a) => !a)}
+                placeholder={announce ? (room.kind === 'COMMUNITY' ? 'Announcement to every member…' : 'Announcement to everyone going…') : 'Message'}
+                attaching={attaching}
+                onAttach={attach}
+                attachLabel={isDm ? 'Send a photo or your location' : 'Send a photo'}
+                onSend={send}
+                checking={checking}
+                onTyping={sendTyping}
+              />
             ) : room.closed ? (
               // Event chats close 48 hours after the social.
               <View style={styles.closed}>
@@ -781,6 +814,86 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         ) : null}
       </KeyboardAvoidingView>
     </View>
+  );
+}
+
+// The message field and its buttons. It keeps its own text, so typing only
+// re-renders this, not the conversation. `ref` gives the chat text(),
+// clear() and blur(). The draft is kept per chat (src/lib/drafts.js); a DM
+// started from New message moves its draft to the chat once it exists.
+function Composer({ ref, draftKeys, announce, canAnnounce, onToggleAnnounce, placeholder, attaching, onAttach, attachLabel, onSend, checking, onTyping }) {
+  const [key, fallbackKey] = draftKeys;
+  const [text, setTextState] = useState(() => getDraft(key) || getDraft(fallbackKey));
+  const textRef = useRef(text);
+  const inputRef = useRef(null);
+  const setText = (value) => {
+    textRef.current = value;
+    setDraft(key, value);
+    if (fallbackKey && fallbackKey !== key) setDraft(fallbackKey, '');
+    setTextState(value);
+  };
+  useEffect(() => {
+    if (textRef.current && !getDraft(key)) setText(textRef.current);
+    // once, when the chat opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useImperativeHandle(ref, () => ({
+    text: () => textRef.current,
+    // clear() as well: a multiline field emptied only through `value` kept
+    // its two-line height until the keyboard went away.
+    clear: () => {
+      setText('');
+      inputRef.current?.clear();
+    },
+    blur: () => inputRef.current?.blur()
+  }));
+  const onChangeText = (value) => {
+    setText(value);
+    if (value) onTyping?.();
+  };
+  const ready = Boolean(text.trim());
+  return (
+    <Glass style={styles.composer} interactive>
+      <Pressable onPress={onAttach} disabled={attaching || announce} style={styles.attachButton} accessibilityRole="button" accessibilityLabel={attachLabel}>
+        {attaching ? <ActivityIndicator color={colors.gold} /> : <Icon name="plus.circle.fill" size={24} color={colors.gold} />}
+      </Pressable>
+      {canAnnounce ? (
+        <Pressable
+          onPress={onToggleAnnounce}
+          style={[styles.announceToggle, announce && styles.announceOn]}
+          hitSlop={6}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: announce }}
+          accessibilityLabel="Announce"
+          accessibilityHint="Sends the message to phones as a notification. You'll be asked first."
+        >
+          <Icon name="megaphone.fill" size={14} color={announce ? colors.navy : colors.gold} />
+          <Text style={[styles.announceLabel, announce && styles.announceLabelOn]} maxFontSizeMultiplier={1.3}>
+            Announce
+          </Text>
+        </Pressable>
+      ) : null}
+      <TextInput
+        ref={inputRef}
+        style={styles.input}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textFaint}
+        value={text}
+        onChangeText={onChangeText}
+        multiline
+        maxLength={2000}
+        accessibilityLabel="Message"
+      />
+      <Pressable
+        onPress={() => onSend(textRef.current.trim())}
+        disabled={!ready || checking}
+        style={[styles.sendButton, !ready && styles.sendDisabled]}
+        accessibilityRole="button"
+        accessibilityLabel={announce ? 'Send announcement' : 'Send message'}
+      >
+        <Icon name="arrow.up" size={18} color={colors.navy} />
+      </Pressable>
+    </Glass>
   );
 }
 

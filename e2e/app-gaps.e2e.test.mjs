@@ -82,10 +82,12 @@ test('the new endpoints need a signed-in member', { skip }, async () => {
   assert.equal((await anon('GET', `/api/v1/members/${ctx.b.user.id}`)).status, 401);
 });
 
-test('members wall: everyone by name, public fields only, private cache', { skip }, async () => {
+test('members wall: everyone by name, public fields only, not cached', { skip }, async () => {
   const { status, headers, json } = await getWithHeaders(ctx.a.token, '/api/v1/members');
   assert.equal(status, 200);
-  assert.match(headers.get('cache-control') || '', /private.*max-age=60/);
+  // Never kept on the phone (iOS's URL cache isn't keyed by sign-in).
+  assert.match(headers.get('cache-control') || '', /private, no-cache/);
+  assert.match(headers.get('vary') || '', /Authorization/);
   assert.equal(json.filter, 'everyone');
   assert.ok(Array.isArray(json.members) && json.members.length > 0);
   assert.ok(json.members.length <= 60);
@@ -107,9 +109,12 @@ test('members wall: everyone by name, public fields only, private cache', { skip
   }
   // Members with a photo first (the wall reads as faces), then by the name
   // each tile shows (wallName; a handle sorts under its first letter).
-  const order = (list) =>
-    [...list].sort((x, y) => Number(Boolean(y.avatarUrl)) - Number(Boolean(x.avatarUrl)) || byWallName(x, y));
-  assert.deepEqual(json.members.map((m) => m.id), order(json.members).map((m) => m.id), 'photos first, then by the shown name');
+  const order = (list) => [...list].sort((x, y) => Number(Boolean(y.avatarUrl)) - Number(Boolean(x.avatarUrl)) || byWallName(x, y));
+  assert.deepEqual(
+    json.members.map((m) => m.id),
+    order(json.members).map((m) => m.id),
+    'photos first, then by the shown name'
+  );
   const shown = json.members.map((m) => m.wallName.toLocaleLowerCase('en-GB'));
   assert.equal(new Set(shown).size, shown.length, 'every tile shows a different name');
 });
@@ -129,7 +134,10 @@ test('members wall: pages follow on without repeats', { skip }, async () => {
   assert.equal(second.status, 200);
   const ids = new Set(first.json.members.map((m) => m.id));
   assert.ok(second.json.members.length > 0);
-  assert.ok(second.json.members.every((m) => !ids.has(m.id)), 'no member on both pages');
+  assert.ok(
+    second.json.members.every((m) => !ids.has(m.id)),
+    'no member on both pages'
+  );
   const last = first.json.members.at(-1);
   const next = second.json.members[0];
   if (Boolean(last.avatarUrl) === Boolean(next.avatarUrl)) assert.ok(byWallName(next, last) >= 0, 'page two carries on the order');
@@ -145,7 +153,10 @@ test('members wall: search finds B, and combines with a filter', { skip }, async
   assert.equal(found.json.clubTotal, null, 'no club total while searching');
   const none = await ctx.A('GET', `/api/v1/members?q=${encodeURIComponent(handle)}&filter=met`);
   assert.equal(none.status, 200);
-  assert.ok(none.json.members.every((m) => m.met), 'met filter applies to the search too');
+  assert.ok(
+    none.json.members.every((m) => m.met),
+    'met filter applies to the search too'
+  );
 });
 
 test('members wall: New and Been-to-a-night-with-you filters', { skip }, async () => {
@@ -156,7 +167,11 @@ test('members wall: New and Been-to-a-night-with-you filters', { skip }, async (
   for (const m of fresh.json.members) assert.ok(new Date(m.memberSince).getTime() >= month, 'joined in the last 30 days');
   const newest = (list) =>
     [...list].sort((x, y) => Number(Boolean(y.avatarUrl)) - Number(Boolean(x.avatarUrl)) || new Date(y.memberSince) - new Date(x.memberSince));
-  assert.deepEqual(fresh.json.members.map((m) => m.id), newest(fresh.json.members).map((m) => m.id), 'photos first, then newest first');
+  assert.deepEqual(
+    fresh.json.members.map((m) => m.id),
+    newest(fresh.json.members).map((m) => m.id),
+    'photos first, then newest first'
+  );
 
   const met = await ctx.A('GET', '/api/v1/members?filter=met&limit=100');
   assert.equal(met.status, 200);
@@ -194,7 +209,10 @@ test('profile: nights together shows a night you are both going to', { skip }, a
   assert.equal(wall.status, 200);
   if (wall.json.nextNight?.id === ctx.event.id) {
     assert.equal(wall.json.filter, 'going');
-    assert.ok(wall.json.members.some((m) => m.id === ctx.b.user.id), 'B is going to the next night');
+    assert.ok(
+      wall.json.members.some((m) => m.id === ctx.b.user.id),
+      'B is going to the next night'
+    );
   }
 
   await ctx.B('DELETE', `/api/v1/events/${ctx.event.id}/rsvp`);
@@ -214,7 +232,9 @@ test('profile: your own has no nights together', { skip }, async () => {
 test('your evenings: gents met and nights attended', { skip }, async () => {
   const { status, headers, json } = await getWithHeaders(ctx.a.token, '/api/v1/me/evenings');
   assert.equal(status, 200);
-  assert.match(headers.get('cache-control') || '', /private.*max-age=60/);
+  // Never kept on the phone (iOS's URL cache isn't keyed by sign-in).
+  assert.match(headers.get('cache-control') || '', /private, no-cache/);
+  assert.match(headers.get('vary') || '', /Authorization/);
   assert.ok(Array.isArray(json.gentsMet));
   assert.ok(Array.isArray(json.nightsAttended));
   assert.equal(typeof json.gentsMetCount, 'number');
@@ -226,7 +246,11 @@ test('your evenings: gents met and nights attended', { skip }, async () => {
     assert.ok(Number.isInteger(g.nights) && g.nights > 0);
   }
   const counts = json.gentsMet.map((g) => g.nights);
-  assert.deepEqual(counts, [...counts].sort((x, y) => y - x), 'most nights together first');
+  assert.deepEqual(
+    counts,
+    [...counts].sort((x, y) => y - x),
+    'most nights together first'
+  );
   const now = Date.now();
   for (const n of json.nightsAttended) {
     assert.ok(new Date(n.startTime).getTime() < now, 'only past nights');

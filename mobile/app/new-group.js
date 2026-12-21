@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert } from '../src/lib/alert';
 import { SheetCancel } from '../src/components/SheetCancel';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
@@ -31,8 +32,8 @@ export default function NewGroup() {
 
   useEffect(() => {
     if (adding) return;
-    Promise.all([api.events('upcoming').catch(() => ({ events: [] })), api.events('past').catch(() => ({ events: [] }))]).then(
-      ([up, past]) => setEvents([...up.events, ...past.events.slice(0, 3)])
+    Promise.all([api.events('upcoming').catch(() => ({ events: [] })), api.events('past').catch(() => ({ events: [] }))]).then(([up, past]) =>
+      setEvents([...up.events, ...past.events.slice(0, 3)])
     );
   }, [adding]);
 
@@ -95,7 +96,7 @@ export default function NewGroup() {
             {!adding ? (
               <>
                 <TextInput
-                    {...keyboard.inputProps}
+                  {...keyboard.inputProps}
                   style={styles.input}
                   placeholder="Group name"
                   placeholderTextColor={colors.textFaint}
@@ -104,7 +105,7 @@ export default function NewGroup() {
                   maxLength={60}
                   autoFocus
                 />
-                  {keyboard.bar}
+                {keyboard.bar}
                 <Text style={styles.label}>About a night? (optional)</Text>
                 <FlatList
                   horizontal
@@ -135,7 +136,7 @@ export default function NewGroup() {
               </Text>
             ) : null}
             <TextInput
-                {...keyboard.inputProps}
+              {...keyboard.inputProps}
               style={styles.input}
               placeholder="Search members by name or @instagram"
               placeholderTextColor={colors.textFaint}
@@ -149,7 +150,12 @@ export default function NewGroup() {
           </View>
         }
         renderItem={({ item }) => (
-          <Pressable onPress={() => toggle(item)} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="checkbox" accessibilityState={{ checked: picked.has(item.id) }}>
+          <Pressable
+            onPress={() => toggle(item)}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: picked.has(item.id) }}
+          >
             <Avatar name={item.name} uri={item.avatarUrl} size={40} />
             <Text style={styles.name}>{item.name}</Text>
             {picked.has(item.id) ? <Icon name="checkmark.circle.fill" size={22} color={colors.gold} /> : <Text style={styles.add}>Add</Text>}
@@ -173,7 +179,14 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingVertical: space.lg, gap: space.xs },
   header: { gap: space.md, marginBottom: space.sm },
-  input: { ...type.callout, backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, paddingHorizontal: space.lg, paddingVertical: space.md },
+  input: {
+    ...type.callout,
+    backgroundColor: colors.card,
+    borderRadius: radius.pill,
+    color: colors.text,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md
+  },
   label: { ...type.subhead, color: colors.textMuted },
   chip: { paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: colors.card, maxWidth: 260 },
   chipOn: { backgroundColor: colors.gold },

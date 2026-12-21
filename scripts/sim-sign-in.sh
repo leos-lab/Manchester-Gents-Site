@@ -4,6 +4,10 @@
 #
 #   bash scripts/sim-sign-in.sh            # test member A (E2E_A_EMAIL / E2E_A_PASSWORD)
 #   bash scripts/sim-sign-in.sh --admin    # admin test member (E2E_ADMIN_*)
+#   bash scripts/sim-sign-in.sh --b        # test member B (E2E_B_*)
+#   SIM_PLATFORM=android bash scripts/sim-sign-in.sh --b
+#                                           # the Android emulator, through adb
+#                                           # (source /Volumes/externalMac/Android/env.sh first)
 #
 # Reads the test members from /Volumes/claude/tests/mg-dev-e2e.env (override
 # with E2E_ENV_FILE), signs in at ${E2E_BASE_URL:-https://dev.manchestergents.com}
@@ -17,8 +21,9 @@ ENV_FILE="${E2E_ENV_FILE:-/Volumes/claude/tests/mg-dev-e2e.env}"
 WHO="A"
 case "${1:-}" in
   --admin) WHO="ADMIN" ;;
+  --b) WHO="B" ;;
   "") ;;
-  *) echo "Usage: $0 [--admin]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [--admin|--b]" >&2; exit 2 ;;
 esac
 
 if [[ ! -r "$ENV_FILE" ]]; then
@@ -69,6 +74,12 @@ TOKEN="$(
 unset PASSWORD
 
 ENCODED="$(MG_TOKEN="$TOKEN" node -e 'process.stdout.write(encodeURIComponent(process.env.MG_TOKEN))')"
-xcrun simctl openurl "$DEVICE" "mcrgents.dev://dev-sign-in?token=${ENCODED}"
+if [[ "${SIM_PLATFORM:-ios}" == "android" ]]; then
+  # Quoted twice: adb hands the command to the emulator's shell.
+  adb shell "am start -a android.intent.action.VIEW -d 'mcrgents.dev://dev-sign-in?token=${ENCODED}'" >/dev/null
+  DEVICE="Android"
+else
+  xcrun simctl openurl "$DEVICE" "mcrgents.dev://dev-sign-in?token=${ENCODED}"
+fi
 unset TOKEN ENCODED
 echo "Sent a sign-in link for test member ${WHO} (${BASE_URL}) to the ${DEVICE} simulator."

@@ -1,17 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  PixelRatio,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions
-} from 'react-native';
+import { ActivityIndicator, FlatList, PixelRatio, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { Stack, useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -48,6 +37,10 @@ export default function AdminPhotos() {
   const [error, setError] = useState(null);
   const [featured, setFeatured] = useState([]);
   const saved = useRef([]); // the featured list the server last accepted
+  const shownFeatured = useRef([]); // the list on screen, between renders
+  shownFeatured.current = featured;
+  const waiting = useRef(null); // the newest list still to save, if any
+  const saving = useRef(false);
   const [open, setOpen] = useState(null); // the photo shown with its actions
   const [hiding, setHiding] = useState(false);
 
@@ -109,25 +102,42 @@ export default function AdminPhotos() {
     }
   };
 
-  // Saves straight away; goes back to the last saved list if that fails.
+  // Saves straight away, one save at a time, so quick taps can't land out
+  // of order: taps made while one is saving are sent together once it's
+  // done (the newest list). If a save fails, the screen goes back to the
+  // last list the server accepted, and taps waiting on it are dropped.
   const saveFeatured = async (next) => {
     setFeatured(next);
+    shownFeatured.current = next;
+    waiting.current = next;
+    if (saving.current) return;
+    saving.current = true;
     try {
-      await api.admin.setFeaturedPhotos(eventId, next);
-      saved.current = next;
-    } catch (e) {
-      setFeatured(saved.current);
-      Alert.alert('Couldn’t save the featured photos', e.message);
+      while (waiting.current) {
+        const list = waiting.current;
+        waiting.current = null;
+        try {
+          await api.admin.setFeaturedPhotos(eventId, list);
+          saved.current = list;
+        } catch (e) {
+          waiting.current = null;
+          setFeatured(saved.current);
+          shownFeatured.current = saved.current;
+          Alert.alert('Couldn’t save the featured photos', e.message);
+        }
+      }
+    } finally {
+      saving.current = false;
     }
   };
 
   const toggle = (photo) => {
-    if (!featured.includes(photo.id) && featured.length >= MAX_FEATURED) {
+    if (!shownFeatured.current.includes(photo.id) && shownFeatured.current.length >= MAX_FEATURED) {
       Alert.alert(`Up to ${MAX_FEATURED} featured photos`, 'Stop featuring one to feature another.');
       return;
     }
     Haptics.selectionAsync().catch(() => {});
-    saveFeatured(toggleFeatured(featured, photo.id));
+    saveFeatured(toggleFeatured(shownFeatured.current, photo.id));
   };
 
   const chooseAsCover = (photo) =>
@@ -156,7 +166,8 @@ export default function AdminPhotos() {
             setPhotos((list) => list.filter((p) => p.id !== photo.id));
             setTotal((n) => Math.max(0, n - 1));
             setOpen(null);
-            if (featured.includes(photo.id)) saveFeatured(featured.filter((id) => id !== photo.id));
+            const now = shownFeatured.current;
+            if (now.includes(photo.id)) saveFeatured(now.filter((id) => id !== photo.id));
           } catch (e) {
             Alert.alert('Couldn’t hide the photo', e.message);
           } finally {
@@ -196,7 +207,13 @@ export default function AdminPhotos() {
         <Content style={styles.panel}>
           <Pressable
             onPress={() => {
-              openViewerSession(photos, Math.max(0, photos.findIndex((p) => p.id === open.id)));
+              openViewerSession(
+                photos,
+                Math.max(
+                  0,
+                  photos.findIndex((p) => p.id === open.id)
+                )
+              );
               router.push('/photos');
             }}
             accessibilityRole="imagebutton"
@@ -205,7 +222,11 @@ export default function AdminPhotos() {
             <BackupImage uri={open.medium} backupUri={open.backupMedium} style={[styles.large, { width: inner, height: photoHeight }]} contentFit="contain" />
           </Pressable>
           <Text style={styles.meta}>
-            {lines(open.uploaderName ? `Shared by ${open.uploaderName}.` : null, rank ? `Featured ${rank} of ${featured.length}.` : null, isCover(open) ? 'This is the cover.' : null)}
+            {lines(
+              open.uploaderName ? `Shared by ${open.uploaderName}.` : null,
+              rank ? `Featured ${rank} of ${featured.length}.` : null,
+              isCover(open) ? 'This is the cover.' : null
+            )}
           </Text>
           <Button title={rank ? 'Stop featuring' : 'Feature this photo'} onPress={() => toggle(open)} variant={rank ? 'secondary' : 'primary'} />
           <Button title="Use as cover" variant="secondary" onPress={() => chooseAsCover(open)} />

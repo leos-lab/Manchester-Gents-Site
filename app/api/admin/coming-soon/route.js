@@ -47,35 +47,29 @@ export async function POST(req) {
   try {
     payload = await req.json();
   } catch (error) {
-    return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
+    return NextResponse.json({ error: 'Choose whether the coming-soon page is on or off.' }, { status: 400 });
   }
 
-  if (typeof payload.enabled !== 'boolean') {
-    return NextResponse.json(
-      { error: 'Missing or invalid "enabled" boolean in request body.' },
-      { status: 400 }
-    );
+  if (typeof payload?.enabled !== 'boolean') {
+    return NextResponse.json({ error: 'Choose whether the coming-soon page is on or off.' }, { status: 400 });
   }
 
-  const disableAt = parseDisableAt(payload.disableAt);
-  if (payload.disableAt && !disableAt) {
-    return NextResponse.json(
-      { error: 'Invalid "disableAt" timestamp. Use an ISO string or leave blank.' },
-      { status: 400 }
-    );
+  // disableAt: an ISO time to switch off at, or null / '' for no switch-off
+  // time. Left out: keep the one already set.
+  const keepDisableAt = !('disableAt' in payload);
+  const disableAt = keepDisableAt ? null : parseDisableAt(payload.disableAt);
+  if (!keepDisableAt && payload.disableAt && !disableAt) {
+    return NextResponse.json({ error: 'That switch-off time isn’t a valid date. Choose another, or leave it blank.' }, { status: 400 });
   }
 
   try {
     const updated = await upsertComingSoonConfig({
       enabled: payload.enabled,
-      disableAt
+      disableAt: keepDisableAt ? (await getComingSoonConfig()).disableAt || null : disableAt
     });
     return NextResponse.json(responsePayload({ ...updated, source: 'db' }));
   } catch (error) {
     console.error('Error updating coming-soon config:', error);
-    return NextResponse.json(
-      { error: 'Unable to save coming-soon settings right now.' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Unable to save coming-soon settings right now.' }, { status: 500 });
   }
 }

@@ -1,4 +1,5 @@
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+import { Alert } from './alert';
 
 // Saving to Photos was refused: say what to allow, with a way to Settings.
 export function explainSaveBlocked() {

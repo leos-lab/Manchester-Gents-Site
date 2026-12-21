@@ -426,3 +426,43 @@ test('member lists for event and community chats', async () => {
   await say(alex, { type: 'group_members', roomId: alex.last('joined').roomId });
   assert.equal(alex.last('error').code, 'forbidden');
 });
+
+test('unread counts: no system lines, nothing from blocked members, nothing from before you joined', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  await say(alex, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  await say(alex, { type: 'send', roomId, clientId: 'u1', body: 'Before Olly signed up' });
+  await sql(`INSERT INTO "EventSignup" ("id","userId","eventId","createdAt") VALUES ('s3','outsider','ev1', now() + interval '1 second')`);
+  await sql(`UPDATE "ChatMessage" SET "createdAt" = now() - interval '1 minute'`);
+  const olly = await connect('outsider');
+  await say(olly, { type: 'rooms' });
+  assert.equal(olly.last('rooms').rooms.find((r) => r.id === roomId).unread, 0, 'a new member does not inherit the backlog');
+
+  await say(sam, { type: 'block', userId: 'alex' });
+  await say(alex, { type: 'send', roomId, clientId: 'u2', body: 'Sam has blocked me' });
+  await sql(`INSERT INTO "ChatMessage" ("id","roomId","userId","kind","body") VALUES ('sys1','${roomId}','outsider','SYSTEM','Olly joined')`);
+  await say(olly, { type: 'join', roomId });
+  await say(olly, { type: 'send', roomId, clientId: 'u3', body: 'Evening, all' });
+  await say(sam, { type: 'rooms' });
+  assert.equal(sam.last('rooms').rooms.find((r) => r.id === roomId).unread, 1, 'only Olly’s message counts for Sam');
+});
+
+test('leaving a group closes it on your other phones; typing skips people who blocked you', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  const samsOtherPhone = await connect('sam');
+  await say(alex, { type: 'create_group', title: 'Pre-drinks', userIds: ['sam'] });
+  const roomId = alex.last('joined').roomId;
+  for (const c of [sam, samsOtherPhone]) await say(c, { type: 'join', roomId });
+
+  await say(sam, { type: 'block', userId: 'alex' });
+  const before = sam.inbox.filter((m) => m.type === 'typing').length;
+  await say(alex, { type: 'typing', roomId });
+  assert.equal(sam.inbox.filter((m) => m.type === 'typing').length, before, 'no typing from a blocked member');
+
+  await say(sam, { type: 'leave_group', roomId });
+  assert.deepEqual(samsOtherPhone.last('removed'), { type: 'removed', roomId, reason: 'left' });
+});

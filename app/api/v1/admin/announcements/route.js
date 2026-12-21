@@ -80,22 +80,30 @@ export const GET = v1(
   { auth: 'admin' }
 );
 
-// Push to the audience, and post it in the chat they'll see it in: the
-// community chat for everyone, the event chat for those going. (Members who
-// haven't RSVPed get the push only.)
+// Post it in the chat they'll see it in (the community chat for everyone, the
+// event chat for those going; members who haven't RSVPed get the push only),
+// then push to the audience. `note`: set when the post was made but the
+// pushes or emails didn't go out.
 export const POST = v1(
   async ({ request, user }) => {
     const data = schema.parse(await request.json());
-    const event = data.eventId
-      ? await prisma.event.findUnique({ where: { id: data.eventId }, select: { id: true, slug: true, title: true } })
-      : null;
+    const event = data.eventId ? await prisma.event.findUnique({ where: { id: data.eventId }, select: { id: true, slug: true, title: true } }) : null;
     if (data.eventId && !event) throw new ApiError('Event not found.', 404);
 
     const userIds = await audienceIds(data.audience, event?.id);
-    const delivered = await pushToUsers(userIds, {
-      title: `📣 ${data.title}`,
-      body: data.body,
-      data: event ? { eventId: event.id, path: `/event/${event.id}` } : { roomId: COMMUNITY_ROOM_ID }
+
+    // The record and the chat post come first: once they're written the
+    // announcement has been made, so a push or email that fails afterwards is
+    // reported as a note, not an error (a retry would push everyone twice).
+    const announcement = await prisma.announcement.create({
+      data: {
+        title: data.title,
+        body: data.body,
+        eventId: event?.id || null,
+        audience: data.audience,
+        createdById: user.id,
+        recipients: userIds.length
+      }
     });
 
     const roomId =
@@ -116,6 +124,7 @@ export const POST = v1(
               })
             ).id
           : null;
+    let chatMessageId = null;
     if (roomId) {
       const message = await prisma.chatMessage.create({
         data: {
@@ -125,31 +134,41 @@ export const POST = v1(
           body: `${data.title}\n${data.body}${event && data.audience === 'ALL' ? `\nAbout: ${event.title}` : ''}`
         }
       });
+      chatMessageId = message.id;
       await prisma.chatRoom.update({ where: { id: roomId }, data: { lastMessageAt: message.createdAt } });
-      await notifyChat({ type: 'message_created', roomId, messageId: message.id }).catch((e) =>
-        console.error('Chat notify failed', e)
-      );
     }
 
-    const announcement = await prisma.announcement.create({
-      data: {
-        title: data.title,
+    const notes = [];
+    let delivered = 0;
+    try {
+      delivered = await pushToUsers(userIds, {
+        title: `📣 ${data.title}`,
         body: data.body,
-        eventId: event?.id || null,
-        audience: data.audience,
-        createdById: user.id,
-        recipients: userIds.length
-      }
-    });
+        data: event ? { eventId: event.id, path: `/event/${event.id}` } : { roomId: COMMUNITY_ROOM_ID }
+      });
+    } catch (error) {
+      console.error('Announcement push failed', error);
+      notes.push('Posted, but the phone notifications didn’t go out.');
+    }
+
+    if (chatMessageId) {
+      await notifyChat({ type: 'message_created', roomId, messageId: chatMessageId }).catch((e) => console.error('Chat notify failed', e));
+    }
+
     let email = null;
     if (data.email && userIds.length) {
-      email = await sendMessageEmails(await emailRecipients(userIds), {
-        title: data.title,
-        body: data.body,
-        action: emailAction(data.audience, event)
-      });
+      try {
+        email = await sendMessageEmails(await emailRecipients(userIds), {
+          title: data.title,
+          body: data.body,
+          action: emailAction(data.audience, event)
+        });
+      } catch (error) {
+        console.error('Announcement emails failed', error);
+        notes.push('Posted, but the emails didn’t go out.');
+      }
     }
-    return { announcement, recipients: userIds.length, delivered, email };
+    return { announcement, recipients: userIds.length, delivered, email, ...(notes.length ? { note: notes.join(' ') } : {}) };
   },
   { auth: 'admin' }
 );

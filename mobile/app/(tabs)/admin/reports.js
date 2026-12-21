@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { useRouter } from 'expo-router';
 import { firstName } from '../../../src/lib/format';
 import { api, request } from '../../../src/lib/api';
@@ -92,8 +93,7 @@ export default function AdminReports() {
         {items.map((item) => (
           <View key={item.message.id} style={styles.card}>
             <Text style={styles.where}>
-              {capitalised(chatPlace(item.message.where))}, {dayLabel(item.message.sentAt)} at{' '}
-              {clockTime(item.message.sentAt)}
+              {capitalised(chatPlace(item.message.where))}, {dayLabel(item.message.sentAt)} at {clockTime(item.message.sentAt)}
             </Text>
             <Text style={styles.author}>{item.message.author?.name || 'Deleted account'}</Text>
             <Text style={[styles.body, !item.message.body && styles.removed]} selectable>
@@ -150,8 +150,21 @@ export default function AdminReports() {
                 head
               )}
               <View style={styles.actions}>
-                <Button title="Dismiss" variant="secondary" style={styles.flex} onPress={() => settle(r, 'dismiss')} loading={busy === `${r.id}:dismiss`} disabled={Boolean(busy)} />
-                <Button title="Dealt with" style={styles.flex} onPress={() => settle(r, 'resolve')} loading={busy === `${r.id}:resolve`} disabled={Boolean(busy)} />
+                <Button
+                  title="Dismiss"
+                  variant="secondary"
+                  style={styles.flex}
+                  onPress={() => settle(r, 'dismiss')}
+                  loading={busy === `${r.id}:dismiss`}
+                  disabled={Boolean(busy)}
+                />
+                <Button
+                  title="Dealt with"
+                  style={styles.flex}
+                  onPress={() => settle(r, 'resolve')}
+                  loading={busy === `${r.id}:resolve`}
+                  disabled={Boolean(busy)}
+                />
               </View>
             </View>
           );

@@ -6,7 +6,9 @@ import { api } from '../src/lib/api';
 import { nightName } from '../src/lib/tonight';
 import { useSplit } from '../src/lib/duo';
 import { useTabHref } from '../src/lib/useNightActions';
+import { Button } from '../src/components/Button';
 import { Chip } from '../src/components/Chip';
+import { EmptyState } from '../src/components/EmptyState';
 import { PreviewLink } from '../src/components/PreviewLink';
 import { NightSentence, Portrait } from '../src/components/night';
 import { colors, space, type, MAX_CONTENT_WIDTH } from '../src/theme';
@@ -176,9 +178,7 @@ export default function Members() {
               <>
                 <NightSentence size={width >= 600 ? 56 : 40}>{sentence}</NightSentence>
                 <Text style={styles.sub}>
-                  {metCount
-                    ? 'A gold dot means you’ve been to a night together.'
-                    : 'Come to a night: the gents you meet there get a gold dot by their name.'}
+                  {metCount ? 'A gold dot means you’ve been to a night together.' : 'Come to a night: the gents you meet there get a gold dot by their name.'}
                 </Text>
               </>
             )}
@@ -215,10 +215,12 @@ export default function Members() {
           </PreviewLink>
         )}
         ListEmptyComponent={
-          loading || !page ? (
+          error && !loading ? (
+            <EmptyState symbol="wifi.exclamationmark" title="Can’t load the members" message={error}>
+              <Button title="Try again" variant="secondary" onPress={() => load()} />
+            </EmptyState>
+          ) : loading || !page ? (
             <ActivityIndicator color={colors.gold} style={styles.loading} />
-          ) : error ? (
-            <Text style={styles.empty}>{error}</Text>
           ) : (
             <Text style={styles.empty}>{empty}</Text>
           )

@@ -146,7 +146,10 @@ test('event chat: live message, typing, no duplicate on retry, history, read', {
   assert.equal(ctx.chatB.inbox.filter((m) => m.type === 'message' && m.message?.body === body).length, 1);
 
   const rejoin = await ctx.chatB.request({ type: 'join', roomId: ctx.roomId });
-  assert.ok(rejoin.messages.some((m) => m.id === sent.message.id), 'message is in the history');
+  assert.ok(
+    rejoin.messages.some((m) => m.id === sent.message.id),
+    'message is in the history'
+  );
   const read = await ctx.chatB.request({ type: 'read', roomId: ctx.roomId });
   assert.equal(read.type, 'read');
 
@@ -209,6 +212,13 @@ test('push tokens: register and remove', { skip }, async () => {
   assert.equal(add.status, 200, add.json?.error);
   const del = await ctx.B('DELETE', '/api/v1/push-tokens', { token });
   assert.equal(del.status, 200);
+  // Signed out: knowing the token is enough to remove it.
+  const again = await ctx.B('POST', '/api/v1/push-tokens', { token, platform: 'ios' });
+  assert.equal(again.status, 200, again.json?.error);
+  const signedOut = await api(s.baseUrl, null)('DELETE', '/api/v1/push-tokens', { token });
+  assert.equal(signedOut.status, 200, signedOut.json?.error);
+  const badDelete = await api(s.baseUrl, null)('DELETE', '/api/v1/push-tokens', { token: 'nope' });
+  assert.equal(badDelete.status, 400);
 });
 
 test('cancelling an RSVP takes you out of the event chat', { skip }, async () => {

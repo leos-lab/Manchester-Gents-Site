@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
@@ -15,6 +16,7 @@ import {
   doorCountLabel,
   doorGuests,
   filterDoor,
+  keepNewerTicks,
   markPending,
   settlePending,
   withPending
@@ -37,7 +39,15 @@ export default function DoorList() {
   const { eventId } = useLocalSearchParams();
   const router = useRouter();
   const keyboard = useKeyboardDone();
-  const { data, error, refreshing, refresh, reload } = useLoader(() => api.admin.event(eventId));
+  // One counter for loads and ticks: a load remembers the step it started
+  // at, a tick the step it finished at, so a reload that set off before a
+  // tick landed (the 20 s refresh) can't put the old time back.
+  const step = useRef(0);
+  const touched = useRef({});
+  const { data, error, refreshing, refresh, reload } = useLoader(async () => {
+    const startedAt = ++step.current;
+    return { ...(await api.admin.event(eventId)), startedAt };
+  });
   const [guests, setGuests] = useState(null);
   const [pending, setPending] = useState({});
   const seq = useRef(0);
@@ -45,7 +55,7 @@ export default function DoorList() {
   const [show, setShow] = useState('all');
 
   useEffect(() => {
-    if (data) setGuests(doorGuests(data.attendees));
+    if (data) setGuests((current) => keepNewerTicks(doorGuests(data.attendees), current, touched.current, data.startedAt));
   }, [data]);
 
   useFocusEffect(
@@ -63,6 +73,7 @@ export default function DoorList() {
     setPending((p) => markPending(p, g.id, arrived ? new Date().toISOString() : null, n));
     try {
       const result = await api.admin.door(eventId, g.id, arrived);
+      touched.current[g.id] = ++step.current;
       setGuests((list) => applyArrival(list, g.id, result.checkedInAt));
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
@@ -134,7 +145,13 @@ export default function DoorList() {
             }
             ListEmptyComponent={
               <Text style={styles.empty}>
-                {q.trim() ? `No one going matches “${q.trim()}”.` : show === 'here' ? 'No one’s arrived yet.' : show === 'waiting' ? 'Everyone’s here.' : 'No one’s going yet.'}
+                {q.trim()
+                  ? `No one going matches “${q.trim()}”.`
+                  : show === 'here'
+                    ? 'No one’s arrived yet.'
+                    : show === 'waiting'
+                      ? 'Everyone’s here.'
+                      : 'No one’s going yet.'}
               </Text>
             }
             renderItem={({ item: g, index }) => {
@@ -143,12 +160,7 @@ export default function DoorList() {
                 <Pressable
                   onPress={() => toggle(g)}
                   onLongPress={() => router.push(`/admin/member/${g.id}`)}
-                  style={({ pressed }) => [
-                    styles.row,
-                    index === 0 && styles.first,
-                    index === list.length - 1 && styles.last,
-                    pressed && styles.pressed
-                  ]}
+                  style={({ pressed }) => [styles.row, index === 0 && styles.first, index === list.length - 1 && styles.last, pressed && styles.pressed]}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: here, busy: Boolean(pending[g.id]) }}
                   accessibilityLabel={`${g.name}${here ? `, here since ${clockTime(g.checkedInAt)}` : ''}`}
@@ -184,7 +196,9 @@ export default function DoorList() {
                 </Pressable>
               );
             }}
-            ListFooterComponent={list.length ? <Text style={styles.footer}>Tap someone as they arrive; tap again to undo. Hold to see their details.</Text> : null}
+            ListFooterComponent={
+              list.length ? <Text style={styles.footer}>Tap someone as they arrive; tap again to undo. Hold to see their details.</Text> : null
+            }
           />
         )}
       </Gutter>
@@ -198,7 +212,14 @@ const styles = StyleSheet.create({
   header: { gap: space.md, paddingVertical: space.lg },
   event: { ...type.subhead, color: colors.textMuted },
   count: { ...type.title1, color: colors.text, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  search: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: type.callout.fontSize, paddingHorizontal: space.lg, paddingVertical: space.md },
+  search: {
+    backgroundColor: colors.card,
+    borderRadius: radius.pill,
+    color: colors.text,
+    fontSize: type.callout.fontSize,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md
+  },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   empty: { ...type.subhead, color: colors.textMuted, textAlign: 'center', paddingVertical: space.xl },
   row: {

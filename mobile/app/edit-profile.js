@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../src/lib/alert';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useAuth } from '../src/context/AuthContext';
 import { api, privateImage } from '../src/lib/api';
@@ -17,9 +18,9 @@ import { colors, radius, space, type } from '../src/theme';
 // private reference photo, plus the bio and Instagram handle members see.
 export default function EditProfile() {
   const router = useRouter();
-  const { user, refreshMe } = useAuth();
+  const { user, updateUser } = useAuth();
   const gutter = useSheetPadding(space.xl);
-  const [form, setForm] = useState({
+  const [initial] = useState(() => ({
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
     preferredName: user?.preferredName || '',
@@ -28,11 +29,30 @@ export default function EditProfile() {
     phoneNumber: user?.phoneNumber || '',
     preferredContactMethod: user?.preferredContactMethod || '',
     bio: user?.bio || ''
-  });
+  }));
+  const [form, setForm] = useState(initial);
   const [photo, setPhoto] = useState(null); // newly uploaded { uri, ref }
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false); // saved, or changes discarded
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+
+  // Cancel, the swipe down and Android's back all ask before throwing away
+  // changes (the swipe down is held while there are any).
+  const dirty = Boolean(photo) || Object.keys(initial).some((key) => form[key] !== initial[key]);
+  const allowLeave = usePreventRemove(dirty && !leaving, ({ repeat }) => {
+    Alert.alert('Discard your changes?', 'What you’ve changed won’t be saved.', [
+      { text: 'Keep editing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          setLeaving(true);
+          repeat();
+        }
+      }
+    ]);
+  });
 
   const changePhoto = async () => {
     const asset = await pickImage({
@@ -52,6 +72,7 @@ export default function EditProfile() {
   };
 
   const save = async () => {
+    if (busy) return;
     if (!form.firstName.trim() || !form.lastName.trim()) {
       Alert.alert('Add your name', 'Your first and last name are needed.');
       return;
@@ -72,12 +93,18 @@ export default function EditProfile() {
         bio: form.bio.trim() || null
       };
       const handle = form.instagram.trim().replace(/^@/, '');
-      if (handle && handle !== user?.instagram?.handle) changes.instagramHandle = handle;
+      // An emptied field removes the handle (null); otherwise only a change is sent.
+      if (!handle && user?.instagram?.handle) changes.instagramHandle = null;
+      else if (handle && handle !== user?.instagram?.handle) changes.instagramHandle = handle;
       if (photo) changes.referencePhoto = photo.ref;
-      await api.updateMe(changes);
-      await refreshMe();
+      // The reply is the saved member: no second request that could fail
+      // after the save went through.
+      const { me } = await api.updateMe(changes);
+      await updateUser(me);
       // Saved: close with a tick of haptics, no alert to dismiss first (L4).
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setLeaving(true);
+      allowLeave();
       router.back();
     } catch (e) {
       Alert.alert('Couldn’t save', e.message);
@@ -143,7 +170,14 @@ export default function EditProfile() {
           onValueChange={set('shareFirstName')}
         />
         <View {...at('preferred')}>
-          <Field label="Preferred name" hint="What other members call you." value={form.preferredName} onChangeText={set('preferredName')} maxLength={60} onFocus={reveal('preferred')} />
+          <Field
+            label="Preferred name"
+            hint="What other members call you."
+            value={form.preferredName}
+            onChangeText={set('preferredName')}
+            maxLength={60}
+            onFocus={reveal('preferred')}
+          />
         </View>
         <View {...at('bio')}>
           <Field
@@ -160,7 +194,16 @@ export default function EditProfile() {
 
         <SectionTitle>Staying in touch</SectionTitle>
         <View {...at('instagram')}>
-          <Field label="Instagram" value={form.instagram} onChangeText={set('instagram')} autoCapitalize="none" autoCorrect={false} placeholder="@yourhandle" onFocus={reveal('instagram')} />
+          <Field
+            label="Instagram"
+            value={form.instagram}
+            onChangeText={set('instagram')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="@yourhandle"
+            maxLength={31}
+            onFocus={reveal('instagram')}
+          />
         </View>
         <View {...at('phone')}>
           <Field
@@ -171,6 +214,7 @@ export default function EditProfile() {
             onChangeText={set('phoneNumber')}
             keyboardType="phone-pad"
             autoComplete="tel"
+            maxLength={30}
             onFocus={reveal('phone')}
           />
         </View>
@@ -180,6 +224,7 @@ export default function EditProfile() {
             hint="Optional. For example, if you’re not on Instagram."
             value={form.preferredContactMethod}
             onChangeText={set('preferredContactMethod')}
+            maxLength={120}
             ref={inputs.contact}
             onFocus={reveal('contact')}
           />
@@ -189,10 +234,14 @@ export default function EditProfile() {
         <View {...at('reference')}>
           <SectionTitle>Reference photo (only the team sees this)</SectionTitle>
         </View>
-        <Text style={styles.hint}>
-          {REFERENCE_PHOTO_TEXT}
-        </Text>
-        <Pressable onPress={changePhoto} disabled={uploading} style={styles.photo} accessibilityRole="button" accessibilityLabel={photoSource ? 'Change reference photo' : 'Add a reference photo'}>
+        <Text style={styles.hint}>{REFERENCE_PHOTO_TEXT}</Text>
+        <Pressable
+          onPress={changePhoto}
+          disabled={uploading}
+          style={styles.photo}
+          accessibilityRole="button"
+          accessibilityLabel={photoSource ? 'Change reference photo' : 'Add a reference photo'}
+        >
           {photoSource ? <Image source={photoSource} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
           <Text style={styles.photoLabel}>{uploading ? 'Uploading…' : photoSource ? 'Change' : 'Not added. Add one'}</Text>
         </Pressable>

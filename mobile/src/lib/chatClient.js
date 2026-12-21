@@ -18,13 +18,7 @@ export function makeClientId() {
 export class ChatClient {
   // Timers are wrapped: browsers throw "Illegal invocation" if the global
   // setTimeout/clearTimeout are called as methods of this client.
-  constructor({
-    url,
-    getToken,
-    WebSocketImpl = globalThis.WebSocket,
-    setTimer = (fn, ms) => setTimeout(fn, ms),
-    clearTimer = (id) => clearTimeout(id)
-  }) {
+  constructor({ url, getToken, WebSocketImpl = globalThis.WebSocket, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id) }) {
     this.url = url;
     this.getToken = getToken;
     this.WebSocketImpl = WebSocketImpl;
@@ -36,7 +30,11 @@ export class ChatClient {
     this.pending = new Map(); // ref -> { resolve, reject, timer }
     this.queue = []; // requests made before ready
     this.outbox = new Map(); // clientId -> send payload (unconfirmed messages)
-    this.joined = new Set(); // roomIds to re-join after reconnect
+    // roomId -> how many open screens show it. A chat can be open twice (in
+    // its tab and pushed from a notification): closing one mustn't stop live
+    // updates for the other, so `leave` is only sent when the last one closes.
+    this.joined = new Map();
+    this.failed = new Map(); // clientId -> payload of a message the server refused (for retry)
     this.attempt = 0;
     this.retryTimer = null;
     this.nextRef = 1;
@@ -98,6 +96,26 @@ export class ChatClient {
       this.failPending('Connection lost.');
       if (this.status !== 'closed' && this.status !== 'unauthorized') this.scheduleReconnect();
     };
+  }
+
+  // The app went to the background: drop the socket, so the chat server sees
+  // the member as away at once and sends pushes for new messages (it skips
+  // members who are online). Unsent messages stay in the outbox and open
+  // rooms are re-joined when reconnectNow() runs on return.
+  suspend() {
+    if (this.status === 'closed' || this.status === 'unauthorized' || this.status === 'idle') return;
+    this.clearTimer(this.retryTimer);
+    const socket = this.socket;
+    this.socket = null;
+    if (socket) {
+      socket.onclose = null;
+      try {
+        socket.close();
+      } catch {}
+    }
+    this.failPending('Connection lost.');
+    this.attempt = 0;
+    this.setStatus('offline');
   }
 
   // Call when the app returns to the foreground or the network comes back.
@@ -207,7 +225,7 @@ export class ChatClient {
 
   flush() {
     // Re-join rooms the screen still has open, then send anything queued.
-    for (const roomId of this.joined) {
+    for (const roomId of this.joined.keys()) {
       this.request('join', { roomId })
         .then((reply) => this.emit('rejoined', reply))
         .catch(() => {});
@@ -220,14 +238,17 @@ export class ChatClient {
 
   // Open a room by id, an event's chat by eventId, or a DM by userId.
   async join({ roomId, eventId, userId }) {
-    const reply = userId
-      ? await this.request('dm', { userId })
-      : await this.request('join', roomId ? { roomId } : { eventId });
-    this.joined.add(reply.roomId);
+    const reply = userId ? await this.request('dm', { userId }) : await this.request('join', roomId ? { roomId } : { eventId });
+    this.joined.set(reply.roomId, (this.joined.get(reply.roomId) || 0) + 1);
     return reply;
   }
 
   leave(roomId) {
+    const open = (this.joined.get(roomId) || 0) - 1;
+    if (open > 0) {
+      this.joined.set(roomId, open);
+      return;
+    }
     this.joined.delete(roomId);
     if (this.status === 'ready') this.raw({ type: 'leave', roomId });
   }
@@ -264,6 +285,7 @@ export class ChatClient {
       // a refusal from the server (blocked, too long…) fails it for good.
       if (error.code === 'disconnected' || error.code === 'timeout') return;
       this.outbox.delete(payload.clientId);
+      this.failed.set(payload.clientId, payload);
       this.emit('send_failed', { clientId: payload.clientId, roomId: payload.roomId, message: error.message, code: error.code });
     });
   }
@@ -274,8 +296,12 @@ export class ChatClient {
     this.emit('sent', reply);
   }
 
-  retry(clientId, roomId, body) {
-    const payload = { kind: 'send', roomId, clientId, body };
+  // Sends a refused message again exactly as it was (photo, location or
+  // announcement included). `fallback` rebuilds it when the original payload
+  // is gone (e.g. the screen was reopened).
+  retry(clientId, fallback = {}) {
+    const payload = this.failed.get(clientId) || { kind: 'send', clientId, ...fallback };
+    this.failed.delete(clientId);
     this.outbox.set(clientId, payload);
     this.trySend(payload);
   }

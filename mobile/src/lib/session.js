@@ -37,14 +37,15 @@ export async function saveSession({ token, user, chatUrl }) {
   if (chatUrl) await SecureStore.setItemAsync(CHAT_URL_KEY, chatUrl);
 }
 
+// The chat server's address, as GET /api/v1/chat/token last gave it.
+export async function saveChatUrl(chatUrl) {
+  if (chatUrl) await SecureStore.setItemAsync(CHAT_URL_KEY, chatUrl);
+}
+
 export async function saveUser(user) {
   await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user ?? null));
 }
 
 export async function clearSession() {
-  await Promise.all([
-    SecureStore.deleteItemAsync(TOKEN_KEY),
-    SecureStore.deleteItemAsync(USER_KEY),
-    SecureStore.deleteItemAsync(CHAT_URL_KEY)
-  ]);
+  await Promise.all([SecureStore.deleteItemAsync(TOKEN_KEY), SecureStore.deleteItemAsync(USER_KEY), SecureStore.deleteItemAsync(CHAT_URL_KEY)]);
 }

@@ -10,6 +10,17 @@ export function doorGuests(attendees = []) {
     .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'en-GB', { sensitivity: 'base' }));
 }
 
+// Adding gents to a night: who's on its list already, id -> status. Only
+// those going (CONFIRMED) are left out of the search: a gent on the waiting
+// list, or who gave his place back, can be added (he's moved to going).
+export function listStatuses(attendees = []) {
+  return new Map(attendees.map((a) => [a.member.id, a.status]));
+}
+
+export function addableMembers(members = [], statuses = new Map()) {
+  return members.filter((m) => statuses.get(m.id) !== 'CONFIRMED');
+}
+
 export function doorCount(guests) {
   return { here: guests.filter((g) => g.checkedInAt).length, total: guests.length };
 }
@@ -44,6 +55,18 @@ export function settlePending(pending, id, seq) {
 // The server's answer replaces that member's time in the loaded list.
 export function applyArrival(guests, id, checkedInAt) {
   return guests.map((g) => (g.id === id ? { ...g, checkedInAt: checkedInAt || null } : g));
+}
+
+// A reload that was already on its way when someone was ticked (or whose
+// server read may have come before the tick landed) must not undo the tick.
+// `touched` maps a member id to the step (a counter shared with loads) at
+// which his latest tick finished, or started while still in flight; a load
+// records the step it started at. Members touched since then keep the time
+// the list already shows; everyone else, and anyone new, comes from the load.
+export function keepNewerTicks(fresh, current, touched = {}, loadStartedAt = 0) {
+  if (!current) return fresh;
+  const now = new Map(current.map((g) => [g.id, g]));
+  return fresh.map((g) => ((touched[g.id] ?? -Infinity) > loadStartedAt && now.has(g.id) ? { ...g, checkedInAt: now.get(g.id).checkedInAt } : g));
 }
 
 // Search by name or @handle; `show` is 'all', 'waiting' (not here yet) or 'here'.

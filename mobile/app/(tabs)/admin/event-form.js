@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { useSheetPadding } from '../../../src/lib/layout';
 import { Button } from '../../../src/components/Button';
+import { EmptyState } from '../../../src/components/EmptyState';
 import { Field } from '../../../src/components/Form';
 import { ListGroup } from '../../../src/components/ListGroup';
 import { DateRow, Heading, SwitchRow } from '../../../src/components/admin/AdminUI';
@@ -29,10 +31,14 @@ function nextSocial() {
 // same words, as the website's night editor. A new published night notifies
 // every member with the app. Switches and date pickers are @expo/ui's.
 export default function EventForm() {
-  const { id } = useLocalSearchParams();
+  // pane=nights: planned from the Nights list, so the new night opens there.
+  const { id, pane } = useLocalSearchParams();
   const router = useRouter();
   const gutter = useSheetPadding(space.xl);
   const [loading, setLoading] = useState(Boolean(id));
+  // Couldn't load the night: no form, so its defaults can't be saved over it.
+  const [loadError, setLoadError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [slugTouched, setSlugTouched] = useState(Boolean(id));
   const [form, setForm] = useState({
@@ -71,6 +77,8 @@ export default function EventForm() {
 
   useEffect(() => {
     if (!id) return;
+    setLoading(true);
+    setLoadError(null);
     api.admin
       .event(id)
       .then(({ event }) => {
@@ -91,9 +99,9 @@ export default function EventForm() {
         setForm(loaded);
         setInitial(loaded);
       })
-      .catch((e) => Alert.alert('Couldn’t load the night', e.message))
+      .catch((e) => setLoadError(e.message))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, attempt]);
 
   // A new night starts from the blank form.
   const [blank] = useState(form);
@@ -122,7 +130,8 @@ export default function EventForm() {
     if (!/^[a-z0-9-]{3,}$/i.test(form.slug)) found.slug = 'Use at least 3 letters, numbers and dashes.';
     if (capacity !== undefined && !(capacity > 0)) found.capacity = 'Use a whole number, or leave it empty.';
     if (form.endTime && form.endTime <= form.startTime) found.endTime = 'The end must be after the start.';
-    if (form.galleryUrl.trim() && !/^https?:\/\/\S+$/i.test(form.galleryUrl.trim())) found.galleryUrl = 'Use a full link starting with https://, or leave it empty.';
+    if (form.galleryUrl.trim() && !/^https?:\/\/\S+$/i.test(form.galleryUrl.trim()))
+      found.galleryUrl = 'Use a full link starting with https://, or leave it empty.';
     setErrors(found);
     const first = ['title', 'endTime', 'capacity', 'slug', 'galleryUrl'].find((key) => found[key]);
     if (first) scroller.current?.scrollTo({ y: Math.max(0, (positions.current[first] ?? 0) - space.lg), animated: true });
@@ -132,6 +141,7 @@ export default function EventForm() {
   // Publishing tells every member with the app; unpublishing hides the
   // night again. Both ask first, as the night page's buttons do.
   const save = () => {
+    if (id && !initial) return; // the night never loaded
     const ok = check();
     if (!ok) return;
     const wasPublished = Boolean(id && initial?.published);
@@ -142,14 +152,10 @@ export default function EventForm() {
       const who = id
         ? 'Members will see it on the site and in the app and can say they’re coming straight away. No notification is sent.'
         : `Members will see it on the site and in the app and can say they’re coming straight away. Every member with the app gets a notification on their phone${memberCount ? ` (the club has ${memberCount} members)` : ''}.`;
-      Alert.alert(
-        `Publish ${name}?`,
-        who,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Publish', onPress: () => persist(ok.capacity) }
-        ]
-      );
+      Alert.alert(`Publish ${name}?`, who, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Publish', onPress: () => persist(ok.capacity) }
+      ]);
       return;
     }
     if (!form.published && wasPublished) {
@@ -184,7 +190,9 @@ export default function EventForm() {
         router.back();
       } else {
         const { event } = await api.admin.createEvent(fields);
-        router.replace(`/admin/event/${event.id}`);
+        // With pane, the night's page moves beside the list when there's
+        // room (useCollapseIntoSplit in app/(tabs)/admin/event/[id].js).
+        router.replace({ pathname: '/admin/event/[id]', params: pane ? { id: event.id, pane } : { id: event.id } });
       }
     } catch (e) {
       Alert.alert('Couldn’t save the night', e.message);
@@ -194,6 +202,18 @@ export default function EventForm() {
   };
 
   const saveLabel = id ? 'Save' : form.published ? 'Publish' : 'Save';
+
+  if (loadError) {
+    return (
+      <View style={[styles.screen, styles.center]}>
+        <Stack.Screen options={{ title: 'Details' }} />
+        <SheetCancel />
+        <EmptyState symbol="exclamationmark.triangle" title="Can’t load the night" message={loadError}>
+          <Button title="Try again" variant="secondary" onPress={() => setAttempt((n) => n + 1)} />
+        </EmptyState>
+      </View>
+    );
+  }
 
   if (loading) {
     return (
@@ -245,7 +265,13 @@ export default function EventForm() {
                 setErrors((e) => (e.endTime ? { ...e, endTime: null } : e));
               }}
             />
-            <DateRow label="Ends" value={form.endTime} onChange={set('endTime')} optional fallback={() => new Date(form.startTime.getTime() + 4 * 3600 * 1000)} />
+            <DateRow
+              label="Ends"
+              value={form.endTime}
+              onChange={set('endTime')}
+              optional
+              fallback={() => new Date(form.startTime.getTime() + 4 * 3600 * 1000)}
+            />
           </ListGroup>
           {errors.endTime ? <Text style={styles.error}>{errors.endTime}</Text> : null}
         </View>

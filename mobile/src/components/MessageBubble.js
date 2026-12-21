@@ -10,15 +10,34 @@ import { MessageMenu, NATIVE_MESSAGE_MENU } from './MessageMenu';
 
 // One message. Inside a chat the day dividers say the day, so a message
 // shows its time ("8.52pm"), and only once under the last of a run from one
-// member (`showTime`). The text isn't selectable: a long press opens the
-// message's actions (Copy among them), which selection would swallow.
-//   actions     [{ key, label, icon, destructive, onPress }]: on iOS a native
-//               context menu on the bubble (MessageMenu.ios.js); elsewhere
-//               `onLongPress` shows them
+// member (`showTime`); that last bubble also gets the tail, as in Messages.
+// The text isn't selectable: a long press opens the message's actions (Copy
+// among them), which selection would swallow. Links in it open on a tap.
+//   getActions  (message) => [{ key, label, icon, destructive, onPress }]: on
+//               iOS a native context menu on the bubble (MessageMenu.ios.js);
+//               elsewhere `onLongPress` shows them
 //   bubbleMax   the bubble's widest, in points (the menu sizes to it)
 //   showName    the sender's name and face beside a run (not in a
 //               one-to-one chat, where it's always the same person)
-function MessageBubbleBase({ message, mine, showSender, showName = true, showTime = true, actions, bubbleMax, onLongPress, onPressSender, onRetry }) {
+// The handlers take the message back, so one set serves the whole list and
+// the memoised bubbles don't re-render when the chat screen does.
+function MessageBubbleBase({
+  message,
+  mine,
+  showSender,
+  showName = true,
+  showTime = true,
+  getActions,
+  bubbleMax,
+  onLongPress: longPress,
+  onPressSender: pressSender,
+  onRetry: retry,
+  onPressImage: pressImage
+}) {
+  const actions = getActions?.(message);
+  const onLongPress = longPress ? () => longPress(message) : undefined;
+  const onPressSender = pressSender ? () => pressSender(message) : undefined;
+  const onRetry = retry ? () => retry(message) : undefined;
   // Group events: "Leo created the group", "Leo added Sam", "Sam left".
   if (message.kind === 'SYSTEM') {
     return (
@@ -49,20 +68,41 @@ function MessageBubbleBase({ message, mine, showSender, showName = true, showTim
       onLongPress={nativeMenu ? undefined : onLongPress}
       onPress={failed ? onRetry : undefined}
       delayLongPress={300}
-      style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, pending && styles.pending, nativeMenu && bubbleMax ? { maxWidth: bubbleMax } : null]}
+      style={[
+        styles.bubble,
+        mine ? styles.bubbleMine : styles.bubbleTheirs,
+        showTime && (mine ? styles.tailMine : styles.tailTheirs),
+        pending && styles.pending,
+        nativeMenu && bubbleMax ? { maxWidth: bubbleMax } : null
+      ]}
+      accessibilityLabel={accessibleText(message, mine)}
       accessibilityHint={failed ? 'Not sent. Tap to retry.' : 'Long press for options'}
     >
       {!message.deleted && message.kind === 'LOCATION' && message.location ? <LocationBody location={message.location} mine={mine} /> : null}
-      {!message.deleted && (message.imageUrl || message.localUri) ? <ChatImage message={message} /> : null}
+      {!message.deleted && (message.imageUrl || message.localUri) ? (
+        <Pressable
+          onPress={pressImage && !pending && !failed ? () => pressImage(message) : undefined}
+          accessibilityRole="imagebutton"
+          accessibilityLabel="Photo. Opens full screen"
+        >
+          <ChatImage message={message} />
+        </Pressable>
+      ) : null}
       {message.deleted || message.body ? (
-        <Text style={[styles.body, mine && styles.bodyMine, message.deleted && styles.deleted]}>{message.deleted ? 'Message deleted' : message.body}</Text>
+        <Text style={[styles.body, mine && styles.bodyMine, message.deleted && styles.deleted]}>
+          {message.deleted ? 'Message deleted' : <Linked text={message.body} mine={mine} />}
+        </Text>
       ) : null}
     </Pressable>
   );
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]}>
       {!mine && showName ? (
-        <Pressable onPress={onPressSender} style={[styles.avatarSlot, !showTime && styles.avatarSlotTight]} accessibilityLabel={`View ${message.sender?.name || 'member'}'s profile`}>
+        <Pressable
+          onPress={onPressSender}
+          style={[styles.avatarSlot, !showTime && styles.avatarSlotTight]}
+          accessibilityLabel={`View ${message.sender?.name || 'member'}'s profile`}
+        >
           {showSender ? <Avatar name={message.sender?.name} uri={message.sender?.photoUrl} size={30} /> : null}
         </Pressable>
       ) : null}
@@ -70,7 +110,7 @@ function MessageBubbleBase({ message, mine, showSender, showName = true, showTim
         {showSender && showName && !mine ? (
           <Text style={styles.sender}>
             {message.sender?.name || 'Former member'}
-            {message.sender?.isAdmin ? <Text style={styles.adminTag}>  Organiser</Text> : null}
+            {message.sender?.isAdmin ? <Text style={styles.adminTag}> Organiser</Text> : null}
           </Text>
         ) : null}
         {nativeMenu ? (
@@ -90,6 +130,49 @@ function MessageBubbleBase({ message, mine, showSender, showName = true, showTim
       </View>
     </View>
   );
+}
+
+// Web addresses in a message ("manchestergents.com", "https://…", "www.…")
+// as links: underlined, opened in the browser on a tap.
+const LINK = /\b((?:https?:\/\/|www\.)[^\s<>]+|[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|co\.uk|uk|org|net|io|app|me|info|london)(?:\/[^\s<>]*)?)/gi;
+const TRAILING = /[.,!?;:)\]'"’”]+$/;
+
+export function splitLinks(text = '') {
+  const parts = [];
+  let last = 0;
+  for (const match of text.matchAll(LINK)) {
+    let link = match[0];
+    const trailing = link.match(TRAILING)?.[0] || '';
+    if (trailing) link = link.slice(0, -trailing.length);
+    // An email address isn't a web link: leave it as text.
+    if (text[match.index - 1] === '@') continue;
+    if (match.index > last) parts.push({ text: text.slice(last, match.index) });
+    parts.push({ text: link, url: /^https?:\/\//i.test(link) ? link : `https://${link}` });
+    last = match.index + link.length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts;
+}
+
+function Linked({ text, mine }) {
+  const parts = splitLinks(text);
+  if (parts.length === 1 && !parts[0].url) return text;
+  return parts.map((part, i) =>
+    part.url ? (
+      <Text key={i} style={[styles.link, mine && styles.linkMine]} onPress={() => Linking.openURL(part.url).catch(() => {})} accessibilityRole="link">
+        {part.text}
+      </Text>
+    ) : (
+      part.text
+    )
+  );
+}
+
+// What VoiceOver reads for a bubble: who, what, when.
+function accessibleText(message, mine) {
+  const who = mine ? 'You' : message.sender?.name || 'Former member';
+  const what = message.deleted ? 'Message deleted' : previewText(message);
+  return `${who}, ${clockTime(message.createdAt)}: ${what}`;
 }
 
 // What the lifted bubble says in the context menu.
@@ -121,10 +204,17 @@ function openInMaps({ latitude, longitude, name }) {
 
 function LocationBody({ location, mine }) {
   return (
-    <Pressable onPress={() => openInMaps(location)} style={styles.location} accessibilityRole="link" accessibilityLabel={`Location: ${location.name || 'shared location'}. Open in Maps`}>
+    <Pressable
+      onPress={() => openInMaps(location)}
+      style={styles.location}
+      accessibilityRole="link"
+      accessibilityLabel={`Location: ${location.name || 'shared location'}. Open in Maps`}
+    >
       <Icon name="mappin.circle.fill" size={28} color={mine ? colors.navy : colors.gold} />
       <View style={styles.locationText}>
-        <Text style={[styles.body, mine && styles.bodyMine]} numberOfLines={2}>{location.name || 'Shared location'}</Text>
+        <Text style={[styles.body, mine && styles.bodyMine]} numberOfLines={2}>
+          {location.name || 'Shared location'}
+        </Text>
         <Text style={[styles.locationHint, mine && styles.bodyMine]}>Open in Maps</Text>
       </View>
     </Pressable>
@@ -149,8 +239,13 @@ const styles = StyleSheet.create({
   sender: { ...type.footnote, color: colors.gold, fontWeight: '600', marginBottom: 3, marginLeft: space.xs },
   adminTag: { ...type.caption, color: colors.textFaint, fontWeight: '400' },
   bubble: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.bubble, borderCurve: 'continuous' },
-  bubbleMine: { backgroundColor: colors.bubbleMine, borderBottomRightRadius: radius.xs + 2 },
-  bubbleTheirs: { backgroundColor: colors.bubbleTheirs, borderBottomLeftRadius: radius.xs + 2 },
+  bubbleMine: { backgroundColor: colors.bubbleMine },
+  bubbleTheirs: { backgroundColor: colors.bubbleTheirs },
+  // The last bubble of a run: its corner by the sender squared off a little.
+  tailMine: { borderBottomRightRadius: radius.xs + 2 },
+  tailTheirs: { borderBottomLeftRadius: radius.xs + 2 },
+  link: { textDecorationLine: 'underline', color: colors.gold },
+  linkMine: { color: colors.bubbleMineText },
   pending: { opacity: 0.6 },
   body: { ...type.callout, lineHeight: 21, color: colors.text },
   bodyMine: { color: colors.bubbleMineText },

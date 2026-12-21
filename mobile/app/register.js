@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../src/lib/alert';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Stack, usePreventRemove, useRouter } from 'expo-router';
@@ -16,13 +17,18 @@ import { colors, radius, space, type, FORM_MAX_WIDTH } from '../src/theme';
 
 const STEPS = ['About you', 'Staying in touch', 'Reference photo', 'Profile photo', 'Guidelines'];
 const HANDLE = /^[a-z0-9_.]{2,30}$/i;
+// The same email check as the server's (zod's, lib/validators.js).
+const EMAIL = /^(?!\.)(?!.*\.\.)[a-z0-9_'+\-.]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/i;
+// Field lengths, in step with the server (lib/validators.js; the other way to
+// reach you is capped at the profile's 120 so it can still be edited later).
+const MAX = { name: 60, email: 254, password: 200, handle: 31, contact: 120, phone: 30 };
 
 // Joining in the app: the same details, private reference photo and
 // agreements as the website's sign-up form (POST /api/register).
 export default function Register() {
   const router = useRouter();
   const { signIn } = useAuth();
-  const { content } = useContent();
+  const { content, error: contentError, retry: retryContent } = useContent();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState({});
@@ -88,13 +94,15 @@ export default function Register() {
       if (!form.firstName.trim()) e.firstName = 'Please provide your first name.';
       if (!form.lastName.trim()) e.lastName = 'Please provide your last name.';
       if (!form.shareFirstName && !form.preferredName.trim()) e.preferredName = 'Add the name you’d like members to see.';
-      if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Enter a valid email address.';
+      if (!EMAIL.test(form.email.trim())) e.email = 'Enter a valid email address.';
       if (form.password.length < 8) e.password = 'Use at least 8 characters.';
     }
     if (at === 1) {
       if (form.hasInstagram && !HANDLE.test(form.instagramHandle.trim().replace(/^@/, ''))) {
         e.instagramHandle = 'Enter your Instagram username.';
       }
+      const contact = form.preferredContactMethod.trim();
+      if (!form.hasInstagram && contact && contact.length < 3) e.preferredContactMethod = 'Use at least 3 characters, or leave it empty.';
       if (form.phoneNumber.trim() && form.phoneNumber.replace(/\D/g, '').length < 7) e.phoneNumber = 'At least 7 digits.';
     }
     return e;
@@ -146,7 +154,8 @@ export default function Register() {
   };
 
   const guidelines = content?.guidelines || [];
-  const allAgreed = guidelines.length > 0 && guidelines.every((g) => agreed[g.key]) && noticeAgreed && adult;
+  const notice = content?.photographyNotice || null;
+  const allAgreed = guidelines.length > 0 && guidelines.every((g) => agreed[g.key]) && (noticeAgreed || !notice) && adult;
 
   const submit = async () => {
     setBusy(true);
@@ -264,6 +273,7 @@ export default function Register() {
                     label="First name"
                     value={form.firstName}
                     onChangeText={set('firstName')}
+                    maxLength={MAX.name}
                     autoComplete="given-name"
                     textContentType="givenName"
                     error={errors.firstName}
@@ -273,6 +283,7 @@ export default function Register() {
                     label="Last name"
                     value={form.lastName}
                     onChangeText={set('lastName')}
+                    maxLength={MAX.name}
                     autoComplete="family-name"
                     textContentType="familyName"
                     error={errors.lastName}
@@ -290,6 +301,7 @@ export default function Register() {
                     hint="The name members see."
                     value={form.preferredName}
                     onChangeText={set('preferredName')}
+                    maxLength={MAX.name}
                     error={errors.preferredName}
                   />
                 )}
@@ -298,6 +310,7 @@ export default function Register() {
                   hint="We’ll email you about new nights and club news. Turn that off any time in your profile; emails about your account and the nights you’re going to always arrive."
                   value={form.email}
                   onChangeText={set('email')}
+                  maxLength={MAX.email}
                   autoCapitalize="none"
                   autoComplete="email"
                   keyboardType="email-address"
@@ -320,6 +333,7 @@ export default function Register() {
                 hint="At least 8 characters."
                 value={form.password}
                 onChangeText={set('password')}
+                maxLength={MAX.password}
                 secureTextEntry
                 autoComplete="new-password"
                 textContentType="newPassword"
@@ -340,6 +354,7 @@ export default function Register() {
                     placeholder="@yourhandle"
                     value={form.instagramHandle}
                     onChangeText={set('instagramHandle')}
+                    maxLength={MAX.handle}
                     autoCapitalize="none"
                     autoCorrect={false}
                     error={errors.instagramHandle}
@@ -349,6 +364,7 @@ export default function Register() {
                     label="Other way to reach you (optional), for example WhatsApp"
                     value={form.preferredContactMethod}
                     onChangeText={set('preferredContactMethod')}
+                    maxLength={MAX.contact}
                     error={errors.preferredContactMethod}
                   />
                 )}
@@ -357,6 +373,7 @@ export default function Register() {
                   hint="Optional."
                   value={form.phoneNumber}
                   onChangeText={set('phoneNumber')}
+                  maxLength={MAX.phone}
                   keyboardType="phone-pad"
                   autoComplete="tel"
                   textContentType="telephoneNumber"
@@ -421,6 +438,18 @@ export default function Register() {
             ) : (
               <>
                 <Text style={styles.text}>Please read and agree to each of these. They’re what keeps the nights and the chats safe and welcoming.</Text>
+                {/* The guidelines come from the server: without them there's
+                    nothing to agree to, so say so with a way to try again. */}
+                {!content ? (
+                  contentError ? (
+                    <View style={styles.choices}>
+                      <Text style={styles.error}>Couldn’t load the guidelines. {contentError}</Text>
+                      <Button title="Try again" variant="secondary" onPress={retryContent} />
+                    </View>
+                  ) : (
+                    <ActivityIndicator color={colors.gold} />
+                  )
+                ) : null}
                 <ToggleRow
                   title="18 or over"
                   description="I’m 18 or over. Manchester Gents nights and this app are for adults only."
@@ -436,10 +465,10 @@ export default function Register() {
                     onValueChange={(v) => setAgreed((a) => ({ ...a, [g.key]: v }))}
                   />
                 ))}
-                {content ? (
+                {notice ? (
                   <>
-                    <SectionTitle>{content.photographyNotice.title}</SectionTitle>
-                    {content.photographyNotice.paragraphs.map((p) => (
+                    <SectionTitle>{notice.title || 'Photography notice'}</SectionTitle>
+                    {(notice.paragraphs || []).map((p) => (
                       <Text key={p} style={styles.small}>
                         {p}
                       </Text>

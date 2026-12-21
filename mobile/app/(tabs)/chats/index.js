@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useLargeTitle } from '../../../src/components/LargeTitle';
 import { Image } from 'expo-image';
 import { useChat } from '../../../src/context/ChatContext';
 import { Avatar } from '../../../src/components/Avatar';
@@ -9,7 +10,7 @@ import { ClubMark } from '../../../src/components/ClubMark';
 import { Icon } from '../../../src/components/Icon';
 import { messageTime } from '../../../src/lib/format';
 import { roomTitle } from '../../../src/lib/chatNames';
-import { colors, radius, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
+import { colors, radius, ripple, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
 import { Gutter } from '../../../src/lib/layout';
 import { NotificationToolbar } from '../../../src/components/NotificationBell';
 import { PreviewLink } from '../../../src/components/PreviewLink';
@@ -54,6 +55,7 @@ export default function Chats() {
     if (!split) router.push(chatHref({ roomId }));
   };
   const kept = useKeptScroll('chats', split);
+  const large = useLargeTitle('Chats', !split, LARGE_TITLE_INSET);
   // Two panes: open the newest unread chat (else the newest) beside the
   // list rather than an empty pane.
   const firstRoom = rooms.find((r) => r.unread > 0 && !r.muted && !r.closed) || rooms.find((r) => !r.closed);
@@ -71,7 +73,11 @@ export default function Chats() {
         <FlatList
           ref={kept.ref}
           {...kept.scrollProps}
-          scrollEventThrottle={32}
+          onScroll={(e) => {
+            kept.scrollProps.onScroll?.(e);
+            large.onScroll?.(e);
+          }}
+          scrollEventThrottle={large.onScroll ? 16 : 32}
           style={styles.list}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={[styles.container, gutter]}
@@ -93,6 +99,7 @@ export default function Chats() {
           }
           ListHeaderComponent={
             <>
+              {large.header}
               {configured && status !== 'ready' && status !== 'idle' ? (
                 <Text style={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Offline. Reconnecting…'}</Text>
               ) : null}
@@ -188,7 +195,7 @@ export default function Chats() {
     <>
       {/* A large title would change the header's height as the list scrolls,
           moving the pane beside it. */}
-      <Stack.Screen options={{ headerLargeTitle: !split }} />
+      <Stack.Screen options={{ headerLargeTitle: !split, ...large.options }} />
       <NotificationToolbar />
       <SplitView
         split={split}
@@ -233,7 +240,9 @@ function RoomRow({ room, night, selected, ...press }) {
   return (
     <Pressable
       {...press}
-      style={({ pressed }) => [styles.row, selected && styles.selected, pressed && styles.pressed]}
+      android_ripple={ripple}
+      // Android shows the ripple instead.
+      style={({ pressed }) => [styles.row, selected && styles.selected, pressed && process.env.EXPO_OS !== 'android' && styles.pressed]}
       accessibilityRole="button"
       accessibilityState={{ selected: Boolean(selected) }}
       accessibilityLabel={`${roomTitle(room)}${unread ? `, ${room.unread} unread` : ''}`}
@@ -279,6 +288,9 @@ function RoomRow({ room, night, selected, ...press }) {
     </Pressable>
   );
 }
+
+// Lined up with the folder chips below it.
+const LARGE_TITLE_INSET = { marginHorizontal: space.lg, marginBottom: space.sm };
 
 const styles = StyleSheet.create({
   roundThumb: { borderRadius: radius.pill },

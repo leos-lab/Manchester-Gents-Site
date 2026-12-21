@@ -21,14 +21,15 @@ export function eventWhen(startIso, endIso) {
   return { date, time: end ? `${start} to ${end}` : start };
 }
 
-// "8.52pm" today, "Mon" this week, then "16 Jan" (the chat list, notifications).
+// "8.52pm" today, "Yesterday", "Mon" this week, then "16 Jan" (the chat list, notifications).
 export function messageTime(iso) {
   const p = londonParts(iso);
   const today = londonParts(new Date());
   if (!p || !today) return '';
   const days = today.dayNumber - p.dayNumber;
   if (days === 0) return londonClock(iso);
-  if (days > 0 && days < 6) return p.weekday.slice(0, 3);
+  if (days === 1) return 'Yesterday';
+  if (days > 1 && days < 6) return p.weekday.slice(0, 3);
   return `${p.day} ${MONTHS_SHORT[p.month - 1]}${p.year !== today.year ? ` ${p.year}` : ''}`;
 }
 

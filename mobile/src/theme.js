@@ -172,6 +172,9 @@ export const shadows = {
 
 // Durations (ms) and the strong ease-out curve's control points
 // (Easing.bezier(...motion.easeOut) in Reanimated).
+// Android's press ripple: a gold wash, drawn over what's pressed.
+export const ripple = { color: 'rgba(255, 212, 96, 0.18)', foreground: true };
+
 export const motion = { fast: 150, base: 250, slow: 400, easeOut: [0.23, 1, 0.32, 1] };
 
 // Where a gallery photo is cropped in a square or small tile: centred across,

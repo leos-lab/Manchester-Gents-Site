@@ -27,6 +27,8 @@ export function Portrait({ member, note, met = false, width, ...press }) {
   return (
     <PressableScale
       {...press}
+      // The portrait's gold ring sits outside the tile.
+      ripple={false}
       style={[styles.wrap, { width }]}
       accessibilityRole="button"
       accessibilityLabel={[first, met ? 'you’ve been to a night together' : null, note].filter(Boolean).join(', ')}
@@ -38,7 +40,11 @@ export function Portrait({ member, note, met = false, width, ...press }) {
         </Text>
         {met ? <View style={styles.dot} /> : null}
       </View>
-      {note ? <Text style={styles.note} numberOfLines={1}>{note}</Text> : null}
+      {note ? (
+        <Text style={styles.note} numberOfLines={1}>
+          {note}
+        </Text>
+      ) : null}
     </PressableScale>
   );
 }

@@ -3,6 +3,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { filePart } from './filePart';
+import { fileExtension, imageExtension, isTextReply } from './imageType';
 
 const PAGE_SIZE = 60;
 
@@ -129,13 +130,36 @@ export class SaveBlockedError extends Error {
 
 // The photo itself, downloaded to the app's cache (the backup copy if the
 // main one fails): for saving to Photos, and for sharing the picture rather
-// than a link to the photo server (F6).
+// than a link to the photo server (F6). Always the original upload, never
+// the compressed copies the grid and viewer show. The file is named by what
+// its bytes are (a PNG stays a PNG), and an error page is never kept.
 export async function downloadPhoto(photo) {
   const dir = new Directory(Paths.cache, 'mg-photos');
   dir.create({ idempotent: true });
-  const download = (url) => {
-    const ext = (url.split('?')[0].match(/\.(jpe?g|png|webp|heic|gif)$/i)?.[1] || 'jpg').toLowerCase();
-    return File.downloadFileAsync(url, new File(dir, `${photo.id}.${ext}`), { idempotent: true });
+  const download = async (url) => {
+    // A non-2xx reply rejects here (expo-file-system checks the status).
+    const file = await File.downloadFileAsync(url, new File(dir, `${photo.id}.download`), { idempotent: true });
+    let head = null;
+    try {
+      const handle = file.open();
+      try {
+        head = await handle.readBytes(64);
+      } finally {
+        handle.close();
+      }
+    } catch {
+      // Unreadable: fall back to the photo's own file name below.
+    }
+    const ext = imageExtension(head) || (isTextReply(head) ? null : fileExtension(photo.filename) || 'jpg');
+    if (!ext) {
+      try {
+        file.delete();
+      } catch {}
+      throw new Error('That photo couldn’t be downloaded. Try again in a moment.');
+    }
+    const named = new File(dir, `${photo.id}.${ext}`);
+    await file.move(named, { overwrite: true });
+    return file;
   };
   return download(photo.original).catch((error) => {
     if (!photo.backupOriginal) throw error;

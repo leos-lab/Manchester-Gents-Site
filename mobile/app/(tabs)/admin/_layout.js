@@ -29,6 +29,9 @@ export default function AdminStack() {
       <Stack.Screen name="add-to-event" options={{ ...sheetOptions, title: 'Add to a night' }} />
       <Stack.Screen name="announce" options={{ title: 'Messages' }} />
       <Stack.Screen name="reports" options={{ title: 'Reports' }} />
+      {/* The website's path for Reports (older notifications use it): it
+          hands straight over to reports, so it shouldn't slide in itself. */}
+      <Stack.Screen name="chat-reports" options={{ title: 'Reports', animation: 'none' }} />
       <Stack.Screen name="beta" options={{ title: 'App access' }} />
       <Stack.Screen name="reminders" options={{ title: 'Reminders' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />

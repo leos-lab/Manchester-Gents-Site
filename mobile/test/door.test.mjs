@@ -9,7 +9,10 @@ import {
   doorEvent,
   doorGuests,
   filterDoor,
+  addableMembers,
   isDoorTime,
+  keepNewerTicks,
+  listStatuses,
   markPending,
   settlePending,
   withPending
@@ -32,7 +35,10 @@ const attendees = [
 
 test('door guests are the going members, in name order, with their check-in time', () => {
   const guests = doorGuests(attendees);
-  assert.deepEqual(guests.map((g) => g.id), ['a', 'b', 'c']);
+  assert.deepEqual(
+    guests.map((g) => g.id),
+    ['a', 'b', 'c']
+  );
   assert.equal(guests[2].checkedInAt, '2027-01-08T20:10:00Z');
   assert.equal(guests[0].checkedInAt, null);
 });
@@ -46,10 +52,22 @@ test('count and label: "1 of 3 here"', () => {
 
 test('search by name or @handle, and the here / to come filters', () => {
   const guests = doorGuests(attendees);
-  assert.deepEqual(filterDoor(guests, 'bert').map((g) => g.id), ['b']);
-  assert.deepEqual(filterDoor(guests, '@claude_').map((g) => g.id), ['c']);
-  assert.deepEqual(filterDoor(guests, '', 'here').map((g) => g.id), ['c']);
-  assert.deepEqual(filterDoor(guests, '', 'waiting').map((g) => g.id), ['a', 'b']);
+  assert.deepEqual(
+    filterDoor(guests, 'bert').map((g) => g.id),
+    ['b']
+  );
+  assert.deepEqual(
+    filterDoor(guests, '@claude_').map((g) => g.id),
+    ['c']
+  );
+  assert.deepEqual(
+    filterDoor(guests, '', 'here').map((g) => g.id),
+    ['c']
+  );
+  assert.deepEqual(
+    filterDoor(guests, '', 'waiting').map((g) => g.id),
+    ['a', 'b']
+  );
   assert.deepEqual(filterDoor(guests, 'nobody'), []);
 });
 
@@ -85,6 +103,35 @@ test('a reload under a pending tick keeps showing the tick', () => {
   const pending = markPending({}, 'a', 'T', 3);
   const reloaded = doorGuests(attendees); // server hasn't seen it yet
   assert.equal(withPending(reloaded, pending).find((g) => g.id === 'a').checkedInAt, 'T');
+});
+
+test('a reload that started before a tick finished keeps that tick', () => {
+  // Step 1: the reload starts. Step 2: Alfie's tick finishes (server: here).
+  const current = applyArrival(doorGuests(attendees), 'a', '2027-01-08T20:30:00Z');
+  const stale = doorGuests(attendees); // read before the tick landed
+  const merged = keepNewerTicks(stale, current, { a: 2 }, 1);
+  assert.equal(merged.find((g) => g.id === 'a').checkedInAt, '2027-01-08T20:30:00Z');
+  // Everyone else comes from the reload.
+  assert.equal(merged.find((g) => g.id === 'c').checkedInAt, '2027-01-08T20:10:00Z');
+});
+
+test('a reload that started after the tick finished wins, and adds new guests', () => {
+  const current = applyArrival(doorGuests(attendees), 'a', '2027-01-08T20:30:00Z');
+  const fresh = doorGuests([...attendees, attendee('d', 'Dan Door')]); // another admin undid Alfie
+  const merged = keepNewerTicks(fresh, current, { a: 2 }, 3);
+  assert.equal(merged.find((g) => g.id === 'a').checkedInAt, null);
+  assert.ok(merged.some((g) => g.id === 'd'));
+  assert.equal(keepNewerTicks(fresh, null, { a: 9 }, 0), fresh); // the first load
+});
+
+test('adding gents: only those going are left out of the search', () => {
+  const statuses = listStatuses(attendees);
+  assert.equal(statuses.get('w'), 'WAITLISTED');
+  const members = ['a', 'c', 'w', 'x', 'new'].map((id) => ({ id }));
+  assert.deepEqual(
+    addableMembers(members, statuses).map((m) => m.id),
+    ['w', 'x', 'new']
+  );
 });
 
 test('on the night: from 6 hours before the start to 10 hours after', () => {

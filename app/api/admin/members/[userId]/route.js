@@ -71,6 +71,12 @@ export async function PATCH(request, props) {
     if (error?.name === 'ZodError') {
       return Response.json({ error: friendlyError(error.issues?.[0]?.message) }, { status: 400 });
     }
+    if (error?.code === 'P2002') {
+      return Response.json({ error: 'Another member already uses that email.' }, { status: 409 });
+    }
+    if (error?.code === 'P2025') {
+      return Response.json({ error: 'That member no longer exists.' }, { status: 404 });
+    }
     console.error('Admin update member error:', error);
     return Response.json({ error: 'Unable to update member.' }, { status: 500 });
   }
