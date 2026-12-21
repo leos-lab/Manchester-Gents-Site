@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  INFO_REFRESH_MS,
   QUICK_REACTIONS,
   RECENT_MAX,
   emojiName,
   groupReactions,
+  infoRefresher,
   nextReaction,
   parseRecent,
   pillEmojis,
@@ -119,4 +121,36 @@ test('groupReactions: by emoji, yours first, then most used', () => {
     groupReactions(people.slice(1), 'me').map((g) => g.emoji),
     ['❤️', '😂', '🎉']
   );
+});
+
+test('Message info refreshes at most once every two seconds: the first change at once, a burst folded into one', () => {
+  assert.equal(INFO_REFRESH_MS, 2000);
+  let clock = 0;
+  const timers = [];
+  const runs = [];
+  const refresher = infoRefresher(() => runs.push(clock), {
+    now: () => clock,
+    setTimer: (fn, ms) => timers.push({ fn, at: clock + ms }) && timers.length,
+    clearTimer: (id) => (timers[id - 1] = null)
+  });
+  const advance = (ms) => {
+    clock += ms;
+    timers.forEach((t, i) => t && t.at <= clock && ((timers[i] = null), t.fn()));
+  };
+  refresher.poke();
+  assert.deepEqual(runs, [0], 'the first change shows at once');
+  refresher.poke();
+  advance(500);
+  refresher.poke();
+  refresher.poke();
+  assert.deepEqual(runs, [0], 'nothing more inside the two seconds');
+  advance(1500);
+  assert.deepEqual(runs, [0, 2000], 'the burst is one refresh, two seconds after the last');
+  advance(5000);
+  refresher.poke();
+  assert.deepEqual(runs, [0, 2000, 7000], 'quiet for a while: at once again');
+  refresher.poke();
+  refresher.cancel();
+  advance(5000);
+  assert.deepEqual(runs, [0, 2000, 7000], 'closed: the waiting one never runs');
 });

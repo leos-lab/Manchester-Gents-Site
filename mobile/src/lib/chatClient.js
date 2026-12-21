@@ -44,6 +44,11 @@ export class ChatClient {
     // its tab and pushed from a notification): closing one mustn't stop live
     // updates for the other, so `leave` is only sent when the last one closes.
     this.joined = new Map();
+    // roomId -> how many of those screens are out of sight (another screen
+    // on top, another tab). With none in sight the server is told `leave`,
+    // so it doesn't count the member as in the chat (that holds back their
+    // pushes); `show` joins again and emits the reply as `rejoined`.
+    this.hidden = new Map();
     this.failed = new Map(); // clientId -> payload of a message the server refused (for retry)
     this.attempt = 0;
     this.retryTimer = null;
@@ -229,7 +234,10 @@ export class ChatClient {
       return;
     }
 
-    if (msg.type === 'removed' && msg.roomId) this.joined.delete(msg.roomId);
+    if (msg.type === 'removed' && msg.roomId) {
+      this.joined.delete(msg.roomId);
+      this.hidden.delete(msg.roomId);
+    }
     if (msg.type === 'me' && msg.user) this.applyMe(msg.user);
     this.emit(msg.type, msg);
   }
@@ -244,13 +252,38 @@ export class ChatClient {
     if (!wasOn && this.user.readReceipts !== false && this.status === 'ready') this.rejoinOpen();
   }
 
-  // Re-join rooms the screen still has open; each reply is emitted as `rejoined`.
+  // Re-join rooms a screen has open and in sight; each reply is emitted as `rejoined`.
   rejoinOpen() {
-    for (const roomId of this.joined.keys()) {
-      this.request('join', { roomId })
-        .then((reply) => this.emit('rejoined', reply))
-        .catch(() => {});
-    }
+    for (const roomId of this.joined.keys()) if (this.isLive(roomId)) this.rejoin(roomId);
+  }
+
+  rejoin(roomId) {
+    this.request('join', { roomId })
+      .then((reply) => this.emit('rejoined', reply))
+      .catch(() => {});
+  }
+
+  // Is one of the room's open screens in sight?
+  isLive(roomId) {
+    return (this.joined.get(roomId) || 0) > (this.hidden.get(roomId) || 0);
+  }
+
+  // One open screen of the room went out of sight.
+  hide(roomId) {
+    if (!this.joined.has(roomId)) return;
+    const wasLive = this.isLive(roomId);
+    this.hidden.set(roomId, Math.min((this.hidden.get(roomId) || 0) + 1, this.joined.get(roomId)));
+    if (wasLive && !this.isLive(roomId) && this.status === 'ready') this.raw({ type: 'leave', roomId });
+  }
+
+  // A hidden screen of the room is in sight again.
+  show(roomId) {
+    const hidden = this.hidden.get(roomId) || 0;
+    if (!hidden) return;
+    const wasLive = this.isLive(roomId);
+    if (hidden > 1) this.hidden.set(roomId, hidden - 1);
+    else this.hidden.delete(roomId);
+    if (!wasLive && this.isLive(roomId) && this.status === 'ready') this.rejoin(roomId);
   }
 
   flush() {
@@ -269,14 +302,25 @@ export class ChatClient {
     return reply;
   }
 
-  leave(roomId) {
-    const open = (this.joined.get(roomId) || 0) - 1;
-    if (open > 0) {
-      this.joined.set(roomId, open);
-      return;
+  // A screen of the room closed; `hidden` if it was out of sight (see hide).
+  leave(roomId, { hidden = false } = {}) {
+    if (!this.joined.has(roomId)) return;
+    const wasLive = this.isLive(roomId);
+    if (hidden) this.dropHidden(roomId);
+    const open = this.joined.get(roomId) - 1;
+    if (open > 0) this.joined.set(roomId, open);
+    else {
+      this.joined.delete(roomId);
+      this.hidden.delete(roomId);
     }
-    this.joined.delete(roomId);
-    if (this.status === 'ready') this.raw({ type: 'leave', roomId });
+    if (wasLive && !this.isLive(roomId) && this.status === 'ready') this.raw({ type: 'leave', roomId });
+  }
+
+  // One fewer hidden screen, without joining (the screen is closing).
+  dropHidden(roomId) {
+    const hidden = this.hidden.get(roomId) || 0;
+    if (hidden > 1) this.hidden.set(roomId, hidden - 1);
+    else this.hidden.delete(roomId);
   }
 
   // Optimistic send: returns the pending message immediately.

@@ -17,11 +17,12 @@ import { space } from '../../theme';
 // switch"): shown once per member, the first time they open the Chats tab
 // after the launch, wherever they see it first (the website has its own).
 //
-// <ReadReceiptsNote /> sits in the Chats tab and opens the sheet
+// <ReadReceiptsNote /> sits in the Chats tab and in a chat (one opened
+// straight from a notification shows it there) and opens the sheet
 // (app/read-receipts-note.js, <ReadReceiptsNoteSheet />) when:
 //   - the chat server's `ready` has come, and says `readReceiptsNoteSeen`
 //     is false (a server that doesn't send it shows nothing);
-//   - the Chats tab is in front, with nothing presented over it (What's new
+//   - its screen is in front, with nothing presented over it (What's new
 //     on first launch, another sheet), for a moment: anything opened over it
 //     in that moment cancels it, and it waits until the tab is back in front;
 //   - it hasn't been opened yet in this session for this member.
@@ -36,13 +37,20 @@ const opened = new Set();
 const SETTLE_MS = 800;
 const SETTLE_FIRST_LAUNCH_MS = 2500;
 
+// Is the note still to open for this member? A chat doesn't mark itself
+// read until it has (src/lib/chatPresence.js): the member reads the note,
+// and can turn receipts off, before anyone sees a read of theirs.
+export function noteDue(chatUser) {
+  return Boolean(chatUser?.id) && chatUser.readReceiptsNoteSeen === false && !opened.has(chatUser.id);
+}
+
 export function ReadReceiptsNote() {
   const router = useRouter();
   const focused = useIsFocused();
   const { user: chatUser } = useChat();
   const { user } = useAuth();
   const id = chatUser?.id;
-  const due = Boolean(id) && chatUser.readReceiptsNoteSeen === false && !opened.has(id);
+  const due = noteDue(chatUser);
   const settle = user?.avatarPromptDoneAt ? SETTLE_MS : SETTLE_FIRST_LAUNCH_MS;
   useEffect(() => {
     if (!due || !focused) return undefined;

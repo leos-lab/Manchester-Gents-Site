@@ -91,3 +91,34 @@ export function groupReactions(people, myId) {
     .map(([emoji, list]) => ({ emoji, people: mineFirst(list) }))
     .sort((a, b) => Number(hasMine(b)) - Number(hasMine(a)) || b.people.length - a.people.length);
 }
+
+// Message info refreshes while it's open, when someone reacts or reads: at
+// most once every INFO_REFRESH_MS. The first change shows at once; later
+// ones inside the wait are folded into one refresh at its end. poke() on each
+// change, cancel() when Message info closes.
+export const INFO_REFRESH_MS = 2000;
+
+export function infoRefresher(
+  refresh,
+  { wait = INFO_REFRESH_MS, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id) } = {}
+) {
+  let last = -Infinity;
+  let timer = null;
+  const run = () => {
+    timer = null;
+    last = now();
+    refresh();
+  };
+  return {
+    poke() {
+      if (timer !== null) return;
+      const due = last + wait - now();
+      if (due <= 0) run();
+      else timer = setTimer(run, due);
+    },
+    cancel() {
+      if (timer !== null) clearTimer(timer);
+      timer = null;
+    }
+  };
+}

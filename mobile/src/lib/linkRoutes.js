@@ -25,7 +25,15 @@ function decode(segment) {
   }
 }
 
-// What a tapped card does, from { url, kind } (the message's preview):
+// What a decoded segment may be before it goes into one of the app's
+// routes: a night's slug, or a member's id (the site's cuids). Anything
+// else ("..%2F", other characters) opens in the browser instead.
+const SLUG = /^[a-z0-9-]+$/i;
+const MEMBER_ID = /^c[a-z0-9]{24}$/;
+
+// What a tapped card does, from { url, kind } (the message's preview). Each
+// target also has `url`, the link as parsed: the browser opens that, never
+// the preview's own string.
 //   { type: 'night', slug }     a night (the website's /events/<slug>)
 //   { type: 'gallery', slug }   a night's photos (/events/<slug>/photos)
 //   { type: 'member', id }      /members/<id>
@@ -37,7 +45,8 @@ function decode(segment) {
 export function linkTarget(preview, { apiUrl } = {}) {
   const url = parse(preview?.url);
   if (!url) return null;
-  const external = { type: 'external', url: url.href };
+  const href = url.href;
+  const external = { type: 'external', url: href };
   const own = parse(apiUrl);
   if (!own || bare(url.hostname) !== bare(own.hostname)) return external;
 
@@ -46,18 +55,18 @@ export function linkTarget(preview, { apiUrl } = {}) {
   const night = path.match(/^\/events\/([^/]+)(\/photos)?$/);
   if (night && night[1] !== 'latest' && (kind === 'night' || kind === 'site')) {
     const slug = decode(night[1]);
-    if (!slug) return external;
-    return night[2] ? { type: 'gallery', slug } : kind === 'night' ? { type: 'night', slug } : external;
+    if (!SLUG.test(slug)) return external;
+    return night[2] ? { type: 'gallery', slug, url: href } : kind === 'night' ? { type: 'night', slug, url: href } : external;
   }
   const member = path.match(/^\/members\/([^/]+)$/);
   if (member && kind === 'member') {
     const id = decode(member[1]);
-    return id ? { type: 'member', id } : external;
+    return MEMBER_ID.test(id) ? { type: 'member', id, url: href } : external;
   }
   if (kind === 'site') {
-    if (path === '/') return { type: 'screen', path: '/home' };
-    if (path === '/events') return { type: 'screen', path: '/events' };
-    if (path === '/members') return { type: 'screen', path: '/members' };
+    if (path === '/') return { type: 'screen', path: '/home', url: href };
+    if (path === '/events') return { type: 'screen', path: '/events', url: href };
+    if (path === '/members') return { type: 'screen', path: '/members', url: href };
   }
   return external;
 }
@@ -87,13 +96,14 @@ export async function findNightId(slug, api) {
   return null;
 }
 
-const IMAGE_PATH = '/api/v1/link-preview/';
-
-// The card's picture: only our own preview-picture route, resolved against
-// the API host. Anything else (another host, a path that climbs out) is no
+// The card's picture: only our own preview-picture route, exactly as the
+// website checks it (lib/chatLinks.js PREVIEW_IMAGE), resolved against the
+// API host. Anything else (another host, a path that climbs out) is no
 // picture.
+const IMAGE_PATH = /^\/api\/v1\/link-preview\/[A-Za-z0-9_-]+\/image\?v=[0-9a-f]{12}$/;
+
 export function imageSource(imagePath, apiUrl) {
-  if (typeof imagePath !== 'string' || !imagePath.startsWith(IMAGE_PATH) || imagePath.includes('..') || imagePath.includes('\\')) return null;
+  if (typeof imagePath !== 'string' || !IMAGE_PATH.test(imagePath)) return null;
   return { uri: `${String(apiUrl).replace(/\/+$/, '')}${imagePath}` };
 }
 

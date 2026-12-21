@@ -5,7 +5,7 @@ import { Alert } from '../src/lib/alert';
 import { useChat } from '../src/context/ChatContext';
 import { useAuth } from '../src/context/AuthContext';
 import { useSheetPadding } from '../src/lib/layout';
-import { groupReactions, reactionError } from '../src/lib/reactions';
+import { groupReactions, infoRefresher, reactionError } from '../src/lib/reactions';
 import { readAtLabel } from '../src/lib/receipts';
 import { Avatar } from '../src/components/Avatar';
 import { EmptyState } from '../src/components/EmptyState';
@@ -82,25 +82,30 @@ export default function MessageInfo() {
   }, [refresh]);
 
   // Live: someone reacts (or takes one off), or someone's read moves in this
-  // chat, while this is open. Reads come in bursts, so at most one request a
-  // second for them.
-  const readTimer = useRef(null);
+  // chat, while this is open. They come in bursts, so at most one request
+  // every two seconds (src/lib/reactions.js). The chat underneath is out of
+  // sight, so it has left the room on the server; this sheet keeps it open
+  // there while it shows, for these events.
   useEffect(() => {
     if (!client) return undefined;
+    const refresher = infoRefresher(refresh);
     const offs = [
-      client.on('reaction', (event) => event.messageId === messageId && refresh()),
-      client.on('read_state', (event) => {
-        if (!mine || event.roomId !== roomId || readTimer.current) return;
-        readTimer.current = setTimeout(() => {
-          readTimer.current = null;
-          refresh();
-        }, 1000);
-      })
+      client.on('reaction', (event) => event.messageId === messageId && refresher.poke()),
+      client.on('read_state', (event) => mine && event.roomId === roomId && refresher.poke())
     ];
+    let held = false;
+    let closed = false;
+    if (roomId) {
+      client
+        .join({ roomId })
+        .then(() => (closed ? client.leave(roomId) : (held = true)))
+        .catch(() => {});
+    }
     return () => {
+      closed = true;
       offs.forEach((off) => off());
-      clearTimeout(readTimer.current);
-      readTimer.current = null;
+      refresher.cancel();
+      if (held) client.leave(roomId);
     };
   }, [client, messageId, roomId, mine, refresh]);
 

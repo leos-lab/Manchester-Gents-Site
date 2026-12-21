@@ -3,22 +3,50 @@ import assert from 'node:assert/strict';
 import { cardLabel, findNightId, imageSource, linkTarget, siteLabel } from '../src/lib/linkRoutes.js';
 
 const API = 'https://www.manchestergents.com';
-const night = (url) => linkTarget({ url, kind: 'night' }, { apiUrl: API });
-const member = (url) => linkTarget({ url, kind: 'member' }, { apiUrl: API });
-const site = (url) => linkTarget({ url, kind: 'site' }, { apiUrl: API });
+// Every target carries the link as it was parsed (url); the in-app ones are
+// compared without it here.
+const inApp = (target) => {
+  if (!target || target.type === 'external') return target;
+  const { url, ...rest } = target;
+  return rest;
+};
+const night = (url) => inApp(linkTarget({ url, kind: 'night' }, { apiUrl: API }));
+const member = (url) => inApp(linkTarget({ url, kind: 'member' }, { apiUrl: API }));
+const site = (url) => inApp(linkTarget({ url, kind: 'site' }, { apiUrl: API }));
+const MEMBER_ID = 'cmj4x2k9p0000ab12cd34ef56';
 const web = (url) => linkTarget({ url, kind: 'web' }, { apiUrl: API });
 
 test('our night links open the night by slug; photos open its gallery', () => {
   assert.deepEqual(night('https://www.manchestergents.com/events/whisky-night'), { type: 'night', slug: 'whisky-night' });
   assert.deepEqual(night('https://manchestergents.com/events/whisky-night/'), { type: 'night', slug: 'whisky-night' });
-  assert.deepEqual(night('https://www.manchestergents.com/events/caf%C3%A9-night?utm_source=x'), { type: 'night', slug: 'café-night' });
+  assert.deepEqual(night('https://www.manchestergents.com/events/Whisky-Night-2?utm_source=x'), { type: 'night', slug: 'Whisky-Night-2' });
   assert.deepEqual(site('https://www.manchestergents.com/events/whisky-night/photos'), { type: 'gallery', slug: 'whisky-night' });
   assert.deepEqual(night('https://www.manchestergents.com/events/whisky-night/photos'), { type: 'gallery', slug: 'whisky-night' });
 });
 
 test('our member links open the member screen', () => {
-  assert.deepEqual(member('https://www.manchestergents.com/members/abc123'), { type: 'member', id: 'abc123' });
-  assert.deepEqual(member('https://manchestergents.com/members/abc123/'), { type: 'member', id: 'abc123' });
+  assert.deepEqual(member(`https://www.manchestergents.com/members/${MEMBER_ID}`), { type: 'member', id: MEMBER_ID });
+  assert.deepEqual(member(`https://manchestergents.com/members/${MEMBER_ID}/`), { type: 'member', id: MEMBER_ID });
+});
+
+test('a slug or member id outside the safe characters goes to the browser, never into a route', () => {
+  for (const path of ['/events/..%2Fadmin', '/events/a%2Fb', '/events/caf%C3%A9-night', '/events/x%3Fy%3D1', '/events/%20', '/events/a.b']) {
+    const target = linkTarget({ url: `https://www.manchestergents.com${path}`, kind: 'night' }, { apiUrl: API });
+    assert.equal(target.type, 'external', path);
+  }
+  assert.equal(linkTarget({ url: 'https://www.manchestergents.com/events/..%2F..%2Fx/photos', kind: 'site' }, { apiUrl: API }).type, 'external');
+  for (const id of ['abc123', '..%2Fsettings', `${MEMBER_ID}%2F..`, `${MEMBER_ID}x`, MEMBER_ID.toUpperCase()]) {
+    assert.equal(linkTarget({ url: `https://www.manchestergents.com/members/${id}`, kind: 'member' }, { apiUrl: API }).type, 'external', id);
+  }
+});
+
+test('every target carries the normalised link, which is what the browser opens', () => {
+  assert.equal(
+    linkTarget({ url: 'https://www.manchestergents.com/events/whisky-night', kind: 'night' }, { apiUrl: API }).url,
+    'https://www.manchestergents.com/events/whisky-night'
+  );
+  assert.equal(linkTarget({ url: 'HTTPS://Example.COM/a b', kind: 'web' }, { apiUrl: API }).url, 'https://example.com/a%20b');
+  assert.equal(linkTarget({ url: 'https://www.manchestergents.com', kind: 'site' }, { apiUrl: API }).url, 'https://www.manchestergents.com/');
 });
 
 test('other pages of ours: home, the nights list, the members list; the rest go to the browser', () => {
@@ -63,6 +91,13 @@ test('imageSource: only our preview picture route, against the API host', () => 
   assert.equal(imageSource('//evil.test/api/v1/link-preview/x', API), null);
   assert.equal(imageSource('/api/v1/other', API), null);
   assert.equal(imageSource('/api/v1/link-preview/../me', API), null);
+  // Exactly the website's route (lib/chatLinks.js PREVIEW_IMAGE), nothing more.
+  assert.equal(imageSource('/api/v1/link-preview/abc', API), null);
+  assert.equal(imageSource('/api/v1/link-preview/abc/image', API), null);
+  assert.equal(imageSource('/api/v1/link-preview/abc/image?v=0123456789AB', API), null);
+  assert.equal(imageSource('/api/v1/link-preview/abc/image?v=0123456789ab&x=1', API), null);
+  assert.equal(imageSource('/api/v1/link-preview/a%2Fb/image?v=0123456789ab', API), null);
+  assert.equal(imageSource('/api/v1/link-preview/abc/other?v=0123456789ab', API), null);
 });
 
 test('label: "Link: <title>, <site>", the host when there is no site name', () => {

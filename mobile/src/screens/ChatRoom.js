@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../lib/alert';
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
@@ -17,6 +17,7 @@ import { findNightId, linkTarget } from '../lib/linkRoutes';
 import { Avatar } from '../components/Avatar';
 import { useAuth } from '../context/AuthContext';
 import { setActiveRoom } from '../lib/push';
+import { canMarkRead } from '../lib/chatPresence';
 import { clockTime, dayDivider, firstName } from '../lib/format';
 import { showActions } from '../lib/actionSheet';
 import { roomTitle } from '../lib/chatNames';
@@ -28,6 +29,7 @@ import { ReactionBar } from '../components/chat/ReactionBar';
 import { ComposerStrip } from '../components/chat/ComposerStrip';
 import { HIGHLIGHT_MS } from '../components/chat/SwipeReply';
 import { ReceiptLine } from '../components/chat/ReceiptLine';
+import { noteDue, ReadReceiptsNote } from '../components/chat/ReadReceiptsNote';
 import { applyEdit, applyPreview, applyQuotedChange, applyReaction, applyReadState, dropReadState, insertMessage, optimisticReaction } from '../lib/chatMerge';
 import { latestOwnMessage, receiptLine, receiptsApply } from '../lib/receipts';
 import { nextReaction, reactionError } from '../lib/reactions';
@@ -123,11 +125,24 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     else closePending.current = true;
   };
   const close = () => closeRef.current();
+  // Whether this chat is on screen: its screen in front (on the iPhone Duo's
+  // split view, the Chats tab with this chat in its pane). Not while chat
+  // info, a profile, Message info or another tab is on top. Read receipts
+  // count only then (see markRead).
+  const focusedRef = useRef(false);
+  // Chats this screen has told the client are out of sight (client.hide),
+  // so the chat server doesn't count the member as in them and pushes go.
+  const hiddenRooms = useRef(new Set());
   useFocusEffect(
     useCallback(() => {
-      if (!closePending.current) return;
-      closePending.current = false;
-      router.back();
+      focusedRef.current = true;
+      if (closePending.current) {
+        closePending.current = false;
+        router.back();
+      }
+      return () => {
+        focusedRef.current = false;
+      };
     }, [router])
   );
   const [announce, setAnnounce] = useState(false);
@@ -210,7 +225,13 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     client
       .join(target)
       .then((reply) => {
-        if (cancelled) return;
+        // Another chat by now: this one isn't open here after all.
+        if (cancelled) return client.leave(reply.roomId);
+        // Out of sight before it opened (another screen pushed on top).
+        if (!focusedRef.current) {
+          hiddenRooms.current.add(reply.roomId);
+          client.hide(reply.roomId);
+        }
         setRoom(reply);
         setMessages(reply.messages || []);
         setReadStates(reply.readStates || []);
@@ -244,7 +265,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         if (message.roomId !== roomId) return;
         upsert(message);
         setTyping(null);
-        client.request('read', { roomId }).catch(() => {});
+        markReadRef.current();
       }),
       client.on('sent', ({ message }) => message.roomId === roomId && upsert(message)),
       client.on('send_failed', ({ clientId, roomId: r, message }) => {
@@ -342,6 +363,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       }),
       client.on('rejoined', (reply) => {
         if (reply.roomId !== roomId) return;
+        // Back in sight or back online: anything missed is read now.
+        markReadRef.current();
         setReadStates(reply.readStates || []);
         setRoom((r) => (r ? { ...r, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : r));
         // Merge anything missed while offline, keep unsent messages.
@@ -353,22 +376,48 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         });
       })
     ];
+    // The app comes back to the front with this chat on screen.
+    const appState = AppState.addEventListener('change', (next) => next === 'active' && markReadRef.current());
+    // Out of sight (chat info, a profile, Message info or another tab on
+    // top): out of the room on the server, so the member gets pushes. Back
+    // in sight: the client re-joins, and `rejoined` merges what was missed.
+    const offBlur = navigation.addListener('blur', () => {
+      if (hiddenRooms.current.has(roomId)) return;
+      hiddenRooms.current.add(roomId);
+      client.hide(roomId);
+    });
+    const offFocus = navigation.addListener('focus', () => {
+      if (hiddenRooms.current.delete(roomId)) client.show(roomId);
+    });
     return () => {
       offs.forEach((off) => off());
+      appState.remove();
+      offBlur();
+      offFocus();
       clearTimeout(typingTimer.current);
-      client.leave(roomId); // screen closed: stop live updates for this room
+      // Screen closed (or on another chat): stop live updates for this room.
+      client.leave(roomId, { hidden: hiddenRooms.current.delete(roomId) });
     };
-  }, [client, roomId, router, refreshRooms]);
+  }, [client, roomId, router, refreshRooms, navigation]);
+
+  // Marks the chat read, only while it's on screen (src/lib/chatPresence.js).
+  const markRead = () => {
+    const allowed = canMarkRead({ focused: focusedRef.current, appState: AppState.currentState, status: client?.status, noteDue: noteDue(chatUser) });
+    if (!client || !roomId || !allowed) return;
+    client
+      .request('read', { roomId })
+      .then(refreshRooms)
+      .catch(() => {});
+  };
+  const markReadRef = useRef(markRead);
+  markReadRef.current = markRead;
 
   // While this screen is visible: mark read and hide pushes for this room.
   useFocusEffect(
     useCallback(() => {
       if (!client || !roomId) return undefined;
       setActiveRoom(roomId);
-      client
-        .request('read', { roomId })
-        .then(refreshRooms)
-        .catch(() => {});
+      markReadRef.current();
       return () => {
         setActiveRoom(null);
         refreshRooms();
@@ -686,7 +735,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const preview = message.preview;
     const target = linkTarget(preview, { apiUrl: API_URL });
     if (!target) return;
-    const browser = () => Linking.openURL(preview.url).catch(() => Alert.alert('Couldn’t open that link'));
+    // The link as parsed (linkTarget), never the preview's own string.
+    const browser = () => Linking.openURL(target.url).catch(() => Alert.alert('Couldn’t open that link'));
     try {
       if (target.type === 'member') return router.push(href(`/member/${encodeURIComponent(target.id)}`));
       if (target.type === 'screen') return router.push(target.path);
@@ -1079,6 +1129,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   return (
     <View style={styles.screen}>
+      {/* The read receipts note, for a chat opened straight from a
+          notification (in the Duo's pane, the Chats tab's own shows it). */}
+      {embedded ? null : <ReadReceiptsNote />}
       {embedded ? (
         <PaneHeader title={dmTitle || title} right={actions} />
       ) : (

@@ -17,7 +17,9 @@ import { colors, radius, space, type } from '../../theme';
 //   onLongPress  the bubble's long press (undefined where the iOS menu has it)
 export function LinkPreviewCard({ preview, mine, onPress, onLongPress }) {
   const source = imageSource(preview?.imagePath, API_URL);
-  const [failed, setFailed] = useState(false);
+  // Which picture failed to load: a new picture (the preview changed) tries again.
+  const [failedPath, setFailedPath] = useState(null);
+  const failed = failedPath !== null && failedPath === preview?.imagePath;
   if (!preview?.title) return null;
   const showImage = Boolean(source) && !failed;
   return (
@@ -31,7 +33,7 @@ export function LinkPreviewCard({ preview, mine, onPress, onLongPress }) {
     >
       {showImage ? (
         <View style={styles.imageWrap}>
-          <Image source={source} style={styles.image} contentFit="cover" transition={150} onError={() => setFailed(true)} accessible={false} />
+          <Image source={source} style={styles.image} contentFit="cover" transition={150} onError={() => setFailedPath(preview.imagePath)} accessible={false} />
         </View>
       ) : null}
       <View style={styles.text}>

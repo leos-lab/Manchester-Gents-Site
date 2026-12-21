@@ -232,3 +232,58 @@ test('chat client: suspend drops the socket and keeps unsent messages', async ()
   await until(() => client.outbox.size === 0);
   client.close();
 });
+
+test('chat client: a chat out of sight leaves the room on the server and re-joins when back in sight', async () => {
+  const { sent, FakeSocket } = fakeServer();
+  const client = new ChatClient({ url: 'fake://', getToken: async () => 't', WebSocketImpl: FakeSocket });
+  client.connect();
+  await until(() => client.status === 'ready');
+  const rejoined = [];
+  client.on('rejoined', (reply) => rejoined.push(reply.roomId));
+  await client.join({ roomId: 'r1' });
+  const joins = () => sent.filter((m) => m.type === 'join').length;
+  const leaves = () => sent.filter((m) => m.type === 'leave').length;
+
+  client.hide('r1');
+  assert.equal(leaves(), 1, 'nobody is looking: the server stops counting him as in the chat');
+  assert.equal(client.joined.has('r1'), true, 'still open: it comes back when shown');
+  client.show('r1');
+  assert.equal(joins(), 2);
+  await until(() => rejoined.length === 1);
+  assert.deepEqual(rejoined, ['r1'], 'the screen merges what it missed');
+
+  // Hidden while the connection drops: not re-joined on reconnect.
+  client.hide('r1');
+  client.suspend();
+  client.reconnectNow();
+  await until(() => client.status === 'ready');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(joins(), 2, 'a hidden chat is not re-joined');
+  client.show('r1');
+  assert.equal(joins(), 3);
+
+  // Closing a hidden screen doesn't send a second leave.
+  client.hide('r1');
+  assert.equal(leaves(), 3);
+  client.leave('r1', { hidden: true });
+  assert.equal(leaves(), 3);
+  assert.equal(client.joined.has('r1'), false);
+  client.close();
+});
+
+test('chat client: a chat open twice stays live while either screen is in sight', async () => {
+  const { sent, FakeSocket } = fakeServer();
+  const client = new ChatClient({ url: 'fake://', getToken: async () => 't', WebSocketImpl: FakeSocket });
+  client.connect();
+  await until(() => client.status === 'ready');
+  await client.join({ roomId: 'r1' }); // in its tab
+  await client.join({ roomId: 'r1' }); // pushed from a notification
+  const leaves = () => sent.filter((m) => m.type === 'leave').length;
+  client.hide('r1'); // the tab's copy goes out of sight
+  assert.equal(leaves(), 0, 'the pushed copy is still on screen');
+  client.leave('r1'); // the pushed copy closes
+  assert.equal(leaves(), 1, 'only the hidden copy is left');
+  client.show('r1');
+  assert.equal(sent.filter((m) => m.type === 'join').length, 3);
+  client.close();
+});
