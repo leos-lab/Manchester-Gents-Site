@@ -36,53 +36,59 @@ model PhotoNoticeConfig {
 }
 
 model User {
-  id                      String               @id @default(cuid())
-  email                   String               @unique
+  id                      String                @id @default(cuid())
+  email                   String                @unique
   passwordHash            String
-  instagramHandle         String               @unique
+  instagramHandle         String                @unique
   firstName               String?
   lastName                String?
   preferredName           String?
   name                    String?
   fullName                String?
-  shareFirstName          Boolean              @default(false)
+  shareFirstName          Boolean               @default(false)
   phoneNumber             String?
   preferredContactMethod  String?
   profilePhotoUrl         String?
   profilePhotoOriginalUrl String?
-  generalPhotoConsent     Boolean?             @default(false)
-  groupFaceConsent        Boolean?             @default(false)
-  otherFaceConsent        Boolean?             @default(false)
-  taggingConsent          Boolean?             @default(false)
-  isPlaceholder           Boolean              @default(false)
-  termsConsentCulture     Boolean              @default(false)
-  termsSafeSpace          Boolean              @default(false)
-  termsNoHate             Boolean              @default(false)
-  termsPrivacy            Boolean              @default(false)
-  termsGuidelines         Boolean              @default(false)
-  termsAgreed             Boolean              @default(false)
+  generalPhotoConsent     Boolean?              @default(false)
+  groupFaceConsent        Boolean?              @default(false)
+  otherFaceConsent        Boolean?              @default(false)
+  taggingConsent          Boolean?              @default(false)
+  isPlaceholder           Boolean               @default(false)
+  termsConsentCulture     Boolean               @default(false)
+  termsSafeSpace          Boolean               @default(false)
+  termsNoHate             Boolean               @default(false)
+  termsPrivacy            Boolean               @default(false)
+  termsGuidelines         Boolean               @default(false)
+  termsAgreed             Boolean               @default(false)
   termsSignedAt           DateTime?
   consentUpdatedAt        DateTime?
   photoNoticeAgreedAt     DateTime?
   bio                     String?
-  role                    Role                 @default(MEMBER)
+  role                    Role                  @default(MEMBER)
   eventsSignedUp          EventSignup[]
   passwordResetTokens     PasswordResetToken[]
   chatMessages            ChatMessage[]
   chatRooms               ChatRoomMember[]
   pushTokens              PushToken[]
+  webPushSubscriptions    WebPushSubscription[]
+  chatReactions           ChatReaction[]
+  // Read receipts: on by default; readReceiptsOnAt is when they were last switched on.
+  readReceipts            Boolean               @default(true)
+  readReceiptsOnAt        DateTime?
+  readReceiptsNoteSeenAt  DateTime?
   // Bumped when this member resets their password: signs out their other
   // sessions only (GlobalSetting sessionVersion still logs everyone out).
-  sessionVersion          Int                  @default(0)
+  sessionVersion          Int                   @default(0)
   // Set once the member has seen the app's "what's new" prompt and chosen a
   // public avatar (or none), so it isn't shown again.
   avatarPromptDoneAt      DateTime?
   announcementsMade       Announcement[]
   notifications           Notification[]
-  groupChatsCreated       ChatRoom[]           @relation("ChatRoomCreatedBy")
-  chatReportsFiled        ChatReport[]         @relation("ChatReportReporter")
-  blocking                UserBlock[]          @relation("UserBlockBlocker")
-  blockedBy               UserBlock[]          @relation("UserBlockBlocked")
+  groupChatsCreated       ChatRoom[]            @relation("ChatRoomCreatedBy")
+  chatReportsFiled        ChatReport[]          @relation("ChatReportReporter")
+  blocking                UserBlock[]           @relation("UserBlockBlocker")
+  blockedBy               UserBlock[]           @relation("UserBlockBlocked")
   chatBannedAt            DateTime?
   // Public avatar shown on member profiles and in chat. Separate from the
   // private reference photo (profilePhotoUrl), which stays admin/self only.
@@ -96,13 +102,13 @@ model User {
   ageConfirmedAt          DateTime?
   // Emails about nights and club news (announcements, reminders). Account
   // emails (password reset) are always sent.
-  emailNews               Boolean              @default(true)
+  emailNews               Boolean               @default(true)
   // An automated test account (the e2e members). Their reports don't alert
   // admins, and a guest list of only test members doesn't warn about real ones.
-  isTest                  Boolean              @default(false)
-  contentReportsFiled     ContentReport[]      @relation("ContentReportReporter")
-  createdAt               DateTime             @default(now())
-  updatedAt               DateTime             @updatedAt
+  isTest                  Boolean               @default(false)
+  contentReportsFiled     ContentReport[]       @relation("ContentReportReporter")
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
 }
 
 model Event {
@@ -252,27 +258,80 @@ model ChatRoomMember {
 }
 
 model ChatMessage {
-  id        String          @id @default(cuid())
-  room      ChatRoom        @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  roomId    String
-  user      User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
-  userId    String?
-  kind      ChatMessageKind @default(TEXT)
-  body      String?
-  imageUrl  String?
-  replyToId String?
-  clientId  String?
+  id             String            @id @default(cuid())
+  room           ChatRoom          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  roomId         String
+  user           User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId         String?
+  kind           ChatMessageKind   @default(TEXT)
+  body           String?
+  imageUrl       String?
+  replyToId      String?
+  clientId       String?
   // LOCATION messages
-  latitude  Float?
-  longitude Float?
-  placeName String?
-  createdAt DateTime        @default(now())
-  editedAt  DateTime?
-  deletedAt DateTime?
-  reports   ChatReport[]
+  latitude       Float?
+  longitude      Float?
+  placeName      String?
+  createdAt      DateTime          @default(now())
+  editedAt       DateTime?
+  deletedAt      DateTime?
+  reports        ChatReport[]
+  reactions      ChatReaction[]
+  edits          ChatMessageEdit[]
+  linkPreview    LinkPreview?      @relation(fields: [linkPreviewId], references: [id], onDelete: SetNull)
+  linkPreviewId  String?
+  previewRemoved Boolean           @default(false)
 
   @@unique([roomId, clientId])
   @@index([roomId, createdAt])
+}
+
+model ChatReaction {
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  emoji     String
+  createdAt DateTime    @default(now())
+
+  @@id([messageId, userId])
+  @@index([messageId])
+}
+
+// Earlier versions of an edited message (body before each edit).
+model ChatMessageEdit {
+  id        String      @id @default(cuid())
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId String
+  body      String?
+  editedAt  DateTime    @default(now())
+
+  @@index([messageId, editedAt])
+}
+
+model LinkPreview {
+  id          String        @id @default(cuid())
+  url         String        @unique
+  kind        String // 'web' | 'night' | 'member' | 'site'
+  title       String
+  description String?
+  siteName    String?
+  imageUrl    String?
+  fetchedAt   DateTime      @default(now())
+  messages    ChatMessage[]
+}
+
+model WebPushSubscription {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 model PushToken {
@@ -288,15 +347,17 @@ model PushToken {
 }
 
 model ChatReport {
-  id         String           @id @default(cuid())
-  message    ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  messageId  String
-  reporter   User             @relation("ChatReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  reporterId String
-  reason     String?
-  status     ChatReportStatus @default(OPEN)
-  createdAt  DateTime         @default(now())
-  resolvedAt DateTime?
+  id           String           @id @default(cuid())
+  message      ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId    String
+  reporter     User             @relation("ChatReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reporterId   String
+  reason       String?
+  status       ChatReportStatus @default(OPEN)
+  createdAt    DateTime         @default(now())
+  resolvedAt   DateTime?
+  // The message text when it was reported, kept even if it is edited later.
+  bodyAtReport String?
 
   @@unique([messageId, reporterId])
   @@index([status])
@@ -305,15 +366,15 @@ model ChatReport {
 // Reports about a member, a gallery photo or a group chat (chat messages use
 // ChatReport). targetId is the member id, the Pinstripe photo id or the room id.
 model ContentReport {
-  id         String             @id @default(cuid())
+  id         String            @id @default(cuid())
   kind       ContentReportKind
   targetId   String
   eventId    String?
-  reporter   User               @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reporter   User              @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
   reporterId String
   reason     String?
-  status     ChatReportStatus   @default(OPEN)
-  createdAt  DateTime           @default(now())
+  status     ChatReportStatus  @default(OPEN)
+  createdAt  DateTime          @default(now())
   resolvedAt DateTime?
 
   @@unique([kind, targetId, reporterId])
