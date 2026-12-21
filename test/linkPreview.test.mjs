@@ -197,6 +197,53 @@ test('parsePreview: trims the title to 200 characters and the description to 300
   assert.ok(preview.description.endsWith('…'));
 });
 
+test('parsePreview: hostile 512 KB bodies parse in linear time', () => {
+  const size = 512 * 1024;
+  const fill = (unit) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+  const bodies = {
+    'unclosed <meta': fill('<meta '),
+    'unclosed <script': fill('<script '),
+    'unclosed <style': fill('<style '),
+    'unclosed <template': fill('<template '),
+    'unclosed <title': fill('<title '),
+    'unclosed comments': fill('<!-- '),
+    'unclosed single quotes': fill("<meta a='"),
+    'unclosed double quotes': fill('<meta a="'),
+    'unclosed meta, then a title': `${fill('<meta content="x" ').slice(0, size - 30)}<title>T</title>`,
+    'one long attribute': `<meta property="og:title" content="${'a'.repeat(size)}">`,
+    'many attributes': `<meta ${fill('a=b ')}>`,
+    'entities with no ending': `<title>${fill('&aaaa')}</title>`,
+    'tags in the title': `<title>${fill('<a ')}</title>`,
+    'closed scripts': fill('<script></script>'),
+    'closed metas, an = at the end': `${fill('<meta >')}="`,
+    'an open title, almost closed': `<title>${fill('x </titl')}`,
+    'just <': fill('<'),
+    'just <!': fill('<!'),
+    'equals and spaces': `<meta ${fill('=  ')}`
+  };
+  const timings = [];
+  for (const [name, html] of Object.entries(bodies)) {
+    const started = performance.now();
+    parsePreview(html, 'https://example.com/');
+    const ms = performance.now() - started;
+    timings.push(`${name}: ${ms.toFixed(1)} ms`);
+    assert.ok(ms < 200, `${name} took ${ms.toFixed(0)} ms`);
+  }
+  console.log(`hostile bodies (512 KB each):\n  ${timings.join('\n  ')}`);
+});
+
+test('parsePreview: a > inside a quoted value, attributes without quotes, and only the <head>', () => {
+  const html = page('<meta property="og:title" content="a > b"><meta property=og:description content=Plain>', '<meta property="og:image" content="/body.jpg">');
+  assert.deepEqual(parsePreview(html, 'https://example.com/'), { title: 'a > b', description: 'Plain', siteName: 'example.com', imageUrl: null });
+  // Tags inside a closed script or style are skipped, and the page goes on after them.
+  const after = page('<script>"<meta property=\'og:title\' content=\'No\'>"</script><style>a>b{}</style><meta property="og:title" content="Yes">');
+  assert.equal(parsePreview(after, 'https://example.com/')?.title, 'Yes');
+  // <TITLE> and <META> in capitals.
+  assert.equal(parsePreview('<HEAD><TITLE>Caps</TITLE><META NAME="description" CONTENT="D"></HEAD>', 'https://example.com/')?.description, 'D');
+  // <metadata> and <titles> aren't <meta> and <title>.
+  assert.equal(parsePreview('<head><metadata property="og:title" content="No"><titles>No</titles></head>', 'https://example.com/'), null);
+});
+
 // ---------- getPreview ----------
 
 function memoryStore(rows = []) {
@@ -391,6 +438,20 @@ test('getPreview: our own pages are built without fetching them', async () => {
   assert.equal(none, null);
 });
 
+test('getPreview: our own pages are rebuilt every time, never served from the 7-day store', async () => {
+  const url = 'https://www.manchestergents.com/members/u1';
+  const fetchedAt = new Date('2026-12-20T12:00:00Z');
+  const store = memoryStore([{ id: 'lp7', url, kind: 'member', title: 'Old name', imageUrl: 'https://cdn.example.com/old.jpg', fetchedAt }]);
+  const now = new Date('2026-12-21T12:00:00Z');
+  const renamed = async () => ({ kind: 'member', title: 'New name', description: null, siteName: 'Manchester Gents', imageUrl: 'https://cdn.example.com/new.jpg' });
+  const row = await getPreview(url, { fetch: stubFetch([]).fetch, store, ownPage: renamed, now });
+  assert.equal(row.id, 'lp7');
+  assert.equal(row.title, 'New name');
+  assert.equal(store.map.get(url).imageUrl, 'https://cdn.example.com/new.jpg');
+  // Gone since (account deleted, night unpublished): no card, even with a fresh row stored.
+  assert.equal(await getPreview(url, { fetch: stubFetch([]).fetch, store, ownPage: async () => null, now }), null);
+});
+
 // ---------- ownPagePreview ----------
 
 function ownDeps({ event = null, member = null, cover = null } = {}) {
@@ -447,6 +508,14 @@ test('ownPagePreview: a night with no cover has no picture; a missing or unpubli
   assert.equal(await ownPagePreview(new URL('https://manchestergents.com/events/no-such-night'), missing.deps), null);
   const hidden = ownDeps({ event: { ...JANUARY, published: false }, cover: { url: 'https://cdn.example.com/x.jpg' } });
   assert.equal(await ownPagePreview(new URL('https://manchestergents.com/events/january-social'), hidden.deps), null);
+});
+
+test('ownPagePreview: a test night gets the club’s card, as its share card does', async () => {
+  const { deps } = ownDeps({ event: { ...JANUARY, isTest: true }, cover: { url: 'https://cdn.example.com/x.jpg' } });
+  const preview = await ownPagePreview(new URL('https://www.manchestergents.com/events/january-social'), deps);
+  assert.equal(preview?.kind, 'site');
+  assert.equal(preview.title, 'Manchester Gents');
+  assert.equal(preview.imageUrl, 'https://www.manchestergents.com/opengraph-image');
 });
 
 test('ownPagePreview: a member has their name and photo', async () => {

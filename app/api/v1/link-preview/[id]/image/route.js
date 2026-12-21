@@ -28,7 +28,10 @@ export const GET = v1(
       headers: {
         'Content-Type': image.contentType,
         'Content-Length': String(image.bytes.byteLength),
-        'Cache-Control': 'public, max-age=604800, immutable',
+        // Fetched from the source once, then kept at the edge (s-maxage for
+        // Vercel, CDN-Cache-Control for Cloudflare) and in the client.
+        'Cache-Control': 'public, max-age=604800, s-maxage=604800, immutable',
+        'CDN-Cache-Control': 'public, max-age=604800',
         'X-Content-Type-Options': 'nosniff',
         // Shown as a picture only, never as a page.
         'Content-Security-Policy': "default-src 'none'; sandbox",
