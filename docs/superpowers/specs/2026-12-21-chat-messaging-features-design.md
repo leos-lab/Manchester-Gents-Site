@@ -257,8 +257,12 @@ with notifications.
     Web Push can't confirm anyone saw it (Expo's delivery receipts can), so a
     browser subscription doesn't count as "has the app" in the
     reminder and announcement checks. A browser-only member gets both.
-  - These are sent by the website, so the VAPID private key is a website
-    secret as well as a chat-server one. Both send with the same keys.
+  - These are sent by the website, which hands each browser send to the
+    chat server (a `web_push` notice on the existing Postgres channel), so
+    only the chat server holds the VAPID private key. The website keeps the
+    public key, which browsers need to subscribe. (Changed while planning:
+    the Web Push library needs Node crypto that Cloudflare Workers may not
+    provide, and one key holder is simpler.)
 
 ### Protocol changes (chat server)
 
