@@ -94,6 +94,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   // A quoted message just jumped to (its row is washed gold for a moment):
   // { id, n }, n counting jumps so the same one twice washes twice.
   const [highlight, setHighlight] = useState(null);
@@ -131,6 +132,19 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const olderRequest = useRef(null);
   const noMoreHistory = useRef(false);
   const oldestLoaded = useRef(null);
+  // Which chat the screen is on: goes up whenever it joins another one (the
+  // Duo's pane switches chats in place); `mounted` is false once the screen
+  // has gone. Work that outlives an await (history pages, a jump to a
+  // quote) checks it is still for the chat on screen.
+  const roomEpoch = useRef(0);
+  const mounted = useRef(false);
+  const onScreen = (epoch) => mounted.current && roomEpoch.current === epoch;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [other, setOther] = useState(null); // the other member in a DM
   const [attaching, setAttaching] = useState(false);
   const typingTimer = useRef(null);
@@ -176,6 +190,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   useEffect(() => {
     if (!client) return undefined;
     let cancelled = false;
+    // Another chat: earlier pages and searches are for the old one.
+    roomEpoch.current += 1;
+    olderRequest.current = null;
     const target =
       params.roomId && params.roomId !== 'new' ? { roomId: params.roomId } : params.userId ? { userId: params.userId } : { eventId: params.eventId };
     client
@@ -328,10 +345,13 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const first = messagesRef.current[0]?.createdAt;
     const before = first && oldestLoaded.current ? (first < oldestLoaded.current ? first : oldestLoaded.current) : first || oldestLoaded.current;
     if (!client || !roomId || noMoreHistory.current || !before) return Promise.resolve(null);
+    const epoch = roomEpoch.current;
     setLoadingOlder(true);
     const request = (async () => {
       try {
         const reply = await client.request('history', { roomId, before });
+        // The screen has gone, or shows another chat: not for this list.
+        if (!onScreen(epoch)) return null;
         if (reply.messages.length < 50) noMoreHistory.current = true;
         if (reply.messages[0]?.createdAt) oldestLoaded.current = reply.messages[0].createdAt;
         setMessages((list) => {
@@ -342,8 +362,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       } catch {
         return null;
       } finally {
-        olderRequest.current = null;
-        setLoadingOlder(false);
+        if (olderRequest.current === request) olderRequest.current = null;
+        if (onScreen(epoch)) setLoadingOlder(false);
       }
     })();
     olderRequest.current = request;
@@ -413,7 +433,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       setMode(null);
       return;
     }
-    if (!canSaveEdit(latest, body)) return;
+    if (!canSaveEdit(latest, body) || savingRef.current) return;
+    // A ref too: a quick second tap comes before the render that disables Save.
+    savingRef.current = true;
     setSaving(true);
     try {
       await client.edit(message.id, body);
@@ -422,6 +444,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     } catch (e) {
       Alert.alert('Couldn’t save your edit', editError(e));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -446,6 +469,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     // A refused camera explains how to turn it back on (src/lib/pickImage.js).
     const asset = await launchPicker(source, options);
     if (!asset) return;
+    // Who it replies to is settled now; an edit started during the upload
+    // doesn't change it.
+    const replyToMessage = replyingTo();
     setAttaching(true);
     try {
       const { imageUrl } = await api.uploadChatImage({
@@ -453,9 +479,10 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         mimeType: asset.mimeType || 'image/jpeg',
         fileName: asset.fileName || 'photo.jpg'
       });
-      // Whatever's in the composer goes with the photo, as its caption.
-      const body = composerRef.current?.text().trim() || undefined;
-      const replyToMessage = replyingTo();
+      // Whatever's been typed goes with the photo, as its caption: the draft,
+      // never an edit that's open in the field (its words belong to another
+      // message).
+      const body = composerRef.current?.draft().trim() || undefined;
       const optimistic = client.send(roomId, { body, imageUrl, replyToMessage });
       setMessages((list) => [...list, { ...optimistic, localUri: asset.uri }]);
       composerRef.current?.clear();
@@ -590,27 +617,30 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // Tapping a quote: the original, scrolled to and washed gold for a moment.
   // Not loaded yet, earlier messages load (up to JUMP_PAGES pages) until it
   // is. One you've blocked can't be opened.
-  const searching = useRef(false);
+  // It stops if the screen goes or moves to another chat while searching.
+  const searching = useRef(null); // the chat (roomEpoch) being searched
   const openQuote = async (message) => {
     const quote = message.replyTo;
-    if (!quote?.id || quote.blocked || searching.current) return;
+    const epoch = roomEpoch.current;
+    if (!quote?.id || quote.blocked || !mounted.current || searching.current === epoch) return;
     if (messagesRef.current.some((m) => m.id === quote.id)) {
       setJump({ id: quote.id });
       return;
     }
-    searching.current = true;
+    searching.current = epoch;
     try {
       for (let page = 0; page < JUMP_PAGES; page += 1) {
         const older = await fetchOlder();
+        if (!onScreen(epoch)) return;
         if (!older) break;
         if (older.some((m) => m.id === quote.id)) {
           setJump({ id: quote.id });
           return;
         }
       }
-      Alert.alert('Couldn’t find that message');
+      if (onScreen(epoch)) Alert.alert('Couldn’t find that message');
     } finally {
-      searching.current = false;
+      if (searching.current === epoch) searching.current = null;
     }
   };
 
@@ -799,7 +829,14 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // aren't shown), so the list goes to where it was, with no wash.
   const scrollRetries = useRef(0);
   const highlightTimer = useRef(null);
-  useEffect(() => () => clearTimeout(highlightTimer.current), []);
+  const scrollRetryTimer = useRef(null);
+  useEffect(
+    () => () => {
+      clearTimeout(highlightTimer.current);
+      clearTimeout(scrollRetryTimer.current);
+    },
+    []
+  );
   useEffect(() => {
     if (!jump) return;
     const target = messages.find((m) => m.id === jump.id);
@@ -826,7 +863,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     if (scrollRetries.current >= 3) return;
     scrollRetries.current += 1;
     listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
-    setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduceMotion }), 120);
+    clearTimeout(scrollRetryTimer.current);
+    scrollRetryTimer.current = setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduceMotion }), 120);
   };
   const listExtra = useMemo(() => ({ fontScale, highlight, canPost: room?.canPost }), [fontScale, highlight, room?.canPost]);
 
@@ -1106,7 +1144,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
 // The message field and its buttons. It keeps its own text, so typing only
 // re-renders this, not the conversation. `ref` gives the chat text(),
-// clear() and blur(). The draft is kept per chat (src/lib/drafts.js); a DM
+// draft(), clear() and blur(). The draft is kept per chat (src/lib/drafts.js); a DM
 // started from New message moves its draft to the chat once it exists.
 //   mode          { kind: 'reply' | 'edit', message } or null. Either shows
 //                 the strip above the field (ComposerStrip) and puts the
@@ -1182,9 +1220,20 @@ function Composer({
   }, [modeKey]);
   useImperativeHandle(ref, () => ({
     text: () => textRef.current,
-    // clear() as well: a multiline field emptied only through `value` kept
-    // its two-line height until the keyboard went away.
+    // The draft: what's in the field, or while editing, the draft put aside
+    // (never the edit's words).
+    draft: () => (draftBeforeEdit.current !== null ? draftBeforeEdit.current : textRef.current) || '',
+    // Empties the draft. While editing, that's the draft put aside: the
+    // edit stays in the field. clear() on the field as well: a multiline
+    // field emptied only through `value` kept its two-line height until the
+    // keyboard went away.
     clear: () => {
+      if (draftBeforeEdit.current !== null) {
+        draftBeforeEdit.current = '';
+        setDraft(key, '');
+        if (fallbackKey && fallbackKey !== key) setDraft(fallbackKey, '');
+        return;
+      }
       setText('');
       inputRef.current?.clear();
     },
