@@ -387,11 +387,23 @@ test('replies: photo quotes show the caption and photo, locations show no text, 
 
 test('replies: back-to-back replies with a plain message between arrive in send order for everyone', async () => {
   const { alex, sam, admin, say, roomId, messageId } = await eventRoomWithMessage();
-  await Promise.all([
-    say(sam, { type: 'send', roomId, clientId: 'o1', body: 'first reply', replyToId: messageId }),
-    say(sam, { type: 'send', roomId, clientId: 'o2', body: 'plain' }),
-    say(sam, { type: 'send', roomId, clientId: 'o3', body: 'second reply', replyToId: messageId })
-  ]);
+  // Each send starts once the previous one is saved (Sam has its 'sent'), so
+  // the order is fixed; the room broadcasts still overlap, which is what
+  // could reorder them.
+  const sent = (clientId) => sam.inbox.some((m) => m.type === 'sent' && m.clientId === clientId);
+  const saved = async (clientId) => {
+    while (!sent(clientId)) await new Promise((resolve) => setImmediate(resolve));
+  };
+  const sends = [];
+  for (const [clientId, body, replyToId] of [
+    ['o1', 'first reply', messageId],
+    ['o2', 'plain', undefined],
+    ['o3', 'second reply', messageId]
+  ]) {
+    sends.push(say(sam, { type: 'send', roomId, clientId, body, ...(replyToId ? { replyToId } : {}) }));
+    await saved(clientId);
+  }
+  await Promise.all(sends);
   for (const c of [alex, admin]) {
     const bodies = c.inbox
       .filter((m) => m.type === 'message')
