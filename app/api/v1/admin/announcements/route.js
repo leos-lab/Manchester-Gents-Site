@@ -6,6 +6,7 @@ import { notifyChat } from '@/lib/chatNotify';
 import { getDisplayName } from '@/lib/displayName';
 import { getBaseUrl } from '@/lib/appUrl';
 import { sendMessageEmails } from '@/lib/adminMessages';
+import { emailNight } from '@/lib/email';
 import { MEMBER_WHERE, notRepliedWhere } from '@/lib/memberCounts';
 
 export const dynamic = 'force-dynamic';
@@ -87,7 +88,7 @@ export const GET = v1(
 export const POST = v1(
   async ({ request, user }) => {
     const data = schema.parse(await request.json());
-    const event = data.eventId ? await prisma.event.findUnique({ where: { id: data.eventId }, select: { id: true, slug: true, title: true } }) : null;
+    const event = data.eventId ? await prisma.event.findUnique({ where: { id: data.eventId }, select: { id: true, slug: true, title: true, startTime: true, location: true } }) : null;
     if (data.eventId && !event) throw new ApiError('Event not found.', 404);
 
     const userIds = await audienceIds(data.audience, event?.id);
@@ -161,7 +162,8 @@ export const POST = v1(
         email = await sendMessageEmails(await emailRecipients(userIds), {
           title: data.title,
           body: data.body,
-          action: emailAction(data.audience, event)
+          action: emailAction(data.audience, event),
+          night: event ? emailNight(event) : null
         });
       } catch (error) {
         console.error('Announcement emails failed', error);

@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { getBaseUrl } from "@/lib/appUrl";
-import { sendRsvpReminderEmail, sendAdminMessageEmail } from "@/lib/email";
+import { sendRsvpReminderEmail, sendAdminMessageEmail, emailNight } from "@/lib/email";
 import { unsubscribeUrl } from "@/lib/unsubscribe";
 import { pushToUsers, hasPushToken } from "@/lib/expoPush";
 import { relayWebPush } from "@/lib/webPushRelay";
@@ -131,6 +131,7 @@ export async function POST(request) {
       eventTitle: event.title,
       dateLabel: format(new Date(event.startTime), "EEEE d MMMM"),
       eventUrl: `${getBaseUrl()}/events/${event.slug}`,
+      night: emailNight(event),
       unsubscribeUrl: unsubscribeUrl(member.id),
     });
     if (!emailResult.sent) {
@@ -190,6 +191,7 @@ async function remindGoing(member, event) {
     title,
     body: `A reminder that you're going on ${when}${venue}.\n\nIf you can't make it any more, give your place back so someone on the waiting list can come.`,
     action: { label: "See the night", url: `${getBaseUrl()}/events/${event.slug}` },
+    night: emailNight(event),
   });
   if (!result.sent) {
     return NextResponse.json({ error: "Email isn't set up on the website (SMTP settings missing)." }, { status: 503 });
