@@ -2,6 +2,7 @@ import './globals.css';
 import Providers from '@/components/Providers';
 import { getSession } from '@/lib/session';
 import SkipLink from '@/components/SkipLink';
+import ServiceWorker from '@/components/ServiceWorker';
 import localFont from 'next/font/local';
 import { Inter } from 'next/font/google';
 import { CLUB_LINE } from '@/lib/og';
@@ -116,7 +117,10 @@ export default async function RootLayout({ children }) {
     <html lang="en-GB" className={`${headingFont.variable} ${bodyFont.variable}`} suppressHydrationWarning>
       <body>
         <SkipLink />
-        <Providers session={session}>{children}</Providers>
+        <Providers session={session}>
+          {children}
+          <ServiceWorker />
+        </Providers>
       </body>
     </html>
   );

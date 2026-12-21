@@ -2450,3 +2450,43 @@ a.linkCardMine:focus-visible {
     box-shadow: 0 0 0 3px var(--night-gold);
   }
 }
+
+/* Chat's notifications banner (components/chat/NotificationsBanner.js),
+   at the top of the chats list. */
+.notify {
+  margin: 2px 20px 14px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: rgba(255, 212, 96, 0.06);
+  box-shadow: inset 0 0 0 1px var(--night-ring);
+}
+
+.notifyTitle {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--night-cream);
+  text-wrap: balance;
+}
+
+.notifyText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--night-mute);
+}
+
+.notifyError {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #f2b8a8;
+}
+
+.notifyButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}

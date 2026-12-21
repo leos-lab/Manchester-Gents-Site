@@ -39,6 +39,7 @@ import EmojiPicker from './EmojiPicker';
 import LinkPreviewCard from './LinkPreviewCard';
 import MessageInfoPanel from './MessageInfoPanel';
 import MessageTools from './MessageTools';
+import NotificationsBanner from './NotificationsBanner';
 import { ReactionPill } from './Reactions';
 import ReadReceiptsNote from './ReadReceiptsNote';
 import ReceiptLine from './ReceiptLine';
@@ -48,6 +49,7 @@ import Button from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { friendlyError } from '@/lib/friendlyError';
+import { openTarget } from '@/lib/webNotify';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 // How long a quoted message stays washed gold after a jump to it.
@@ -430,6 +432,26 @@ export default function ChatApp({ me, initialOpen }) {
     },
     [markRead, setPanel]
   );
+
+  // A tapped notification, when this tab was already on chat: the service
+  // worker (public/sw.js) focuses it and says which chat to open. Its link is
+  // checked again here; one for another page on the site goes there.
+  useEffect(() => {
+    const worker = typeof navigator !== 'undefined' ? navigator.serviceWorker : null;
+    if (!worker) return undefined;
+    const onMessage = (event) => {
+      if (event.data?.type !== 'open') return;
+      const target = openTarget(event.data.url, window.location.origin);
+      if (!target) return;
+      if (target.path !== '/chat') {
+        window.location.assign(target.href);
+        return;
+      }
+      if (target.roomId && target.roomId !== openRef.current?.roomId) openRoom({ roomId: target.roomId });
+    };
+    worker.addEventListener('message', onMessage);
+    return () => worker.removeEventListener('message', onMessage);
+  }, [openRoom]);
 
   // Coming back to the tab, or to the window: the open chat is read now.
   useEffect(() => {
@@ -1412,6 +1434,8 @@ export default function ChatApp({ me, initialOpen }) {
           }))}
         />
         {status !== 'ready' ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</p> : null}
+        {/* After the read receipts note, which comes first (it needs the chat server's `ready`). */}
+        <NotificationsBanner waiting={!chatUser || chatUser.readReceiptsNoteSeen === false} />
 
         {shownRooms.length ? (
           <ul className={styles.rooms} aria-label={needle ? 'Chats that match' : `${FOLDERS.find((f) => f.key === folder).label} chats`}>

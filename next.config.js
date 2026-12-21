@@ -61,6 +61,8 @@ const nextConfig = {
       { source: '/:path*', headers: SECURITY_HEADERS },
       // Hashed build files never change.
       { source: '/_next/static/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+      // The service worker is checked with the server on every visit, so a fix reaches everyone (public/_headers on Workers).
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
       {
         source: '/:path*',
         has: [{ type: 'host', value: '(dev|uat)\\..*|.*\\.workers\\.dev' }],

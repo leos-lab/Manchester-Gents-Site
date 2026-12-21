@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
+import { signOutMember } from "@/lib/signOut";
 import { getDisplayName } from "@/lib/displayName";
 import { photoSrc } from "@/lib/memberPhotoRef";
 import ToggleAdminModeButton from "@/components/ToggleAdminModeButton";
@@ -225,7 +226,7 @@ function NavBarContent() {
                   </Link>
                 </li>
                 <li>
-                  <button type="button" className={styles.menuLink} onClick={() => signOut({ callbackUrl: "/" })}>
+                  <button type="button" className={styles.menuLink} onClick={() => signOutMember({ callbackUrl: "/" })}>
                     Sign out
                   </button>
                 </li>

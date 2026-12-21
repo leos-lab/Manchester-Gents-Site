@@ -165,6 +165,13 @@ const STATIC_PUBLIC_PATH =
 // middleware, which fetches them again, recursing exponentially.
 const INTERNAL_STATUS_PATH = /^\/api\/(auth|gate|beta-access|health)(\/|$)/;
 
+// The offline page (app/offline/route.js), which the service worker caches
+// when it installs: no gate, sign-in or database, so it caches the same for
+// everyone and never as a redirect. /sw.js and /emoji/data.json already pass
+// as STATIC_PUBLIC_PATH (and on Workers they're static files, served before
+// the middleware runs).
+const OFFLINE_PATH = /^\/offline\/?$/;
+
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
 const BETA_PUBLIC_PATH = /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|coming-soon|photo-notice)/;
@@ -218,7 +225,7 @@ async function gateRequest(req) {
     return NextResponse.redirect(url, 308);
   }
 
-  if (INTERNAL_STATUS_PATH.test(pathname) || STATIC_PUBLIC_PATH.test(pathname)) {
+  if (INTERNAL_STATUS_PATH.test(pathname) || STATIC_PUBLIC_PATH.test(pathname) || OFFLINE_PATH.test(pathname)) {
     return NextResponse.next();
   }
 

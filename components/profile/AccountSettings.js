@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { getCsrfToken, signOut, useSession } from 'next-auth/react';
+import { getCsrfToken, useSession } from 'next-auth/react';
+import { signOutMember } from '@/lib/signOut';
 
 import Section from '@/components/ui/Section';
 import PasswordField from '@/components/ui/PasswordField';
@@ -82,7 +83,7 @@ export default function AccountSettings({ email, emailNews = true, readReceipts 
         >
           Change password
         </button>
-        <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={() => signOut({ callbackUrl: '/' })}>
+        <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={() => signOutMember({ callbackUrl: '/' })}>
           Sign out
         </button>
       </div>
@@ -146,7 +147,7 @@ function ChangePassword({ onDone }) {
       // Other sign-ins have ended; this browser stays signed in, or if that
       // fails, signs in again with the new password.
       if (!(await keepSignedIn(update, sessionProof))) {
-        await signOut({ callbackUrl: `/login?redirect=${encodeURIComponent('/profile')}` });
+        await signOutMember({ callbackUrl: `/login?redirect=${encodeURIComponent('/profile')}` });
         return;
       }
       onDone('Password changed. You’ve been signed out on your other devices and the app.');
@@ -207,7 +208,7 @@ function DeleteAccount({ onCancel }) {
     setError(null);
     try {
       await send('/api/v1/me', 'DELETE', { password });
-      await signOut({ callbackUrl: '/' });
+      await signOutMember({ callbackUrl: '/' });
     } catch (err) {
       setError(friendlyError(err));
       setDeleting(false);
