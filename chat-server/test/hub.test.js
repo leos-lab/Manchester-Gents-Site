@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { signChatToken, verifyChatToken } from '../src/token.js';
-import { SECRET, pool, sql, seed, fakeConn, setup } from './setup.js';
+import { SECRET, sql, fakeConn, setup } from './setup.js';
 
 test('tokens: valid, tampered and expired', () => {
   const t = signChatToken({ sub: 'u', sv: '1' }, SECRET, 60);
