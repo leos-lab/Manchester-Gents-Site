@@ -5,6 +5,11 @@
 // - request() returns a promise matched to the server's reply by `ref`.
 // - send() is optimistic: messages get a clientId, stay "pending" while
 //   offline and are retried on reconnect; the server ignores duplicates.
+// - Live events are emitted under their server type (message, sent, deleted,
+//   reaction, edited, preview, read_state, me, ...); chatMerge.js folds them
+//   into a room's state.
+
+import { emptyReactions, quoteOf } from './chatMerge.js';
 
 const BACKOFF_MS = [500, 1000, 2000, 5000, 10000, 20000];
 const REQUEST_TIMEOUT_MS = 15000;
@@ -220,16 +225,32 @@ export class ChatClient {
     }
 
     if (msg.type === 'removed' && msg.roomId) this.joined.delete(msg.roomId);
+    if (msg.type === 'me' && msg.user) this.applyMe(msg.user);
     this.emit(msg.type, msg);
   }
 
-  flush() {
-    // Re-join rooms the screen still has open, then send anything queued.
+  // The member changed their read receipt settings (here or on another
+  // device). Switched on: re-join open chats so their read states come back
+  // (`rejoined` carries them). Switched off: the room screen drops them on
+  // the `me` event that follows.
+  applyMe(settings) {
+    const wasOn = this.user?.readReceipts !== false;
+    this.user = { ...this.user, ...settings };
+    if (!wasOn && this.user.readReceipts !== false && this.status === 'ready') this.rejoinOpen();
+  }
+
+  // Re-join rooms the screen still has open; each reply is emitted as `rejoined`.
+  rejoinOpen() {
     for (const roomId of this.joined.keys()) {
       this.request('join', { roomId })
         .then((reply) => this.emit('rejoined', reply))
         .catch(() => {});
     }
+  }
+
+  flush() {
+    // Re-join rooms the screen still has open, then send anything queued.
+    this.rejoinOpen();
     const queued = this.queue;
     this.queue = [];
     for (const message of queued) this.raw(message);
@@ -255,10 +276,13 @@ export class ChatClient {
 
   // Optimistic send: returns the pending message immediately.
   // body, and/or imageUrl ("pinstripe:<id>" from /api/v1/chat/images), or a
-  // location { latitude, longitude, name }.
-  send(roomId, { body, replyToId, imageUrl, location, kind = 'send' }) {
+  // location { latitude, longitude, name }. A reply passes the phone's copy
+  // of the original as replyToMessage (or just its replyToId): the pending
+  // message shows its quote until the server's own arrives on `sent`.
+  send(roomId, { body, replyToId, replyToMessage, imageUrl, location, kind = 'send' }) {
     const clientId = makeClientId();
-    const payload = { kind, roomId, clientId, body, replyToId: replyToId || undefined, imageUrl, location };
+    const replyId = replyToId || replyToMessage?.id || undefined;
+    const payload = { kind, roomId, clientId, body, replyToId: replyId, imageUrl, location };
     this.outbox.set(clientId, payload);
     const optimistic = {
       id: `pending:${clientId}`,
@@ -268,13 +292,49 @@ export class ChatClient {
       body,
       imageUrl: imageUrl || null,
       location: location || null,
-      replyToId: replyToId || null,
+      replyToId: replyId || null,
+      replyTo: replyToMessage && replyToMessage.id === replyId ? quoteOf(replyToMessage) : null,
+      reactions: emptyReactions(),
+      preview: null,
+      editedAt: null,
       createdAt: new Date().toISOString(),
       sender: this.user ? { id: this.user.id, name: this.user.name, isAdmin: this.user.isAdmin } : null,
       status: 'pending'
     };
     this.trySend(payload);
     return optimistic;
+  }
+
+  // Your reaction to a message (one emoji), or null to take it off. The
+  // `reaction` event that follows (on every device) carries the new summary.
+  async react(messageId, emoji) {
+    await this.request('react', { messageId, emoji: emoji ?? null });
+  }
+
+  // Who reacted, with what: [{ user: { id, name, photoUrl }, emoji, at }].
+  async reactions(messageId) {
+    const reply = await this.request('reactions', { messageId });
+    return reply.people || [];
+  }
+
+  // Edits your own text message or photo caption; resolves with the edited
+  // message. The server doesn't send `edited` back to this connection, so it
+  // is emitted here for every open screen (applyEdit is idempotent).
+  async edit(messageId, body) {
+    const reply = await this.request('edit', { messageId, body });
+    this.emit('edited', { type: 'edited', message: reply.message });
+    return reply.message;
+  }
+
+  // Your own message: { messageId, readBy, notYet (null: don't show), reactions }.
+  async messageInfo(messageId) {
+    const { readBy, notYet, reactions } = await this.request('message_info', { messageId });
+    return { messageId, readBy: readBy || [], notYet: notYet ?? null, reactions: reactions || [] };
+  }
+
+  // Takes the link card off your own message (a `preview` null event follows).
+  async removePreview(messageId) {
+    await this.request('remove_preview', { messageId });
   }
 
   trySend(payload) {

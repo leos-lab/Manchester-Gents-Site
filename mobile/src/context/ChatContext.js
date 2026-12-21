@@ -14,6 +14,10 @@ export function ChatProvider({ children }) {
   const [client, setClient] = useState(null);
   const [status, setStatus] = useState('idle');
   const [rooms, setRooms] = useState([]);
+  // The member as the chat server sees them: { id, name, isAdmin,
+  // readReceipts, readReceiptsNoteSeen }. From `ready`; the receipt settings
+  // follow `me` when they change on this or another device.
+  const [user, setUser] = useState(null);
 
   const refreshRooms = useCallback(async () => {
     const c = clientRef.current;
@@ -51,7 +55,12 @@ export function ChatProvider({ children }) {
     setClient(c);
     const offs = [
       c.on('status', setStatus),
-      c.on('ready', refreshRooms),
+      c.on('ready', (me) => {
+        setUser({ ...me, readReceipts: me?.readReceipts !== false, readReceiptsNoteSeen: Boolean(me?.readReceiptsNoteSeen) });
+        refreshRooms();
+      }),
+      // The client re-joins open chats itself when receipts come back on.
+      c.on('me', ({ user: settings }) => setUser((u) => (u ? { ...u, ...settings } : u))),
       c.on('rooms_changed', refreshRooms),
       c.on('message', refreshRooms),
       // A deleted message can be the one the Chats list shows (M6).
@@ -90,6 +99,7 @@ export function ChatProvider({ children }) {
       clientRef.current = null;
       setClient(null);
       setRooms([]);
+      setUser(null);
     };
   }, [token, chatUrl, refreshRooms]);
 
@@ -105,8 +115,8 @@ export function ChatProvider({ children }) {
   }, [unreadTotal, token, status]);
 
   const value = useMemo(
-    () => ({ client, status, rooms, unreadTotal, refreshRooms, configured: Boolean(chatUrl) }),
-    [client, status, rooms, unreadTotal, refreshRooms, chatUrl]
+    () => ({ client, status, user, rooms, unreadTotal, refreshRooms, configured: Boolean(chatUrl) }),
+    [client, status, user, rooms, unreadTotal, refreshRooms, chatUrl]
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }
