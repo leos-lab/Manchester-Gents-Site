@@ -122,6 +122,19 @@ test('reactions: not in chats you can read but not post in', async () => {
   assert.equal(await sql(`SELECT count(*) FROM "ChatReaction"`), '0');
 });
 
+test('reactions: not on system lines', async () => {
+  const { connect, say, pushes } = await setup();
+  const alex = await connect('alex');
+  await say(alex, { type: 'create_group', title: 'Pre-drinks', userIds: ['sam'] });
+  const line = alex.last('joined').messages.at(-1);
+  assert.equal(line.kind, 'SYSTEM');
+  const sam = await connect('sam');
+  await say(sam, { type: 'react', messageId: line.id, emoji: '👍' });
+  assert.equal(sam.last('error').code, 'not_reactable');
+  assert.equal(await sql(`SELECT count(*) FROM "ChatReaction"`), '0');
+  assert.equal(pushes.length, 0);
+});
+
 test('reactions: blocking hides them both ways', async () => {
   const { alex, sam, admin, say, messageId, roomId } = await eventRoomWithMessage();
   await say(sam, { type: 'block', userId: 'alex' });

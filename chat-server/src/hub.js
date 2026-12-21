@@ -454,6 +454,7 @@ export class ChatHub {
     const found = await this.reactable(conn, req);
     if (!found) return;
     const { msg, access } = found;
+    if (msg.kind === 'SYSTEM') return this.fail(conn, req, 'not_reactable', 'You can’t react to that.');
     if (!access.canPost) return this.fail(conn, req, 'forbidden', 'You can’t react in this chat.');
     const user = conn.state.user;
     const changed = await this.store.setReaction(msg.id, user.id, emoji);
