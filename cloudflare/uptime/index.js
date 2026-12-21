@@ -3,6 +3,7 @@
 // check fails twice in a row, and again when it recovers. State lives in KV.
 // GET / on the Worker shows the latest results (no secrets).
 // Secrets: ALERT_TO, SMTP_USER, SMTP_PASS. Vars: SMTP_HOST, SMTP_PORT, ALERT_FROM.
+import { connect } from 'cloudflare:sockets';
 import { WorkerMailer } from 'worker-mailer/dist/index.mjs';
 
 const CHECKS = [
@@ -11,14 +12,37 @@ const CHECKS = [
   { name: 'Dev website', url: 'https://dev.manchestergents.com/api/health', json: true },
   { name: 'Photos (Pinstripe API)', url: 'https://api.pinstripehq.com/api/sites' },
   { name: 'Chat (dev)', url: 'https://chat-dev.manchestergents.com/health' },
-  { name: 'Chat (UAT)', url: 'https://chat-uat.manchestergents.com/health' }
+  { name: 'Chat (UAT)', url: 'https://chat-uat.manchestergents.com/health' },
+  // PinstripeHQ DB pooler (PgBouncer). After the cloud switch this host is the Hetzner server,
+  // so this one check covers the cloud database too (KB plans/cloud-switch-over.md).
+  { name: 'Database (db.pinstripehq.com)', tcp: { hostname: 'db.pinstripehq.com', port: 6432 }, url: 'postgres://db.pinstripehq.com:6432' }
 ];
 const FAILS_BEFORE_ALERT = 2;
 const TIMEOUT_MS = 15_000;
 
+// Postgres/PgBouncer check without credentials: send an SSLRequest and expect 'S'
+// (the server is up and offers TLS). Times out like the HTTP checks.
+async function runTcpCheck(check, started) {
+  const socket = connect(check.tcp);
+  try {
+    const writer = socket.writable.getWriter();
+    await writer.write(new Uint8Array([0, 0, 0, 8, 4, 210, 22, 47]));
+    const reader = socket.readable.getReader();
+    const { value } = await Promise.race([
+      reader.read(),
+      new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), TIMEOUT_MS))
+    ]);
+    const answer = value?.length ? String.fromCharCode(value[0]) : '';
+    return { ok: answer === 'S', detail: answer === 'S' ? 'TLS offered' : `answered ${JSON.stringify(answer)}`, ms: Date.now() - started };
+  } finally {
+    socket.close().catch(() => {});
+  }
+}
+
 async function runCheck(check) {
   const started = Date.now();
   try {
+    if (check.tcp) return await runTcpCheck(check, started);
     const res = await fetch(check.url, {
       headers: { 'User-Agent': 'mg-uptime' },
       redirect: 'follow',
