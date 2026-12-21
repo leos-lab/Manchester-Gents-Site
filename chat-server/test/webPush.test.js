@@ -14,7 +14,7 @@ const SUBJECT = 'mailto:hello@manchestergents.com';
 const web = (userId, n = userId) => ({ kind: 'web', userId, endpoint: `https://fcm.googleapis.com/fcm/send/${n}-secret`, p256dh: `B${n}`, auth: `a${n}` });
 const expo = (userId) => ({ kind: 'expo', userId, token: `ExponentPushToken[${userId}]` });
 
-function pusher({ send, log } = {}) {
+function pusher({ send, log, maxQueued } = {}) {
   const calls = [];
   const logged = [];
   const store = createStore(pool);
@@ -23,6 +23,7 @@ function pusher({ send, log } = {}) {
     publicKey: KEYS.publicKey,
     privateKey: KEYS.privateKey,
     subject: SUBJECT,
+    maxQueued,
     log: log || { error: (...a) => logged.push(a.join(' ')), warn: (...a) => logged.push(a.join(' ')) },
     send:
       send ||
@@ -158,6 +159,45 @@ test('web push: at most ten sends at once', async () => {
   );
   assert.equal(count, 35);
   assert.equal(most, 10);
+});
+
+// A stub send that holds each request open a moment and counts how many are open at once.
+function slowSend() {
+  const stats = { inFlight: 0, most: 0, count: 0 };
+  const send = async () => {
+    stats.inFlight += 1;
+    stats.most = Math.max(stats.most, stats.inFlight);
+    await new Promise((r) => setTimeout(r, 2));
+    stats.inFlight -= 1;
+    stats.count += 1;
+    return { statusCode: 201 };
+  };
+  return { stats, send };
+}
+
+test('web push: at most ten at once across overlapping sends, each resolving when its own are done', async () => {
+  await seed();
+  for (let i = 0; i < 30; i++) await addSubscription(web(i % 2 ? 'sam' : 'alex', `n${i}`));
+  const { stats, send } = slowSend();
+  const { toUsers, sendPush } = pusher({ send });
+  // Back-to-back notices from the website (a big announcement), and a chat send meanwhile.
+  let chatDoneAt = null;
+  const chat = sendPush([web('outsider', 'chat')], { title: 't', body: 'b', data: { roomId: 'r1' } }).then(() => (chatDoneAt = stats.count));
+  await Promise.all([toUsers(['sam'], { title: 't', body: 'b', path: '/' }), toUsers(['alex'], { title: 't', body: 'b', path: '/' }), chat]);
+  assert.equal(stats.count, 31);
+  assert.equal(stats.most, 10, 'one limit for the whole pusher');
+  assert.ok(chatDoneAt < 31, 'the chat send resolved once its own send was done, not after everyone’s');
+});
+
+test('web push: the waiting line is bounded; sends past it are dropped and logged', async () => {
+  const { stats, send } = slowSend();
+  const { sendPush, logged } = pusher({ send, maxQueued: 5 });
+  const targets = (n, from) => Array.from({ length: n }, (_, i) => web(`u${from + i}`));
+  // Ten start at once, five wait, and the rest of the second call is dropped.
+  await Promise.all([sendPush(targets(12, 0), { title: 't', body: 'b', data: {} }), sendPush(targets(12, 100), { title: 't', body: 'b', data: {} })]);
+  assert.equal(stats.count, 15);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /dropped 9/);
 });
 
 test('web push: website sends go to every browser the members have, not urgent', async () => {

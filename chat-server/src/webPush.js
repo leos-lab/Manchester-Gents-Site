@@ -5,6 +5,10 @@ import { getVapidHeaders, sendNotification } from 'web-push';
 
 const TTL = 24 * 3600; // a browser that's off for a day doesn't need old news
 const CONCURRENCY = 10; // a big announcement mustn't open hundreds of sockets at once
+// Sends waiting for one of those ten, across every call. Past this, a send is
+// dropped (and logged) rather than queued, so a flood of notices can't grow
+// memory without end. Ten thousand covers every member's browsers more than once.
+const MAX_QUEUED = 10_000;
 const TITLE_MAX = 120;
 const BODY_MAX = 240;
 const MAX_NOTICE_USERS = 500;
@@ -50,13 +54,31 @@ function hostOf(endpoint) {
   }
 }
 
-// Runs `work` over `items`, at most `limit` at once.
-async function eachLimited(items, limit, work) {
-  let next = 0;
-  const runner = async () => {
-    while (next < items.length) await work(items[next++]);
+// At most `limit` jobs at once, shared by everyone who calls run(), with at
+// most `maxQueued` waiting. run(work) resolves once its own job is done:
+// true, or false if the line was full and it never ran.
+export function createLimiter(limit, maxQueued) {
+  let active = 0;
+  const waiting = [];
+  const release = () => {
+    const next = waiting.shift();
+    if (next)
+      next(); // the slot passes straight to the next in line
+    else active -= 1;
   };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, runner));
+  return {
+    async run(work) {
+      if (active < limit) active += 1;
+      else if (waiting.length >= maxQueued) return false;
+      else await new Promise((resolve) => waiting.push(resolve));
+      try {
+        await work();
+      } finally {
+        release();
+      }
+      return true;
+    }
+  };
 }
 
 // A `web_push` notice from the website: { userIds, title, body, path }.
@@ -72,8 +94,11 @@ export function parseWebPushNotice(notice) {
 
 // send: web-push's sendNotification; tests pass a stub. Throws if the keys
 // aren't valid VAPID keys.
-export function createWebPusher({ store, publicKey, privateKey, subject, log = console, send = sendNotification }) {
+export function createWebPusher({ store, publicKey, privateKey, subject, log = console, send = sendNotification, maxQueued = MAX_QUEUED }) {
   const vapidDetails = { subject, publicKey, privateKey };
+  // One limit for every send this pusher makes: chat pushes and the website's
+  // notices (which arrive back to back, unawaited) share the same ten.
+  const limiter = createLimiter(CONCURRENCY, maxQueued);
   // Checks the keys and subject now rather than failing every send.
   getVapidHeaders('https://push.example.com', subject, publicKey, privateKey, 'aes128gcm');
 
@@ -84,14 +109,20 @@ export function createWebPusher({ store, publicKey, privateKey, subject, log = c
     if (!web.length) return;
     const payload = JSON.stringify({ title: cut(title, TITLE_MAX), body: cut(body, BODY_MAX), url, tag });
     const gone = [];
-    await eachLimited(web, CONCURRENCY, async (t) => {
-      try {
-        await send({ endpoint: t.endpoint, keys: { p256dh: t.p256dh, auth: t.auth } }, payload, { TTL, urgency, vapidDetails });
-      } catch (error) {
-        if (error?.statusCode === 404 || error?.statusCode === 410) gone.push(t.endpoint);
-        else log.error('web push failed', hostOf(t.endpoint), error?.statusCode || error?.code || 'error');
-      }
-    });
+    const ran = await Promise.all(
+      web.map((t) =>
+        limiter.run(async () => {
+          try {
+            await send({ endpoint: t.endpoint, keys: { p256dh: t.p256dh, auth: t.auth } }, payload, { TTL, urgency, vapidDetails });
+          } catch (error) {
+            if (error?.statusCode === 404 || error?.statusCode === 410) gone.push(t.endpoint);
+            else log.error('web push failed', hostOf(t.endpoint), error?.statusCode || error?.code || 'error');
+          }
+        })
+      )
+    );
+    const dropped = ran.filter((ok) => !ok).length;
+    if (dropped) log.error('web push: dropped', dropped, 'sends, too many waiting');
     if (gone.length) await store.deleteWebPushSubscriptions(gone);
   }
 
