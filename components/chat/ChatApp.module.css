@@ -406,6 +406,7 @@ a.convWho:focus-visible {
 /* Messages */
 
 .messages {
+  --tools-fade: 0.15s;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -448,6 +449,7 @@ a.convWho:focus-visible {
 }
 
 .announcement {
+  position: relative;
   align-self: stretch;
   margin: 10px 0;
   padding: 14px 18px;
@@ -476,12 +478,10 @@ a.convWho:focus-visible {
   color: var(--night-mute);
 }
 
-/* The heading, with the message's toolbar on the right. */
+/* The heading. The message's toolbar floats in the top right corner, so
+   the heading keeps clear of it. */
 .announcementHead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+  padding-right: 104px;
 }
 
 .announcement .reactionRow {
@@ -543,14 +543,16 @@ a.convWho:focus-visible {
   color: #f2b8a8;
 }
 
+/* Just as wide as the bubble, so the toolbar can float beside it. */
 .bubbleRow {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .mine .bubbleRow {
-  flex-direction: row-reverse;
+  margin-left: auto;
 }
 
 .bubble {
@@ -610,26 +612,121 @@ a.convWho:focus-visible {
   flex: none;
 }
 
-/* A message's toolbar (MessageTools: React, Reply, More), beside the bubble.
-   Shown on hover and whenever it has keyboard focus, so Tab reaches it. */
+/* A message's toolbar (MessageTools: React, Reply, More). It floats over
+   the list and takes no room, so it never makes a message wrap sooner.
+   Shown on hover and whenever it has keyboard focus, so Tab reaches it.
+   It fades in, and goes at once (or it would be seen sliding back). */
 .tools {
-  flex: none;
+  position: absolute;
   display: flex;
   align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--night-deep);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--night-faint);
   opacity: 0;
-  transition: opacity 0.15s ease;
+  pointer-events: none;
 }
 
-.message:hover .tools,
-.announcement:hover .tools,
 .tools:focus-within,
 .tools[data-open] {
   opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--tools-fade) ease;
 }
 
 /* On its own: a browser without :has() drops the whole rule it's in. */
 .tools:has(details[open]) {
   opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .message:hover .tools,
+  .announcement:hover .tools {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity var(--tools-fade) ease;
+  }
+}
+
+.announcementHead > .tools {
+  top: 6px;
+  right: 8px;
+}
+
+/* Hidden, it sits over the bubble, so it never widens the list (which
+   scrolls). Shown, it's beside the bubble, on the side away from the
+   sender; the clear border is the gap, and keeps the hover across it. */
+.bubbleRow > .tools {
+  top: 4px;
+  left: 0;
+}
+
+.mine .bubbleRow > .tools {
+  left: auto;
+  right: 0;
+}
+
+.bubbleRow > .tools:focus-within,
+.bubbleRow > .tools[data-open] {
+  left: 100%;
+  border-left: 6px solid transparent;
+}
+
+.mine .bubbleRow > .tools:focus-within,
+.mine .bubbleRow > .tools[data-open] {
+  left: auto;
+  right: 100%;
+  border-left: 0;
+  border-right: 6px solid transparent;
+}
+
+@media (hover: hover) {
+  .message:hover .bubbleRow > .tools {
+    left: 100%;
+    border-left: 6px solid transparent;
+  }
+
+  .mine:hover .bubbleRow > .tools {
+    left: auto;
+    right: 100%;
+    border-left: 0;
+    border-right: 6px solid transparent;
+  }
+}
+
+/* No room beside it (placeTools in ChatApp.js): above the bubble's far
+   corner instead, just over its edge. */
+.bubbleRow > .tools[data-above]:focus-within,
+.bubbleRow > .tools[data-above][data-open] {
+  top: auto;
+  bottom: calc(100% - 6px);
+  left: auto;
+  right: 0;
+  border: 0;
+}
+
+.mine .bubbleRow > .tools[data-above]:focus-within,
+.mine .bubbleRow > .tools[data-above][data-open] {
+  left: 0;
+  right: auto;
+}
+
+@media (hover: hover) {
+  .message:hover .bubbleRow > .tools[data-above] {
+    top: auto;
+    bottom: calc(100% - 6px);
+    left: auto;
+    right: 0;
+    border: 0;
+  }
+
+  .mine:hover .bubbleRow > .tools[data-above] {
+    left: 0;
+    right: auto;
+  }
 }
 
 .toolButton {
@@ -1807,10 +1904,6 @@ button.quoteMine:focus-visible {
     max-width: 88%;
   }
 
-  .tools {
-    opacity: 1;
-  }
-
   /* Who reacted is a sheet along the bottom too (a narrow window with a
      mouse; touch screens get every menu as a sheet, below). */
   .pillPop[open] > summary::before {
@@ -1941,12 +2034,9 @@ button.quoteMine:focus-visible {
    target, and open it as a sheet along the bottom of the screen, so it's
    never cut off by the edge or the composer. Tapping outside closes it. */
 @media (hover: none) {
-  .tools {
-    opacity: 1;
-  }
-
-  /* Only More: press and hold a message, or tap More, for the sheet with
-     the quick reactions and Reply in it. */
+  /* Only More, and only when it's open: press and hold a message for the
+     sheet with the quick reactions and Reply in it. A screen reader still
+     reaches More, which opens the same sheet. */
   .reactPop,
   .toolButton {
     display: none;
@@ -2083,9 +2173,12 @@ button.quoteMine:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .composeButton,
-  .tools {
+  .composeButton {
     transition: none;
+  }
+
+  .messages {
+    --tools-fade: 0s;
   }
 
   /* The ring shows, still, for as long as the jump's wash lasts. */

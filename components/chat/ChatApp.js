@@ -1158,6 +1158,23 @@ export default function ChatApp({ me, initialOpen }) {
     menu.dataset.align = at.left + width > box.right - 8 ? 'end' : 'start';
   };
 
+  // A message's toolbar floats beside the bubble, on the side away from the
+  // sender, and takes no room in the row. Before it shows (on hover or focus)
+  // this checks there's room there inside the list; if not (a narrow window,
+  // a wide bubble) it goes above the bubble instead (data-above, CSS).
+  const placeTools = (e, mine) => {
+    const tools = e.currentTarget.querySelector('[data-bubble-row] > [data-tools]');
+    const list = listRef.current;
+    if (!tools || !list) return;
+    const row = tools.parentElement.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    const left = box.left + list.clientLeft + 4;
+    const right = left + list.clientWidth - 8;
+    const width = tools.offsetWidth;
+    const fits = mine ? row.left - width >= left : row.right + width <= right;
+    tools.toggleAttribute('data-above', !fits);
+  };
+
   if (!configured) {
     return (
       <main className={styles.unavailable}>
@@ -1484,6 +1501,8 @@ export default function ChatApp({ me, initialOpen }) {
                       key={m.id}
                       id={`msg-${m.id}`}
                       className={`${styles.message} ${mine ? styles.mine : ''} ${startsGroup ? styles.groupStart : ''} ${washed}`}
+                      onPointerEnter={tools ? (e) => placeTools(e, mine) : undefined}
+                      onFocus={tools ? (e) => placeTools(e, mine) : undefined}
                     >
                       {!mine ? (
                         startsGroup ? (
@@ -1512,7 +1531,7 @@ export default function ChatApp({ me, initialOpen }) {
                             </span>
                           </p>
                         ) : null}
-                        <div className={styles.bubbleRow}>
+                        <div className={styles.bubbleRow} data-bubble-row>
                           <div
                             className={`${styles.bubble} ${m.status ? styles.pending : ''}`}
                             title={startsGroup ? undefined : `${m.editedAt ? 'Edited · ' : ''}${stamp}`}
