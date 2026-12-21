@@ -1,6 +1,6 @@
 # Chat: reactions, replies, edits, read receipts, link previews and browser notifications
 
-Date: 2026-12-21. Status: draft for Leo's approval.
+Date: 2026-12-21. Status: for Leo's approval (reviewer's questions answered).
 
 ## Why
 
@@ -65,7 +65,8 @@ with notifications.
   aren't notified.
 - The website has a web app manifest (`app/manifest.js`) but no service
   worker, so it has no browser notifications and no offline page.
-- Website server code runs on Cloudflare Workers (OpenNext).
+- Website server code runs on Cloudflare Workers (OpenNext) on dev. UAT and
+  production are still on Vercel until they move.
 
 ## Approaches considered
 
@@ -171,6 +172,15 @@ with notifications.
   that chat, except people who have blocked them and people they've
   blocked. Receipts are worked out from read positions, so nothing per
   message is stored.
+- **Starting fresh (Leo's decision):** receipts only count reads from the
+  moment they launch. Reads recorded before then are never shown. A
+  launch time (`readReceiptsFrom`, one value for the whole club) is set when
+  the feature goes live; a read position before it counts as not read yet.
+  Messages sent before it show no receipt at all.
+- **A one-time note (Leo's decision):** the first time each member opens
+  chat after launch, in the app or on the website, a note says "People can
+  now see when you've read their messages", with a Got it button. It shows
+  once per member, wherever they see it first.
 - The privacy page gets a line saying members can see when you've read
   their messages (my call, as there's no way to turn it off).
 
@@ -192,6 +202,9 @@ with notifications.
   2. The website (Cloudflare) fetches the page: http and https only, at most
      3 redirects, about 5 seconds, the first 512 KB of HTML only. It also
      refuses private and local addresses as a second guard.
+     **My call:** the anti-goal covers the LAN behind the router, not Leo's
+     public hostnames. Those already answer anyone on the internet, so a
+     preview fetch is no different from a member opening the link.
   3. The website stores the result in a new `LinkPreview` table, keyed by the
      normalised URL and kept for 7 days before a refetch. It returns it to the
      chat server.
@@ -199,7 +212,9 @@ with notifications.
      card appears a moment after the message.
 - **Pictures:** served through our own site
   (`/api/v1/link-preview/<id>/image`), fetched from the source once and
-  cached by Cloudflare. Phones and browsers never contact the other site.
+  cached at the edge by long cache headers. **My call:** the fetcher and the
+  image route are plain Next.js routes, so they work the same on Cloudflare
+  (dev) and Vercel (UAT and production until they move). Phones and browsers never contact the other site.
   Only http and https images up to 5 MB.
 - The person sending can remove a preview from their own message (Remove
   preview, in the message menu), for when a link's card is unwanted.
@@ -227,7 +242,12 @@ with notifications.
     at the chat. A member with both the app and a browser gets both, unless
     one of them is looking at the chat.
   - Existing site notifications (announcements and night reminders) go to
-    browsers too, if they currently go to the app.
+    browsers too. **My call:** in addition to email, never instead of it.
+    Web Push can't confirm anyone saw it (Expo's delivery receipts can), so a
+    browser subscription doesn't count as "has the app" in the
+    reminder and announcement checks. A browser-only member gets both.
+  - These are sent by the website, so the VAPID private key is a website
+    secret as well as a chat-server one. Both send with the same keys.
 
 ### Protocol changes (chat server)
 
