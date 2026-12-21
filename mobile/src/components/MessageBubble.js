@@ -7,6 +7,7 @@ import { clockTime } from '../lib/format';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { MessageMenu, NATIVE_MESSAGE_MENU } from './MessageMenu';
+import { ReactionPill } from './chat/ReactionPill';
 
 // One message. Inside a chat the day dividers say the day, so a message
 // shows its time ("8.52pm"), and only once under the last of a run from one
@@ -19,6 +20,11 @@ import { MessageMenu, NATIVE_MESSAGE_MENU } from './MessageMenu';
 //   bubbleMax   the bubble's widest, in points (the menu sizes to it)
 //   showName    the sender's name and face beside a run (not in a
 //               one-to-one chat, where it's always the same person)
+//   canReact    the member can react in this chat (it's open to them);
+//               even then, never on group events, deleted or unsent messages
+//   onReact(message, emoji), onMoreReactions(message): the quick reactions
+//               in the iOS menu and the full picker; onPressReactions(message)
+//               opens who reacted (the pill under the bubble)
 // The handlers take the message back, so one set serves the whole list and
 // the memoised bubbles don't re-render when the chat screen does.
 function MessageBubbleBase({
@@ -29,6 +35,10 @@ function MessageBubbleBase({
   showTime = true,
   getActions,
   bubbleMax,
+  canReact = false,
+  onReact: react,
+  onMoreReactions: moreReactions,
+  onPressReactions: pressReactions,
   onLongPress: longPress,
   onPressSender: pressSender,
   onRetry: retry,
@@ -37,6 +47,7 @@ function MessageBubbleBase({
   const actions = getActions?.(message);
   const onLongPress = longPress ? () => longPress(message) : undefined;
   const onPressSender = pressSender ? () => pressSender(message) : undefined;
+  const onPressReactions = pressReactions ? () => pressReactions(message) : undefined;
   const onRetry = retry ? () => retry(message) : undefined;
   // Group events: "Leo created the group", "Leo added Sam", "Sam left".
   if (message.kind === 'SYSTEM') {
@@ -49,20 +60,31 @@ function MessageBubbleBase({
 
   if (message.kind === 'ANNOUNCEMENT') {
     return (
-      <Pressable onLongPress={onLongPress} style={styles.announcement} accessibilityRole="text">
-        <View style={styles.announcementHeader}>
-          <Icon name="megaphone.fill" size={14} color={colors.navy} />
-          <Text style={styles.announcementLabel}>Announcement from {message.sender?.name || 'Manchester Gents'}</Text>
-        </View>
-        <Text style={styles.announcementBody}>{message.body}</Text>
-        <Text style={styles.announcementTime}>{clockTime(message.createdAt)}</Text>
-      </Pressable>
+      <>
+        <Pressable onLongPress={onLongPress} style={styles.announcement} accessibilityRole="text">
+          <View style={styles.announcementHeader}>
+            <Icon name="megaphone.fill" size={14} color={colors.navy} />
+            <Text style={styles.announcementLabel}>Announcement from {message.sender?.name || 'Manchester Gents'}</Text>
+          </View>
+          <Text style={styles.announcementBody}>{message.body}</Text>
+          <Text style={styles.announcementTime}>{clockTime(message.createdAt)}</Text>
+        </Pressable>
+        {!message.deleted && !message.status ? (
+          <View style={styles.announcementPill}>
+            <ReactionPill reactions={message.reactions} onPress={onPressReactions} />
+          </View>
+        ) : null}
+      </>
     );
   }
 
   const failed = message.status === 'failed';
   const pending = message.status === 'pending';
-  const nativeMenu = NATIVE_MESSAGE_MENU && Boolean(actions?.length) && !failed && !pending;
+  const reactable = canReact && !message.deleted && !failed && !pending && Boolean(react);
+  const reactions = reactable
+    ? { mine: message.reactions?.mine ?? null, onPick: (emoji) => react(message, emoji), onMore: () => moreReactions?.(message) }
+    : undefined;
+  const nativeMenu = NATIVE_MESSAGE_MENU && (Boolean(actions?.length) || reactable) && !failed && !pending;
   const bubble = (
     <Pressable
       onLongPress={nativeMenu ? undefined : onLongPress}
@@ -114,12 +136,15 @@ function MessageBubbleBase({
           </Text>
         ) : null}
         {nativeMenu ? (
-          <MessageMenu items={actions} preview={{ text: previewText(message), mine }} align={mine ? 'flex-end' : 'flex-start'}>
+          <MessageMenu items={actions} reactions={reactions} preview={{ text: previewText(message), mine }} align={mine ? 'flex-end' : 'flex-start'}>
             {bubble}
           </MessageMenu>
         ) : (
           bubble
         )}
+        {!message.deleted && !failed && !pending ? (
+          <ReactionPill reactions={message.reactions} onPress={onPressReactions} align={mine ? 'flex-end' : 'flex-start'} />
+        ) : null}
         {failed || pending || showTime ? (
           <Text style={[styles.time, mine && styles.timeMine, failed && styles.failed]}>
             {failed ? 'Not sent. Tap to try again' : pending ? 'Sending…' : clockTime(message.createdAt)}
@@ -265,5 +290,6 @@ const styles = StyleSheet.create({
   announcementHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
   announcementLabel: { ...type.footnote, color: colors.navy, fontWeight: '700' },
   announcementBody: { ...type.callout, lineHeight: 22, color: colors.navy, fontWeight: '500' },
-  announcementTime: { ...type.caption, color: colors.bubbleMineMeta, marginTop: 6 }
+  announcementTime: { ...type.caption, color: colors.bubbleMineMeta, marginTop: 6 },
+  announcementPill: { marginHorizontal: space.lg, marginTop: -space.sm, marginBottom: space.sm }
 });

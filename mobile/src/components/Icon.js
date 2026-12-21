@@ -21,6 +21,7 @@ export const MATERIAL = {
   'chevron.right': 'chevron_right',
   clock: 'schedule',
   'doc.on.doc': 'content_copy',
+  'face.smiling': 'add_reaction',
   envelope: 'mail',
   'exclamationmark.triangle': 'warning',
   flag: 'flag',

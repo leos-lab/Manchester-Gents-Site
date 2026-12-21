@@ -22,6 +22,9 @@ import { reportHref } from '../lib/report';
 import { chatScreenOptions } from '../navigation';
 import { getDraft, setDraft } from '../lib/drafts';
 import { MessageBubble } from '../components/MessageBubble';
+import { ReactionBar } from '../components/chat/ReactionBar';
+import { applyReaction, insertMessage, optimisticReaction } from '../lib/chatMerge';
+import { nextReaction, reactionError } from '../lib/reactions';
 import { NATIVE_MESSAGE_MENU } from '../components/MessageMenu';
 import { EmptyState } from '../components/EmptyState';
 import { Glass } from '../components/Glass';
@@ -66,6 +69,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const { user } = useAuth();
   const [room, setRoom] = useState(null); // joined reply
   const [messages, setMessages] = useState([]); // oldest -> newest
+  // The latest list, for handlers that outlive a render (reactions).
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [error, setError] = useState(null);
   // The composer keeps its own text (typing doesn't re-render the messages).
   const composerRef = useRef(null);
@@ -170,14 +176,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   useEffect(() => {
     if (!client || !roomId) return undefined;
-    const upsert = (incoming) =>
-      setMessages((list) => {
-        const i = list.findIndex((m) => m.id === incoming.id || (incoming.clientId && m.clientId === incoming.clientId));
-        if (i === -1) return [...list, incoming];
-        const next = list.slice();
-        next[i] = { ...incoming, status: undefined };
-        return next;
-      });
+    // A live message in its place by time, replacing its optimistic copy
+    // (by clientId) or an earlier copy (by id), never shown twice.
+    const upsert = (incoming) => setMessages((list) => insertMessage(list, incoming.status ? { ...incoming, status: undefined } : incoming));
     const offs = [
       client.on('message', ({ message }) => {
         if (message.roomId !== roomId) return;
@@ -190,6 +191,18 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         if (r !== roomId) return;
         setMessages((list) => list.map((m) => (m.clientId === clientId ? { ...m, status: 'failed' } : m)));
         Alert.alert('Message not sent', message);
+      }),
+      // Someone's reaction, yours from another phone, or the server's answer
+      // to your own: its summary replaces what's shown (optimistic included).
+      client.on('reaction', (event) => event.roomId === roomId && setMessages((list) => applyReaction(list, event))),
+      // A pick from the full picker or Message info (app/emoji-picker.js,
+      // app/message-info.js): reacted here, so it shows at once.
+      client.on('react_pick', (pick) => {
+        if (pick.handled) return;
+        const message = messagesRef.current.find((m) => m.id === pick.messageId);
+        if (!message) return;
+        pick.handled = true;
+        handlers.current.react(message, pick.emoji);
       }),
       client.on('deleted', ({ roomId: r, messageId }) => {
         if (r !== roomId) return;
@@ -417,6 +430,34 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     }
   };
 
+  // Reactions: not on group events, deleted or unsent messages, and only
+  // where the member can post (not a closed or read-only chat).
+  const canReactTo = (message) => Boolean(room?.canPost) && message.kind !== 'SYSTEM' && !message.deleted && !message.status;
+  const changeReactions = (messageId, change) =>
+    setMessages((list) => {
+      const message = list.find((m) => m.id === messageId);
+      return message ? applyReaction(list, { messageId, reactions: change(message.reactions) }) : list;
+    });
+  // One reaction per member: picking another replaces it, picking yours
+  // again takes it off. Shown at once; put back if the server says no.
+  const react = (message, picked) => {
+    if (!client || !message?.id) return;
+    const latest = messagesRef.current.find((m) => m.id === message.id) || message;
+    const previous = latest.reactions?.mine ?? null;
+    const next = nextReaction(previous, picked);
+    if (next === previous) return;
+    Haptics.selectionAsync().catch(() => {});
+    changeReactions(message.id, (summary) => optimisticReaction(summary, next, summary?.mine ?? null));
+    client.react(message.id, next).catch((error) => {
+      // Only if nothing newer has replaced the guess.
+      changeReactions(message.id, (summary) => ((summary?.mine ?? null) === next ? optimisticReaction(summary, previous, next) : summary));
+      Alert.alert('Couldn’t react', reactionError(error));
+    });
+  };
+  // The full picker (app/emoji-picker.js), and who reacted (app/message-info.js).
+  const openEmojiPicker = (message) => router.push({ pathname: '/emoji-picker', params: { messageId: message.id } });
+  const openReactions = (message) => router.push({ pathname: '/message-info', params: { messageId: message.id, section: 'reactions' } });
+
   // A message's actions: a native context menu on the bubble on iOS
   // (src/components/MessageMenu.ios.js), the list of choices elsewhere.
   const messageActions = (message) => {
@@ -440,10 +481,29 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     }
     return options;
   };
+  // Android: the quick reactions sit above the choices (the sheet's header).
+  // iOS gets here only for announcements (the system sheet has no room for
+  // the row), so the full picker is one of the choices.
   const showMessageActions = (message) => {
+    const reactable = canReactTo(message);
     const items = messageActions(message);
+    if (reactable && process.env.EXPO_OS === 'ios') {
+      items.unshift({ key: 'react', label: 'Add a reaction', icon: 'face.smiling', onPress: () => openEmojiPicker(message) });
+    }
     const mine = message.sender?.id === myId;
-    if (items.length) showActions({ title: mine ? 'Your message' : message.sender?.name ? `Message from ${message.sender.name}` : 'Message', items });
+    const header =
+      reactable && process.env.EXPO_OS !== 'ios'
+        ? (dismiss) => (
+            <ReactionBar
+              mine={message.reactions?.mine ?? null}
+              onPick={(emoji) => dismiss(() => react(message, emoji))}
+              onMore={() => dismiss(() => openEmojiPicker(message))}
+            />
+          )
+        : undefined;
+    if (items.length || header) {
+      showActions({ title: mine ? 'Your message' : message.sender?.name ? `Message from ${message.sender.name}` : 'Message', items, header });
+    }
   };
 
   // Group chats with many members: messages are reported one by one.
@@ -524,6 +584,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     showMessageActions,
     retry,
     openPhoto,
+    react,
+    openEmojiPicker,
+    openReactions,
     openSender: (m) => m.sender && router.push(href(`/member/${m.sender.id}`))
   };
   const bubbleHandlers = useMemo(
@@ -532,7 +595,10 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       onLongPress: (m) => handlers.current.showMessageActions(m),
       onPressSender: (m) => handlers.current.openSender(m),
       onRetry: (m) => handlers.current.retry(m),
-      onPressImage: (m) => handlers.current.openPhoto(m)
+      onPressImage: (m) => handlers.current.openPhoto(m),
+      onReact: (m, emoji) => handlers.current.react(m, emoji),
+      onMoreReactions: (m) => handlers.current.openEmojiPicker(m),
+      onPressReactions: (m) => handlers.current.openReactions(m)
     }),
     []
   );
@@ -768,6 +834,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                     showName={!isDm}
                     showTime={item.showTime}
                     bubbleMax={bubbleMax}
+                    canReact={Boolean(room.canPost)}
                     {...bubbleHandlers}
                   />
                 )

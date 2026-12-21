@@ -63,9 +63,15 @@ export function optimisticReaction(summary, myEmoji, previousMine = summary?.min
   const before = previousMine || null;
   if (mine === before) return current;
   let counts = current.counts.map((c) => ({ ...c }));
+  // Only what was really counted comes off the total: a previousMine that
+  // isn't in the counts (an out-of-date guess) takes nothing off.
+  let removed = 0;
   if (before) {
     const found = counts.find((c) => c.emoji === before);
-    if (found) found.count -= 1;
+    if (found) {
+      found.count -= 1;
+      removed = 1;
+    }
     counts = counts.filter((c) => c.count > 0);
   }
   if (mine) {
@@ -74,7 +80,7 @@ export function optimisticReaction(summary, myEmoji, previousMine = summary?.min
     else counts.push({ emoji: mine, count: 1 });
   }
   counts.sort((a, b) => b.count - a.count);
-  const total = Math.max(0, (current.total || 0) - (before ? 1 : 0) + (mine ? 1 : 0));
+  const total = Math.max(0, (current.total || 0) - removed + (mine ? 1 : 0));
   return { counts, total, mine };
 }
 

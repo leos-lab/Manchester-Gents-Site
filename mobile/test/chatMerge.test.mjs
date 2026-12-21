@@ -64,6 +64,23 @@ test('optimisticReaction: changing mine from ❤️ to 😂 moves the counts', (
   );
 });
 
+test('optimisticReaction: a previousMine missing from counts takes nothing off the total', () => {
+  // The summary says 2 people reacted, but previousMine isn't among the
+  // counts (an out-of-date guess): only the new reaction is added.
+  const stale = freeze(summary([['❤️', 2]], null));
+  assert.deepEqual(
+    optimisticReaction(stale, '😂', '👍'),
+    summary(
+      [
+        ['❤️', 2],
+        ['😂', 1]
+      ],
+      '😂'
+    )
+  );
+  assert.deepEqual(optimisticReaction(stale, null, '👍'), summary([['❤️', 2]], null));
+});
+
 test('optimisticReaction: adding, taking off, and no change', () => {
   assert.deepEqual(optimisticReaction(undefined, '🥃', null), summary([['🥃', 1]], '🥃'));
   const mine = freeze(summary([['🥃', 3]], '🥃'));

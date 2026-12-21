@@ -1,0 +1,114 @@
+import { useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import * as SecureStore from 'expo-secure-store';
+import { EmojiKeyboard, emojisByCategory, useRecentPicksPersistence } from 'rn-emoji-keyboard';
+import { Alert } from '../src/lib/alert';
+import { useChat } from '../src/context/ChatContext';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { parseRecent, pushRecent, reactionError, RECENT_KEY } from '../src/lib/reactions';
+import { colors, radius, space } from '../src/theme';
+
+// Every emoji, to react to a message with (the + after the quick six).
+// Opened as /emoji-picker?messageId=…: a sheet on iOS, a modal on Android.
+// The static keyboard from rn-emoji-keyboard (its own Modal isn't used; see
+// mobile/patches/rn-emoji-keyboard+1.7.0.patch for why it's patched), with
+// search and recently used. A pick reacts and closes the sheet.
+//
+// Recently used: up to 24, most recent first, each once, kept on the phone
+// (expo-secure-store, mg.emoji.recent) as the emojis alone, which keeps it
+// well under Android's 2 KB secure-store limit; the picker's own entries are
+// looked up from them.
+const BY_EMOJI = new Map(emojisByCategory.flatMap((category) => category.data.map((e) => [e.emoji, e])));
+const toEntry = (emoji) => BY_EMOJI.get(emoji) || { emoji, name: emoji, v: '0', toneEnabled: false };
+
+async function readRecent() {
+  return parseRecent(await SecureStore.getItemAsync(RECENT_KEY).catch(() => null));
+}
+
+// The library's words, in sentence case.
+const TRANSLATION = {
+  recently_used: 'Recently used',
+  smileys_emotion: 'Smileys and emotion',
+  people_body: 'People and body',
+  animals_nature: 'Animals and nature',
+  food_drink: 'Food and drink',
+  travel_places: 'Travel and places',
+  activities: 'Activities',
+  objects: 'Objects',
+  symbols: 'Symbols',
+  flags: 'Flags',
+  search: 'Search'
+};
+
+// Navy and gold, dark only.
+const THEME = {
+  container: colors.navy,
+  header: colors.textMuted,
+  skinTonesContainer: colors.steel,
+  category: { icon: colors.textMuted, iconActive: colors.navy, container: colors.steel, containerActive: colors.gold },
+  search: { background: colors.card, text: colors.text, placeholder: colors.textFaint, icon: colors.textFaint },
+  customButton: { icon: colors.gold, iconPressed: colors.goldSoft, background: colors.card, backgroundPressed: colors.cardPressed },
+  emoji: { selected: colors.goldWash }
+};
+
+const STYLES = {
+  container: { borderRadius: 0, shadowOpacity: 0, elevation: 0 },
+  searchBar: { container: { borderRadius: radius.sm, borderWidth: 0 } }
+};
+
+export default function EmojiPickerScreen() {
+  const { messageId } = useLocalSearchParams();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { client } = useChat();
+  const recent = useRef([]);
+  const picked = useRef(false);
+
+  useEffect(() => {
+    readRecent().then((list) => {
+      recent.current = list;
+    });
+  }, []);
+  // Fills the picker's "Recently used" from the phone; what it adds itself on
+  // a pick is ours to store (below), so its changes aren't saved.
+  useRecentPicksPersistence({ initialization: async () => (await readRecent()).map(toEntry), onStateChange: () => {} });
+
+  const onEmojiSelected = ({ emoji }) => {
+    if (picked.current || !emoji) return;
+    picked.current = true;
+    recent.current = pushRecent(recent.current, emoji);
+    SecureStore.setItemAsync(RECENT_KEY, JSON.stringify(recent.current)).catch(() => {});
+    // The open chat reacts (so it shows at once, and is put back if the
+    // server says no); with no chat open, react from here.
+    const pick = { messageId, emoji, handled: false };
+    client?.emit('react_pick', pick);
+    if (!pick.handled && client && messageId) {
+      Haptics.selectionAsync().catch(() => {});
+      client.react(messageId, emoji).catch((error) => Alert.alert('Couldn’t react', reactionError(error)));
+    }
+    router.back();
+  };
+
+  return (
+    <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.sm), paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <SheetCancel />
+      <EmojiKeyboard
+        onEmojiSelected={onEmojiSelected}
+        enableSearchBar
+        enableRecentlyUsed
+        categoryPosition="top"
+        disableSafeArea
+        translation={TRANSLATION}
+        theme={THEME}
+        styles={STYLES}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.navy, paddingTop: space.sm }
+});

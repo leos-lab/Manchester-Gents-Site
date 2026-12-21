@@ -22,12 +22,13 @@ export function ActionSheetHost() {
     return () => setActionSheetHost(null);
   }, [drag]);
   const close = () => setSheet(null);
-  const choose = (item) => {
+  // Closes the sheet, then runs fn: after the sheet has gone, so an alert or
+  // a new screen it opens isn't dismissed with it.
+  const dismiss = (fn) => {
     setSheet(null);
-    // After the sheet has gone, so an alert or a new screen it opens isn't
-    // dismissed with it.
-    setTimeout(() => item.onPress?.(), 0);
+    setTimeout(() => fn?.(), 0);
   };
+  const choose = (item) => dismiss(item.onPress);
 
   // Pull down to close: far enough, or flicked, and it goes; otherwise it
   // springs back. Upwards it doesn't move.
@@ -59,6 +60,8 @@ export function ActionSheetHost() {
         ]}
       >
         <View style={styles.handle} />
+        {/* Above the title: e.g. a message's reaction bar (showActions' header). */}
+        {sheet?.header ? <View style={styles.header}>{typeof sheet.header === 'function' ? sheet.header(dismiss) : sheet.header}</View> : null}
         {sheet?.title || sheet?.message ? (
           <View style={styles.head}>
             {sheet.title ? (
@@ -112,6 +115,7 @@ const styles = StyleSheet.create({
     marginTop: space.sm,
     marginBottom: space.xs
   },
+  header: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xs },
   head: { paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.md, gap: space.xs },
   title: { ...type.headline, color: colors.text },
   message: { ...type.subhead, color: colors.textSoft },
