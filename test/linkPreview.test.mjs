@@ -219,7 +219,9 @@ test('parsePreview: hostile 512 KB bodies parse in linear time', () => {
     'an open title, almost closed': `<title>${fill('x </titl')}`,
     'just <': fill('<'),
     'just <!': fill('<!'),
-    'equals and spaces': `<meta ${fill('=  ')}`
+    'equals and spaces': `<meta ${fill('=  ')}`,
+    'svg titles': fill('<svg><title>x</title>'),
+    'meta in the body': `<body>${fill('<meta name=x content=y>')}`
   };
   const timings = [];
   for (const [name, html] of Object.entries(bodies)) {
@@ -232,8 +234,8 @@ test('parsePreview: hostile 512 KB bodies parse in linear time', () => {
   console.log(`hostile bodies (512 KB each):\n  ${timings.join('\n  ')}`);
 });
 
-test('parsePreview: a > inside a quoted value, attributes without quotes, and only the <head>', () => {
-  const html = page('<meta property="og:title" content="a > b"><meta property=og:description content=Plain>', '<meta property="og:image" content="/body.jpg">');
+test('parsePreview: a > inside a quoted value, attributes without quotes, capitals, whole tag names', () => {
+  const html = page('<meta property="og:title" content="a > b"><meta property=og:description content=Plain>');
   assert.deepEqual(parsePreview(html, 'https://example.com/'), { title: 'a > b', description: 'Plain', siteName: 'example.com', imageUrl: null });
   // Tags inside a closed script or style are skipped, and the page goes on after them.
   const after = page('<script>"<meta property=\'og:title\' content=\'No\'>"</script><style>a>b{}</style><meta property="og:title" content="Yes">');
@@ -242,6 +244,33 @@ test('parsePreview: a > inside a quoted value, attributes without quotes, and on
   assert.equal(parsePreview('<HEAD><TITLE>Caps</TITLE><META NAME="description" CONTENT="D"></HEAD>', 'https://example.com/')?.description, 'D');
   // <metadata> and <titles> aren't <meta> and <title>.
   assert.equal(parsePreview('<head><metadata property="og:title" content="No"><titles>No</titles></head>', 'https://example.com/'), null);
+});
+
+test('parsePreview: tags after <body> count too (Next.js streams its metadata there)', () => {
+  // A static layout title in the head, the page's own tags streamed into the body.
+  const streamed = page(
+    '<title>Layout</title>',
+    '<header><nav>Menu</nav></header><div>…</div><meta property="og:title" content="The real title"><meta property="og:image" content="/real.jpg"><meta name="description" content="Streamed">'
+  );
+  assert.deepEqual(parsePreview(streamed, 'https://example.com/post'), {
+    title: 'The real title',
+    description: 'Streamed',
+    siteName: 'example.com',
+    imageUrl: 'https://example.com/real.jpg'
+  });
+  // The head's own tags still win over the body's.
+  const both = page('<meta property="og:title" content="Head">', '<meta property="og:title" content="Body">');
+  assert.equal(parsePreview(both, 'https://example.com/')?.title, 'Head');
+  // A body <title> only when the head had none, and never one inside an <svg>.
+  const bodyTitle = page('', '<svg><title>Icon</title><path/></svg><title>Streamed title</title>');
+  assert.equal(parsePreview(bodyTitle, 'https://example.com/')?.title, 'Streamed title');
+  const svgOnly = page('', '<svg viewBox="0 0 1 1"><g><title>Icon</title></g></svg>');
+  assert.equal(parsePreview(svgOnly, 'https://example.com/'), null);
+  const headFirst = page('<title>Head title</title>', '<title>Body title</title>');
+  assert.equal(parsePreview(headFirst, 'https://example.com/')?.title, 'Head title');
+  // </header> isn't </head>.
+  const header = '<html><head></header><meta property="og:title" content="After header"></head></html>';
+  assert.equal(parsePreview(header, 'https://example.com/')?.title, 'After header');
 });
 
 // ---------- getPreview ----------
@@ -258,6 +287,9 @@ function memoryStore(rows = []) {
       const row = { id: map.get(url)?.id || `lp${++n}`, url, ...data };
       map.set(url, row);
       return row;
+    },
+    async remove(url) {
+      map.delete(url);
     }
   };
 }
@@ -452,6 +484,26 @@ test('getPreview: our own pages are rebuilt every time, never served from the 7-
   assert.equal(await getPreview(url, { fetch: stubFetch([]).fetch, store, ownPage: async () => null, now }), null);
 });
 
+test('getPreview: an own page that has gone deletes its row (old messages lose the card and picture)', async () => {
+  const url = 'https://www.manchestergents.com/members/u1';
+  const row = { id: 'lp7', url, kind: 'member', title: 'Deleted member', imageUrl: 'https://cdn.example.com/a.jpg', fetchedAt: new Date() };
+  const store = memoryStore([row]);
+  assert.equal(await getPreview(url, { fetch: stubFetch([]).fetch, store, ownPage: async () => null }), null);
+  assert.equal(store.map.has(url), false);
+  // A lookup that fails (the database blinked) isn't "gone": the row stays.
+  const kept = memoryStore([row]);
+  const failing = async () => {
+    throw Object.assign(new Error('timeout'), { code: 'P1008' });
+  };
+  assert.equal(await getPreview(url, { fetch: stubFetch([]).fetch, store: kept, ownPage: failing }), null);
+  assert.equal(kept.map.has(url), true);
+  // Another site's failed fetch never deletes anything either.
+  const web = memoryStore([{ id: 'lp8', url: 'https://example.com/', kind: 'web', title: 'Old', fetchedAt: new Date('2026-01-01T00:00:00Z') }]);
+  const down = stubFetch([new Response('nope', { status: 500, headers: { 'Content-Type': 'text/html' } })]);
+  assert.equal(await getPreview('https://example.com/', { fetch: down.fetch, store: web }), null);
+  assert.equal(web.map.has('https://example.com/'), true);
+});
+
 // ---------- ownPagePreview ----------
 
 function ownDeps({ event = null, member = null, cover = null } = {}) {
@@ -586,8 +638,15 @@ test('fetchPreviewImage: no SVG, no HTML, nothing local, nothing over the limit'
 
 test('previewForClient: what the chat server gets', () => {
   const row = { id: 'lp1', url: 'https://example.com/', kind: 'web', title: 'T', description: null, siteName: 'example.com', imageUrl: 'https://example.com/i.jpg', fetchedAt: new Date() };
-  assert.deepEqual(previewForClient(row), { id: 'lp1', url: 'https://example.com/', kind: 'web', title: 'T', description: null, siteName: 'example.com', hasImage: true });
-  assert.equal(previewForClient({ ...row, imageUrl: null }).hasImage, false);
+  const shaped = previewForClient(row);
+  assert.match(shaped.imageVersion, /^[0-9a-f]{12}$/);
+  assert.deepEqual(shaped, { id: 'lp1', url: 'https://example.com/', kind: 'web', title: 'T', description: null, siteName: 'example.com', hasImage: true, imageVersion: shaped.imageVersion });
+  // Stable for the same picture, different for a new one.
+  assert.equal(previewForClient({ ...row }).imageVersion, shaped.imageVersion);
+  assert.notEqual(previewForClient({ ...row, imageUrl: 'https://example.com/new.jpg' }).imageVersion, shaped.imageVersion);
+  const bare = previewForClient({ ...row, imageUrl: null });
+  assert.equal(bare.hasImage, false);
+  assert.equal(bare.imageVersion, null);
   assert.equal(previewForClient(null), null);
 });
 

@@ -10,10 +10,11 @@ const reply = (body, status = 200) => Response.json(body, { status, headers });
 // The chat server asks for a link's preview here, after saving a message with
 // a link (it never fetches members' links itself). Private: only with
 // "Authorization: Bearer <LINK_PREVIEW_SECRET>".
-//   POST { url }  ->  { preview: { id, url, kind, title, description, siteName, hasImage } | null }
+//   POST { url }  ->  { preview: { id, url, kind, title, description, siteName, hasImage, imageVersion } | null }
 // `preview` is null when there's no card (no title, not HTML, a local
 // address, a night or member that isn't there, or the fetch failed). The
-// picture is at /api/v1/link-preview/<id>/image when hasImage is true.
+// picture is at /api/v1/link-preview/<id>/image?v=<imageVersion> when
+// hasImage is true.
 export async function POST(request) {
   const secret = process.env.LINK_PREVIEW_SECRET;
   // Never open without a secret.

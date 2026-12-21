@@ -12,7 +12,8 @@ const ID = /^[a-z0-9]{1,64}$/i;
 // chats, and the id is only known from one. Fetched with the same guard as
 // the page (no local addresses on any hop, at most 3 redirects, 5 seconds),
 // up to 5 MB and images only, never SVG. Kept at the edge for 7 days, as
-// long as the preview itself.
+// long as the preview itself. Clients add ?v=<imageVersion> so a new picture
+// gets a new address; the query is ignored here.
 export const GET = v1(
   async ({ params }) => {
     const id = String(params.id || '');
