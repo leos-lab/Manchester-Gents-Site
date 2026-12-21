@@ -1,0 +1,199 @@
+// Drift guard: lib/chatClient.js shares the app's protocol for reactions, replies,
+// edits, previews and read receipts (mobile/src/lib/chatClient.js). The app's own
+// cases (mobile/test/chatClientProtocol.test.mjs) run against both clients, with a
+// scripted socket (no chat server or database). Change both files together.
+import { test as nodeTest } from 'node:test';
+import assert from 'node:assert/strict';
+import * as website from '../lib/chatClient.js';
+import * as app from '../mobile/src/lib/chatClient.js';
+
+const IMPLEMENTATIONS = [
+  ['website', website],
+  ['app', app]
+];
+
+nodeTest('the website and the app export the same names', () => {
+  assert.deepEqual(Object.keys(website).sort(), Object.keys(app).sort());
+});
+
+for (const [where, lib] of IMPLEMENTATIONS) {
+  const test = (title, fn) => nodeTest(`${where}: ${title}`, fn);
+  const { ChatClient, isPendingId, PENDING_PREFIX } = lib;
+
+  class FakeSocket {
+    static last = null;
+    constructor() {
+      this.sent = [];
+      FakeSocket.last = this;
+    }
+    send(text) {
+      this.sent.push(JSON.parse(text));
+    }
+    close() {}
+  }
+
+  const USER = { id: 'alex', name: 'Alex', isAdmin: false, readReceipts: true, readReceiptsNoteSeen: false };
+
+  async function readyClient(user = USER) {
+    const client = new ChatClient({ url: 'fake://chat', getToken: async () => 'token', WebSocketImpl: FakeSocket, setTimer: () => 0, clearTimer: () => {} });
+    client.connect();
+    const socket = FakeSocket.last;
+    await socket.onopen();
+    client.handle(JSON.stringify({ type: 'ready', ref: 'auth', user }));
+    return { client, socket, lastSent: () => socket.sent.at(-1), reply: (payload) => client.handle(JSON.stringify(payload)) };
+  }
+
+  test('react sends one emoji or null and resolves on ok', async () => {
+    const { client, lastSent, reply } = await readyClient();
+    const on = client.react('m1', '❤️');
+    assert.deepEqual(lastSent(), { type: 'react', messageId: 'm1', emoji: '❤️', ref: lastSent().ref });
+    reply({ type: 'ok', ref: lastSent().ref });
+    assert.equal(await on, undefined);
+
+    const off = client.react('m1', null);
+    assert.equal(lastSent().emoji, null);
+    reply({ type: 'ok', ref: lastSent().ref });
+    await off;
+  });
+
+  test('new requests reject with the server error code', async () => {
+    const { client, lastSent, reply } = await readyClient();
+    const cases = [
+      [() => client.react('m1', 'hello'), 'bad_emoji'],
+      [() => client.edit('m1', 'x'), 'not_editable'],
+      [() => client.reactions('m1'), 'rate_limited'],
+      [() => client.messageInfo('m1'), 'forbidden'],
+      [() => client.removePreview('m1'), 'not_found']
+    ];
+    for (const [call, code] of cases) {
+      const promise = call();
+      reply({ type: 'error', code, message: 'No.', ref: lastSent().ref });
+      await assert.rejects(promise, (error) => error.code === code && error.message === 'No.');
+    }
+  });
+
+  test('reactions, messageInfo and removePreview requests and replies', async () => {
+    const { client, lastSent, reply } = await readyClient();
+    const people = [{ user: { id: 'sam', name: 'Sam', photoUrl: null }, emoji: '😂', at: '2026-12-21T10:00:00.000Z' }];
+
+    const list = client.reactions('m1');
+    assert.deepEqual(lastSent(), { type: 'reactions', messageId: 'm1', ref: lastSent().ref });
+    reply({ type: 'reactions', messageId: 'm1', people, ref: lastSent().ref });
+    assert.deepEqual(await list, people);
+
+    const info = client.messageInfo('m1');
+    assert.deepEqual(lastSent(), { type: 'message_info', messageId: 'm1', ref: lastSent().ref });
+    const readBy = [{ user: { id: 'sam', name: 'Sam', photoUrl: null }, at: '2026-12-21T10:01:00.000Z' }];
+    reply({ type: 'message_info', messageId: 'm1', readBy, notYet: null, reactions: people, ref: lastSent().ref });
+    assert.deepEqual(await info, { messageId: 'm1', readBy, notYet: null, reactions: people });
+
+    const removed = client.removePreview('m1');
+    assert.deepEqual(lastSent(), { type: 'remove_preview', messageId: 'm1', ref: lastSent().ref });
+    reply({ type: 'ok', ref: lastSent().ref });
+    assert.equal(await removed, undefined);
+  });
+
+  test('edit resolves with the message and tells every open screen', async () => {
+    const { client, lastSent, reply } = await readyClient();
+    const events = [];
+    client.on('edited', (e) => events.push(e));
+    const edited = client.edit('m1', 'new words');
+    assert.deepEqual(lastSent(), { type: 'edit', messageId: 'm1', body: 'new words', ref: lastSent().ref });
+    const message = { id: 'm1', roomId: 'r1', kind: 'TEXT', body: 'new words', editedAt: '2026-12-21T11:00:00.000Z' };
+    reply({ type: 'edited', message, ref: lastSent().ref });
+    assert.deepEqual(await edited, message);
+    // The server doesn't echo the event to the editing connection.
+    assert.deepEqual(events, [{ type: 'edited', message }]);
+  });
+
+  test('live reaction, edited, preview and read_state events are emitted', async () => {
+    const { client, reply } = await readyClient();
+    const seen = [];
+    for (const type of ['reaction', 'edited', 'preview', 'read_state']) client.on(type, (e) => seen.push(e.type));
+    reply({ type: 'reaction', roomId: 'r1', messageId: 'm1', reactions: { counts: [], total: 0, mine: null } });
+    reply({ type: 'edited', message: { id: 'm1', roomId: 'r1' } });
+    reply({ type: 'preview', roomId: 'r1', messageId: 'm1', preview: null });
+    reply({ type: 'read_state', roomId: 'r1', userId: 'sam', at: null });
+    assert.deepEqual(seen, ['reaction', 'edited', 'preview', 'read_state']);
+  });
+
+  test('send: a reply carries replyToId and an optimistic quote of the original', async () => {
+    const { client, lastSent } = await readyClient();
+    const original = { id: 'o1', roomId: 'r1', kind: 'TEXT', body: 'Pint later?', sender: { id: 'sam', name: 'Sam', isAdmin: false } };
+    const optimistic = client.send('r1', { body: 'Go on then', replyToMessage: original });
+    assert.equal(lastSent().type, 'send');
+    assert.equal(lastSent().replyToId, 'o1');
+    assert.equal('replyToMessage' in lastSent(), false);
+    assert.equal(optimistic.replyToId, 'o1');
+    assert.deepEqual(optimistic.replyTo, {
+      id: 'o1',
+      kind: 'TEXT',
+      sender: { id: 'sam', name: 'Sam' },
+      text: 'Pint later?',
+      imageUrl: null,
+      deleted: false,
+      blocked: false
+    });
+    assert.deepEqual(optimistic.reactions, { counts: [], total: 0, mine: null });
+    assert.equal(optimistic.preview, null);
+    assert.equal(optimistic.editedAt, null);
+
+    const plain = client.send('r1', { body: 'Hello' });
+    assert.equal(plain.replyTo, null);
+    assert.equal(plain.replyToId, null);
+    // A replyToId on its own still works (no local copy to quote).
+    const bare = client.send('r1', { body: 'Hi', replyToId: 'o2' });
+    assert.equal(lastSent().replyToId, 'o2');
+    assert.equal(bare.replyTo, null);
+  });
+
+  test('me: settings update, switching receipts on re-joins open chats', async () => {
+    const { client, socket, lastSent, reply } = await readyClient({ ...USER, readReceipts: false });
+    const joining = client.join({ roomId: 'r1' });
+    reply({ type: 'joined', roomId: 'r1', messages: [], readStates: [], ref: lastSent().ref });
+    await joining;
+
+    const mes = [];
+    const rejoined = [];
+    client.on('me', (e) => mes.push(e.user));
+    client.on('rejoined', (r) => rejoined.push(r));
+
+    const before = socket.sent.length;
+    reply({ type: 'me', user: { readReceipts: false, readReceiptsNoteSeen: true } });
+    assert.equal(client.user.readReceiptsNoteSeen, true);
+    assert.equal(client.user.name, 'Alex');
+    assert.equal(socket.sent.length, before, 'nothing to re-fetch');
+
+    reply({ type: 'me', user: { readReceipts: true, readReceiptsNoteSeen: true } });
+    assert.equal(client.user.readReceipts, true);
+    assert.deepEqual(lastSent(), { type: 'join', roomId: 'r1', ref: lastSent().ref });
+    const readStates = [{ userId: 'sam', name: 'Sam', photoUrl: null, at: '2026-12-21T10:00:00.000Z' }];
+    reply({ type: 'joined', roomId: 'r1', messages: [], readStates, ref: lastSent().ref });
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(rejoined.at(-1).readStates, readStates);
+    assert.deepEqual(mes, [
+      { readReceipts: false, readReceiptsNoteSeen: true },
+      { readReceipts: true, readReceiptsNoteSeen: true }
+    ]);
+
+    // Off again: no re-join (the room screen clears its read states on `me`).
+    const sentBefore = socket.sent.length;
+    reply({ type: 'me', user: { readReceipts: false, readReceiptsNoteSeen: true } });
+    assert.equal(socket.sent.length, sentBefore);
+    assert.equal(client.user.readReceipts, false);
+  });
+
+  test('send: never a reply to a message that isn’t sent yet', async () => {
+    const { client, lastSent } = await readyClient();
+    const pending = client.send('r1', { body: 'First' });
+    assert.equal(pending.id.startsWith(PENDING_PREFIX), true);
+    assert.equal(isPendingId(pending.id), true);
+    assert.equal(isPendingId('m1'), false);
+    const reply = client.send('r1', { body: 'Second', replyToMessage: pending });
+    assert.equal(lastSent().replyToId, undefined);
+    assert.equal(reply.replyToId, null);
+    assert.equal(reply.replyTo, null);
+    client.send('r1', { body: 'Third', replyToId: pending.id });
+    assert.equal(lastSent().replyToId, undefined);
+  });
+}
