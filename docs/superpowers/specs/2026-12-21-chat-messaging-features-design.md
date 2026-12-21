@@ -16,7 +16,7 @@ with notifications.
    picker with search and recently used emojis.
 2. **Reply to a message.** The reply carries a quote of the original.
 3. **Edit your own messages.** Any time, no limit, marked "Edited".
-4. **Read receipts in every chat**, always on. Nobody can turn them off.
+4. **Read receipts in every chat**, on by default, with a switch to turn them off.
 5. **Link previews** for any link, from the page's own sharing details
    (Open Graph), and rich cards for our own pages.
 6. **The website matches the app**: every feature above, live, on
@@ -31,7 +31,6 @@ with notifications.
 - Photos in chat edge to edge without the bubble frame (a separate polish item).
 - Voice notes, video, stickers, disappearing messages, forwarding.
 - "Delivered" ticks. Only "Sent" and "Read" are shown.
-- A setting to turn read receipts off. Leo decided they're always on.
 
 ## Anti-goals (a failure even if it works)
 
@@ -151,7 +150,7 @@ with notifications.
   the latest message.
 - A link added or changed by an edit gets its preview refreshed.
 
-### Read receipts (every chat, always on)
+### Read receipts (every chat, on by default)
 
 - **One-to-one chats:** under your latest message the other person has
   read, "Read 9.41pm" (or "Read yesterday", "Read Tuesday" for older ones).
@@ -177,12 +176,24 @@ with notifications.
   launch time (`readReceiptsFrom`, one value for the whole club) is set when
   the feature goes live; a read position before it counts as not read yet.
   Messages sent before it show no receipt at all.
-- **A one-time note (Leo's decision):** the first time each member opens
-  chat after launch, in the app or on the website, a note says "People can
-  now see when you've read their messages", with a Got it button. It shows
-  once per member, wherever they see it first.
+- **A one-time note with a switch (Leo's decision):** the first time each
+  member opens chat after launch, in the app or on the website, a note says
+  "People can now see when you've read their messages", with a Read receipts
+  switch, on by default, and a Done button. It shows once per member,
+  wherever they see it first. The same switch lives in chat settings (app
+  Profile, website profile) to change later.
+- **What the switch does (my call, as WhatsApp does it):** off means nobody
+  sees when you've read their messages, in any chat, and you stop seeing when
+  others have read yours. It's one setting per member (`User.readReceipts`,
+  default on), applied by the server, so phones and browsers agree. While a
+  member has it off, their reads aren't sent to anyone and they get no
+  receipts or Message info read lists. Reactions and Message info's
+  reactions still show.
+- Turning it back on doesn't reveal reads from while it was off: the server
+  remembers when it was last switched on and treats earlier reads as unread
+  for others.
 - The privacy page gets a line saying members can see when you've read
-  their messages (my call, as there's no way to turn it off).
+  their messages unless you turn read receipts off (my call).
 
 ### Link previews
 
