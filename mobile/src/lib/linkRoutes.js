@@ -63,9 +63,18 @@ export function linkTarget(preview, { apiUrl } = {}) {
 }
 
 // The night's id from its slug: the app's screens take ids, the website's
-// links carry slugs. Looks in the upcoming nights, then the past ones; null
-// when it isn't there (or the lookup fails), and the caller opens the browser.
+// links carry slugs. The night route accepts a slug (so does an updated
+// server); an older server answers 404, so then the upcoming nights, then the
+// past ones, are searched. Null when it isn't there (or the lookups fail), and
+// the caller opens the browser. The fallback can go once production has the
+// route.
 export async function findNightId(slug, api) {
+  try {
+    const { event } = await api.event(slug);
+    if (event?.id) return event.id;
+  } catch {
+    // An older server, or a night this member can't see: search the lists.
+  }
   for (const scope of ['upcoming', 'past']) {
     try {
       const { events } = await api.events(scope);

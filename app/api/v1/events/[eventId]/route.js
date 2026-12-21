@@ -1,4 +1,5 @@
 import prisma from '@/lib/prisma';
+import { findEventByIdOrSlug } from '@/lib/findEventByIdOrSlug';
 import { v1, ApiError } from '@/lib/apiV1';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { EVENT_CARD_SELECT } from '@/lib/eventFields';
@@ -12,21 +13,25 @@ export const runtime = 'nodejs';
 // when the gallery answers within 2.5 seconds (the same cached count as the
 // What's on shelf).
 export const GET = v1(async ({ params, user }) => {
-  const event = await prisma.event.findFirst({
-    where: { id: params.eventId, published: true },
-    select: {
-      ...EVENT_CARD_SELECT,
-      description: true,
-      chatEnabled: true,
-      galleryUrl: true,
-      featuredPhotoIds: true,
-      // Every confirmed place, placeholders included: the same count as the
-      // list (toEventCard) and as createRsvp's capacity check.
-      _count: { select: { attendees: { where: { status: 'CONFIRMED' } } } },
-      attendees: {
-        where: { OR: [{ status: 'CONFIRMED', user: { isPlaceholder: false } }, { userId: user.id }] },
-        orderBy: { createdAt: 'asc' },
-        select: { userId: true, status: true, specialRequests: true, user: { select: { ...PUBLIC_MEMBER_SELECT, isPlaceholder: true } } }
+  const event = await findEventByIdOrSlug(prisma, params.eventId, {
+    ...EVENT_CARD_SELECT,
+    description: true,
+    chatEnabled: true,
+    galleryUrl: true,
+    featuredPhotoIds: true,
+    // Every confirmed place, placeholders included: the same count as the
+    // list (toEventCard) and as createRsvp's capacity check.
+    _count: { select: { attendees: { where: { status: 'CONFIRMED' } } } },
+    attendees: {
+      where: {
+        OR: [{ status: 'CONFIRMED', user: { isPlaceholder: false } }, { userId: user.id }]
+      },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        userId: true,
+        status: true,
+        specialRequests: true,
+        user: { select: { ...PUBLIC_MEMBER_SELECT, isPlaceholder: true } }
       }
     }
   });

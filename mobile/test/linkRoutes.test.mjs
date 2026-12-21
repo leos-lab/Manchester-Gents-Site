@@ -95,3 +95,21 @@ test('findNightId looks in upcoming then past nights for the slug', async () => 
     null
   );
 });
+
+test('findNightId asks the night route with the slug first, falling back to the lists when it fails', async () => {
+  const asked = [];
+  const fresh = {
+    event: async (key) => (asked.push(key), { event: { id: 'e9', slug: key } }),
+    events: async () => assert.fail('lists not needed')
+  };
+  assert.equal(await findNightId('whisky', fresh), 'e9');
+  assert.deepEqual(asked, ['whisky']);
+  const older = {
+    event: async () => {
+      throw Object.assign(new Error('Event not found.'), { status: 404 });
+    },
+    events: async (scope) => ({ events: scope === 'past' ? [{ id: 'e2', slug: 'b' }] : [] })
+  };
+  assert.equal(await findNightId('b', older), 'e2');
+  assert.equal(await findNightId('nope', older), null);
+});
