@@ -30,6 +30,11 @@ function parseLocation(loc) {
   return { latitude, longitude, name };
 }
 
+// The member's own read-receipt settings, as their clients show them.
+function receiptSettings(user) {
+  return { readReceipts: user.readReceipts !== false, readReceiptsNoteSeen: Boolean(user.readReceiptsNoteSeenAt) };
+}
+
 export class ChatHub {
   constructor({ store, sendPush, secret, log = console }) {
     this.store = store;
@@ -87,6 +92,7 @@ export class ChatHub {
         rooms: this.rooms_,
         react: this.react,
         reactions: this.reactionsList,
+        message_info: this.messageInfo,
         join: this.join,
         dm: this.dm,
         leave: this.leave,
@@ -135,7 +141,7 @@ export class ChatHub {
     conn.state.blocked = new Set(await this.store.blockedIds(user.id));
     this.reply(conn, req, {
       type: 'ready',
-      user: { id: user.id, name: displayName(user), isAdmin: user.role === 'ADMIN' }
+      user: { id: user.id, name: displayName(user), isAdmin: user.role === 'ADMIN', ...receiptSettings(user) }
     });
   }
 
@@ -154,7 +160,13 @@ export class ChatHub {
     if (!this.rooms.has(roomId)) this.rooms.set(roomId, new Set());
     this.rooms.get(roomId).add(conn);
     conn.state.rooms.add(roomId);
-    const messages = await this.store.history(roomId);
+    const viewer = this.viewer(conn);
+    const [messages, readStates, audience, readReceiptsFrom] = await Promise.all([
+      this.store.history(roomId),
+      this.store.readStates(roomId, viewer),
+      this.store.receiptAudience(access),
+      this.store.readReceiptsFrom()
+    ]);
     this.reply(conn, req, {
       type: 'joined',
       roomId,
@@ -171,7 +183,13 @@ export class ChatHub {
       canManage: Boolean(access.canManage),
       closesAt: access.closesAt || null,
       muted: access.muted,
-      messages: await this.decorate(this.filterBlocked(conn, messages), this.viewer(conn))
+      messages: await this.decorate(this.filterBlocked(conn, messages), viewer),
+      // Read receipts: where the others have read up to (as this member may
+      // see it), how many could read a message of theirs, and the launch
+      // time (messages before it show no receipt).
+      readStates,
+      audience,
+      readReceiptsFrom
     });
   }
 
@@ -324,9 +342,10 @@ export class ChatHub {
     });
   }
 
-  // Who is looking: their id and the people they've blocked.
+  // Who is looking: their id, the people they've blocked and whether they
+  // have read receipts on.
   viewer(conn) {
-    return { id: conn.state.user.id, blocked: conn.state.blocked };
+    return { id: conn.state.user.id, blocked: conn.state.blocked, readReceipts: conn.state.user.readReceipts !== false };
   }
 
   // Every message the hub sends to one member goes through here: the fields
@@ -465,8 +484,49 @@ export class ChatHub {
   async read(conn, req) {
     const access = await this.store.getAccess(conn.state.user, req.roomId);
     if (!access.canRead) return this.fail(conn, req, 'forbidden', 'Not in this chat.');
-    await this.store.markRead(req.roomId, conn.state.user.id);
+    const { at, counted } = await this.store.markRead(req.roomId, conn.state.user.id);
     this.reply(conn, req, { type: 'read', roomId: req.roomId });
+    // Nothing to tell anyone while the reader has receipts off.
+    if (counted) this.sendReadState(req.roomId, conn.state.user.id, at, conn.state.blocked);
+  }
+
+  // A member's read position (at: ISO, or null to hide it) to everyone else
+  // in the chat who sees receipts, except people who have blocked them or
+  // whom they've blocked (readerBlocked). No queries, so it keeps order.
+  sendReadState(roomId, userId, at, readerBlocked) {
+    const payload = { type: 'read_state', roomId, userId, at };
+    for (const c of this.rooms.get(roomId) || []) {
+      const viewer = c.state.user;
+      if (viewer.id === userId || viewer.readReceipts === false) continue;
+      if (c.state.blocked?.has(userId) || readerBlocked.has(viewer.id)) continue;
+      c.send(payload);
+    }
+  }
+
+  // Message info, for your own messages: who has read it and when (newest
+  // first), who hasn't yet (not in the community chat), and the reactions.
+  // No read lists for a viewer with receipts off, or for a message sent
+  // before receipts launched.
+  async messageInfo(conn, req) {
+    if (this.rateLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
+    const found = await this.reactable(conn, req);
+    if (!found) return;
+    const { msg, access } = found;
+    if (msg.userId !== conn.state.user.id) return this.fail(conn, req, 'forbidden', 'Not your message.');
+    const viewer = this.viewer(conn);
+    const [states, reactions, from] = await Promise.all([
+      this.store.readStates(msg.roomId, viewer),
+      this.store.reactionPeople(msg.id, viewer),
+      this.store.readReceiptsFrom()
+    ]);
+    const sentAt = new Date(msg.createdAt).getTime();
+    const shown = viewer.readReceipts && from !== null && sentAt >= Date.parse(from);
+    const readBy = shown
+      ? states.filter((s) => Date.parse(s.at) >= sentAt).map((s) => ({ user: { id: s.userId, name: s.name, photoUrl: s.photoUrl }, at: s.at }))
+      : [];
+    const notYet =
+      shown && access.room.kind !== 'COMMUNITY' ? await this.store.notYetRead(msg.roomId, viewer, [msg.userId, ...readBy.map((r) => r.user.id)]) : null;
+    this.reply(conn, req, { type: 'message_info', messageId: msg.id, readBy, notYet, reactions });
   }
 
   typing(conn, req) {
@@ -675,17 +735,32 @@ export class ChatHub {
     if (roomId && messageId) this.broadcast(roomId, { type: 'deleted', roomId, messageId });
   }
 
-  // From the website: a member was banned/unbanned from chat. Reload their
-  // details so the change applies to connections that are already open.
+  // From the website: a member was banned/unbanned from chat, or changed
+  // their read receipts. Reload their details so the change applies to
+  // connections that are already open.
   async onUserChanged({ userId }) {
     const conns = [...this.conns].filter((c) => c.state.user?.id === userId);
-    if (!conns.length) return;
+    const openRooms = [...this.rooms].filter(([, room]) => room.size).map(([roomId]) => roomId);
+    if (!conns.length && !openRooms.length) return;
     const user = await this.store.getUser(userId);
     // Removed, or signed out everywhere (password reset): close their sockets.
     conns.forEach((c) => {
-      if (!user || (user.sessionVersion ?? 0) !== (c.state.uv ?? 0)) c.close();
-      else c.state.user = user;
+      if (!user || (user.sessionVersion ?? 0) !== (c.state.uv ?? 0)) return c.close();
+      const before = receiptSettings(c.state.user);
+      c.state.user = user;
+      // Their other phones and browsers show the switch as it is now.
+      const now = receiptSettings(user);
+      if (before.readReceipts !== now.readReceipts || before.readReceiptsNoteSeen !== now.readReceiptsNoteSeen) c.send({ type: 'me', user: now });
     });
+    if (user) await this.resendReadStates(user, openRooms);
+  }
+
+  // Receipts switched off (or on): everyone with one of the member's chats
+  // open gets their read position as it now counts, null hiding it.
+  async resendReadStates(user, roomIds) {
+    const [states, blocked] = await Promise.all([this.store.memberReadStates(user.id, roomIds), this.store.blockedIds(user.id)]);
+    const theirBlocks = new Set(blocked);
+    for (const { roomId, at } of states) this.sendReadState(roomId, user.id, at, theirBlocks);
   }
 
   // "Log everyone out" on the website: every socket has to sign in again.

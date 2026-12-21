@@ -10,6 +10,7 @@ import { photoSrc } from '@/lib/memberPhotoRef';
 import { refreshedAppToken } from '@/lib/appToken';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
+import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -34,6 +35,8 @@ async function loadMe(userId) {
         photoNoticeAgreedAt: true,
         avatarPromptDoneAt: true,
         emailNews: true,
+        readReceipts: true,
+        readReceiptsNoteSeenAt: true,
         ...PHOTO_CONSENT_SELECT,
         consentUpdatedAt: true
       }
@@ -58,6 +61,10 @@ async function loadMe(userId) {
     avatarPromptDoneAt: user.avatarPromptDoneAt,
     // Emails about nights and club news (PATCH { emailNews }).
     emailNews: user.emailNews,
+    // Chat read receipts (PATCH { readReceipts }), and whether the one-time
+    // note about them has been seen (PATCH { readReceiptsNoteSeen: true }).
+    readReceipts: user.readReceipts,
+    readReceiptsNoteSeen: Boolean(user.readReceiptsNoteSeenAt),
     // How they'd like to appear in event photos (null = not answered yet).
     photoConsents: Object.fromEntries(PHOTO_CONSENT_KEYS.map((key) => [key, user[key] ?? null])),
     consentUpdatedAt: user.consentUpdatedAt
@@ -108,6 +115,9 @@ const updateSchema = z.object({
   photoNoticeAgreed: z.literal(true).optional(),
   // The app's one-off "what's new / choose an avatar" prompt is done.
   avatarPromptDone: z.literal(true).optional(),
+  // Chat read receipts on or off, and the one-time note about them is done.
+  readReceipts: z.boolean().optional(),
+  readReceiptsNoteSeen: z.literal(true).optional(),
   generalPhotoConsent: z.boolean().optional(),
   groupFaceConsent: z.boolean().optional(),
   otherFaceConsent: z.boolean().optional(),
@@ -115,7 +125,9 @@ const updateSchema = z.object({
 });
 
 export const PATCH = v1(async ({ request, user }) => {
-  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, referencePhoto, ...data } = updateSchema.parse(await request.json());
+  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
+    await request.json()
+  );
   const current = await prisma.user.findUnique({ where: { id: user.id } });
   // Their own stand-in sent back unchanged (older app builds showed it).
   if (data.instagramHandle && data.instagramHandle === current.instagramHandle) delete data.instagramHandle;
@@ -159,6 +171,8 @@ export const PATCH = v1(async ({ request, user }) => {
   if (PHOTO_CONSENT_KEYS.some((key) => key in data)) update.consentUpdatedAt = now;
   if (photoNoticeAgreed) update.photoNoticeAgreedAt = now;
   if (avatarPromptDone) update.avatarPromptDoneAt = now;
+  const receipts = readReceiptsUpdate(current, { readReceipts, readReceiptsNoteSeen }, now);
+  Object.assign(update, receipts);
 
   const previousPhotos = [current.profilePhotoUrl, current.profilePhotoOriginalUrl];
   const nextPhotos = referencePhoto ? [referencePhoto, referencePhoto] : previousPhotos;
@@ -173,6 +187,8 @@ export const PATCH = v1(async ({ request, user }) => {
 
   await prisma.user.update({ where: { id: user.id }, data: update });
   if (referencePhoto) await deleteReplacedPhotos(previousPhotos, nextPhotos);
+  // Open chats apply the change live (and the member's other devices update).
+  if (Object.keys(receipts).length) await notifyChat({ type: 'user_changed', userId: user.id }).catch(() => {});
   return { me: await loadMe(user.id) };
 });
 

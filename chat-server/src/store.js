@@ -145,8 +145,33 @@ function summariseReactions(rows, viewerId) {
 const VISIBLE_REACTION = `NOT (r."userId" = ANY($2::text[]))
   AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = r."userId" AND b."blockedId" = $3)`;
 
+// Read receipts. A member's read counts only while they have receipts on,
+// and only from the club-wide launch time (the parameter `from`, an ISO
+// string) or when they last switched receipts on, whichever is later. With
+// no launch time set, nothing counts. u is the reader; readAt their read.
+function countedRead(from, readAt = 'm."lastReadAt"') {
+  const launch = `COALESCE(${from}::timestamptz AT TIME ZONE 'UTC', 'infinity'::timestamp)`;
+  return `(u."readReceipts" AND ${readAt} >= GREATEST(${launch}, COALESCE(u."readReceiptsOnAt", ${launch})))`;
+}
+
+// Could member u read chat r? The same rule as getAccess: a DM's or group's
+// members, everyone going to an event (while its chat is on) plus the site's
+// admins, every member for the community chat.
+const CAN_READ = `CASE r."kind"
+    WHEN 'EVENT' THEN u."role" = 'ADMIN' OR EXISTS (
+      SELECT 1 FROM "EventSignup" s JOIN "Event" e ON e."id" = s."eventId"
+       WHERE s."eventId" = r."eventId" AND s."userId" = u."id" AND s."status" = 'CONFIRMED' AND e."chatEnabled")
+    WHEN 'COMMUNITY' THEN NOT u."isPlaceholder"
+    ELSE EXISTS (SELECT 1 FROM "ChatRoomMember" cm WHERE cm."roomId" = r."id" AND cm."userId" = u."id")
+  END`;
+
+const PERSON_COLUMNS = `u."id", u."firstName", u."lastName", u."preferredName", u."shareFirstName", u."name", u."instagramHandle", u."avatarUrl"`;
+
+const RECEIPTS_FROM_TTL_MS = 60_000;
+
 export function createStore(pool) {
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null;
+  let receiptsFrom = null; // { at, promise }: the launch time, cached a minute
 
   return {
     async getSessionVersion() {
@@ -157,7 +182,8 @@ export function createStore(pool) {
     async getUser(userId) {
       return one(
         `SELECT "id", "role", "chatBannedAt", "isPlaceholder", "firstName", "lastName", "preferredName",
-                "shareFirstName", "name", "instagramHandle", "sessionVersion"
+                "shareFirstName", "name", "instagramHandle", "sessionVersion",
+                "readReceipts", "readReceiptsOnAt", "readReceiptsNoteSeenAt"
            FROM "User" WHERE "id" = $1`,
         [userId]
       );
@@ -608,12 +634,101 @@ export function createStore(pool) {
       return new Set(rows.map((r) => r.blockedId));
     },
 
+    // Resolves { at, counted }: the new read position (ISO) and whether it
+    // counts for read receipts (see countedRead).
     async markRead(roomId, userId) {
-      await pool.query(
-        `INSERT INTO "ChatRoomMember" ("roomId", "userId", "lastReadAt") VALUES ($1, $2, now())
-         ON CONFLICT ("roomId", "userId") DO UPDATE SET "lastReadAt" = now()`,
-        [roomId, userId]
+      const from = await this.readReceiptsFrom();
+      const row = await one(
+        `WITH m AS (
+           INSERT INTO "ChatRoomMember" ("roomId", "userId", "lastReadAt") VALUES ($1, $2, now())
+           ON CONFLICT ("roomId", "userId") DO UPDATE SET "lastReadAt" = now()
+           RETURNING "userId", "lastReadAt"
+         )
+         SELECT m."lastReadAt" AS "at", ${countedRead('$3')} AS "counted" FROM m JOIN "User" u ON u."id" = m."userId"`,
+        [roomId, userId, from]
       );
+      return { at: new Date(row.at).toISOString(), counted: Boolean(row.counted) };
+    },
+
+    // When read receipts launched for the club (GlobalSetting readReceiptsFrom,
+    // an ISO string), or null if it isn't set. Read once a minute at most.
+    readReceiptsFrom() {
+      if (!receiptsFrom || Date.now() - receiptsFrom.at >= RECEIPTS_FROM_TTL_MS) {
+        const entry = {
+          at: Date.now(),
+          promise: one(`SELECT "value" FROM "GlobalSetting" WHERE "key" = 'readReceiptsFrom'`).then((row) =>
+            row?.value && !Number.isNaN(Date.parse(row.value)) ? row.value : null
+          )
+        };
+        entry.promise.catch(() => receiptsFrom === entry && (receiptsFrom = null));
+        receiptsFrom = entry;
+      }
+      return receiptsFrom.promise;
+    },
+
+    // Where everyone else in a chat has read up to, as this viewer may see it:
+    // only reads that count (see countedRead), only people who can still read
+    // the chat, nobody blocked either way, newest first. Nothing at all for a
+    // viewer with receipts off.
+    async readStates(roomId, viewer) {
+      if (viewer.readReceipts === false) return [];
+      const from = await this.readReceiptsFrom();
+      const { rows } = await pool.query(
+        `SELECT ${PERSON_COLUMNS}, m."lastReadAt" AS "at"
+           FROM "ChatRoomMember" m
+           JOIN "ChatRoom" r ON r."id" = m."roomId"
+           JOIN "User" u ON u."id" = m."userId"
+          WHERE m."roomId" = $1 AND m."userId" <> $2 AND m."lastReadAt" IS NOT NULL
+            AND ${countedRead('$3')}
+            AND ${CAN_READ}
+            AND NOT (m."userId" = ANY($4::text[]))
+            AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = m."userId" AND b."blockedId" = $2)
+          ORDER BY m."lastReadAt" DESC, u."id"`,
+        [roomId, viewer.id, from, [...viewer.blocked]]
+      );
+      return rows.map((u) => ({ userId: u.id, name: displayName(u), photoUrl: u.avatarUrl || null, at: new Date(u.at).toISOString() }));
+    },
+
+    // One member's read position in each of these chats, as others see it:
+    // at is null when it doesn't count (receipts off, or not read since they
+    // switched them on) or they can no longer read the chat.
+    async memberReadStates(userId, roomIds) {
+      if (!roomIds.length) return [];
+      const from = await this.readReceiptsFrom();
+      const { rows } = await pool.query(
+        `SELECT m."roomId", CASE WHEN ${countedRead('$3')} AND ${CAN_READ} THEN m."lastReadAt" END AS "at"
+           FROM "ChatRoomMember" m
+           JOIN "ChatRoom" r ON r."id" = m."roomId"
+           JOIN "User" u ON u."id" = m."userId"
+          WHERE m."userId" = $1 AND m."roomId" = ANY($2::text[]) AND m."lastReadAt" IS NOT NULL`,
+        [userId, roomIds, from]
+      );
+      return rows.map((r) => ({ roomId: r.roomId, at: r.at ? new Date(r.at).toISOString() : null }));
+    },
+
+    // How many people could read the chat, the sender aside: 1 in a DM, the
+    // other members of a group, or everyone else who can read an event chat.
+    // null for the community chat (not shown).
+    async receiptAudience(access) {
+      const { kind, id } = access.room;
+      if (kind === 'COMMUNITY') return null;
+      if (kind === 'DIRECT') return 1;
+      const row = await one(`SELECT count(*)::int AS "n" FROM "User" u JOIN "ChatRoom" r ON r."id" = $1 WHERE ${CAN_READ}`, [id]);
+      return Math.max(0, row.n - 1);
+    },
+
+    // Who could read the chat but isn't in excludeIds (the sender and those
+    // who've read), leaving out anyone blocked either way with the viewer.
+    async notYetRead(roomId, viewer, excludeIds) {
+      const { rows } = await pool.query(
+        `SELECT ${PERSON_COLUMNS} FROM "User" u JOIN "ChatRoom" r ON r."id" = $1
+          WHERE ${CAN_READ}
+            AND NOT (u."id" = ANY($2::text[]))
+            AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = u."id" AND b."blockedId" = $3)
+          ORDER BY u."firstName", u."id"`,
+        [roomId, [...excludeIds, ...viewer.blocked], viewer.id]
+      );
+      return rows.map((u) => ({ user: { id: u.id, name: displayName(u), photoUrl: u.avatarUrl || null } }));
     },
 
     async setMuted(roomId, userId, muted) {

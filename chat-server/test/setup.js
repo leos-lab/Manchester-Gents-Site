@@ -24,7 +24,8 @@ export async function sql(q) {
 
 export function seed() {
   return sql(`TRUNCATE "User", "Event", "GlobalSetting", "ChatRoom", "LinkPreview", "WebPushSubscription" CASCADE;
-    INSERT INTO "GlobalSetting" ("key","value","updatedAt") VALUES ('sessionVersion','7',now());
+    INSERT INTO "GlobalSetting" ("key","value","updatedAt") VALUES ('sessionVersion','7',now()),
+      ('readReceiptsFrom','2026-12-01T00:00:00Z',now());
     INSERT INTO "User" ("id","email","passwordHash","instagramHandle","firstName","lastName","shareFirstName","role","updatedAt") VALUES
       ('admin','a@x','x','manchester.gents','Leo','L',true,'ADMIN',now()),
       ('alex','b@x','x','alex','Alex','Smith',false,'MEMBER',now()),
