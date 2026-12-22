@@ -43,6 +43,7 @@ import {
   rejoin as rejoinWindow
 } from '../lib/chatWindow';
 import { jumpDone, pendingJump } from '../lib/chatJump';
+import { chatRows } from '../lib/chatRows';
 import { latestOwnMessage, receiptLine, receiptsApply } from '../lib/receipts';
 import { nextReaction, reactionError } from '../lib/reactions';
 import {
@@ -72,8 +73,6 @@ import { nightForRoom } from '../lib/chatNights';
 import { isTonight } from '../lib/nights';
 import { nightSentence } from '../lib/tonight';
 import { openDirections, useTabHref } from '../lib/useNightActions';
-
-const GROUP_GAP_MS = 5 * 60 * 1000;
 
 // A message's first words, for picking it from a menu.
 const snippet = (m) => {
@@ -1125,29 +1124,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     []
   );
 
-  // Newest first for the inverted list, with day dividers and sender grouping:
-  // the name above a run of messages from one member, the time once under
-  // its last one. Deleted messages just disappear.
-  const rows = useMemo(() => {
-    const shown = messages.filter((m) => !m.deleted);
-    const together = (a, b) =>
-      Boolean(a && b) &&
-      a.sender?.id === b.sender?.id &&
-      a.kind !== 'ANNOUNCEMENT' &&
-      b.kind !== 'ANNOUNCEMENT' &&
-      dayDivider(a.createdAt) === dayDivider(b.createdAt) &&
-      Math.abs(new Date(b.createdAt) - new Date(a.createdAt)) <= GROUP_GAP_MS;
-    const out = [];
-    for (let i = shown.length - 1; i >= 0; i -= 1) {
-      const m = shown[i];
-      const prev = shown[i - 1];
-      const next = shown[i + 1];
-      out.push({ type: 'message', key: m.id, message: m, showSender: !together(prev, m), showTime: !together(m, next) });
-      const day = dayDivider(m.createdAt);
-      if (!prev || dayDivider(prev.createdAt) !== day) out.push({ type: 'day', key: `day-${m.id}`, label: day });
-    }
-    return out;
-  }, [messages]);
+  // Newest first for the inverted list (src/lib/chatRows.js).
+  const rows = useMemo(() => chatRows(messages), [messages]);
 
   // A jump, once its message is among the rows: scrolled to the middle and
   // washed gold. A deleted original has no row (deleted messages aren't
