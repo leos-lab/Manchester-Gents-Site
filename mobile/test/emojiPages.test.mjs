@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Module, { createRequire } from 'node:module';
-import { WHOLE_CATEGORY } from '../src/lib/emojiPages.js';
+import { nothingFound, WHOLE_CATEGORY } from '../src/lib/emojiPages.js';
 
 const require = createRequire(import.meta.url);
 let window = { width: 0, height: 0 };
@@ -50,4 +50,14 @@ test('every category, and any search, is whole on every window', () => {
   for (const [name, [width, height]] of Object.entries(windows)) {
     assert.ok(firstPart(width, height, { defaultHeight: WHOLE_CATEGORY }) >= all, name);
   }
+});
+
+test('"No emojis found" is only on the search page', () => {
+  const pages = (found) => [{ title: 'smileys_emotion', data: [1] }, { title: 'search', data: found }];
+  assert.equal(nothingFound({ phrase: 'qqzz', pages: pages([]), open: 1 }), true);
+  // Another category opened, the words still in the field.
+  assert.equal(nothingFound({ phrase: 'qqzz', pages: pages([]), open: 0 }), false);
+  assert.equal(nothingFound({ phrase: 'sun', pages: pages([1]), open: 1 }), false);
+  assert.equal(nothingFound({ phrase: 'q', pages: pages([]), open: 1 }), false);
+  assert.equal(nothingFound({ phrase: 'qqzz', pages: [], open: 3 }), false);
 });

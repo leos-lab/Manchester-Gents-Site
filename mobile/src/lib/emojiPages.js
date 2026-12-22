@@ -10,3 +10,12 @@
 // follow. The list still draws only a few rows first and the others after, so
 // it isn't all drawn at once.
 export const WHOLE_CATEGORY = '100000%';
+
+// Whether to say a search found nothing. Going to another category leaves the
+// words in the search field, so it's also a matter of being on the search's
+// own page. The library searches from the second letter.
+//   pages  the library's `renderList`; open  its `activeCategoryIndex`
+export function nothingFound({ phrase, pages, open }) {
+  const page = pages[open];
+  return phrase.length >= 2 && page?.title === 'search' && page.data.length === 0;
+}

@@ -10,7 +10,7 @@ import { Alert } from '../src/lib/alert';
 import { useChat } from '../src/context/ChatContext';
 import { KeyboardRoom } from '../src/components/KeyboardRoom';
 import { SheetCancel } from '../src/components/SheetCancel';
-import { WHOLE_CATEGORY } from '../src/lib/emojiPages';
+import { nothingFound, WHOLE_CATEGORY } from '../src/lib/emojiPages';
 import { useSheetGutter } from '../src/lib/layout';
 import { nextReaction, parseRecent, pushRecent, reactionError, RECENT_KEY } from '../src/lib/reactions';
 import { colors, radius, space, type } from '../src/theme';
@@ -69,9 +69,8 @@ const STYLES = {
 // then, but it draws `customButtons` beside its search field, inside its own
 // context: this sits there, takes no room, and shows below the field.
 function NoMatches() {
-  const { searchPhrase, renderList } = useContext(KeyboardContext);
-  // It searches from the second letter.
-  if (searchPhrase.length < 2 || renderList.find((c) => c.title === 'search')?.data.length !== 0) return null;
+  const { searchPhrase, renderList, activeCategoryIndex } = useContext(KeyboardContext);
+  if (!nothingFound({ phrase: searchPhrase, pages: renderList, open: activeCategoryIndex })) return null;
   return (
     <View style={styles.noMatches} pointerEvents="none">
       <Text style={styles.noMatchesText} accessibilityLiveRegion="polite">
