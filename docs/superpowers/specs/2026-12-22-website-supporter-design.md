@@ -1,5 +1,7 @@
 # Website supporter subscription: design (2026-12-22)
 
+**Changed 2026-12-22, approved by Leo:** people pay in a window over our page, not on Stripe's page. The look is in `documentation/mockups/support-window.html`.
+
 **Status: approved by Leo, 2026-12-22. Nothing is built yet.** Build plan: `docs/superpowers/plans/2026-12-22-website-supporter.md`. Choices Leo hasn't settled were made here by Claude and are marked *(call)*.
 
 ## Why
@@ -34,7 +36,7 @@ PinstripeHQ Ltd owns and runs the Manchester Gents website and app, and is in th
 
 | | How it works | Leo keeps, a year each | Trade-off |
 |---|---|---|---|
-| **A. Stripe, paying out to Starling** (chosen, *call*) | Member pays on Stripe's page; the badge turns on and off by itself | £56.16 | A Stripe account to set up, and something to build |
+| **A. Stripe, paying out to Starling** (chosen, *call*) | Member pays in Stripe's form, in a window over our page; the badge turns on and off by itself | £56.16 | A Stripe account to set up, and something to build |
 | B. Standing order to Starling | Member sets up £4.99 a month in their own bank app | £59.88 | Free, but someone has to match payments to members and change badges by hand. Nothing tells us when one stops |
 | C. Starling's Settle Up for business | A payment link, 1.6% each time | £58.92 | One payment per link: its terms describe no repeat payments, so members would have to pay again each month |
 | D. GoCardless Direct Debit | Member gives bank details on GoCardless's page | £56.28 | About the same money as Stripe, takes days to clear, and has no Apple Pay or Google Pay |
@@ -47,7 +49,7 @@ A wins because the badge has to follow the payments without anyone looking after
 - **Apple 3.1.3(b):** something bought on the website may only be used in the app if it's also sold in the app. So the badge stays out of the app.
 - **Google Play** counts badges as digital content.
 - PinstripeHQ is a company, not a charity: it can look like a fundraiser, but never say "donate", "donation" or "charity appeal".
-- Card details never touch our site: Stripe's hosted pages only.
+- Card details never touch our server: the card form is Stripe's own, shown in a frame.
 - UK rules on subscriptions are due to tighten in 2027 (renewal reminders, cooling-off, easy ways to cancel). Leo checks them before the mock-ups, since they could change the page's wording or add a step.
 
 ## What members see
@@ -67,7 +69,7 @@ A wins because the badge has to follow the payments without anyone looking after
 - **After £47 it carries on without a new target:** the bar shows running costs in gold and the rest in a softer gold: "That covers the £47 a month it costs to run. The other £11 goes on extras for the club."
 - **The look** *(call)*: the evening lights from the night covers (`components/night/bokeh.module.css`, `.c3`) behind the headline, with the club logo large beside it (above it on a phone). When someone becomes a supporter, the crown from the badge settles onto the logo once; after that it just sits there. No movement if their device asks for less. The thank-you wall has its own darker band, and each cost has a thin gold line showing its size.
 - **The amount:** the page shows only the £4.99 button (Leo). A small link under it, "Or choose another amount", opens the choice *(call on the figures)*: "Choose what feels right. Any amount makes a difference." £3, £4.99 (already chosen), £10 or Other, from £2 to £100 in pounds and pence. Under £2, fees take too much; £100 catches typing mistakes. Nobody sees what anyone else gives, and the badge is the same for every amount.
-- **The button** names the amount, "Chip in £4.99 a month", with "Stop whenever you like. No hard feelings." Beside it: renewal, the 14-day refund and who gets the money. The final "Subscribe" button is on Stripe's page.
+- **The button** names the amount, "Chip in £4.99 a month", with "Stop whenever you like. No hard feelings." Beside it: renewal, the 14-day refund and who gets the money. The final "Subscribe" button is in Stripe's form.
 - **Thank you** (Leo, 2026-12-22): a wall of supporters' portraits and names with the badge, like the members page, each linking to their profile. In alphabetical order, so nobody ranks above anyone *(call)*. Someone who hides their badge isn't named: the line above says "That includes one supporter who'd rather not be named" *(call)*. With no supporters yet, the section is hidden. The page says before paying that names are shown and can be turned off.
 - **Where it goes:** the running costs, then anything above that back into Manchester Gents (Leo): "things like club merch and extras for our nights", with a "Tell us" link to hello@manchestergents.com for ideas *(call)*. The Lodge already covers music and the venue. The page never talks about "paying back" anything (Leo). Last, the badge.
 - **What it costs to run**, a month, rounded: hosting, photos and email £11; company and data protection fees £8; App Store membership £7; web addresses £4; admin and set-up £17; about £47 in all, with the date it was worked out. The admin line says what it is, "Registering the company and the first app store fees, for the first year only", because the page is meant to be open *(call)*. **It comes off by itself 12 months after the page opens**, or sooner if Leo sees that £198 has been recovered and brings its end date forward: the total drops to £30, and "in the first year" goes from the wording.
@@ -83,8 +85,8 @@ How the count works *(call)*:
 - **The costs are one list in one file,** in pounds a year with the date they were worked out. The table, its gold lines, the £47, the £30 and the sentence about them all come from that list, so a cost is changed in one place. The admin line has an end date and drops out by itself.
 
 - Signed-out visitors go to sign in and come back; members who haven't confirmed their email go to that step first, as on other member pages. **Someone who's already a supporter always gets in**, so changing their email address never stops them cancelling *(call)*.
-- The button opens Stripe's page (card, Apple Pay or Google Pay). Backing out returns to this page with nothing changed.
-- **After paying:** back on this page, "Thank you. You're a supporter." If Stripe's confirmation hasn't arrived, the page asks Stripe directly instead of making them wait *(call)*.
+- The button opens a window over the page: our heading with the amount, and Stripe's form (card, Apple Pay or Google Pay) in the club's colours. On a phone it fills the screen. Closing it changes nothing. If the form doesn't load, the window says so, says they haven't been charged, and offers "Try again".
+- **After paying:** the window closes, and the page says "Thank you. You're a supporter." If Stripe's confirmation hasn't arrived, the page asks Stripe directly instead of making them wait *(call)*.
 
 ### Once they're a supporter
 
@@ -131,10 +133,11 @@ How to build it is yours, within these facts about the code:
 - **Keep the badge out of the app:** `toPublicMember()` and `PUBLIC_MEMBER_SELECT` (`lib/publicProfile.js`) feed both the website and `/api/v1`. Don't add it there. Load it in `app/members/page.js` and `app/members/[id]/page.js`, and add a test that no `/api/v1` reply mentions it.
 - **Amounts:** Stripe's "customer chooses price" works for one-off payments only, so the page asks for the amount. The server checks it (£2 to £100, whole pence) and passes it to Checkout as an inline monthly price (`price_data` with `recurring`) on one fixed product. Stripe's portal can't offer a free choice, so "Change amount" goes through our API: update the subscription item with a new inline price and no proration. Never trust an amount from the browser, or store one Stripe hasn't confirmed.
 - **Page security:** the CSP has `form-action 'self'`, so a form that redirects to Stripe is blocked. Have the button ask our API for the address, then go to it. No CSP change is needed.
-- **Unconfirmed email:** existing supporters need letting through in three places: the page's own check, `isOpenBeforeEmailCheck` (`lib/emailCheck.js`, used by `EmailCheckGate`), and the call that opens Stripe's page. Signing up still needs a confirmed email.
+- **Unconfirmed email:** existing supporters need letting through in three places: the page's own check, `isOpenBeforeEmailCheck` (`lib/emailCheck.js`, used by `EmailCheckGate`), and the call that opens Stripe's cancel page. Signing up still needs a confirmed email.
 - **Stripe's messages:** the "coming soon" gate in `middleware.js` answers 503 to unknown callers, so let the webhook path through. While `MAINTENANCE_MODE` is on it may fail: Stripe retries for up to three days. Read the raw body for the signature, with the async check that works on Workers.
 - **Deletion:** `DELETE` in `app/api/v1/me/route.js` (website and app) and in `app/api/admin/members/[userId]/route.js`. End the subscription first: before the photos go in the member's own route, and before the member is deleted in the admin one. Also cover making a member a placeholder.
-- **Settings, per stage:** Stripe secret key and webhook secret as Worker secrets, the product id as a var. Copies in 1Password.
+- **Paying in a window:** Stripe's embedded Checkout (`ui_mode: 'embedded_page'`) in our own `<dialog>`. Stripe's script loads only when the window opens. The security headers in `lib/securityHeaders.cjs` must let Stripe's script, frames and Apple Pay through. Apple Pay and Google Pay need each web address registered with Stripe.
+- **Settings, per stage:** Stripe secret key and webhook secret as Worker secrets, the product id and publishable key as vars. Copies in 1Password.
 - **Dev and UAT share one Stripe test account,** so each gets messages about the other's members. Every customer and subscription is marked with its copy of the site, and messages about another copy are ignored.
 - **Copied databases:** if live data is ever copied to dev or UAT, empty the `Supporter` table there. Live Stripe ids mean nothing in test mode.
 - **Privacy policy** (`lib/consentContent.js`, also shown in the app): add Stripe to "Who helps us run things", and payment records, kept six years for tax, to "How long we keep it". State it as a fact, with no invitation to pay and no link.

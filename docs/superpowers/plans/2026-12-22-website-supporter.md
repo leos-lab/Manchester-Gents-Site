@@ -4,11 +4,11 @@
 
 **Goal:** Members can chip in monthly on the website (£4.99 or their own amount), get a badge there, and change or stop it themselves.
 
-**Architecture:** Stripe holds the subscriptions and takes the cards on its own pages. The site keeps one `Supporter` row per member, always rewritten from what Stripe says now, never from what a message or browser claims. Everything lives in `lib/support/`, `app/api/support/`, `components/support/` and `app/support-the-club/`, with small hooks in the member, profile, menu and deletion code.
+**Architecture:** Stripe holds the subscriptions and takes the cards in its own form, in a window over our page (changed 2026-12-22, approved by Leo). The site keeps one `Supporter` row per member, always rewritten from what Stripe says now, never from what a message or browser claims. Everything lives in `lib/support/`, `app/api/support/`, `components/support/` and `app/support-the-club/`, with small hooks in the member, profile, menu and deletion code.
 
 **Tech Stack:** Next.js 15 App Router on Cloudflare Workers (OpenNext), React 19, Prisma 6 / Postgres, `stripe` 23.x (API `2026-12-16.endive`), `node:test`.
 
-**Spec:** `docs/superpowers/specs/2026-12-22-website-supporter-design.md`, with the approved page in `documentation/mockups/support-the-club.html`. Read both before any task. For wording and layout, the mock-up wins.
+**Spec:** `docs/superpowers/specs/2026-12-22-website-supporter-design.md`, with the approved page in `documentation/mockups/support-the-club.html` and the approved payment window in `documentation/mockups/support-window.html`. Read both before any task. For wording and layout, the mock-up wins.
 
 ## Global Constraints
 
@@ -175,7 +175,7 @@ test('badges: only shown, live supporters; nobody at all when support is off', a
 
 ### Task 3: Talking to Stripe
 
-**Files:** Create `lib/support/stripe.js`, `lib/support/service.js`. Modify `package.json` (`npm install stripe@^23.4.0`), `test/helpers/site.mjs`. Test: `test/supportService.test.mjs`.
+**Files:** Create `lib/support/stripe.js`, `lib/support/service.js`. Modify `package.json` (`stripe` at exactly `23.4.0`), `test/helpers/site.mjs`. Test: `test/supportService.test.mjs`.
 
 **Interfaces — Consumes:** Tasks 1 and 2. **Produces:**
 - `stripe.js`: `getStripe()` (`new Stripe(key, { httpClient: Stripe.createFetchHttpClient(), maxNetworkRetries: 2, timeout: 10000 })`, made per call); `readEvent(rawBody, signature): Promise<event>` (`constructEventAsync` with `Stripe.createSubtleCryptoProvider()`, which Workers needs)
@@ -233,16 +233,28 @@ stripe.checkout.sessions.create({
 
 ### Task 4: The site's calls and Stripe's messages
 
-**Files:** Create `app/api/support/route.js`, `app/api/support/portal/route.js`, `app/api/support/webhook/route.js`. Modify `lib/support/service.js`, `middleware.js` (the `isComingSoonPublicPath` list). Test: `test/supportApi.test.mjs`, `test/middleware.test.mjs`.
+**Files:** Create `app/api/support/route.js`, `app/api/support/portal/route.js`, `app/api/support/webhook/route.js`. Modify `lib/support/service.js`, `lib/support/config.js`, `middleware.js` (the `isComingSoonPublicPath` list). Test: `test/supportApi.test.mjs`, `test/supportService.test.mjs`, `test/supportRules.test.mjs`, `test/middleware.test.mjs`.
 
 **Interfaces — Consumes:** Task 3. **Produces:**
-- `POST /api/support` `{ amountPence }` → `{ url }`; needs a confirmed email
+- `startSupport` now returns `{ clientSecret }`, for Stripe's form in our window (Task 3 built it returning `{ url }`)
+- `publishableKey(): string` in `config.js`
+- `POST /api/support` `{ amountPence }` → `{ clientSecret }`; needs a confirmed email
 - `PATCH /api/support` `{ amountPence }` or `{ shown }` → `{ support: supportView }`
 - `POST /api/support/portal` → `{ url }`
 - `POST /api/support/webhook` → 200, 400 (bad signature), 404 (support off) or 500 (so Stripe tries again)
 - `handleEvent(event): Promise<'synced' | 'ended' | 'ignored'>` in `service.js`
 
-- [ ] **Step 1: Write the failing tests**
+- [ ] **Step 1: Move `startSupport` to the window,** tests first. In the Checkout call, `success_url` and `cancel_url` go (Stripe refuses both here), and these come in:
+
+```js
+  ui_mode: 'embedded_page',
+  redirect_on_completion: 'if_required', // a card stays in the window; a bank page comes back here
+  return_url: `${siteOrigin()}/support-the-club?thanks=1`,
+  branding_settings: { display_name: 'Manchester Gents', background_color: '#f7f4ed', button_color: '#ffd460', font_family: 'inter', border_style: 'pill' },
+```
+
+  Support needs a fourth setting, `STRIPE_PUBLISHABLE_KEY`: off without it, and off unless it's `pk_live_` on production and `pk_test_` elsewhere, like the secret key.
+- [ ] **Step 2: Write the failing tests for the calls**
   - `signed out: 401; signed in through the app: 404; support off: 404` (all three browser calls)
   - `an unconfirmed email can’t join, but a supporter with one can still change, hide and manage` (403 `email_unverified`, then 200s)
   - `bad amounts: 400 with words` for `199`, `10001`, `499.5`, `"499"`: `Enter an amount from £2 to £100, like 6 or 7.50.`
@@ -251,11 +263,12 @@ stripe.checkout.sessions.create({
   - `the same message twice, or an old one after a new one: the row ends up as Stripe says now`
   - `another copy’s member: ignored` (no row, `metadata.stage: 'uat'` on dev → `'ignored'`, `cancel` not called)
   - `our member, but their account is gone: cancelled at once and logged` (no row, our stage, live → `'ended'`)
+  - `our member, still here, but the message’s customer isn’t the one on their row: nothing live on their row → take this customer and sync; theirs is live too → leave both, log for Leo` (never cancelled)
   - `middleware: Stripe’s messages get through “coming soon”; other support calls don’t`
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Wrap the browser calls in `v1()` and refuse `user.via !== 'web'`. Limit `POST /api/support` with `isRateLimited(request, 'RL_UPLOAD', 'support:' + user.id, { perIp: false })`. The webhook isn't wrapped: it reads `await request.text()` and acts on `checkout.session.completed` and `customer.subscription.created`, `.updated` and `.deleted`. It finds the row by the event's `customer` and calls `syncMember`; the event's own details are used only when there's no row, and then only from a `customer.subscription.*` event, whose metadata says whose it is. A Checkout message with no row is ignored. Middleware gets exactly `pathname === '/api/support/webhook'`.
-- [ ] **Step 4: Run** the tests, then `npm run test:unit`. Expected: PASS.
-- [ ] **Step 5: Commit** `Supporters: the page's calls and Stripe's messages`
+- [ ] **Step 3: Run them.** Expected: FAIL.
+- [ ] **Step 4: Implement.** Wrap the browser calls in `v1()` and refuse `user.via !== 'web'`. Limit `POST /api/support` with `isRateLimited(request, 'RL_UPLOAD', 'support:' + user.id, { perIp: false })`. The webhook isn't wrapped: it reads `await request.text()` and acts on `checkout.session.completed` and `customer.subscription.created`, `.updated` and `.deleted`. It finds the row by the event's `customer` and calls `syncMember`; the event's own details are used only when there's no row, and then only from a `customer.subscription.*` event, whose metadata says whose it is. A Checkout message with no row is ignored. Middleware gets exactly `pathname === '/api/support/webhook'`.
+- [ ] **Step 5: Run** the tests, then `npm run test:unit`. Expected: PASS.
+- [ ] **Step 6: Commit** `Supporters: the page's calls and Stripe's messages`
 
 ---
 
@@ -299,11 +312,12 @@ stripe.checkout.sessions.create({
 
 ### Task 7: The support page
 
-**Files:** Create `app/support-the-club/page.js`, `page.module.css`, `components/support/AmountPicker.js`, `SupportOffer.js`, `SupporterPanel.js`, `SupportEmblem.js` and one `support.module.css` for them. Modify `lib/emailCheck.js` (`OPEN_PATH`). Test: `test/supportPage.test.mjs`.
+**Files:** Create `app/support-the-club/page.js`, `page.module.css`, `components/support/AmountPicker.js`, `SupportOffer.js`, `PayWindow.js`, `SupporterPanel.js`, `SupportEmblem.js` and one `support.module.css` for them. Modify `lib/emailCheck.js` (`OPEN_PATH`), `lib/securityHeaders.cjs`, `public/_headers`, `middleware.js`. Test: `test/supportPage.test.mjs`, `test/securityHeaders.test.mjs`.
 
 **Interfaces — Consumes:** `supportBoard`, `getSupport`, `syncMember`, Task 4's calls, `<SupporterBadge>`. **Produces:**
 - `<AmountPicker start={pence} onChange={(pence | null) => void} error={string} />`
-- `<SupportOffer />`
+- `<SupportOffer publishableKey={string} />`
+- `<PayWindow amountPence publishableKey onClose />`
 - `<SupporterPanel support={supportView} name avatarUrl />`, used again in Task 8
 
 - [ ] **Step 1: Write the failing tests** (render the page as `test/unconfirmedPages.test.mjs` does)
@@ -315,11 +329,14 @@ stripe.checkout.sessions.create({
   - `?thanks=1 and ?back=1 ask Stripe first; ?thanks=1 with nothing paid yet says “We haven’t heard from Stripe yet. If you’ve just paid, refresh this page in a minute.”; Stripe down still shows the page`
   - `one supporter: “1 member supports the club”, no bar, no total; none: “Supporting the club”, no thank-you section`
   - `no amount but your own is anywhere in what’s sent to the browser`
+  - `the security headers let Stripe’s form through only when support is on, and Apple Pay on our own pages; everything else in them is unchanged`
 - [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Build it from the mock-up:** copy, order, sizes and phone layout as they are, minus the "Mock-up, show" bar, with sample names replaced by the real board. Decisions the mock-up can't show:
+- [ ] **Step 3: Build it from the mock-up:** copy, order, sizes and phone layout as they are, minus the "Mock-up, show" bar. The window, and the page's changed small print ("Stripe takes the payment, and we never see your card details."), come from `support-window.html`. Replace sample names with the real board. Decisions the mock-up can't show:
   - Lights: `bokeh.c3` with `--night-bokeh: 1.35px` (0.8px on a phone), not a copy of the gradients. Emblem paths from `public/images/Logo.svg`, crown from the badge.
   - The page passes `<SupportOffer>` nothing about other members. The wall uses `<Avatar shape="portrait">`, each linking to `/members/<id>`.
-  - Buttons call the API, then `window.location.assign(url)`. While waiting they're disabled and say "Opening Stripe…". A 409 `already_supporter` reloads the page. Coming back with the browser's Back button must enable them again (`pageshow`).
+  - **The window.** A `<dialog>` with our heading, close button, loading and "didn't load" states; Stripe's form goes in the cream part, which the mock-up only sketches. Load `https://js.stripe.com/endive/stripe.js` when the window first opens, never before (it sets cookies), and never bundle it. Then `stripe.createEmbeddedCheckoutPage({ fetchClientSecret, onComplete })`, `mount()`, and `destroy()` before closing or trying again. `onComplete` goes to `/support-the-club?thanks=1`, the same way back as from a bank's page. A 409 `already_supporter` reloads the page. If the script, our call or the form takes over 20 seconds or fails, show "didn't load". Each opening asks for a new Checkout with the chosen amount.
+  - **Security headers.** When `STRIPE_PUBLISHABLE_KEY` is set, on every page (someone may arrive by a link inside the site, which keeps the first page's rules): `script-src` and `frame-src` gain `https://js.stripe.com https://*.js.stripe.com`, `frame-src` also `https://hooks.stripe.com https://checkout.stripe.com`, `connect-src` `https://api.stripe.com https://checkout.stripe.com`, `img-src` `https://*.stripe.com`. `payment=()` becomes `payment=(self "https://js.stripe.com" "https://checkout.stripe.com")` everywhere, `public/_headers` included.
+  - "Manage or cancel", "Change your mind" and "Update your card" open Stripe's page with `window.location.assign(url)`: disabled and "Opening Stripe…" while waiting, and enabled again if they come back with the Back button (`pageshow`).
   - The crown drops only with `?thanks=1` and a live subscription; then `history.replaceState` removes the query, so a refresh doesn't replay it. Reduced motion: no movement.
   - Dates are London time. `metadata.title`: `Support the club | Manchester Gents`. Don't add it to the sitemap or footer.
   - `OPEN_PATH` gains `support-the-club`; the page does its own check, as above.
@@ -351,8 +368,8 @@ stripe.checkout.sessions.create({
 **Files:** Modify `lib/consentContent.js`, `.env.example`, `wrangler.jsonc` (comment and vars), `scripts/cf.sh` only if needed, `documentation/ENVIRONMENTS.md`, `documentation/data-model.md`. Test: `test/supportPolicy.test.mjs`.
 
 - [ ] **Step 1: Write the failing test:** the policy names Stripe and "six years", and neither those lines nor anything else in the policy says "chip in", "subscribe" or "support the club".
-- [ ] **Step 2: Implement.** "Who helps us run things" gains `'Stripe (card payments made on the website; it holds the card details, we never see them; Ireland and USA)'`; check the countries against Stripe's own privacy terms first. "How long we keep it" gains `['Records of payments made on the website', 'Six years, for tax. Card details are never stored by us.']`. Update both dates. Leo checks this wording.
-- [ ] **Step 3: Document** `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (Worker secrets) and `STRIPE_PRODUCT_ID` (a var), that support is off without all three, that test keys work only on dev and UAT and live keys only on production, and that `Supporter` must be emptied in any copy of live data.
+- [ ] **Step 2: Implement.** "Who helps us run things" gains `'Stripe (card payments made on the website; it holds the card details, we never see them; Ireland and USA)'`; check the countries against Stripe's own privacy terms first. "How long we keep it" gains `['Records of payments made on the website', 'Six years, for tax. Card details are never stored by us.']`. The cookies section gains one sentence: the payment window on the website uses Stripe's own cookies, to prevent fraud. Update both dates. Leo checks this wording.
+- [ ] **Step 3: Document** `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (Worker secrets) and `STRIPE_PRODUCT_ID` and `STRIPE_PUBLISHABLE_KEY` (vars), that support is off without all four, that test keys work only on dev and UAT and live keys only on production, and that `Supporter` must be emptied in any copy of live data.
 - [ ] **Step 4: Run** `npm run test:unit`. Expected: PASS.
 - [ ] **Step 5: Commit** `Supporters: privacy policy and settings`
 
@@ -363,6 +380,7 @@ stripe.checkout.sessions.create({
 **Files:** Create `e2e/support.e2e.test.mjs`. Modify `e2e/lib.mjs` (move `webSignIn` here from `hardening.e2e.test.mjs`), `e2e/README.md`.
 
 - [ ] **Step 1 (Leo): Stripe's test mode.** Open the account, then in test mode: a product "Supporting Manchester Gents"; the customer portal saved with cancelling at the end of the period on, reasons and coupons off, switching plans off; "limit customers to one subscription" sending people to `https://dev.manchestergents.com/support-the-club`; failed payments end the subscription after the last retry; statement name `PINSTRIPEHQ`; email receipts on. Test keys into 1Password.
+  - Done by the set-up chat, 2026-12-22: product `prod_VrEK3IVtvB0UnD`, the portal (it's the default, no id needed), and the secret key (1Password, Homelab API Keys, "Stripe Sandbox API Key"). Still Leo's: the publishable key, one subscription per customer, failed payments, statement name, receipts, branding.
 - [ ] **Step 2 (gate): Ask Leo,** then apply the migration to the dev database over `DIRECT_URL`, checking the host first. Put the test settings in the local `.env`.
 - [ ] **Step 3: Write the e2e test,** skipped without `STRIPE_SECRET_KEY` and refusing a live key. Stripe's card page can't be driven from a script, so it joins by adding `pm_card_visa` to the customer the site made and creating the same subscription through Stripe's API, then opens `?thanks=1`:
   - joining at £4.99 and at £7.50 shows the right next payment and the badge
@@ -372,8 +390,8 @@ stripe.checkout.sessions.create({
   - cancelling at Stripe, then `?back=1`, shows the end date
   - deleting a throwaway member (made and removed straight in the `_dev` or `_uat` database, as `setup.mjs` does) cancels their subscription at Stripe
 - [ ] **Step 4: Run** `npm run test:e2e:local`. Expected: PASS, old tests included.
-- [ ] **Step 5: By hand on localhost,** with Stripe's published test cards: join by card, press Back from Stripe, a declined card, two tabs. Compare the page with the mock-up (Task 7, step 5).
-- [ ] **Step 6: Commit,** then **(gate) ask Leo** to deploy dev, add the two secrets and create the webhook for `https://dev.manchestergents.com/api/support/webhook` with Task 4's four events. Check it joins and cancels there without `?thanks=1`, so the messages alone do the work, and that the Worker still fits Cloudflare's size limit.
+- [ ] **Step 5: By hand on localhost,** with Stripe's published test cards: join by card, one that needs bank approval, a declined card, close the window and open it with another amount, two tabs, a window left open past 31 minutes. Check Stripe's form in the club's colours by eye, and that a customer deleted in the dashboard can join again. With a test clock, delete an account in the hour after a renewal: they mustn't be charged. Compare the page with the mock-up (Task 7, step 5).
+- [ ] **Step 6: Commit,** then **(gate) ask Leo** to deploy dev, add the two secrets and create the webhook for `https://dev.manchestergents.com/api/support/webhook` with Task 4's four events, and register `dev.manchestergents.com` with Stripe for Apple Pay and Google Pay. Check it joins and cancels there without `?thanks=1`, so the messages alone do the work, and that the Worker still fits Cloudflare's size limit.
 
 ---
 
@@ -385,6 +403,6 @@ Every step here waits for Leo. Not before 1 January 2027 and both store reviews.
 - [ ] **Step 2:** UAT: migration, settings, its own webhook, deploy. Run the e2e tests. Check the UAT app shows no trace of it, signed in as a supporter.
 - [ ] **Step 3:** Set the admin line's `ends` in `lib/support/costs.js` to 12 months after the real opening day. Recheck the costs and the `checked` month.
 - [ ] **Step 4:** Stripe live mode: repeat Task 10 step 1 with the live address, bank payouts to Starling, live keys into 1Password.
-- [ ] **Step 5:** Production: back up, migrate, merge to `main`, deploy, then add the settings. It stays off until all three are there.
+- [ ] **Step 5:** Production: back up, migrate, merge to `main`, deploy, then add the settings. It stays off until all four are there. Register `www.manchestergents.com` for Apple Pay and Google Pay.
 - [ ] **Step 6:** Leo chips in with his own card, checks the badge, changes the amount, cancels and refunds himself.
 - [ ] **Step 7:** Update the KB (`/Volumes/claude/kb/projects/manchester-gents-site.md`, `pinstripehq.md`, `infra/1password.md`) with dates. Leo tells members on Instagram and at the February night. No announcement or email.
