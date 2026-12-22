@@ -2,7 +2,8 @@ import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { verifyPassword } from '@/lib/password';
-import { sendEmailConfirmation, tooManyEmailsThisHour } from '@/lib/emailVerification';
+import { notifyChat } from '@/lib/chatNotify';
+import { sendEmailConfirmation, tooManyEmailsResponse, tooManyEmailsThisHour } from '@/lib/emailVerification';
 import { findMemberByEmail } from '@/lib/memberEmail';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
@@ -35,12 +36,7 @@ export const POST = v1(async ({ request, user }) => {
   });
   if (!member || !(await verifyPassword(password, member.passwordHash))) throw new ApiError('That password isn’t right.', 403);
   if (member.email.toLowerCase() === email) throw new ApiError('That’s already your email address.');
-  if (await tooManyEmailsThisHour(member.id)) {
-    return Response.json(
-      { error: 'We’ve sent a lot of emails for your account in the last hour. Try again in an hour.' },
-      { status: 429, headers: { 'Retry-After': '3600', 'Cache-Control': 'no-store' } }
-    );
-  }
+  if (await tooManyEmailsThisHour(member.id)) return tooManyEmailsResponse();
   if (await findMemberByEmail(email)) throw new ApiError(TAKEN, 409);
 
   try {
@@ -55,8 +51,16 @@ export const POST = v1(async ({ request, user }) => {
     if (error?.code === 'P2002') throw new ApiError(TAKEN, 409);
     throw error;
   }
-  // The address has changed even if this fails: "Send it again" is on the
-  // screen they see next.
-  await sendEmailConfirmation({ ...member, email }).catch((error) => console.error('Confirmation email failed:', error?.message || error));
-  return { email, emailVerified: false };
+  // Their open chats close, on every device, until it's confirmed.
+  await notifyChat({ type: 'user_changed', userId: member.id }).catch(() => {});
+  // The address has changed even if this fails: the screen they see next says
+  // so (`sent`), with "Send it again".
+  const sent = await sendEmailConfirmation({ ...member, email }).then(
+    () => true,
+    (error) => {
+      console.error('Confirmation email failed:', error?.message || error);
+      return false;
+    }
+  );
+  return { email, emailVerified: false, sent };
 });

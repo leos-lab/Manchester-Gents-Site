@@ -11,6 +11,7 @@ import { space } from '../theme';
 // A new email address, with the member's password (POST /api/email/change):
 // on "Check your email" and from Profile. The new address has to be confirmed,
 // so saving always ends on "Check your email" (the app's guards move there).
+// onDone(email, sent): sent is false if the link couldn't be emailed.
 export function ChangeEmailForm({ onDone, onCancel }) {
   const { user, updateUser } = useAuth();
   const [form, setForm] = useState({ email: '', password: '' });
@@ -31,9 +32,11 @@ export function ChangeEmailForm({ onDone, onCancel }) {
     if (Object.keys(problems).length) return;
     setBusy(true);
     try {
-      const { email } = await api.changeEmail(form.email.trim(), form.password);
-      onDone?.(email);
-      await updateUser({ ...user, email, emailVerified: false });
+      const reply = await api.changeEmail(form.email.trim(), form.password);
+      const { email } = reply;
+      const sent = reply.sent !== false;
+      onDone?.(email, sent);
+      await updateUser({ ...user, email, emailVerified: false, emailLinkSent: sent });
     } catch (e) {
       setBusy(false);
       if (e.status === 403) setErrors({ password: e.message });

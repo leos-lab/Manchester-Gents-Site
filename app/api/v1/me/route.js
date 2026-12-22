@@ -11,6 +11,7 @@ import { refreshedAppToken } from '@/lib/appToken';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
+import { isLinkSent } from '@/lib/emailVerification';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
 
 export const dynamic = 'force-dynamic';
@@ -51,6 +52,8 @@ async function loadMe(userId) {
     email: user.email,
     // False until they confirm it (POST /api/email/resend, /api/email/change).
     emailVerified: Boolean(user.emailVerifiedAt),
+    // Only until then: false if the link couldn't be sent.
+    ...(user.emailVerifiedAt ? {} : { emailLinkSent: await isLinkSent({ id: userId, email: user.email }) }),
     firstName: user.firstName,
     lastName: user.lastName,
     preferredName: user.preferredName,

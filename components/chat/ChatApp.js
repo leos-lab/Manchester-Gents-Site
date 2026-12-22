@@ -55,6 +55,7 @@ import TextLink from '@/components/ui/TextLink';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { friendlyError } from '@/lib/friendlyError';
 import { openTarget } from '@/lib/webNotify';
+import { EMAIL_UNVERIFIED, verifyEmailHref } from '@/lib/emailCheck';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 // How long a quoted message stays washed gold after a jump to it.
@@ -384,11 +385,16 @@ export default function ChatApp({ me, initialOpen }) {
   useEffect(() => {
     let cancelled = false;
     let client;
+    // They've changed their address (here or on another device) and have to
+    // confirm it: the chat server closes the connection. A full page load, as
+    // this page's copy of the session doesn't know yet.
+    const checkEmail = () => !cancelled && window.location.assign(verifyEmailHref(`/chat${window.location.search}`));
     (async () => {
       const first = await fetch('/api/v1/chat/token', { cache: 'no-store' })
         .then((r) => r.json())
         .catch(() => ({}));
       if (cancelled) return;
+      if (first.code === EMAIL_UNVERIFIED) return checkEmail();
       if (!first.chatUrl) {
         setConfigured(false);
         return;
@@ -399,6 +405,7 @@ export default function ChatApp({ me, initialOpen }) {
           const res = await fetch('/api/v1/chat/token', { cache: 'no-store' })
             .then((r) => r.json())
             .catch(() => ({}));
+          if (res.code === EMAIL_UNVERIFIED) checkEmail();
           return res.token || null;
         }
       });
@@ -417,7 +424,10 @@ export default function ChatApp({ me, initialOpen }) {
         setRooms((list) => applyMuted(list, event));
         refreshRooms();
       });
-      client.on('unauthorized', () => setError('Your session has ended. Sign in again to keep chatting.'));
+      client.on('unauthorized', (reply) => {
+        if (reply?.code === EMAIL_UNVERIFIED) checkEmail();
+        else setError('Your session has ended. Sign in again to keep chatting.');
+      });
       client.connect();
     })();
     const onVisible = () => document.visibilityState === 'visible' && clientRef.current?.reconnectNow();

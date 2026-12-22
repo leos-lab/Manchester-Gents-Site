@@ -3,7 +3,7 @@
 // without an extension (Next does that at build time) and puts stand-ins in
 // for the outside world: an in-memory database (`db`), SMTP (`mail`), the
 // NextAuth cookie (`cookie`) and Cloudflare. Nothing real is ever contacted.
-// JSX goes through esbuild, which is installed with the Cloudflare tools.
+// JSX goes through esbuild (a dev dependency for this).
 import { createRequire, register } from 'node:module';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -20,7 +20,7 @@ const STANDINS = {
   [`${ROOT}lib/makeWebhook.js`]: stand(
     'export const sendMakeWebhook = async () => {}; export const buildMemberSignupPayload = () => ({}); export const buildEventSignupPayload = () => ({});'
   ),
-  [`${ROOT}lib/chatNotify.js`]: stand('export const notifyChat = async () => {};'),
+  [`${ROOT}lib/chatNotify.js`]: stand('export const notifyChat = async (notice) => { globalThis.__site.notices.push(notice); };'),
   [`${ROOT}lib/memberPhotoClaims.js`]: stand(
     'export class PhotoRefError extends Error {} export const assertRegistrationPhotos = async () => {}; export const claimRegistrationPhotos = async () => {};' +
       'export const assertProfilePhotos = async () => {}; export const deleteReplacedPhotos = async () => {};'
@@ -150,7 +150,8 @@ db.emailVerificationToken.findUnique = async (query) => {
 
 export const mail = []; // what was sent: { to, subject, text, html }
 export const cookie = { session: null, token: null, admin: null }; // admin: for requireAuth('ADMIN')
-const site = { db, cookie, createElement, mailFails: false, sendMail: (m) => {
+export const notices = []; // what the chat server was told (lib/chatNotify.js)
+const site = { db, cookie, notices, createElement, mailFails: false, sendMail: (m) => {
   if (site.mailFails) throw new Error('SMTP is down');
   mail.push(m);
 } };
@@ -160,6 +161,7 @@ export const setMailFails = (fails) => { site.mailFails = fails; };
 export function reset() {
   for (const t of [db.user, db.emailVerificationToken, db.passwordResetToken, db.globalSetting]) t.rows.length = 0;
   mail.length = 0;
+  notices.length = 0;
   site.mailFails = false;
   cookie.session = null;
   cookie.token = null;

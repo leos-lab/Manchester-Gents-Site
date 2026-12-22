@@ -244,4 +244,46 @@ for (const [where, lib] of IMPLEMENTATIONS) {
       ['r1', false]
     ]);
   });
+
+  // The chat server closes a member's connections when they change their
+  // email address, and refuses them until it's confirmed.
+  async function closedByServer(getToken) {
+    const delays = [];
+    let retry = null;
+    let token = async () => 'token';
+    const setTimer = (fn, ms) => {
+      delays.push(ms);
+      retry = fn;
+    };
+    const client = new ChatClient({ url: 'fake://chat', getToken: () => token(), WebSocketImpl: FakeSocket, setTimer, clearTimer: () => {} });
+    client.connect();
+    await FakeSocket.last.onopen();
+    client.handle(JSON.stringify({ type: 'ready', ref: 'auth', user: USER }));
+    token = getToken;
+    FakeSocket.last.onclose();
+    const next = async () => {
+      const run = retry;
+      retry = null;
+      run();
+      await FakeSocket.last.onopen();
+    };
+    return { client, delays, next, waiting: () => Boolean(retry) };
+  }
+
+  test('closed by the server, and the website gives no token: it stops after one try', async () => {
+    const { client, delays, next, waiting } = await closedByServer(async () => null);
+    assert.equal(client.status, 'offline');
+    await next();
+    assert.equal(client.status, 'unauthorized');
+    assert.deepEqual([delays, waiting()], [[500], false]);
+  });
+
+  test('closed by the server, and a token from before is refused: it stops and says why', async () => {
+    const { client, next, waiting } = await closedByServer(async () => 'old token');
+    const refused = [];
+    client.on('unauthorized', (msg) => refused.push(msg.code));
+    await next();
+    client.handle(JSON.stringify({ type: 'error', ref: 'auth', code: 'email_unverified', message: 'Confirm your email address first.' }));
+    assert.deepEqual([client.status, refused, waiting()], ['unauthorized', ['email_unverified'], false]);
+  });
 }

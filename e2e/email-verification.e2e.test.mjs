@@ -152,7 +152,11 @@ test('a new address has to be confirmed again', { skip }, async () => {
   const taken = await ctx.NEW('POST', '/api/email/change', { email: s.a.email, password: PASSWORD });
   assert.equal(taken.status, 409);
   const changed = await ctx.NEW('POST', '/api/email/change', { email: address('changed'), password: PASSWORD });
-  assert.deepEqual([changed.status, changed.json], [200, { email: address('changed'), emailVerified: false }]);
+  // `sent` is false where email is off (the local runner).
+  const { sent } = changed.json;
+  assert.equal(typeof sent, 'boolean');
+  assert.deepEqual([changed.status, changed.json], [200, { email: address('changed'), emailVerified: false, sent }]);
+  assert.equal((await ctx.NEW('GET', '/api/v1/me')).json.me.emailLinkSent, sent);
   await assertClosed();
   assert.equal((await openLink(await addLink(address('changed')))).json.status, 'verified');
   assert.equal((await ctx.NEW('GET', '/api/v1/chat/token')).status, 200);

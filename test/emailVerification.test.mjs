@@ -3,13 +3,20 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { appToken, call, cookie, db, load, mail, reset, setMailFails } from './helpers/site.mjs';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { appToken, call, cookie, db, load, mail, notices, reset, setMailFails } from './helpers/site.mjs';
 
 const { checkVerificationRecord, confirmEmail, resendWaitSeconds, sendEmailConfirmation } = await load('lib/emailVerification.js');
 const { EMAIL_UNVERIFIED_MESSAGE, appLink, isOpenBeforeEmailCheck, verifyEmailHref } = await load('lib/emailCheck.js');
 const verify = (await load('app/api/email/verify/route.js')).POST;
 const resend = (await load('app/api/email/resend/route.js')).POST;
 const change = (await load('app/api/email/change/route.js')).POST;
+const me = (await load('app/api/v1/me/route.js')).GET;
+const verifyPage = (await load('app/verify-email/page.js')).default;
+
+// What the "Check your email" page and GET /api/v1/me read besides: nothing there.
+const empty = { findUnique: async () => null, findFirst: async () => null, findMany: async () => [], count: async () => 0 };
+for (const name of ['event', 'eventSignup', 'homeContent', 'comingSoonConfig', 'photo']) db[name] ??= empty;
 
 const PASSWORD = 'a good password';
 const passwordHash = await bcrypt.hash(PASSWORD, 4);
@@ -184,11 +191,13 @@ test('changing address: needs the password and a free address, then has to be co
     assert.deepEqual([res.status, res.json.error], [400, words]);
   }
   assert.ok(user.emailVerifiedAt, 'nothing changed so far');
+  assert.deepEqual(notices, []);
   assert.equal(mail.length, 0);
 
   const done = await attempt({ email: ' New@Example.com ', password: PASSWORD });
-  assert.deepEqual([done.status, done.json], [200, { email: 'new@example.com', emailVerified: false }]);
+  assert.deepEqual([done.status, done.json], [200, { email: 'new@example.com', emailVerified: false, sent: true }]);
   assert.deepEqual([user.email, user.emailVerifiedAt], ['new@example.com', null]);
+  assert.deepEqual(notices, [{ type: 'user_changed', userId: user.id }], 'their open chats close');
   assert.equal(db.passwordResetToken.rows.length, 0, 'reset links sent to the old address stop working');
   assert.deepEqual(sentSoFar(), [['new@example.com', 'Confirm your email for Manchester Gents']]);
 
@@ -220,6 +229,53 @@ test('changing address: at most ten emails an hour, counted in the database', as
   // An hour on.
   for (const row of db.emailVerificationToken.rows) row.createdAt = new Date(row.createdAt - HOUR);
   assert.equal((await call(change, { token, body: { email: 'one-more@example.com', password: PASSWORD } })).status, 200);
+});
+
+test('sending it again counts towards the same ten an hour', async () => {
+  const user = await member();
+  const token = await appToken(user);
+  await sendEmailConfirmation(user);
+  const aMinuteOn = () => db.emailVerificationToken.rows.forEach((row) => (row.createdAt = new Date(row.createdAt - 61_000)));
+  for (let i = 1; i < 10; i += 1) {
+    aMinuteOn();
+    assert.equal((await call(resend, { token })).status, 200, `resend ${i}`);
+  }
+  aMinuteOn();
+  const refused = await call(resend, { token });
+  assert.deepEqual([refused.status, refused.headers.get('retry-after')], [429, '3600']);
+  assert.match(refused.json.error, /Try again in an hour/);
+  assert.equal(mail.length, 10);
+  assert.equal((await call(change, { token, body: { email: 'other@example.com', password: PASSWORD } })).status, 429);
+  for (const row of db.emailVerificationToken.rows) row.createdAt = new Date(row.createdAt - HOUR);
+  assert.equal((await call(resend, { token })).status, 200);
+});
+
+test('a new address whose link can’t be sent: changed, and nothing says a link is on its way', async () => {
+  const user = await member();
+  const token = await appToken(user);
+  await sendEmailConfirmation(user);
+  const linkSent = async () => (await call(me, { method: 'GET', token })).json.me.emailLinkSent;
+  const page = async () => {
+    cookie.session = { user: { id: user.id, role: 'MEMBER', emailVerified: false } };
+    return renderToStaticMarkup(await verifyPage({ searchParams: Promise.resolve({}) }));
+  };
+  assert.equal(await linkSent(), true);
+  assert.match(await page(), /We’ve sent a link to <strong>alfie@example.com/);
+
+  setMailFails(true);
+  const res = await call(change, { token, body: { email: 'new@example.com', password: PASSWORD } });
+  assert.deepEqual([res.status, res.json], [200, { email: 'new@example.com', emailVerified: false, sent: false }]);
+  assert.equal(user.email, 'new@example.com');
+  assert.equal(await linkSent(), false);
+  assert.match(await page(), /We couldn’t send the link to <strong>new@example.com/);
+  assert.doesNotMatch(await page(), /We’ve sent/);
+
+  setMailFails(false);
+  assert.equal((await call(resend, { token })).status, 200, 'no wait, as nothing was sent');
+  assert.equal(await linkSent(), true);
+  assert.match(await page(), /We’ve sent a link to <strong>new@example.com/);
+  assert.equal((await call(verify, { body: { token: linkToken() } })).json.status, 'verified');
+  assert.equal(await linkSent(), undefined);
 });
 
 test('going back to an earlier address doesn’t bring its old link back', async () => {

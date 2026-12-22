@@ -26,6 +26,8 @@ export default function CheckEmail() {
   const [changing, setChanging] = useState(false);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState(null); // { text, error }
+  // Missing from an older server: it doesn't say when one couldn't be sent.
+  const linkSent = user?.emailLinkSent !== false;
   const side = { paddingLeft: space.gutter + insets.left, paddingRight: space.gutter + insets.right };
 
   // Offline, it just stays here until the next look.
@@ -42,7 +44,10 @@ export default function CheckEmail() {
     try {
       const reply = await api.resendConfirmation();
       if (reply.emailVerified) await look();
-      else setMessage({ text: `We’ve sent a new link to ${reply.email}. Any earlier link has stopped working.` });
+      else {
+        setMessage({ text: `We’ve sent a new link to ${reply.email}. Any earlier link has stopped working.` });
+        if (!linkSent) await look();
+      }
     } catch (e) {
       setMessage({ text: e.message, error: true });
     } finally {
@@ -69,16 +74,20 @@ export default function CheckEmail() {
           <ThemedText variant="title2" accessibilityRole="header">
             Check your email
           </ThemedText>
-          <ThemedText variant="callout">
-            We’ve sent a link to{' '}
+          <ThemedText variant="callout" accessibilityLiveRegion="polite">
+            {linkSent ? 'We’ve sent a link to ' : 'We couldn’t send the link to '}
             <ThemedText variant="callout" weight="600" selectable>
               {user?.email || 'your email address'}
             </ThemedText>
-            . Open it to confirm the address is yours, and you’re in.
+            {linkSent
+              ? '. Open it to confirm the address is yours, and you’re in.'
+              : '. Choose “Send it again” in a minute, then open the link to confirm the address is yours.'}
           </ThemedText>
-          <ThemedText variant="subhead" tone="muted">
-            Nothing there after a few minutes? Look in junk, or send it again.
-          </ThemedText>
+          {linkSent ? (
+            <ThemedText variant="subhead" tone="muted">
+              Nothing there after a few minutes? Look in junk, or send it again.
+            </ThemedText>
+          ) : null}
           {message ? (
             <ThemedText variant="subhead" tone={message.error ? 'danger' : 'gold'} accessibilityLiveRegion="polite" selectable>
               {message.text}
@@ -87,9 +96,10 @@ export default function CheckEmail() {
           {changing ? (
             <View style={styles.change}>
               <ChangeEmailForm
-                onDone={(email) => {
+                onDone={(email, sent) => {
                   setChanging(false);
-                  setMessage({ text: `We’ve sent a link to ${email}.` });
+                  // If it wasn't sent, the words above say so.
+                  setMessage(sent ? { text: `We’ve sent a link to ${email}.` } : null);
                 }}
                 onCancel={() => setChanging(false)}
               />

@@ -287,3 +287,31 @@ test('chat client: a chat open twice stays live while either screen is in sight'
   assert.equal(sent.filter((m) => m.type === 'join').length, 3);
   client.close();
 });
+
+// App builds from before the email check treat its 403 as a network problem.
+test('chat client: while the website refuses a token, tries get further apart, and it reconnects once it doesn’t', async () => {
+  const { FakeSocket } = fakeServer();
+  let refused = false;
+  const delays = [];
+  const client = new ChatClient({
+    url: 'fake://',
+    getToken: async () => {
+      if (refused) throw new Error('Confirm your email address first.');
+      return 't';
+    },
+    WebSocketImpl: FakeSocket,
+    setTimer: (fn, ms) => {
+      delays.push(ms);
+      return setTimeout(fn, 0);
+    }
+  });
+  client.connect();
+  await until(() => client.status === 'ready');
+  refused = true;
+  client.socket.close();
+  await until(() => delays.length >= 8);
+  assert.deepEqual(delays.slice(0, 8), [500, 1000, 2000, 5000, 10000, 20000, 20000, 20000]);
+  refused = false;
+  await until(() => client.status === 'ready');
+  client.close();
+});

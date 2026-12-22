@@ -25,7 +25,8 @@ async function post(url, body) {
 //   appHref  opens the app (lib/emailCheck.js appLink)
 //   appOnly  the website is "coming soon": its other pages are closed, so
 //            everything points to the app
-//   member   { email, verified } of whoever is signed in here, or null
+//   member   { email, verified, linkSent } of whoever is signed in here, or
+//            null (linkSent false: the email with the link couldn't be sent)
 export default function VerifyEmail({ token = '', next = '/', appHref, appOnly = false, member = null }) {
   const [view, setView] = useState(token ? 'checking' : appOnly && member?.verified ? 'confirmed' : 'waiting'); // 'checking' | 'confirmed' | 'problem' | 'waiting'
   const [problem, setProblem] = useState(null); // { message, retry }
@@ -135,6 +136,7 @@ export default function VerifyEmail({ token = '', next = '/', appHref, appOnly =
 
 function Waiting({ member, onConfirmed }) {
   const [email, setEmail] = useState(member?.email || '');
+  const [linkSent, setLinkSent] = useState(member?.linkSent !== false);
   const verified = Boolean(member?.verified);
 
   // Confirmed already, or while this page was in the background.
@@ -172,17 +174,33 @@ function Waiting({ member, onConfirmed }) {
   return (
     <div className={styles.form}>
       <h2 className={styles.title}>Check your email</h2>
-      <p className={styles.intro}>
-        We’ve sent a link to {email ? <strong>{email}</strong> : 'your email address'}. Open it to confirm the address is yours, and you’re in.
-      </p>
-      <p className={styles.hint}>Nothing there after a few minutes? Look in junk, or send it again.</p>
-      <WaitingActions onConfirmed={onConfirmed} onEmail={setEmail} />
+      {linkSent ? (
+        <>
+          <p className={styles.intro}>
+            We’ve sent a link to {email ? <strong>{email}</strong> : 'your email address'}. Open it to confirm the address is yours, and you’re in.
+          </p>
+          <p className={styles.hint}>Nothing there after a few minutes? Look in junk, or send it again.</p>
+        </>
+      ) : (
+        <p role="alert" className={styles.intro}>
+          We couldn’t send the link to {email ? <strong>{email}</strong> : 'your email address'}. Choose “Send it again” in a minute, then open the link to confirm the
+          address is yours.
+        </p>
+      )}
+      <WaitingActions
+        onConfirmed={onConfirmed}
+        onSent={(address, sent) => {
+          setEmail(address);
+          setLinkSent(sent);
+        }}
+      />
     </div>
   );
 }
 
 // Send it again, change the address, sign out, or leave the club.
-function WaitingActions({ onConfirmed, onEmail }) {
+// onSent(email, sent): a link went to this address, or couldn't be sent.
+function WaitingActions({ onConfirmed, onSent }) {
   const [open, setOpen] = useState(null); // 'change' | 'delete' | null
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState(null); // { text, error }
@@ -196,6 +214,7 @@ function WaitingActions({ onConfirmed, onEmail }) {
         await onConfirmed();
         return;
       }
+      onSent?.(data.email, true);
       setMessage({ text: `We’ve sent a new link to ${data.email}. Any earlier link has stopped working.` });
     } catch (error) {
       setMessage({ text: friendlyError(error), error: true });
@@ -204,11 +223,13 @@ function WaitingActions({ onConfirmed, onEmail }) {
     }
   };
 
-  const changed = (email) => {
+  const changed = (email, sent) => {
     setOpen(null);
     if (!email) return;
-    onEmail?.(email);
-    setMessage({ text: `We’ve sent a link to ${email}.` });
+    onSent?.(email, sent);
+    if (sent) setMessage({ text: `We’ve sent a link to ${email}.` });
+    // "Check your email" says it itself (onSent).
+    else if (!onSent) setMessage({ text: `We couldn’t send the link to ${email}. Choose “Send it again” in a minute.`, error: true });
   };
 
   if (open === 'change') return <ChangeEmailForm onDone={changed} />;

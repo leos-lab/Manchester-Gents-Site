@@ -9,8 +9,8 @@ import { friendlyError } from '@/lib/friendlyError';
 import styles from './profile/profile.module.css';
 
 // A new email address and the member's password (POST /api/email/change), on
-// the profile and on "Check your email". onDone(email) once it's changed and
-// the new link is on its way; onDone(null) for Cancel.
+// the profile and on "Check your email". onDone(email, sent) once it's
+// changed (sent false: the link couldn't be emailed); onDone(null) for Cancel.
 export default function ChangeEmailForm({ onDone }) {
   const uid = useId();
   const [email, setEmail] = useState('');
@@ -42,7 +42,7 @@ export default function ChangeEmailForm({ onDone }) {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || 'Your email address wasn’t changed. Please try again.');
-      await onDone(data.email);
+      await onDone(data.email, data.sent !== false);
     } catch (err) {
       setError(friendlyError(err));
       setSaving(false);

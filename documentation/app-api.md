@@ -45,10 +45,21 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   - `GET /api/v1/events/:id` still answers, with `attendees: []` and `canChat: false`.
   - `POST /api/email/resend` → `{ sent: true, email, emailVerified: false }`, or
     `{ emailVerified: true }` if there's nothing to confirm. One a minute:
-    `429 { error, retryAfter }`. `502` if the email couldn't be sent.
-  - `POST /api/email/change` `{ email, password }` → `{ email, emailVerified: false }`.
-    The new address has to be confirmed. `403` wrong password, `409` in use,
-    `429` after ten confirmation emails in an hour.
+    `429 { error, retryAfter }`. `429` too after ten confirmation emails in an
+    hour, counted with those from changing address. `502` if the email
+    couldn't be sent.
+  - `POST /api/email/change` `{ email, password }` → `{ email, emailVerified: false, sent }`.
+    The new address has to be confirmed. `sent: false`: it's changed, but the
+    email couldn't be sent (offer "Send it again"). `403` wrong password,
+    `409` in use, `429` after ten confirmation emails in an hour. The member's
+    open chat connections close.
+  - `GET /api/v1/me` has `emailLinkSent` until they confirm: false if no link
+    has gone to their address. Missing (an older server): treat as sent.
+  - Chat server: the WebSocket `auth` answers
+    `{ type: 'error', code: 'email_unverified' }`, and no chat push goes to
+    their phones or browsers. A connection closed after a change of address is
+    an ordinary close: reconnecting asks for a chat token, and its 403 is the
+    sign to show "Check your email".
   - `POST /api/email/verify` `{ token }` (no sign-in; the website's
     `/verify-email` page calls it) → `{ emailVerified: true, status }`, or
     `400 { error, code: 'invalid' | 'expired' }`. Links last 48 hours and work once.
@@ -187,7 +198,9 @@ chat; not DMs, and no `@everyone`.
 The website sends `pg_notify('mg_chat', …)` (`lib/chatNotify.js`) so changes
 apply to open chats immediately:
 - `{ type: "message_deleted", roomId, messageId }` — admin removed a reported message
-- `{ type: "user_changed", userId }` — chat ban/unban (the server reloads the member)
+- `{ type: "user_changed", userId }` — chat ban/unban, read receipts, or a changed email
+  address (the server reloads the member, and closes their connections if the
+  address has to be confirmed)
 
 ## Push from the website
 
