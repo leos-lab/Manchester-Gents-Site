@@ -119,7 +119,10 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - The website session reads the role from the database on every request, so a change applies at once.
 
 ### `GET /api/v1/admin/cover-options?eventId=&location=&before=`
-- Admin only. A night's own gallery and promo gallery slugs, and earlier nights at the same venue (`normaliseLocation`) with their galleries and covers, for the cover picker.
+- Admin only. A night's own gallery and promo gallery slugs, and earlier nights at the same venue (`normaliseLocation`) with their galleries and covers, for the cover picker. Each gallery comes with its pass (`galleryPass`, `assetsPass`; see "Gallery passes" in `app-api.md`).
+
+### `GET /api/v1/admin/events/{eventId}/gallery-pass?assets=1`
+- Admin only. A new pass for a night's gallery, or with `assets=1` its promo gallery: `200 { gallery: { eventSlug, pass } }`. `404` when there's no such night.
 
 ### Other admin additions (2026-12-01)
 - `PATCH /api/events/{eventId}/cover`: `coverFocus` may carry `mobile: { x, y }` for tall (phone) crops.

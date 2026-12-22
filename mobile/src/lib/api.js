@@ -198,6 +198,8 @@ export const api = {
     setGuestStatus: (id, userId, status) => request(`/api/admin/events/${enc(id)}/attendees/${enc(userId)}`, { method: 'PATCH', body: { status } }),
     // The door list: { userId, checkedInAt } (null after undoing).
     door: (id, userId, arrived) => request(`/api/v1/admin/events/${enc(id)}/door`, { method: 'POST', body: { userId, arrived } }),
+    // A new pass for a night's gallery, or its promo one: { gallery: { eventSlug, pass } }.
+    galleryPass: (id, { assets = false } = {}) => request(`/api/v1/admin/events/${enc(id)}/gallery-pass${assets ? '?assets=1' : ''}`),
     // Photo curation: featured photos (in order), hiding a gallery photo, and
     // the share card's text (the image is /events/:slug/opengraph-image).
     setFeaturedPhotos: (id, photoIds) => request(`/api/admin/events/${enc(id)}/featured-photos`, { method: 'PUT', body: { photoIds } }),

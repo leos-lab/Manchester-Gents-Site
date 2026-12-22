@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import styles from './PhotoPicker.module.css';
 import { friendlyError } from '@/lib/friendlyError';
+import { gallerySender } from './gallery';
 
 // Browse an event's gallery (from Pinstripe) and act on photos. `events` are
-// { id, title, gallerySlug }; renderPhoto(photo) returns the tile's controls.
+// { id, title, gallerySlug, galleryPass }; renderPhoto(photo) returns the tile's controls.
 // Photos are passed on as { id, src, srcSet, width, height } (see
 // lib/homeContent.js photoForHome).
 export default function PhotoPicker({ events, apiBase, siteSlug, eventId, onEventChange, renderPhoto }) {
@@ -19,7 +20,7 @@ export default function PhotoPicker({ events, apiBase, siteSlug, eventId, onEven
     let cancelled = false;
     setPhotos(null);
     setError(null);
-    fetch(
+    gallerySender(siteSlug, event.gallerySlug, { pass: event.galleryPass, eventId: event.id })(
       `${apiBase}/api/sites/${encodeURIComponent(siteSlug)}/events/${encodeURIComponent(event.gallerySlug)}/photos?status=uploaded&page=1&limit=100`
     )
       .then((res) => res.json())

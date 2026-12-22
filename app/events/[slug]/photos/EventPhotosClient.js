@@ -15,6 +15,8 @@ import { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import SectionHeading from '@/components/ui/SectionHeading';
 import { friendlyError } from '@/lib/friendlyError';
+import { newGalleryPass } from '@/lib/newGalleryPass';
+import { passFetch } from '@/lib/passFetch';
 import { correctedRatio, photoRatio, placePhotos } from '@/lib/photoShape';
 
 const PAGE_LIMIT = 100;
@@ -356,6 +358,8 @@ export default function EventPhotosClient({
   apiBase,
   siteSlug,
   eventSlug,
+  // From our server (lib/galleryPass.js): lets this member see and add photos.
+  pass,
   eventId,
   eventTitle,
   eventDate,
@@ -400,6 +404,14 @@ export default function EventPhotosClient({
   const [busyPhotoId, setBusyPhotoId] = useState('');
   const fileInputRef = useRef(null);
   const uploaderInputRef = useRef(null);
+
+  // Requests to Pinstripe carry the pass. A newer one from the page is no reason
+  // to load the photos again: passFetch gets its own once this one runs out.
+  const send = useMemo(
+    () => passFetch(pass, () => newGalleryPass(`/api/v1/events/${encodeURIComponent(eventId)}/gallery${assetsMode ? '?assets=1' : ''}`)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [eventId, assetsMode]
+  );
 
   const encodedSiteSlug = encodeURIComponent(siteSlug);
   const encodedEventSlug = encodeURIComponent(eventSlug);
@@ -474,7 +486,7 @@ export default function EventPhotosClient({
           page: String(nextPage),
           limit: String(PAGE_LIMIT)
         });
-        const data = await fetch(
+        const data = await send(
           buildApiUrl(
             apiBase,
             `/api/sites/${encodedSiteSlug}/events/${encodedEventSlug}/photos?${params.toString()}`
@@ -525,7 +537,7 @@ export default function EventPhotosClient({
         if (!quiet) setLoading(false);
       }
     },
-    [apiBase, encodedEventSlug, encodedSiteSlug]
+    [apiBase, encodedEventSlug, encodedSiteSlug, send]
   );
 
   useEffect(() => {
@@ -574,7 +586,7 @@ export default function EventPhotosClient({
   }
 
   async function getUploadToken(retry = true) {
-    const res = await fetch(buildApiUrl(apiBase, '/api/public/upload-token'), {
+    const res = await send(buildApiUrl(apiBase, '/api/public/upload-token'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ siteSlug, eventSlug })

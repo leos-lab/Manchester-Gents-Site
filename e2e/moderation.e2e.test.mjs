@@ -105,11 +105,11 @@ test('gallery: details for the app, and Pinstripe gives an upload token', { skip
   // Like the app: the first gallery view creates the Pinstripe event if needed.
   const base = `${g.apiBase}/api/sites/${encodeURIComponent(g.siteSlug)}/events/${encodeURIComponent(g.eventSlug)}`;
   const params = new URLSearchParams({ page: '1', limit: '1', createIfMissing: 'true', eventTitle: g.eventTitle || 'E2E test event', eventDate: g.eventDate || '' });
-  const list = await fetch(`${base}/photos?${params}`, { headers: { Origin: s.baseUrl } });
+  const list = await fetch(`${base}/photos?${params}`, { headers: { Origin: s.baseUrl, Authorization: `Bearer ${g.pass}` } });
   assert.ok(list.ok, `gallery list → ${list.status}`);
   const token = await fetch(`${g.apiBase}/api/public/upload-token`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: s.baseUrl },
+    headers: { 'Content-Type': 'application/json', Origin: s.baseUrl, Authorization: `Bearer ${g.pass}` },
     body: JSON.stringify({ siteSlug: g.siteSlug, eventSlug: g.eventSlug })
   });
   const body = await token.json().catch(() => ({}));

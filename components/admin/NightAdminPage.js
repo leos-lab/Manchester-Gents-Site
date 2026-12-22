@@ -12,6 +12,7 @@ import { loadNight, serialiseNight, addableMembers } from '@/lib/adminNight';
 import { photoNights } from '@/lib/adminPhotos';
 import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { ensureGallery } from '@/lib/pinstripeMedia';
+import { galleryPass } from '@/lib/galleryPass';
 import { londonDateLabel } from '@/lib/adminTime';
 
 const apiBase = () => (process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '');
@@ -37,6 +38,7 @@ export default async function NightAdminPage({ slug, tab = 'guests', show, sessi
         apiBase={apiBase()}
         siteSlug={PINSTRIPE_SITE_SLUG}
         assetsSlug={night.assetsSlug}
+        assetsPass={galleryPass(night.assetsSlug, { upload: true })}
         uploaderName={name}
       />
     );
@@ -46,7 +48,7 @@ export default async function NightAdminPage({ slug, tab = 'guests', show, sessi
     body = (
       <PhotoCurator
         single
-        nights={[{ ...self, gallerySlug: night.gallerySlug, featuredPhotoIds: event.featuredPhotoIds, cover }]}
+        nights={[{ ...self, gallerySlug: night.gallerySlug, galleryPass: galleryPass(night.gallerySlug), featuredPhotoIds: event.featuredPhotoIds, cover }]}
         initialNightId={event.id}
         coverTargets={coverTargets.some((t) => t.id === event.id) ? coverTargets : [self, ...coverTargets]}
         apiBase={apiBase()}

@@ -21,7 +21,7 @@ import { samePhoto } from '@/lib/photoUrls';
 // Photos: pick a night, feature its best photos (shown first on the home page
 // and the night's page), hide what shouldn't be seen, and use any photo as a
 // cover for any night.
-//   nights        [{ id, title, startTime, gallerySlug, featuredPhotoIds, coverImageUrl, cover }]
+//   nights        [{ id, title, startTime, gallerySlug, galleryPass, featuredPhotoIds, coverImageUrl, cover }]
 //   coverTargets  nights a photo can become the cover of [{ id, title, startTime, coverImageUrl }]
 //   single        just one night (a night's Photos tab): no list of nights
 export default function PhotoCurator({ nights, initialNightId, coverTargets = [], apiBase, siteSlug, single = false }) {
@@ -44,6 +44,7 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
   const ids = useMemo(() => featured[nightId] || [], [featured, nightId]);
 
   const gallerySlug = night?.gallerySlug;
+  const galleryPass = night?.galleryPass;
   useEffect(() => {
     if (!gallerySlug) return undefined;
     let cancelled = false;
@@ -51,7 +52,7 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
     setSelectedId(null);
     setPicking(false);
     setStatus(null);
-    fetchGallery(apiBase, siteSlug, gallerySlug)
+    fetchGallery(apiBase, siteSlug, gallerySlug, { pass: galleryPass, eventId: nightId })
       .then((list) => !cancelled && setPhotos(list))
       .catch((e) => {
         if (cancelled) return;
@@ -61,6 +62,8 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
     return () => {
       cancelled = true;
     };
+    // A new pass is no reason to load the photos again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nightId, gallerySlug, apiBase, siteSlug]);
 
   // A new filter starts a new choice: the bar never acts on a photo you can't see.

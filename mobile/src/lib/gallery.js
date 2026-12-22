@@ -2,13 +2,27 @@
 // website loads them. /api/v1/events/:id/gallery says which gallery to use.
 import { Directory, File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
+import { api } from './api';
 import { filePart } from './filePart';
 import { fileExtension, imageExtension, isTextReply } from './imageType';
+import { passFetch } from './passFetch';
 
 const PAGE_SIZE = 60;
 
 function galleryPath(g) {
   return `${g.apiBase}/api/sites/${encodeURIComponent(g.siteSlug)}/events/${encodeURIComponent(g.eventSlug)}`;
+}
+
+// A request to Pinstripe about a gallery, with the pass that came with its
+// details. `gallery.newPass` says where to get another, for a gallery that isn't
+// from /api/v1/events/:id/gallery. Kept per details, so never past a sign-out.
+const senders = new WeakMap();
+function send(gallery, url, init) {
+  if (!senders.has(gallery)) {
+    const newPass = gallery.newPass || (() => api.gallery(gallery.eventId, { assets: gallery.assets }).then((r) => r.gallery.pass));
+    senders.set(gallery, passFetch(gallery.pass, newPass));
+  }
+  return senders.get(gallery)(url, init);
 }
 
 // URLs from one asset: grid, full-screen viewing, and the original (saving
@@ -64,7 +78,7 @@ export async function loadPhotos(gallery, page = 1, limit = PAGE_SIZE) {
     eventTitle: gallery.eventTitle,
     eventDate: gallery.eventDate
   });
-  const data = await json(await fetch(`${galleryPath(gallery)}/photos?${params}`));
+  const data = await json(await send(gallery, `${galleryPath(gallery)}/photos?${params}`));
   const photos = (data.photos || []).map(normalise).filter((p) => p.thumb && p.full);
   return { photos, total: Number(data.total) || photos.length, hasMore: page * limit < (Number(data.total) || 0) };
 }
@@ -95,7 +109,7 @@ export function firstPhotoCover(eventId, getGallery) {
 // from Pinstripe, then one multipart upload with the member's name attached.
 // uploaderName: who the photos are credited to (asked before uploading).
 export async function uploadPhotos(gallery, assets, onProgress, uploaderName) {
-  const tokenRes = await fetch(`${gallery.apiBase}/api/public/upload-token`, {
+  const tokenRes = await send(gallery, `${gallery.apiBase}/api/public/upload-token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ siteSlug: gallery.siteSlug, eventSlug: gallery.eventSlug })

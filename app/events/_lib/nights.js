@@ -3,6 +3,7 @@
 // decide what to load; these keep the counting and wording in one place.
 import prisma from '@/lib/prisma';
 import { cachedGalleryJson } from '@/lib/pinstripeFetch';
+import { galleryPass } from '@/lib/galleryPass';
 import { getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { photoForHome } from '@/lib/homeContent';
 import { clockTime, londonParts, nightDateLabel, venueShortName } from '@/lib/tonight';
@@ -166,12 +167,13 @@ function pinstripeApiBase() {
 export async function galleryPhotos(event, limit = 8) {
   const apiBase = pinstripeApiBase();
   if (!apiBase || !event) return { photos: [], total: null };
+  const slug = getPinstripeEventSlug(event);
   const featured = event.featuredPhotoIds || [];
   const params = new URLSearchParams({ status: 'uploaded', page: '1', limit: String(featured.length ? 100 : Math.max(limit, 1)) });
   try {
     const json = await cachedGalleryJson(
-      `${apiBase}/api/sites/${encodeURIComponent(PINSTRIPE_SITE_SLUG)}/events/${encodeURIComponent(getPinstripeEventSlug(event))}/photos?${params}`,
-      { timeoutMs: 6000 }
+      `${apiBase}/api/sites/${encodeURIComponent(PINSTRIPE_SITE_SLUG)}/events/${encodeURIComponent(slug)}/photos?${params}`,
+      { pass: galleryPass(slug), timeoutMs: 6000 }
     );
     if (!json) return { photos: [], total: null };
     const all = (json.data?.photos || []).map(photoForHome).filter((p) => p.src);

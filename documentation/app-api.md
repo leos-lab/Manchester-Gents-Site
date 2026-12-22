@@ -114,8 +114,26 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
 - `POST /api/v1/events/:id/rsvp` `{ specialRequests? }` / `DELETE` → RSVP / cancel.
   Same rules as the website (`lib/rsvp.js`). Confirming joins the event chat.
 - `GET /api/v1/events/:id/gallery` → Pinstripe details (`apiBase`, `siteSlug`,
-  `eventSlug`, `uploaderName`); the app then lists and uploads photos directly
-  with the Pinstripe API, as the website does.
+  `eventId`, `eventSlug`, `pass`, `uploaderName`); the app then lists and uploads photos directly
+  with the Pinstripe API, as the website does. `?assets=1` (admins): the promo gallery.
+
+### Gallery passes (2026-12-22)
+Galleries are for members, so Pinstripe can ask for a pass (its `MEMBERS_ONLY_SITES`
+setting; with it off, passes are ignored). Only our server makes them (`lib/galleryPass.js`,
+signed with a key derived from `PINSTRIPE_MANAGEMENT_TOKEN`), where it already decides who
+sees a gallery. A pass is for one gallery of one site, and says whether photos can be added.
+- Send it to Pinstripe as `Authorization: Bearer <pass>` when listing photos and asking for an
+  upload token. Never put it in an address or a log. The upload itself uses the upload token.
+- It lasts 12 to 13 hours. When Pinstripe answers `401 { code: 'gallery_pass_required' }`, get a
+  new one from the same place and try once more (`mobile/src/lib/passFetch.js`, copied to
+  `lib/passFetch.js`). `pass` is `null` on a site without the management token: send nothing.
+
+| Where | Who | Pass |
+|---|---|---|
+| `GET /api/v1/events/:id/gallery` `gallery.pass`, and the website's gallery page | members with a confirmed email, published nights | see and add |
+| the same with `?assets=1` | admins with a confirmed email | see and add |
+| `GET /api/v1/admin/cover-options` `thisNight.galleryPass`, `thisNight.assetsPass`, `venueNights[].galleryPass` | admins, drafts too | see; `assetsPass` also adds, with a confirmed email |
+| `GET /api/v1/admin/events/:id/gallery-pass` (`?assets=1` for promo photos) → `{ gallery: { eventSlug, pass } }` | admins, drafts too: a new pass for the above and the admin photo pages | as above |
 
 ## Members
 - `GET /api/v1/members?filter=everyone|new|met|going&q=&cursor=&limit=60` → the members wall,
