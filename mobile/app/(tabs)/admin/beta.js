@@ -82,7 +82,7 @@ export default function AdminBeta() {
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
-      <Content style={styles.content} align="leading">
+      <Content style={styles.content} align={data && !data.pending.length && !data.decided.length ? 'center' : 'leading'}>
         {data && !data.pending.length ? <EmptyState symbol="checkmark.seal" title="All caught up" message="No one is waiting for the app." /> : null}
         {data?.pending.map((item) => (
           <View key={item.id} style={styles.card}>

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../Avatar';
 import { Button } from '../Button';
 import { colors, DISPLAY_MAX_SCALE, fonts, space, type } from '../../theme';
+import { coverStart } from '../../lib/fit';
 import { CoverImage, coverOf, WIDE_COVER } from './CoverImage';
 
 // Thelorin's capitals sit high; a line height a little over the size keeps
@@ -101,8 +102,10 @@ export const COVER_SIDE_BY_SIDE = 320 + 240 + 40 + 80;
 //   credit         "Cover: …", at the foot on the right, clear of the status
 //                  bar and the bars (defaults to the cover's own credit;
 //                  false for none)
+//   column         how wide the centred column under the cover is, its side
+//                  padding included: on a wide window the words line up with it
 //   children       the sentence, sub line and buttons
-export function NightCover({ event, cover, height, width, aside, credit, children, topInset = 0 }) {
+export function NightCover({ event, cover, height, width, aside, credit, children, column, topInset = 0 }) {
   const insets = useSafeAreaInsets();
   // At large text sizes the credit goes under the buttons, in the flow, so
   // it can't be drawn over them (F9).
@@ -113,6 +116,7 @@ export function NightCover({ event, cover, height, width, aside, credit, childre
   const picture = coverOf(event, cover);
   const line = credit === false ? null : credit || picture?.credit || null;
   const pad = wide ? space.gutterWide : space.gutter;
+  const start = column ? coverStart({ width, left: insets.left, pad, column, columnPad: space.gutter }) : pad + insets.left;
   return (
     <View style={[styles.cover, { minHeight: height }]}>
       <CoverImage cover={picture} seed={event?.id || event?.title} tall={!wide} side={usable >= WIDE_COVER} />
@@ -125,7 +129,7 @@ export function NightCover({ event, cover, height, width, aside, credit, childre
         style={[
           styles.body,
           wide && styles.bodyWide,
-          { paddingLeft: pad + insets.left, paddingRight: pad + insets.right, paddingTop: topInset + 48 }
+          { paddingLeft: start, paddingRight: pad + insets.right, paddingTop: topInset + 48 }
         ]}
       >
         <View style={[styles.words, wide && { flex: 1, maxWidth: 760 }]}>{children}</View>

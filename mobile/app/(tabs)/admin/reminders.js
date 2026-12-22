@@ -65,7 +65,7 @@ export default function AdminReminders() {
       keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
-      <Content style={styles.content} align="leading">
+      <Content style={styles.content} align={data && !data.event ? 'center' : 'leading'}>
         {data && !data.event ? (
           <EmptyState
             symbol="calendar"

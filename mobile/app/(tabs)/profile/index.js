@@ -35,6 +35,8 @@ const firstNameOf = (user) => user?.preferredName || user?.firstName || user?.na
 const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const inWords = (n) => NUMBER_WORDS[n] || String(n);
 const TAB = 'profile';
+// The centred column, with its side padding.
+const CONTENT_WIDTH = MAX_CONTENT_WIDTH + 2 * space.gutter;
 const SUPPORT_EMAIL = 'hello@manchestergents.com';
 // "Version 1.0.0", plus the build's variant on the test builds.
 const VARIANT = Constants.expoConfig?.extra?.variant;
@@ -352,6 +354,7 @@ function ProfileScreen() {
         <NightCover
           event={night || { id: user.id }}
           width={win.width}
+          column={CONTENT_WIDTH}
           height={Math.round(Math.max(300, Math.min(win.height * 0.38, 420)))}
           aside={
             status === 'CONFIRMED' ? (
@@ -576,13 +579,13 @@ function Row({ label, symbol, danger = false, onPress }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   scroll: { paddingBottom: space.tabBarClearance },
-  content: { gap: space.xxxl, paddingTop: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center' },
+  content: { gap: space.xxxl, paddingTop: space.xl, width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center' },
   flex: { flex: 1 },
   section: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline, paddingTop: 28, gap: space.xs + space.xxs },
   sectionSub: { lineHeight: 22 },
   sectionBody: { marginTop: space.md, gap: space.md },
-  identity: { gap: space.lg, paddingBottom: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center' },
-  nextTitle: { width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center', paddingBottom: space.sm },
+  identity: { gap: space.lg, paddingBottom: space.xl, width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center' },
+  nextTitle: { width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center', paddingBottom: space.sm },
   me: { flexDirection: 'row', gap: space.lg, alignItems: 'flex-start' },
   meStacked: { flexDirection: 'column' },
   meTextStacked: { flex: 0, width: '100%' },

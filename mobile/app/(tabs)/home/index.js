@@ -42,6 +42,8 @@ import { useNightsChanged } from '../../../src/lib/nightEvents';
 import { colors, radius, shadows, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
 
 const TAB = 'home';
+// The centred column under the cover, with its side padding.
+const CONTENT_WIDTH = MAX_CONTENT_WIDTH + 2 * space.gutter;
 
 // Home: the night that matters right now, full-bleed under its cover with the
 // sentence of the moment (src/lib/tonight.js), then what goes with that
@@ -184,7 +186,7 @@ function HomeScreen() {
             </EmptyState>
           </View>
         ) : !overview ? (
-          <NightCover event={{ id: 'loading' }} height={coverHeight(win)} width={win.width} topInset={headerHeight} credit={false}>
+          <NightCover event={{ id: 'loading' }} height={coverHeight(win)} width={win.width} topInset={headerHeight} column={CONTENT_WIDTH} credit={false}>
             <View style={styles.loadingLine} />
           </NightCover>
         ) : event ? (
@@ -193,6 +195,7 @@ function HomeScreen() {
             height={coverHeight(win)}
             width={win.width}
             topInset={headerHeight}
+            column={CONTENT_WIDTH}
             aside={aside ? <CoverAside {...aside} people={facesBelow ? null : guests.slice(0, 4)} link={giveBack} align={wide ? 'right' : 'left'} /> : null}
           >
             <NightSentence gold={lead.phase === 'tonight'} size={size} onPress={() => router.push(nightHref(event.id, TAB))}>
@@ -202,7 +205,7 @@ function HomeScreen() {
             <NightActions actions={actions.length ? actions : [{ key: 'night', label: 'See the night' }]} onAction={(action) => runAction(action, info)} />
           </NightCover>
         ) : (
-          <NightCover event={{ id: 'next' }} height={coverHeight(win)} width={win.width} topInset={headerHeight}>
+          <NightCover event={{ id: 'next' }} height={coverHeight(win)} width={win.width} topInset={headerHeight} column={CONTENT_WIDTH}>
             <NightSentence size={size}>The next night is on its way.</NightSentence>
             <NightSub>We’ll send you a notification as soon as it’s announced.</NightSub>
           </NightCover>
@@ -288,7 +291,7 @@ function HomeScreen() {
                       <Image source={{ uri: room.photoUrl || room.coverImageUrl }} style={styles.roomThumb} contentFit="cover" />
                     ) : (
                       <View style={[styles.roomThumb, styles.roomIcon]}>
-                        {room.kind === 'COMMUNITY' ? <ClubMark size={24} /> : <Icon name="calendar" size={18} color={colors.gold} />}
+                        {room.kind === 'COMMUNITY' ? <ClubMark size={24} /> : <Icon name={room.kind === 'GROUP' ? 'person.2.fill' : 'calendar'} size={18} color={colors.gold} />}
                       </View>
                     )}
                     <View style={styles.flex}>
@@ -435,7 +438,7 @@ function AdminTodo({ admin, onOpen }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   scroll: { paddingBottom: space.tabBarClearance },
-  content: { gap: space.xxxl, paddingTop: space.xl, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 2 * space.gutter, alignSelf: 'center' },
+  content: { gap: space.xxxl, paddingTop: space.xl, width: '100%', maxWidth: CONTENT_WIDTH, alignSelf: 'center' },
   loadingLine: { height: 120, width: '70%', borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: colors.placeholder },
   flex: { flex: 1 },
   row: { flexDirection: 'row' },

@@ -80,14 +80,17 @@ export default function AdminReports() {
   const items = data?.items || [];
   const others = (data?.contentReports || []).filter((r) => !r.status || r.status === 'OPEN');
 
+  const clear = Boolean(data) && !items.length && !others.length;
+
   return (
     <ScrollView
       style={styles.screen}
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
-      <Content style={styles.content} align="leading">
-        {data && !items.length && !others.length ? <EmptyState symbol="checkmark.seal" title="All clear" message="Nothing has been reported." /> : null}
+      {/* Centred when there's nothing but the empty state. */}
+      <Content style={styles.content} align={clear && !data.banned.length ? 'center' : 'leading'}>
+        {clear ? <EmptyState symbol="checkmark.seal" title="All clear" message="Nothing has been reported." /> : null}
 
         {items.length ? <Heading>Messages</Heading> : null}
         {items.map((item) => (

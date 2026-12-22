@@ -172,7 +172,7 @@ export default function Gallery() {
 
   // Every photo in the gallery, loading any pages not shown yet.
   const saveAll = () =>
-    Alert.alert(`Save all ${total} photos?`, 'They’ll be added to your photo library.', [
+    Alert.alert(total === 1 ? 'Save the photo?' : `Save all ${total} photos?`, `${total === 1 ? 'It’ll' : 'They’ll'} be added to your photo library.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Save all',
@@ -268,7 +268,7 @@ export default function Gallery() {
         ListHeaderComponent={
           assets ? (
             total ? (
-              <Text style={styles.count}>{total} photos</Text>
+              <Text style={styles.count}>{photosLine(total)}</Text>
             ) : null
           ) : (
             <NightBandHeader
@@ -277,6 +277,7 @@ export default function Gallery() {
               total={total}
               firstPhoto={photos[0]}
               topInset={headerHeight}
+              insets={insets}
               width={width}
               onOpenNight={() => router.push(nightHref(eventId, tab))}
             />
@@ -366,12 +367,25 @@ export default function Gallery() {
 // A night's photos open under its own cover: the name in Thelorin, then
 // when and where, and how many photos. A past night with photos but no cover
 // or featured photo shows its first photo rather than the placeholder (L17).
-function NightBandHeader({ night, title, total, firstPhoto, topInset, width, onOpenNight }) {
+// The cover runs to the window's edges, under the Duo's side rail; the grid's
+// side insets come off it and go on its words instead.
+function NightBandHeader({ night, title, total, firstPhoto, topInset, insets, width, onOpenNight }) {
   const sub = [night ? nightWhere(night) : null, photosLine(total)].filter(Boolean).join('. ');
   const cover =
     coverOf(night) || (firstPhoto?.medium ? { url: firstPhoto.medium, focus: { x: 50, y: 50 }, mobileFocus: null, credit: null, source: 'featured' } : null);
   return (
-    <View style={[styles.band, { paddingTop: topInset + 70, paddingHorizontal: space.lgx }]}>
+    <View
+      style={[
+        styles.band,
+        {
+          marginLeft: -insets.left,
+          marginRight: -insets.right,
+          paddingTop: topInset + 70,
+          paddingLeft: space.lgx + insets.left,
+          paddingRight: space.lgx + insets.right
+        }
+      ]}
+    >
       <CoverImage cover={cover} seed={night?.id || title} tone="band" />
       <NightSentence gold size={width >= 600 ? 64 : 48} onPress={night ? onOpenNight : undefined} accessibilityHint="Opens the night">
         {title}

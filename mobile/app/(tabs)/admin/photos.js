@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../src/lib/api';
 import { loadPhotos, openViewerSession } from '../../../src/lib/gallery';
+import { photosLine } from '../../../src/lib/nights';
 import { MAX_FEATURED, featuredPhotos, featuredRank, toggleFeatured } from '../../../src/lib/curation';
 import { BackupImage } from '../../../src/components/BackupImage';
 import { lines } from '../../../src/components/admin/overview';
@@ -283,7 +284,7 @@ export default function AdminPhotos() {
                   ))}
                 </ScrollView>
               ) : null}
-              <Text style={styles.count}>{total} photos</Text>
+              <Text style={styles.count}>{photosLine(total)}</Text>
             </View>
           ) : null
         }

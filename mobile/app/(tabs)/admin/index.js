@@ -2,6 +2,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../src/lib/api';
+import { halfColumn } from '../../../src/lib/fit';
 import { useLoader } from '../../../src/lib/useLoader';
 import { markTestNights, testNightIds } from '../../../src/lib/testNights';
 import { doorEvent } from '../../../src/lib/door';
@@ -37,7 +38,14 @@ export default function AdminHome() {
   const insets = useSafeAreaInsets();
   // Open landscape: Needs you and Coming up beside Tools, instead of one
   // capped column with a wide empty band beside the rail (L-R3).
-  const twoColumns = width - insets.left - insets.right >= 860;
+  const usable = width - insets.left - insets.right;
+  const twoColumns = usable >= 860;
+  // Clear of the tab rail: it's in the side inset on the open Duo; where iOS
+  // floats it over the content instead, leave room for it.
+  const maxWidth = Math.min(1100, insets.left || insets.right ? usable : usable - RAIL_CLEARANCE);
+  // Set widths, not `flex: 1`: the Tools column took its width from its
+  // longest line of text, not its half of the row, and ran off the screen.
+  const column = twoColumns ? { width: halfColumn({ width: maxWidth, padding: space.lg, gap: space.xl }), gap: space.xl } : styles.stack;
   // The same cover members see, a borrowed one included (N3).
   const coverOf = useCoverResolver();
   const { data, error, refreshing, refresh } = useLoader(async () => {
@@ -99,9 +107,8 @@ export default function AdminHome() {
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
       >
-        {/* Wider, but clear of the floating tab rail, which in landscape sits
-            over the content rather than in the safe area. */}
-        <Content style={[styles.content, twoColumns && { maxWidth: Math.min(1100, width - insets.left - insets.right - RAIL_CLEARANCE) }]} align="leading">
+        {/* Content adds the side insets to its padding, inside its width. */}
+        <Content style={[styles.content, twoColumns && { maxWidth: maxWidth + insets.left + insets.right }]} align="leading">
           {error && !data ? (
             <EmptyState symbol="exclamationmark.triangle" title="Can’t load the overview" message={error}>
               <Button title="Try again" variant="secondary" onPress={refresh} />
@@ -148,7 +155,7 @@ export default function AdminHome() {
               )}
 
               <View style={twoColumns ? styles.columns : styles.stack}>
-                <View style={twoColumns ? styles.column : styles.stack}>
+                <View style={column}>
                   <ListGroup title={night?.phase === 'tonight' ? 'Needs you tonight' : 'Needs you'} sub={needsYouSub(todo.length)}>
                     {todo.length ? todo.map((t) => <TaskRow key={t.key} text={t.text} action={t.action} onPress={() => go(t.href)} />) : null}
                   </ListGroup>
@@ -165,7 +172,7 @@ export default function AdminHome() {
                   </ListGroup>
                 </View>
 
-                <View style={twoColumns ? styles.column : styles.stack}>
+                <View style={column}>
                   <ListGroup title="Tools">
                     <ListRow symbol="calendar" title="Nights" subtitle="Every night, drafts and past nights included." onPress={() => go('/admin/events')} />
                     {nextDoor ? (
@@ -241,7 +248,6 @@ const styles = StyleSheet.create({
   content: { padding: space.lg, gap: space.xl, paddingBottom: space.tabBarClearance },
   stack: { gap: space.xl },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xl },
-  column: { flex: 1, minWidth: 0, gap: space.xl },
   card: {
     minHeight: 300,
     borderRadius: radius.lg,
