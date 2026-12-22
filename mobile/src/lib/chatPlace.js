@@ -11,12 +11,11 @@ import { leave, rejoin } from './chatWindow.js';
 
 let held = null;
 
-// The copy of `roomId` on this side (`embedded`: the pane) goes, because of
-// the fold. `place` is null for one that hadn't opened yet (folded back
-// quickly): the place left for it is still the one to go to.
-export function holdPlace(roomId, embedded, place) {
-  if (place) held = { roomId, embedded, place };
-  else if (held?.roomId === roomId) held = { ...held, embedded };
+// The copy of `roomId` goes, because of the fold. `place` is null for one that
+// hadn't opened yet (folded back quickly): the place left for it is still the
+// one to go to.
+export function holdPlace(roomId, place) {
+  if (place) held = { roomId, place };
 }
 
 // The chat is left for good, or there's nothing to come back to.
@@ -24,12 +23,25 @@ export function dropPlace(roomId) {
   if (held?.roomId === roomId) held = null;
 }
 
-// The place for the copy that opens, once. Only the other side's.
-export function takePlace(roomId, embedded) {
-  if (held?.roomId !== roomId || held.embedded === embedded) return null;
+// The place for the copy that opens, once: either side's, as it may have been
+// folded and unfolded under another screen. Only for one that's there because
+// of a fold (`byFold`: the pane's, or the one folding pushes): the same chat
+// opened from a notification, a profile or New message starts at its newest,
+// and the place is gone.
+export function takePlace(roomId, { byFold }) {
+  if (held?.roomId !== roomId) return null;
   const { place } = held;
   held = null;
-  return place;
+  return byFold ? place : null;
+}
+
+// Where the new copy goes: to a message ({ jump }), or back to where the old
+// one was ({ id }). One picked in the search meanwhile (`wanted`, chatJump.js)
+// comes first, as it's the last thing asked for. Null: it stays at its foot.
+export function whereTo(place, wanted) {
+  const jump = wanted || place.jump;
+  if (jump) return { jump };
+  return place.id ? { id: place.id } : null;
 }
 
 export const clearPlace = () => {

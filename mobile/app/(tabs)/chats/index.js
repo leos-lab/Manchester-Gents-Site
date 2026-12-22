@@ -60,7 +60,8 @@ export default function Chats() {
   // One opened from New message has the member's id instead ({ roomId: 'new', userId }).
   const chatHref = (s) => ({ pathname: '/chats/chat/[roomId]', params: { ...s, pane: 'chats' } });
   const isSelected = (r) => Boolean(selected) && (selected.userId ? r.other?.id === selected.userId : r.id === selected.roomId);
-  useFoldToStack({ split, selected, href: chatHref });
+  // `folded`: the chat it pushes takes up the pane's place (chatPlace.js).
+  useFoldToStack({ split, selected, href: (s) => chatHref({ ...s, folded: '1' }) });
   // The pane's chat goes because the iPhone was folded: its place goes with it
   // to the pushed one (src/lib/chatPlace.js). Opened from the list, it starts
   // at its newest message.

@@ -49,7 +49,7 @@ import { lookBelow } from '../lib/chatLook';
 import { findLocation } from '../lib/findLocation';
 import { plainError } from '../lib/plainError';
 import { afterBlocking, isWith, withDetails } from '../lib/chatDetails';
-import { dropPlace, gapFor, holdPlace, placeNow, placing as placingStep, takePlace, windowAt } from '../lib/chatPlace';
+import { dropPlace, gapFor, holdPlace, placeNow, placing as placingStep, takePlace, whereTo, windowAt } from '../lib/chatPlace';
 import { AT_END, createFollow, grewBelow, keepPlace, newestKey } from '../lib/chatFollow';
 import { askJump, LANDING_MS, jumpDone, landing, pendingJump } from '../lib/chatJump';
 import { chatRows } from '../lib/chatRows';
@@ -292,7 +292,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
         viewable: viewable.current,
         noted: noted.current
       });
-    return holdPlace(id || params.roomId, embedded, place || null);
+    return holdPlace(id || params.roomId, place || null);
   };
   const leavePlaceRef = useRef(null);
   leavePlaceRef.current = leavePlace;
@@ -379,7 +379,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
         // Another chat by now: this one isn't open here after all.
         if (cancelled) return client.leave(reply.roomId);
         // Folded or unfolded: where the other copy was, if not at its foot.
-        const place = takePlace(reply.roomId, embedded);
+        const place = takePlace(reply.roomId, { byFold: embedded || params.folded === '1' });
         // With its photos that are still on their way (src/lib/photoQueue.js).
         updateWindow(() => photoSends.unsent(reply.roomId).reduce(receive, place ? windowAt(place, reply) : openLatest(EMPTY_WINDOW, reply)));
         // It opens at its newest end. After a fold, only what the other copy
@@ -402,7 +402,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     return () => {
       cancelled = true;
     };
-  }, [client, shownOnce, params.roomId, params.eventId, params.userId, updateWindow, embedded]);
+  }, [client, shownOnce, params.roomId, params.eventId, params.userId, params.folded, updateWindow, embedded]);
 
   // DMs: load the other member for the header, and whether it's you who
   // blocked them (again when that may have changed).
@@ -1133,10 +1133,16 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   // Just opened by a fold: back to where the other copy was, out of sight
   // until it's there. As on the way to any message, nothing's read meanwhile.
   const goToPlace = (place, reply) => {
-    // It was on its way to a message: so is this one, once it's in front.
-    if (place.jump) askJump({ roomId: reply.roomId, messageId: place.jump });
     refreshLoaded(reply, place.id);
-    const index = place.id ? winRef.current.messages.findIndex((m) => m.id === place.id) : -1;
+    const to = whereTo(place, pendingJump(reply.roomId));
+    // To a message: that jump starts by itself once the chat's in front (the
+    // focus effect above). Nothing's hidden or `finding` until it does, and a
+    // second jump here would undo it.
+    if (to?.jump) {
+      askJump({ roomId: reply.roomId, messageId: to.jump });
+      return;
+    }
+    const index = to ? winRef.current.messages.findIndex((m) => m.id === place.id) : -1;
     if (index === -1) return;
     finding.current = { id: place.id, place };
     setFirstRows(Math.min(winRef.current.messages.length - index + 10, 60));
