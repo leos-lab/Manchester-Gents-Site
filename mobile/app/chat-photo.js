@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -8,11 +8,10 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { privateImage } from '../src/lib/api';
 import { clockTime, dayDivider } from '../src/lib/format';
+import { sharePhoto } from '../src/lib/sharePhoto';
 import { explainSaveBlocked } from '../src/lib/saveBlocked';
 import { Icon } from '../src/components/Icon';
 import { colors, radius, space, type } from '../src/theme';
-
-const IOS = process.env.EXPO_OS === 'ios';
 
 // A chat photo, full screen: pinch or double-tap to zoom, save to Photos,
 // share. Opened from a photo bubble (src/screens/ChatRoom.js) with either a
@@ -66,7 +65,7 @@ export default function ChatPhoto() {
     setBusy('share');
     try {
       const file = await download();
-      await Share.share(IOS ? { url: file.uri } : { message: 'A photo from Manchester Gents', url: file.uri });
+      await sharePhoto(file);
     } catch (e) {
       Alert.alert('Couldn’t share the photo', e.message);
     } finally {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList as RNFlatList, Pressable, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList as RNFlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -10,6 +10,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { getViewerSession, photoToShare, savePhotoToLibrary } from '../src/lib/gallery';
+import { sharePhoto } from '../src/lib/sharePhoto';
 import { reportHref } from '../src/lib/report';
 import { explainSaveBlocked, isSaveBlocked } from '../src/lib/saveBlocked';
 import { BackupImage } from '../src/components/BackupImage';
@@ -93,9 +94,7 @@ export default function PhotoViewer() {
     setSharing(true);
     try {
       const file = await photoToShare(photo, current + 1, session.title);
-      await Share.share(
-        IOS ? { url: file.uri } : { message: photo.uploaderName ? `Photo by ${photo.uploaderName}` : 'A photo from Manchester Gents', url: file.uri }
-      );
+      await sharePhoto(file);
     } catch (e) {
       Alert.alert('Couldn’t share the photo', e.message);
     } finally {
