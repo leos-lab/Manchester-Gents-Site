@@ -54,6 +54,6 @@
 - [x] Tests: refuses `manchester_gents_uat`; a dry run writes nothing; `--yes` and `--undo` run the right statement in a transaction.
 - [x] See them fail, implement, see them pass. Try the SQL on real Postgres. Commit.
 
-### Task 4: The story
+### Task 4: The story, on the website and in the app
 
 Starts when Leo approves `documentation/mockups/whats-new-story.html`. Its steps are added here then, from the approved mock-up.

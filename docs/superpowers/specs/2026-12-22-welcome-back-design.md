@@ -11,9 +11,9 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
 ## Goals
 
 1. Each existing member confirms their address once, at their first sign-in after launch, and can correct it there.
-2. Each existing member sees the story once on the website, straight after that.
+2. Each existing member sees the story once, straight after that, on the website or in the app, whichever they open first (Leo, 2026-12-22, later the same day).
 
-**Not goals:** a story in the app (it keeps its own "What's new" list and never mentions support: Apple 3.1.1), a story for people who join after launch, a CMS for the slides.
+**Not goals:** mentioning support in the app (Apple 3.1.1), a story for people who join after launch, a CMS for the slides.
 
 **Would be a failure:** a member locked out because an email never came and nothing on the screen helps; beta testers on UAT or dev locked out (their emails go to one test inbox); a slide that promises something that isn't there.
 
@@ -29,7 +29,7 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
 - *A Prisma migration:* would also run on dev and UAT, where confirmation emails never reach the member.
 
 **The story.**
-- *Our own full-screen window on the website* (chosen): React and CSS, no new packages.
+- *Our own full-screen window* (chosen): React and CSS on the website, Reanimated in the app, no new packages.
 - *A video:* can't be read by a screen reader, can't hold live buttons, and has to be remade for each change.
 
 ## Confirming the address
@@ -42,7 +42,7 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
 
 ## The story
 
-- Website only, full screen, over the page they were going to, after the email check. Once per member, on any device: `User.whatsNewSeenAt`. Set when they finish or skip. People who sign up get it set at sign-up, so they never see it.
+- Full screen, over the page they were going to, after the email check. Once per member, on any device: `User.whatsNewSeenAt`, shared by the website and the app. Set when they finish or skip. People who sign up get it set at sign-up, so they never see it.
 - Slides move on by themselves (about 6 seconds, longer for more words). Progress bars at the top, tap right or left to go on or back, hold to pause, arrow keys, Skip and Escape. The last slide waits.
 - With "reduce motion" on, nothing moves by itself.
 - A real dialog: focus stays inside and returns, slides are announced, and it can be paused with a button, not only by holding.
@@ -55,7 +55,23 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
   6. The app. Store buttons only once an admin has set the store links; until then it says the app is on its way
   7. Support the club. Only when support is open (`isSupportOpen()`) and only for members who don't already support it. Otherwise the app slide is last
 - Navy, gold and Thelorin. No tailoring motifs. Nothing that says the club is only for men beyond the club's own name for its members.
+- **In the app** the first five slides are the same, then:
+  6. "You're one of the first on the app", in place of "And there's an app". From February 2027 it says "The app goes where you go" instead, as they no longer are *(call)*
+  7. Add a profile photo: the second half of the app's current "What's new" screen, which this replaces. It still sets `avatarPromptDoneAt`
+  - No support slide and no mention of it.
+  - Someone who has seen the story on the website gets only the photo step in the app, as new members do now *(call)*.
+  - Someone who saw it in the app first doesn't get it again on the website, so they never see the support slide. The invitation at the foot of the home page is theirs *(call)*.
 - **Leo sees a clickable mock-up before any of this is built.**
+
+## The confirm link and the app (proposed, waiting for Leo)
+
+Today the link always opens the website, which confirms the address by itself and offers "Open the app". The app claims `manchestergents.com` links only, our emails use `www.`, and no site serves the files Apple and Google check, so no link opens the app directly.
+
+Proposed: on a phone with the app, the link opens the app, which confirms and carries on to the story. Without the app, the website as now.
+- Website: `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` for each stage's own app, also while "coming soon" is on.
+- App: each stage claims its own web address, for `/verify-email` only; Android needs a verified intent filter.
+- It needs a new app build, not an over-the-air update, so it must be in before the store submission (29 December).
+- It doesn't sign anyone in: whoever asked for the link is already signed in where they asked *(call)*.
 
 ## Support the club on launch day
 

@@ -52,7 +52,7 @@ a { color: inherit; text-decoration: none; }
 .in.on { opacity: 1; transition: opacity .4s ease .62s; }
 .emblem { position: absolute; left: 33%; top: 29%; width: 34%; height: 41%; opacity: 0; transform: scale(.94); transition: opacity .5s ease, transform .9s var(--ease); filter: drop-shadow(0 0 5cqw rgba(255,212,96,.45)); }
 .emblem.on { opacity: 1; transform: none; transition-delay: .45s; }
-[data-slide='0'] .light, [data-slide='6'] .light { animation: drift 7s ease-in-out calc(var(--i) * -1.3s) infinite alternate; }
+[data-scene='0'] .light, [data-scene='6'] .light { animation: drift 7s ease-in-out calc(var(--i) * -1.3s) infinite alternate; }
 @keyframes drift { from { translate: -1.1cqw .8cqw; } to { translate: 1.2cqw -1.4cqw; } }
 
 /* In the lights */
@@ -90,6 +90,7 @@ a { color: inherit; text-decoration: none; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border-radius: 999px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .gold { background: var(--gold); color: var(--navy); } .gold:hover { background: var(--gold-soft); }
 .line { box-shadow: inset 0 0 0 1.5px rgba(247,244,237,.4); } .line:hover { box-shadow: inset 0 0 0 1.5px var(--gold); color: var(--gold); }
+.quiet { padding: 0 10px; } .quiet:hover { color: var(--gold); }
 
 /* Back and on: the whole surface on a phone, with buttons for keys and mice */
 .turn { position: absolute; z-index: 2; top: 50%; width: 48px; height: 48px; margin-top: -24px; border-radius: 50%; display: none; place-items: center; background: rgba(20,29,41,.5); box-shadow: inset 0 0 0 1.5px rgba(247,244,237,.3); }
@@ -123,6 +124,7 @@ a { color: inherit; text-decoration: none; }
 <div class="mock" role="group" aria-label="Mock-up controls">
   <b>Mock-up</b>
   <button id="mRestart">Start again</button>
+  <button id="mApp" aria-pressed="false">On the website</button>
   <button id="mSupport" aria-pressed="true">Support is open</button>
   <button id="mStores" aria-pressed="false">App is in the stores</button>
   <button id="mStill" aria-pressed="false">Reduce motion</button>
@@ -161,19 +163,27 @@ a { color: inherit; text-decoration: none; }
 const AMBER = 'rgba(255,187,110,.62)', GOLD = 'rgba(255,212,96,.7)', BLUE = 'rgba(200,215,255,.42)';
 const F = { amber: '#ffbb6e', gold: '#ffd460', blue: '#c8d7ff', cream: '#f7f4ed', steel: '#8fa9cc' };
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const state = { i: 0, paused: false, held: false, support: true, stores: false, still, spent: 0 };
+const state = { i: 0, paused: false, held: false, app: false, support: true, stores: false, still, spent: 0 };
 
-// The words. `secs`: how long it stays.
+// The words. `secs`: how long it stays; `scene`: what the lights do.
 const SLIDES = [
-  { secs: 5, title: 'Good to see you again, Alfie.', text: 'Manchester Gents has a new home. Here’s what’s changed since you were last here.' },
+  { secs: 5, title: 'Good to see you again, Alfie.', text: () => state.app ? 'Manchester Gents has a new home, and you’ve just walked in. Here’s what’s changed.' : 'Manchester Gents has a new home. Here’s what’s changed since you were last here.' },
   { secs: 7, title: 'Every night has its own page.', text: 'See how long there is to go, who’s coming, and your place on the list. If you can’t make it, give your place back there too.' },
   { secs: 7, title: 'Our chats have moved here.', text: 'They used to be on Instagram. Now each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.' },
   { secs: 6.5, title: 'The photos, the morning after.', text: 'Every night keeps its photos in one place. Look through them, and save the ones you like.' },
-  { secs: 6.5, title: 'Remember who you’ve met.', text: 'Members have profiles now, and yours shows you the people you’ve shared a night with. Add a photo so they know you too.' },
+  { secs: 6.5, title: 'Remember who you’ve met.', text: () => `Members have profiles now, and yours shows you the people you’ve shared a night with.${state.app ? '' : ' Add a photo so they know you too.'}` },
   { secs: 7.5, title: 'And there’s an app.', text: () => state.stores ? 'Your nights, chats and photos, on your phone. Sign in with the same email and password.' : 'Your nights, chats and photos, on your phone. It’s on its way to the App Store and Google Play, and we’ll tell you when it’s there.',
     act: () => state.stores ? '<a class="btn gold" href="#" data-go="The App Store opens.">Get it for iPhone</a><a class="btn line" href="#" data-go="Google Play opens.">Get it for Android</a>' : '' },
   { secs: 0, title: 'If the club means something to you, you can help look after it.', text: 'Keeping Manchester Gents going has a few costs, and some members like to chip in. If you’d rather not, nothing changes.',
     act: () => '<a class="btn gold" href="#" data-go="“Support the club” opens.">Support the club</a><button class="btn line" data-go="The page they were going to: here, “Your evenings”.">Not now</button>' }
+];
+SLIDES.forEach((slide, i) => (slide.scene = i));
+// In the app: they've got it already, and it never mentions support (Apple's
+// rules). It ends on the profile photo, which the app asks for once today.
+const APP_SLIDES = [
+  { scene: 5, secs: 7, title: 'You’re one of the first on the app.', text: 'Thanks for getting in early. You’ll hear about new messages and nights right here, and everything’s on the website too, with the same email and password.' },
+  { scene: 7, secs: 0, title: 'Add a photo, so people know you.', text: 'Members see it on your profile and next to your messages. Your reference photo stays private to the team unless you choose to use it.',
+    act: '<button class="btn gold" data-go="Their photos open, and then Home.">Choose a photo</button><button class="btn line" data-go="Their reference photo becomes their profile photo, and then Home.">Use my reference photo</button><button class="btn quiet" data-go="Home. They can add one later from their profile.">Not now</button>' }
 ];
 
 // Where each light is on each slide: x, y, width, height (% of the stage), colour, and the rest.
@@ -193,11 +203,14 @@ const PLACES = [
   // 6: the app
   [{ x: 26, y: 1, w: 48, h: 98, r: '8cqw', c: '#0e1520' }, { x: 28.2, y: 3.2, w: 43.6, h: 84, r: '6cqw 6cqw 2cqw 2cqw', c: '#2b3d55' }, { x: 28.2, y: 87.5, w: 43.6, h: 9.2, r: '1cqw 1cqw 6cqw 6cqw', c: '#0e1520' }, { x: 13, y: 15, w: 67, h: 13.5, r: '4cqw', c: F.cream }, amb(4,46,15,AMBER,.6), amb(82,50,12,GOLD,.6), amb(84,76,17,BLUE,.5), amb(9,76,10,GOLD,.6), amb(88,30,8,AMBER,.6)],
   // 7: they gather round the emblem
-  [0,1,2,3,4,5,6,7,8].map((n) => { const a = (n / 9) * Math.PI * 2 - Math.PI / 2, s = [11,8,12,7,10,13,8,11,9][n]; return { x: 50 + Math.cos(a) * 39 - s / 2, y: 50 + Math.sin(a) * 39 - s / 2, w: s, h: s, c: n % 3 === 1 ? 'rgba(255,187,110,.9)' : 'rgba(255,212,96,.92)', o: .92, b: .6 }; })
+  [0,1,2,3,4,5,6,7,8].map((n) => { const a = (n / 9) * Math.PI * 2 - Math.PI / 2, s = [11,8,12,7,10,13,8,11,9][n]; return { x: 50 + Math.cos(a) * 39 - s / 2, y: 50 + Math.sin(a) * 39 - s / 2, w: s, h: s, c: n % 3 === 1 ? 'rgba(255,187,110,.9)' : 'rgba(255,212,96,.92)', o: .92, b: .6 }; }),
+  // The app's last: your photo
+  [{ x: 24, y: 20, w: 52, h: 52, c: F.gold }, { x: 62, y: 57, w: 18, h: 18, c: F.cream }, amb(6,10,17,AMBER,.6), amb(76,6,14,BLUE,.55), amb(2,52,12,BLUE,.5), amb(84,34,10,GOLD,.55), amb(14,80,15,GOLD,.5), amb(80,80,17,AMBER,.5), amb(44,3,8,AMBER,.6)]
 ];
 const DEPTH = { 5: [2, 3, 4, 5, 1, 1, 1, 1, 1] }; // which light is in front
 
 const download = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';
+const camera = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.4"/></svg>';
 const scene = (...spots) => `background-image:linear-gradient(180deg,transparent 40%,rgba(20,29,41,.5)),${spots.map(([x, y, s, c]) => `radial-gradient(circle at ${x}% ${y}%, ${c} 0 ${s}cqw, transparent ${s * 1.25}cqw)`).join(',')}`;
 const shot = (...s) => `<div class="in photo" style="${scene(...s)}"></div>`;
 const who = (t, f = 5) => `<div class="in face" style="--f:${f}">${t}</div>`;
@@ -209,7 +222,8 @@ const INSIDE = [
   { 0: shot([22,30,7,'rgba(255,187,110,.55)'],[56,22,9,'rgba(255,207,92,.5)'],[80,52,6,'rgba(200,215,255,.4)'],[40,64,5,'rgba(255,182,87,.45)']), 1: shot([40,26,8,'rgba(200,215,255,.42)'],[70,60,7,'rgba(255,187,110,.5)']), 2: shot([50,34,8,'rgba(255,212,96,.55)'],[24,70,4,'rgba(200,215,255,.4)']), 3: shot([30,28,5,'rgba(255,187,110,.55)'],[66,56,8,'rgba(255,207,92,.42)']), 4: shot([30,30,9,'rgba(200,215,255,.36)'],[66,44,6,'rgba(255,187,110,.55)']), 5: `<div class="in icon">${download}</div>` },
   { 0: who('You',8), 1: who('B',7.6), 2: who('S',6.4), 3: who('J',7.8), 4: who('T',6.4), 5: who('M',7.8), 6: who('R',6.6), 7: who('D',8), 8: who('L',5.8) },
   { 1: '<div class="in screen"><p class="say">Tonight at The Lodge, from seven.</p><p>Twenty-three are going.</p></div>', 2: '<div class="in tabs"><b>Home</b><span>What’s on</span><span>Chats</span></div>', 3: '<div class="in phoneNote"><p><b>Sam in Winter Social</b><br>Table by the window, come and find us</p></div>' },
-  {}
+  {},
+  { 0: who('A', 20), 1: `<div class="in icon">${camera}</div>` }
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -222,29 +236,30 @@ const lights = [...Array(9)].map((_, n) => {
   return el;
 });
 const PAUSE = '<svg viewBox="0 0 18 18" fill="currentColor"><path d="M4 3h3.4v12H4zM10.6 3H14v12h-3.4z"/></svg>', PLAY = '<svg viewBox="0 0 18 18" fill="currentColor"><path d="M4.5 2.5 15 9 4.5 15.5z"/></svg>';
-const shown = () => SLIDES.filter((_, i) => i < 6 || state.support);
+const shown = () => (state.app ? [...SLIDES.slice(0, 5), ...APP_SLIDES] : SLIDES.filter((_, i) => i < 6 || state.support));
 const val = (v) => (typeof v === 'function' ? v() : v || '');
 
 function build() {
   $('bars').innerHTML = shown().map(() => '<i></i>').join('');
   $('words').innerHTML = shown().map((s, i) => {
     let act = val(s.act);
-    if (i === shown().length - 1 && !state.support) act += `<button class="btn ${state.stores ? 'line' : 'gold'}" data-go="The page they were going to: here, “Your evenings”.">See your evenings</button>`;
+    if (i === shown().length - 1 && !state.app && !state.support) act += `<button class="btn ${state.stores ? 'line' : 'gold'}" data-go="The page they were going to: here, “Your evenings”.">See your evenings</button>`;
     return `<div class="slide"><h2>${s.title}</h2><p>${val(s.text)}</p>${act ? `<div class="act">${act}</div>` : ''}</div>`;
   }).join('');
 }
 function show(i, spoken = true) {
   const last = shown().length - 1;
   state.i = Math.max(0, Math.min(last, i)); state.spent = 0;
-  stage.dataset.slide = state.i;
+  const scene = shown()[state.i].scene;
+  stage.dataset.slide = state.i; stage.dataset.scene = scene;
   lights.forEach((el, n) => {
-    const p = PLACES[state.i][n];
+    const p = PLACES[scene][n];
     for (const [k, v] of Object.entries({ x: p.x, y: p.y, w: p.w, h: p.h, c: p.c, o: p.o ?? 1, r: p.r || '50%' })) el.style.setProperty(`--${k}`, v);
     el.style.setProperty('--b', `${p.b || 0}px`);
-    el.style.zIndex = DEPTH[state.i]?.[n] ?? 1;
-    el.querySelectorAll('.in').forEach((c) => c.classList.toggle('on', Number(c.dataset.s) === state.i));
+    el.style.zIndex = DEPTH[scene]?.[n] ?? 1;
+    el.querySelectorAll('.in').forEach((c) => c.classList.toggle('on', Number(c.dataset.s) === scene));
   });
-  $('emblem').classList.toggle('on', state.i === 6);
+  $('emblem').classList.toggle('on', scene === 6);
   [...$('words').children].forEach((el, n) => { el.classList.toggle('on', n === state.i); el.inert = n !== state.i; });
   $('back').disabled = state.i === 0; $('next').disabled = state.i === last;
   if (spoken) $('live').textContent = `${state.i + 1} of ${last + 1}. ${shown()[state.i].title} ${val(shown()[state.i].text)}`;
@@ -290,9 +305,10 @@ $('pause').onclick = () => { state.paused = !state.paused; bars(); };
 $('skip').onclick = () => finish('Skipped. They go to the page they were going to, and won’t see this again.');
 $('words').addEventListener('click', (e) => { const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); finish(go.dataset.go); } });
 $('again').onclick = restart; $('mRestart').onclick = restart;
-const flip = (id, key, words) => ($(id).onclick = () => { state[key] = !state[key]; $(id).setAttribute('aria-pressed', state[key]); if (words) $(id).textContent = words[Number(state[key])]; document.body.classList.toggle('still', state.still); build(); $('end').hidden = true; show(state.i); });
-flip('mSupport', 'support', ['Support isn’t open', 'Support is open']); flip('mStores', 'stores', ['App isn’t in the stores', 'App is in the stores']); flip('mStill', 'still');
+const flip = (id, key, words) => ($(id).onclick = () => { state[key] = !state[key]; $(id).setAttribute('aria-pressed', state[key]); if (words) $(id).textContent = words[Number(state[key])]; document.body.classList.toggle('still', state.still); $('mSupport').hidden = $('mStores').hidden = state.app; build(); $('end').hidden = true; show(key === 'app' ? 0 : state.i); });
+flip('mApp', 'app', ['On the website', 'In the app']); flip('mSupport', 'support', ['Support isn’t open', 'Support is open']); flip('mStores', 'stores', ['App isn’t in the stores', 'App is in the stores']); flip('mStill', 'still');
 $('mStores').textContent = 'App isn’t in the stores'; $('mStill').setAttribute('aria-pressed', state.still); document.body.classList.toggle('still', state.still);
+if (new URLSearchParams(location.search).has('app')) { $('mApp').click(); }
 build(); show(Number(new URLSearchParams(location.search).get('slide') || 1) - 1, false); if (new URLSearchParams(location.search).has('paused')) { state.paused = true; bars(); }
 requestAnimationFrame(tick);
 </script>
