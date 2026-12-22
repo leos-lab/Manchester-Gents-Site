@@ -34,7 +34,7 @@ Stores member identity, authentication, and consent preferences.
 | `role` | `Role` enum (`MEMBER`/`ADMIN`) | Access control. |
 | `eventsSignedUp` | `EventSignup[]` | RSVPs. |
 | `passwordResetTokens` | `PasswordResetToken[]` | Reset token records (cascade delete). |
-| `createdAt`, `updatedAt` | `DateTime` | Automatic timestamps. |
+| `createdAt`, `updatedAt` | `DateTime` | Automatic timestamps. `createdAt` starts again when a placeholder is claimed: a Stripe customer from before then is the earlier person's. |
 
 ### Event
 Represents a social experience members can RSVP for.

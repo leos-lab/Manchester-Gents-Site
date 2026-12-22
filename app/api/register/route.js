@@ -123,6 +123,8 @@ export async function POST(request) {
           where: { id: existingHandleUser.id },
           data: {
             ...baseUserData,
+            // Also how the earlier person's Stripe customers are told from
+            // theirs (lib/support/messages.js).
             createdAt: consentTimestamp
           },
           select: {
@@ -176,8 +178,8 @@ export async function POST(request) {
       console.error('Confirmation email failed:', error?.message || error)
     );
 
-    // Payments ended when they became a placeholder, unless Stripe was down then.
-    // Last, as it can take a few seconds.
+    // Payments ended when they became a placeholder, but their customer may still
+    // be at Stripe. Last, as it can take a few seconds.
     if (earlierSupport) await dropCustomer(earlierSupport.stripeCustomerId);
 
     return Response.json({ user }, { status: 201 });

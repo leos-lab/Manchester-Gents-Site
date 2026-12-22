@@ -21,6 +21,7 @@ const { POST: resetPassword } = await load('app/api/auth/reset-password/route.js
 const { createPasswordResetToken } = await load('lib/passwordReset.js');
 const admin = await load('app/api/admin/members/[userId]/route.js');
 const { confirmEmail, sendEmailConfirmation } = await load('lib/emailVerification.js');
+const { handleEvent } = await load('lib/support/messages.js');
 
 // What was called, in order.
 const log = [];
@@ -367,15 +368,27 @@ test('a lost message, and what Stripe found can’t be ended: they can’t leave
   }
 });
 
-test('never paid, or stopped: Stripe down, no key or the wrong one never keeps them here, and the log says whom to look up', async (t) => {
+test('a lost message found while making them a placeholder: they can’t delete their account either until it’s ended', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const user = await opened(7 * 24 * HOUR);
+  payingAtStripe();
+  stripe.failOn['subscriptions.cancel'] = DOWN;
+  assert.equal((await patch({ isPlaceholder: true })).status, 503);
+  stripe.fail = DOWN;
+  assert.equal((await leave(user)).status, 503);
+});
+
+const TROUBLES = {
+  'Stripe down': (go) => { stripe.fail = DOWN; return go(); },
+  'no key': (go) => withoutKey(go),
+  'another account’s key': (go) => { stripe.unknown.add('cus_cal'); return go(); }
+};
+
+test('never paid, or stopped: Stripe down, no key or the wrong one never stops an account being deleted, and the log says whom to look up', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
-  const troubles = {
-    'Stripe down': (go) => { stripe.fail = DOWN; return go(); },
-    'no key': (go) => withoutKey(go),
-    'another account’s key': (go) => { stripe.unknown.add('cus_cal'); return go(); }
-  };
-  for (const [way, { go, done }] of Object.entries(WAYS)) {
-    for (const [trouble, during] of Object.entries(troubles)) {
+  const { 'made a placeholder': placeholder, ...deletions } = WAYS;
+  for (const [way, { go, done }] of Object.entries(deletions)) {
+    for (const [trouble, during] of Object.entries(TROUBLES)) {
       for (const status of [null, 'canceled']) {
         fresh();
         errors.mock.resetCalls();
@@ -388,6 +401,31 @@ test('never paid, or stopped: Stripe down, no key or the wrong one never keeps t
         assert.match(linesOf(errors), /cus_cal/, why);
         assert.doesNotMatch(linesOf(errors), /@|sk_/, why);
       }
+    }
+  }
+});
+
+test('never paid, or stopped: making them a placeholder waits until Stripe can say so', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const { go, done, words } = WAYS['made a placeholder'];
+  for (const [trouble, during] of Object.entries(TROUBLES)) {
+    for (const status of [null, 'canceled']) {
+      fresh();
+      errors.mock.resetCalls();
+      await opened(7 * 24 * HOUR);
+      db.supporter.rows[0].status = status;
+      const why = `${trouble}, ${status}`;
+      assert.deepEqual(reply(await during(go)), [503, { error: words }], why);
+      assert.equal(done(), false, why);
+      assert.equal(db.supporter.rows[0].status, status, why);
+      assert.equal(errors.mock.callCount(), 1, why);
+      assert.match(linesOf(errors), /member cal/, why);
+      assert.doesNotMatch(linesOf(errors), /@|sk_/, why);
+
+      stripe.fail = null;
+      stripe.unknown.clear();
+      assert.equal((await go()).status, 200, why);
+      assert.ok(done(), why);
     }
   }
 });
@@ -412,8 +450,8 @@ test('their customer can’t be deleted, or whether they paid can’t be checked
 
 // Claiming a placeholder
 
-// A placeholder whose earlier owner opened the window, made one while Stripe was
-// down: so their customer is still there.
+// A placeholder whose earlier owner opened the window, and whose customer is still
+// at Stripe: it couldn't be deleted when they were made one.
 const oldPlaceholder = () => opened(7 * 24 * HOUR, { isPlaceholder: true });
 
 test('claiming a placeholder: the earlier person’s customer is cleaned up like any other', async () => {
@@ -465,6 +503,28 @@ test('signing up afresh, or on a placeholder who never opened the window: Stripe
   await person('cal', { isPlaceholder: true });
   assert.equal((await signUp()).status, 201);
   assert.equal(stripe.calls.length, 0);
+});
+
+// They joined twice at once, so they pay on a customer that our row doesn't have.
+// Leaving can't find it: only Stripe's next message about it can.
+test('the earlier person pays on a second customer: it ends at its next message, whoever has the account by then', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  for (const claimed of [false, true]) {
+    fresh();
+    await supporter({ createdAt: new Date(Date.now() - 48 * HOUR) });
+    stripe.created.cus_two = Date.now() - 24 * HOUR;
+    stripe.subscriptions.rows.push({ ...structuredClone(stripe.subscriptions.rows[0]), id: 'sub_two', customer: 'cus_two', metadata: { userId: 'cal', stage: 'prod' } });
+    assert.equal((await patch({ isPlaceholder: true })).status, 200);
+    if (claimed) assert.equal((await signUp()).status, 201);
+    const two = stripe.subscriptions.rows[1];
+    assert.equal(two.status, 'active');
+
+    const rows = structuredClone(db.supporter.rows);
+    assert.equal(await handleEvent({ type: 'customer.subscription.updated', data: { object: structuredClone(two) } }), 'ended');
+    assert.equal(two.status, 'canceled');
+    assert.deepEqual(db.supporter.rows, rows);
+    assert.match(alerts.at(-1).body, /cus_two/);
+  }
 });
 
 // The earlier owner's sign-ins and links

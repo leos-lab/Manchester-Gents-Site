@@ -225,7 +225,7 @@ const STRIPE_PARAMS = {
 function fakeStripe() {
   const byKey = new Map(); // customers by idempotency key
   let customers = 0;
-  const account = { calls: [], deleted: new Set(), unknown: new Set(), fail: null, failOn: {} };
+  const account = { calls: [], deleted: new Set(), unknown: new Set(), created: {}, fail: null, failOn: {} };
   const call = (name, work) => async (...args) => {
     account.calls.push([name, ...structuredClone(args)]);
     // They come first, or after an id.
@@ -269,10 +269,11 @@ function fakeStripe() {
         needsCustomer(id, 'id');
         return { id, ...params };
       }),
-      // A deleted one is still found, as this and nothing more.
+      // A deleted one is still found, as this and nothing more. Made just now,
+      // unless `created` says when.
       retrieve: call('customers.retrieve', (id) => {
         if (account.unknown.has(id)) throw missing('customer', 'id');
-        return { id, object: 'customer', ...(account.deleted.has(id) ? { deleted: true } : {}) };
+        return { id, object: 'customer', ...(account.deleted.has(id) ? { deleted: true } : { created: Math.floor((account.created[id] ?? Date.now()) / 1000) }) };
       }),
       del: call('customers.del', (id) => {
         needsCustomer(id, 'id');

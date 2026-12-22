@@ -47,7 +47,7 @@ Each stage needs all four settings. Without any one of them support is off for e
 
 On a local copy all four go in `.env`. If no messages are forwarded to it, `STRIPE_WEBHOOK_SECRET` can be any made-up value.
 
-**Removing a setting doesn't stop payments.** It turns support off on the site, but Stripe carries on taking existing payments, nobody can cancel on the site, and Stripe's messages get a 404. Without the secret key, or with another account's, someone who may be paying can't delete their account, be removed or be made a placeholder. Anyone else still can, and the log gives their Stripe customer id to look up by hand. To stop payments, cancel the subscriptions in Stripe first.
+**Removing a setting doesn't stop payments.** It turns support off on the site, but Stripe carries on taking existing payments, nobody can cancel on the site, and Stripe's messages get a 404. Without the secret key, or with another account's, someone who may be paying can't delete their account or be removed, and nobody who has ever opened the payment window can be made a placeholder. Anyone else can still leave, and the log gives their Stripe customer id to look up by hand. To stop payments, cancel the subscriptions in Stripe first.
 
 **After support has been off for more than about three days**, Stripe has given up on some messages. Before trusting the badges and the total, resend the missed ones from the webhook's page in Stripe's dashboard.
 
@@ -89,12 +89,12 @@ A local copy counts as dev, so test payments locally with dev's own database. Wi
 
 **Six years, then delete.** The privacy policy says records of payments are kept for six years, and nothing deletes Stripe's records by itself. Once a year, someone goes through the live account in Stripe's dashboard for customers who aren't paying and whose last payment was over six years ago, deletes each one, and redacts their personal data ([Stripe's redaction tool](https://docs.stripe.com/privacy/redaction)). Deleting a customer alone keeps their past payments.
 
-**Who's still in Stripe.** When someone leaves, or a placeholder is claimed, the site ends what could still charge them. It then deletes their customer if Stripe has no paid invoice for them, and keeps it if there is one. If Stripe can't do that, they still leave, and the log has the customer id: look it up in Stripe, end anything live, and delete it if they never paid.
+**Who's still in Stripe.** When someone leaves, or a placeholder is claimed, the site ends what could still charge them. It then deletes their customer if Stripe has no paid invoice for them, and keeps it if there is one. If someone who isn't paying as far as we know deletes their account or is removed, or a placeholder is claimed, and Stripe can't be asked, it goes ahead and the log has the customer id: look it up in Stripe, end anything live, and delete it if they never paid.
 
 **Alerts to admins' phones**, each with the Stripe customer or invoice id to look up:
 
 - a refund didn't go through
-- payments ended after someone had already left (they may be owed a refund)
+- payments ended after someone had already left, been made a placeholder, or had their old account claimed (they may be owed a refund)
 - a member is paying on two Stripe customers (neither is cancelled; it can come again later, as each running copy of the site only remembers its own)
 
 **Before this code is deployed to a stage**, run the migration `20261223090000_supporters` on its database, even with support off. Without the `Supporter` table, deleting an account, removing a member, making one a placeholder and claiming a placeholder all fail. Running the migration before the deploy is harmless: the old code doesn't use the table.

@@ -48,7 +48,8 @@ export async function PATCH(request, props) {
 
     const current = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, isPlaceholder: true } });
     if (!current) return Response.json({ error: GONE }, { status: 404 });
-    if (data.isPlaceholder && !current.isPlaceholder && !(await paymentsEnded(userId))) {
+    // An admin can always try this again later, so it waits until Stripe is sure.
+    if (data.isPlaceholder && !current.isPlaceholder && !(await paymentsEnded(userId, { mustConfirm: true }))) {
       return Response.json({ error: 'Couldn’t save this member just now. Please try again.' }, { status: 503 });
     }
 
