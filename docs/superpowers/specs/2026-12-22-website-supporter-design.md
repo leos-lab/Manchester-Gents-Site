@@ -160,7 +160,7 @@ The bank statement says `MANCHESTER GENTS` (Leo, 2026-12-22; it was going to be 
 
 ## Going live
 
-1. After launch (1 January 2027) and after the store reviews are through *(call)*.
+1. On launch day, 1 January 2027 (Leo, 2026-12-22; it was going to wait for the store reviews). See `2026-12-22-welcome-back-design.md`.
 2. Rules check, mock-ups, then dev, then UAT in test mode.
 3. Production with live keys. Leo subscribes first, checks the badge, then cancels and refunds himself.
 4. Tell members on Instagram and at the February night. **No email at first** *(call)*: the site's announcement tool also posts in the community chat and notifies phones, which would put this in the app, and it leaves app users out of its emails. An email-only send can follow if too few people hear about it.
