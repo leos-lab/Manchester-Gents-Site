@@ -2,7 +2,8 @@
 // tests of what a request gets back. A loader hook resolves "@/…" and imports
 // without an extension (Next does that at build time) and puts stand-ins in
 // for the outside world: an in-memory database (`db`), SMTP (`mail`), the
-// NextAuth cookie (`cookie`) and Cloudflare. Nothing real is ever contacted.
+// NextAuth cookie (`cookie`), Stripe (`stripe`) and Cloudflare. Nothing real is
+// ever contacted.
 // JSX goes through esbuild (a dev dependency for this).
 import { createRequire, register } from 'node:module';
 import { existsSync } from 'node:fs';
@@ -24,6 +25,10 @@ const STANDINS = {
   [`${ROOT}lib/memberPhotoClaims.js`]: stand(
     'export class PhotoRefError extends Error {} export const assertRegistrationPhotos = async () => {}; export const claimRegistrationPhotos = async () => {};' +
       'export const assertProfilePhotos = async () => {}; export const deleteReplacedPhotos = async () => {};'
+  ),
+  // Needs a key set, like the real one.
+  [`${ROOT}lib/support/stripe.js`]: stand(
+    'export const getStripe = () => { if (!process.env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY isn’t set."); return globalThis.__site.stripe; };'
   ),
   'next-auth': stand('export const getServerSession = async () => globalThis.__site.cookie.session;'),
   'next-auth/jwt': stand('export const getToken = async () => globalThis.__site.cookie.token;'),
@@ -162,6 +167,96 @@ db.emailVerificationToken.findUnique = async (query) => {
   return row && { ...row, user: { ...db.user.rows.find((u) => u.id === row.userId) } };
 };
 
+// An error as Stripe's library throws it. `type` is the class's name.
+export const stripeError = (type, details = {}) => Object.assign(new Error(details.message || type), { type, ...details });
+const missing = (what, param) => stripeError('StripeInvalidRequestError', { code: 'resource_missing', param, message: `No such ${what}` });
+
+// A Stripe account in memory. Every call lands in `calls` as [name, ...what was
+// passed]. A test sets it up through `subscriptions.rows` and
+// `checkout.sessions.rows`, deletes a customer by adding its id to `deleted`, and
+// breaks it with `fail = error` (every call) or `failOn['subscriptions.cancel']
+// = error` (that call; a function gets the arguments and returns an error or
+// nothing).
+function fakeStripe() {
+  const byKey = new Map(); // customers by idempotency key
+  let customers = 0;
+  const account = { calls: [], deleted: new Set(), fail: null, failOn: {} };
+  const call = (name, work) => async (...args) => {
+    account.calls.push([name, ...structuredClone(args)]);
+    const planned = account.failOn[name];
+    const error = account.fail || (typeof planned === 'function' ? planned(...args) : planned);
+    if (error) throw error;
+    return structuredClone(work(...args));
+  };
+  const needsCustomer = (id, param = 'customer') => {
+    if (account.deleted.has(id)) throw missing('customer', param);
+  };
+
+  const subs = [];
+  const liveSub = (id) => {
+    const sub = subs.find((s) => s.id === id && s.status !== 'canceled');
+    if (!sub) throw missing('subscription', 'id');
+    return sub;
+  };
+  const pages = [];
+
+  return Object.assign(account, {
+    customers: {
+      create: call('customers.create', (params, { idempotencyKey } = {}) => {
+        if (!byKey.has(idempotencyKey)) byKey.set(idempotencyKey, { id: `cus_${(customers += 1)}`, ...params });
+        return byKey.get(idempotencyKey);
+      }),
+      update: call('customers.update', (id, params) => {
+        needsCustomer(id, 'id');
+        return { id, ...params };
+      })
+    },
+    checkout: {
+      sessions: {
+        rows: pages,
+        create: call('checkout.sessions.create', ({ customer }) => {
+          needsCustomer(customer);
+          const id = `cs_${pages.length + 1}`;
+          pages.push({ id, customer, status: 'open', url: `https://checkout.stripe.test/${id}` });
+          return pages.at(-1);
+        }),
+        list: call('checkout.sessions.list', ({ customer, status }) => {
+          needsCustomer(customer);
+          return { data: pages.filter((p) => p.customer === customer && (!status || p.status === status)) };
+        }),
+        expire: call('checkout.sessions.expire', (id) => {
+          const page = pages.find((p) => p.id === id);
+          if (page?.status !== 'open') throw stripeError('StripeInvalidRequestError', { message: 'Only open sessions can be expired.' });
+          return Object.assign(page, { status: 'expired' });
+        })
+      }
+    },
+    subscriptions: {
+      rows: subs,
+      list: call('subscriptions.list', ({ customer, status }) => {
+        needsCustomer(customer);
+        return { data: subs.filter((s) => s.customer === customer && (status === 'all' || s.status !== 'canceled')) };
+      }),
+      update: call('subscriptions.update', (id, { items }) => {
+        const sub = liveSub(id);
+        for (const { id: itemId, price_data: price } of items) {
+          sub.items.data.find((item) => item.id === itemId).price = { unit_amount: price.unit_amount };
+        }
+        return sub;
+      }),
+      cancel: call('subscriptions.cancel', (id) => Object.assign(liveSub(id), { status: 'canceled' }))
+    },
+    billingPortal: {
+      sessions: {
+        create: call('billingPortal.sessions.create', ({ customer }) => {
+          needsCustomer(customer);
+          return { url: `https://billing.stripe.test/${customer}` };
+        })
+      }
+    }
+  });
+}
+
 export const mail = []; // what was sent: { to, subject, text, html }
 export const cookie = { session: null, token: null, admin: null }; // admin: for requireAuth('ADMIN')
 export const notices = []; // what the chat server was told (lib/chatNotify.js)
@@ -170,6 +265,7 @@ const site = { db, cookie, notices, createElement, mailFails: false, sendMail: (
   mail.push(m);
 } };
 globalThis.__site = site;
+export let stripe = (site.stripe = fakeStripe()); // a new account after each reset()
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
@@ -177,6 +273,7 @@ export function reset() {
   mail.length = 0;
   notices.length = 0;
   site.mailFails = false;
+  stripe = site.stripe = fakeStripe();
   cookie.session = null;
   cookie.token = null;
   cookie.admin = null;
