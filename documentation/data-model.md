@@ -80,6 +80,25 @@ Tracks password reset links issued to members.
 | `usedAt` | `DateTime?` | Marked when consumed; prevents reuse. |
 | `createdAt` | `DateTime` | Timestamp when the token was issued. |
 
+### Supporter
+A member who makes, or has started to make, monthly payments on the website (`lib/support/`). One row per member. Stripe is the record and the row a copy: it's always rewritten from what Stripe says now. No card details. Never sent to the app.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `userId` | `String` | Primary key, FK to `User` (cascade delete). Payments are ended before an account is deleted. |
+| `stripeCustomerId` | `String` unique | Their customer at Stripe, which has their email address and `userId`. |
+| `subscriptionId` | `String?` unique | The subscription the row copies. |
+| `status` | `String?` | Stripe's own word; `null` until they first pay. `active` and `past_due` get the badge. |
+| `amountPence` | `Int?` | Monthly amount. Never shown to other members. |
+| `since` | `DateTime?` | When the subscription started. |
+| `paidUntil` | `DateTime?` | End of the current period. |
+| `endsAt` | `DateTime?` | Set once they've cancelled. |
+| `shown` | `Boolean` | Whether they show their badge and name (default `true`). |
+| `checkoutAt` | `DateTime?` | When they last opened the payment window to join. |
+| `createdAt`, `updatedAt` | `DateTime` | Automatic timestamps. |
+
+**Empty this table in any copy of live data** (`DELETE FROM "Supporter";`). The rows point at real people's Stripe customers, and dev or UAT must never act on them.
+
 ### Enums
 - `Role`: `MEMBER`, `ADMIN`.
 - `SignupStatus`: `CONFIRMED`, `WAITLISTED`, `CANCELLED`.

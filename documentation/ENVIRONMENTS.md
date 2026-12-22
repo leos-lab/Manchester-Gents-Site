@@ -31,3 +31,49 @@ All apps are called MCR Gents and install side by side.
 - Browser notifications (Web Push): one VAPID key pair per environment, kept in 1Password. The chat env file has `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (web push is off without both, and the server logs it at start). The website has only the public key, as `NEXT_PUBLIC_VAPID_PUBLIC_KEY`; it's inlined at build time, so on dev it goes in `cloudflare/dev.build.env` and on UAT and prod it's a Vercel variable set before the build. Browsers save subscriptions through `/api/v1/web-push`; the website hands its own sends (announcements, reminders, admin alerts) to the chat server as `web_push` notices on `mg_chat`, and only the chat server sends. It sends only to the browsers' push services (Google, Mozilla, Apple, Microsoft).
 - A new website address must be added in two places. Photos: add it to `CORS_ALLOWED_ORIGINS` in `/opt/Pinstripe-API/.env` on the N100, then `docker compose up -d app`. Chat: add it to `ALLOWED_ORIGINS` in that environment's chat env file. Otherwise browsers block the requests.
 - Databases live on PinstripeHQ DB (`/opt/pinstripehq-db` on the N100, repo leos-lab/PinstripeHQ-DB), moved off Neon on 2026-11-07. Connection strings: `bin/pgdb url manchester_gents_<env>` there. Vercel uses `DATABASE_URL` (via db.pinstripehq.com:6432); migrations use `DIRECT_URL`; the chat servers use `INTERNAL_DATABASE_URL` over the `pinstripehq-db` docker network.
+
+## Card payments on the website (Stripe)
+
+Built, not switched on yet (2026-12-22). Code: `lib/support/`, `app/api/support/`, `/support-the-club`.
+
+Each stage needs all four settings. Without any one of them support is off for everyone: the page, the webhook and `/api/support/*` answer 404 and no badges show.
+
+| Setting | Kind | What it is |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | Worker secret | The account's secret or restricted key |
+| `STRIPE_WEBHOOK_SECRET` | Worker secret | The signing secret of that stage's webhook |
+| `STRIPE_PRODUCT_ID` | var in `wrangler.jsonc` | The product monthly payments are made against (already set) |
+| `STRIPE_PUBLISHABLE_KEY` | var in `wrangler.jsonc`, not secret | The key the payment form uses in the browser (add when support opens) |
+
+On a local copy all four go in `.env`.
+
+The club has its own Stripe accounts, separate from PinstripeHQ's:
+
+| Stages | Account | Product | Keys |
+|---|---|---|---|
+| Dev, UAT | Sandbox `acct_1UpWY3JSoLD7MrTe` | `prod_VrFB6dZbn30SqL` | 1Password, Homelab API Keys, "Stripe Sandbox API Key" (`credential` is the secret key, `publishable_key` the other) |
+| Prod | Live `acct_1UpWXdJkBmeQXUSL` | `prod_VrFcatgBJnT18d` | None yet |
+
+The stage comes from the host in `NEXTAUTH_URL` (`lib/stage.js`), and `lib/support/config.js` checks the kind of key:
+
+- **Prod:** the secret key must start `sk_live_` or `rk_live_`, and the publishable key `pk_live_`.
+- **Dev, UAT and local:** the publishable key must start `pk_test_`, and the secret key must not be a live one.
+
+With the wrong kind, support is off and the log says so. It doesn't check that the keys, product and webhook secret belong to the same account.
+
+**Webhook:** each deployed stage has its own, at `<site>/api/support/webhook` (for example `https://dev.manchestergents.com/api/support/webhook`), with its own signing secret. Use API version `2026-12-16.endive`, the one the code's `stripe` library uses. It needs six events:
+
+- `checkout.session.completed`
+- `customer.subscription.created`
+- `customer.subscription.updated`
+- `customer.subscription.deleted`
+- `invoice.paid`
+- `refund.failed`
+
+Dev and UAT share the sandbox, so each hears about the other's members. Messages carry the stage, and another stage's are ignored.
+
+A local copy counts as dev. Don't pass the sandbox's messages on to it: it would take a dev member it can't find for a deleted account and cancel their payments.
+
+**Before this code is deployed to a stage**, run the migration `20261223090000_supporters` on its database, even with support off: deleting an account reads the `Supporter` table.
+
+**Copying live data:** empty the `Supporter` table in the copy (`DELETE FROM "Supporter";`). Its rows point at real people's Stripe customers, which dev or UAT must never act on.
