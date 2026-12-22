@@ -149,15 +149,50 @@ test('put back: scrolled to until it’s where it was, in a list of another shap
   assert.equal(gapFor(24, 50), 24);
 });
 
-test('put back: it ends, wherever it got to', () => {
+test('put back: a list that doesn’t answer yet (the iPhone is still unfolding) isn’t where it should be, however often it’s asked', () => {
+  // From the Duo's log: asked nine times in 0.8 s, and it moved 1.4 s in.
+  const list = { top: 134, height: 440 };
+  const step = placing(-24);
+  const foot = { newest: { top: 510, height: 45 }, oldest: null };
+  const stuck = { row: { top: -1602, height: 45 }, list, ...foot };
+  assert.equal(step(stuck), 'wait');
+  for (let i = 0; i < 20; i += 1) assert.equal(step(stuck), 'again');
+  const there = { row: { top: 574 - gapFor(-24, 45) - 45, height: 45 }, list, newest: null, oldest: null };
+  assert.equal(step(there), 'wait');
+  assert.equal(step(there), 'there');
+});
+
+test('put back: as near as it gets, at either end of the list', () => {
   const list = { top: 0, height: 600 };
-  const run = (look) => {
+  const settle = (look) => {
+    const step = placing(0);
+    step(look);
+    return step(look);
+  };
+  // The whole chat fits, or it's at the first message: it can't come lower.
+  assert.equal(settle({ row: { top: 100, height: 50 }, list, newest: null, oldest: { top: 20, height: 50 } }), 'there');
+  assert.equal(settle({ row: { top: 100, height: 50 }, list, newest: null, oldest: { top: -20, height: 50 } }), 'again');
+  // At the newest: it can't come higher.
+  assert.equal(settle({ row: { top: 590, height: 50 }, list, newest: { top: 540, height: 50 }, oldest: null }), 'there');
+  assert.equal(settle({ row: { top: 590, height: 50 }, list, newest: { top: 700, height: 50 }, oldest: null }), 'again');
+});
+
+test('put back: it gives up in the end, and says so', () => {
+  const list = { top: 0, height: 600 };
+  for (const look of [() => ({ row: { top: 100, height: 50 }, list }), () => ({ row: null, list }), (n) => ({ row: { top: n * 10, height: 50 }, list })]) {
     const step = placing(0);
     let looks = 1;
-    while (step(look(looks)) !== 'there') looks += 1;
-    return looks;
-  };
-  assert.ok(run(() => ({ row: { top: 100, height: 50 }, list })) <= 5);
-  assert.ok(run(() => ({ row: null, list })) <= 20);
-  assert.ok(run((n) => ({ row: { top: n * 10, height: 50 }, list })) <= 20);
+    let now = step(look(looks));
+    while (now === 'wait' || now === 'again') {
+      assert.ok(looks < 100);
+      looks += 1;
+      now = step(look(looks));
+    }
+    assert.equal(now, 'lost');
+  }
+});
+
+test('folded again before the member has moved it: the same place, whatever the list says is on screen', () => {
+  const place = placeNow(at({ held: { id: id(9), gap: -20 }, offset: 0, sticks: true, viewable: new Set([id(50)]) }));
+  assert.deepEqual([place.id, place.gap, place.seen], [id(9), -20, all]);
 });

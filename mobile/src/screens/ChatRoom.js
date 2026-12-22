@@ -102,6 +102,7 @@ const reportLabel = (m) => {
 };
 
 const MAX_PHOTOS = 10; // sent at once
+const FOLD_MS = 4000; // for how long after a fold the list can still move by itself
 
 // Where a view is in the window, or null if it isn't drawn (or doesn't say).
 const placeInWindow = (view) =>
@@ -163,13 +164,12 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     })
   );
   // Once a jump has landed, only the member moves the list (src/lib/chatHold.js).
-  const [hold] = useState(() => createHold({ measure: (id) => measureRowRef.current(id), scrollTo: (id, gap) => scrollRowToRef.current(id, gap) }));
-  useEffect(
-    () => () => {
-      follow.stop();
-      hold.release();
-    },
-    [follow, hold]
+  const [hold] = useState(() =>
+    createHold({
+      measure: (id) => measureRowRef.current(id),
+      scrollTo: (id, gap) => scrollRowToRef.current(id, gap),
+      onSettled: () => settledRef.current()
+    })
   );
   const updateWindow = useCallback((change) => {
     const before = winRef.current;
@@ -299,7 +299,8 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
         sticks: follow.sticks,
         offset: scrolled.current.offset,
         viewable: viewable.current,
-        noted: noted.current
+        noted: noted.current,
+        held: hold.steady
       });
     return holdPlace(id || params.roomId, place || null);
   };
@@ -309,9 +310,12 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     mounted.current = true;
     return () => {
       mounted.current = false;
+      // Before the hold lets go: it knows the place best.
       leavePlaceRef.current();
+      follow.stop();
+      hold.release();
     };
-  }, []);
+  }, [follow, hold]);
   // Where the newest message on screen is, measured once the list is still:
   // there's no time to as it goes.
   const noted = useRef(null);
@@ -321,7 +325,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(async () => {
       const id = messagesRef.current.findLast((m) => !m.status && viewable.current.has(m.id))?.id;
-      if (!id || finding.current) return;
+      if (!id || finding.current || (hold.steady && hold.settling)) return;
       const [row, list] = await Promise.all([placeInWindow(rowViews.current.get(id)), placeInWindow(listBox.current)]);
       if (mounted.current && row?.height > 0 && list?.height > 0) noted.current = { id, gap: list.top + list.height - row.top - row.height };
     }, 100);
@@ -708,10 +712,12 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   // on it, the chat's read (src/lib/chatLook.js). Looked at as it's scrolled,
   // as messages come, and once the list has settled.
   const look = () => {
-    if (!seen.current || finding.current) return;
+    if (!seen.current || finding.current || pendingJump(roomRef.current?.roomId)) return;
     const { offset } = scrolled.current;
     const { coming, sticks: keeps } = follow;
-    const now = lookBelow({ ...belowRef.current, w: winRef.current, seen: seen.current, myId, following, coming, sticks: keeps, offset, viewable: viewable.current });
+    // Just put back after a fold: what the list says may be from before that.
+    const unsure = coming || Boolean(hold.steady);
+    const now = lookBelow({ ...belowRef.current, w: winRef.current, seen: seen.current, myId, following, coming: unsure, sticks: keeps, offset, viewable: viewable.current });
     seen.current = now.seen;
     belowRef.current = now;
     setBelow(now.shown);
@@ -721,7 +727,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   lookRef.current = look;
 
   // The list shows the newest messages, and isn't on its way to another.
-  const isLive = () => following && !winRef.current.hasNewer && !finding.current;
+  const isLive = () => following && !winRef.current.hasNewer && !finding.current && !(hold.steady && hold.settling);
   const scrollToFootRef = useRef(null);
   scrollToFootRef.current = () => listRef.current?.scrollToOffset({ offset: 0, animated: !reduceMotion });
 
@@ -1145,6 +1151,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   // Just opened by a fold: back to where the other copy was, out of sight
   // until it's there. As on the way to any message, nothing's read meanwhile.
   const goToPlace = (place, reply) => {
+    foldedAt.current = Date.now();
     refreshLoaded(reply, place.id);
     const to = whereTo(place, pendingJump(reply.roomId));
     // To a message: that jump starts by itself once the chat's in front (the
@@ -1407,6 +1414,12 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     const [row, list] = await Promise.all([placeInWindow(rowViews.current.get(id)), placeInWindow(listBox.current)]);
     return { row, list };
   };
+  // The rows at the list's ends.
+  const measureEnds = async () => {
+    const at = (m) => (m ? placeInWindow(rowViews.current.get(m.id)) : null);
+    const [newest, oldest] = await Promise.all([at(messagesRef.current.at(-1)), at(messagesRef.current[0])]);
+    return { newest, oldest };
+  };
   const measureRowRef = useRef(null);
   measureRowRef.current = measureRow;
   // The message's foot `gap` above the list's (the list is upside down: its
@@ -1418,13 +1431,44 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   };
   const scrollRowToRef = useRef(null);
   scrollRowToRef.current = scrollRowTo;
+  // Folded or unfolded a moment ago: the list can still move by itself.
+  const foldedAt = useRef(0);
+  const justFolded = () => Date.now() - foldedAt.current < FOLD_MS;
   // At its foot, the list follows new messages instead.
   const keepHere = (id, at) => !follow.sticks && hold.hold(id, footGap(at));
-  const onListChanged = () => (follow.sticks ? hold.release() : hold.changed());
+  const onListChanged = () => (follow.sticks && !hold.steady ? hold.release() : hold.changed());
+  // This copy stays through a fold (another screen's on top, or it has no
+  // pane to go to): its rows are other heights now.
+  const widthRef = useRef(null);
+  const onListLayout = ({ nativeEvent: { layout } }) => {
+    const resized = widthRef.current !== null && Math.abs(widthRef.current - layout.width) > 1;
+    widthRef.current = layout.width;
+    setListWidth(layout.width);
+    if (resized && !finding.current && !hold.steady && !follow.sticks && noted.current) {
+      foldedAt.current = Date.now();
+      hold.hold(noted.current.id, noted.current.gap, { steady: true });
+    }
+    notePlace();
+    onListChanged();
+  };
+  // Put back after a fold, and still. With the newest message really on screen
+  // (measured: the list's own word may be old), it's an ordinary list again.
+  const settledRef = useRef(null);
+  settledRef.current = async () => {
+    const held = hold.steady;
+    const newest = messagesRef.current.findLast((m) => !m.status);
+    if (!held || !newest || winRef.current.hasNewer) return;
+    const gap = footGap(await measureRow(newest.id));
+    if (!mounted.current || gap === null || gap < 0 || hold.steady?.id !== held.id || hold.settling) return;
+    scrolled.current = { ...scrolled.current, offset: 0 };
+    hold.release();
+    follow.scrolled(0, { live: isLive() });
+    look();
+  };
   // `place`: back to where it was after a fold (chatPlace.js), not a jump.
   const goToMessage = (target, { animated, place }) => {
     const mine = finding.current;
-    const step = place ? placingStep(place.gap) : landing();
+    const step = place ? placingStep(place.gap) : landing({ folded: justFolded() });
     let height = Infinity; // the row's, once it's known
     const scroll = (smoothly) => {
       if (place) return scrollRowTo(target.id, height === Infinity ? place.gap : gapFor(place.gap, height));
@@ -1435,10 +1479,12 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     const lookAgain = () => {
       landingTimer.current = setTimeout(async () => {
         const { row, list } = await measureRow(target.id);
+        const ends = place ? await measureEnds() : null;
         if (!mounted.current || finding.current !== mine) return;
-        const now = step({ row, list, shows: viewable.current.has(target.id) });
+        const now = step({ row, list, ...ends, shows: viewable.current.has(target.id) });
         if (row?.height > 0) ({ height } = row);
-        if (now === 'there' && place) placed(place, { row, list });
+        // Never there: it's shown where it is, and still held to its place.
+        if ((now === 'there' || now === 'lost') && place) placed(place);
         else if (now === 'there') arrived(target, { row, list });
         else if (now === 'lost' || (now === 'again' && !scroll(false))) lostJump(target.id);
         else lookAgain();
@@ -1449,15 +1495,16 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   };
   // Back where it was. What it said on the way there may be all it has said
   // (Android drops some scroll events), and the foot would count as read.
-  const placed = (place, at) => {
+  const placed = (place) => {
     const { offset } = scrolled.current;
     if (offset <= AT_END) scrolled.current = { ...scrolled.current, offset: place.offset };
     const from = messagesRef.current.findIndex((m) => m.id === place.id);
     const below = new Set(messagesRef.current.slice(from + 1).map((m) => m.id));
     viewable.current = new Set([...viewable.current].filter((id) => !below.has(id)));
     noted.current = { id: place.id, gap: place.gap };
+    // Before the jump ends: that looks at what's on screen.
+    hold.hold(place.id, place.gap, { steady: true });
     endJump(place.id);
-    keepHere(place.id, at);
     clearTimeout(newerTimer.current);
     newerTimer.current = setTimeout(() => checkNewerRef.current(), 600);
   };
@@ -1482,8 +1529,11 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     onScroll(event);
   };
   const arrived = (target, at) => {
+    // After a fold, before the jump ends, as for a place (`placed`).
+    const folded = justFolded();
+    if (folded) hold.hold(target.id, footGap(at), { steady: true });
     endJump(target.id);
-    keepHere(target.id, at);
+    if (!folded) keepHere(target.id, at);
     // A screen reader says what was found.
     AccessibilityInfo.announceForAccessibility(target.deleted ? 'That message was deleted' : `${target.sender?.name || 'Message'}: ${firstLine(target)}`);
     // Let the scroll settle before looking for more to load.
@@ -1712,11 +1762,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
                 // All of a jump's messages at once, so it can scroll to any of them.
                 initialNumToRender={Math.max(win.hasNewer ? 60 : 10, firstRows)}
                 style={[styles.list, placing === 'placing' && styles.placing]}
-                onLayout={(e) => {
-                  setListWidth(e.nativeEvent.layout.width);
-                  notePlace();
-                  onListChanged();
-                }}
+                onLayout={onListLayout}
                 onContentSizeChange={onListChanged}
                 contentContainerStyle={[styles.listContent, { paddingLeft: insets.left, paddingRight: insets.right }]}
                 data={rows}

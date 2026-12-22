@@ -72,3 +72,15 @@ test('a message taller than the list is there when it fills it', () => {
   const tall = { row: row(-200, 1000), list, shows: true };
   assert.deepEqual([step(tall), step(tall)], ['wait', 'there']);
 });
+
+test('just after a fold: the list’s word isn’t taken, and one that’s busy gets longer', () => {
+  const step = landing({ folded: true });
+  // From the Duo's log: it moved 1.4 s after it was asked.
+  for (let i = 0; i < 30; i += 1) assert.notEqual(step({ row: row(2000, 45), list, shows: true }), 'there');
+  assert.equal(look(step, 300), 'wait');
+  assert.equal(look(step, 300), 'there');
+  const never = landing({ folded: true });
+  let looks = 1;
+  while (look(never, 900, true) !== 'lost') looks += 1;
+  assert.equal(looks, 80);
+});

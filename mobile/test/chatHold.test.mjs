@@ -186,3 +186,74 @@ test('somewhere it can’t be: a few tries, then that’s its place; and a row t
   hold.hold('m', null);
   assert.equal(hold.holding, null);
 });
+
+// A list that hears nothing for a while, then does all it was asked at once,
+// as the iPhone Duo's does while it unfolds (its log: 1.4 s).
+function busyList({ busyMs, gap }) {
+  let now = 0;
+  let jobs = [];
+  const asked = [];
+  const s = { gap, settled: 0, looks: 0 };
+  const hold = createHold({
+    measure: async () => {
+      s.looks += 1;
+      return { row: { top: 500 - s.gap - 50, height: 50 }, list: { top: 0, height: 500 } };
+    },
+    scrollTo: (_, to) => (now < busyMs ? asked.push(to) : (s.gap = to)),
+    onSettled: () => (s.settled += 1),
+    setTimer: (fn, ms) => {
+      const job = { t: now + ms, fn };
+      jobs.push(job);
+      return job;
+    },
+    clearTimer: (job) => (jobs = jobs.filter((j) => j !== job))
+  });
+  const run = async (ms) => {
+    for (const until = now + ms; now < until; now += 1) {
+      if (now === busyMs && asked.length) s.gap = asked.at(-1);
+      const due = jobs.filter((j) => j.t <= now);
+      jobs = jobs.filter((j) => !due.includes(j));
+      for (const job of due) await job.fn();
+    }
+  };
+  return Object.assign(s, { hold, run });
+}
+
+test('after a fold: a list too busy to answer is never taken to be where it should be', async () => {
+  // Any other landing takes where the list is for its place after a few tries,
+  // and that was the newest message.
+  const before = busyList({ busyMs: 1400, gap: 2130 });
+  before.hold.hold('m', -10);
+  await before.run(5000);
+  assert.equal(before.settled, 0);
+  const s = busyList({ busyMs: 1400, gap: 2130 });
+  s.hold.hold('m', -10, { steady: true });
+  await s.run(1000);
+  assert.equal(s.hold.settling, true);
+  assert.deepEqual(s.hold.steady, { id: 'm', gap: -10 });
+  await s.run(4000);
+  assert.equal(s.gap, -10);
+  assert.equal(s.settled, 1);
+  assert.equal(s.hold.settling, false);
+  assert.deepEqual(s.hold.steady, { id: 'm', gap: -10 });
+});
+
+test('after a fold: somewhere it can’t be, it stops looking but keeps the place, for the next fold', async () => {
+  const s = busyList({ busyMs: Infinity, gap: 300 });
+  s.hold.hold('m', -10, { steady: true });
+  await s.run(10_000);
+  assert.ok(s.looks <= 50);
+  assert.equal(s.settled, 1);
+  assert.deepEqual(s.hold.steady, { id: 'm', gap: -10 });
+  // Moved with no finger on it since (a wheel, a screen reader): the member's.
+  s.hold.scrolled();
+  assert.equal(s.hold.steady, null);
+});
+
+test('after a fold: hardly any of it showed, and it’s shorter here: some of it still does', async () => {
+  const s = busyList({ busyMs: 0, gap: 100 });
+  s.hold.hold('m', -300, { steady: true });
+  await s.run(5000);
+  assert.equal(s.gap, -10); // 40 of its 50
+  assert.equal(s.hold.steady.gap, -300);
+});
