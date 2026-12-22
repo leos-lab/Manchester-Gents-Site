@@ -85,6 +85,7 @@ const FILTERS = {
   equals: (value, wanted, { mode }) => (mode === 'insensitive' ? String(value).toLowerCase() === wanted.toLowerCase() : value === wanted),
   lt: (value, limit) => value < limit,
   gte: (value, limit) => value >= limit,
+  in: (value, list) => list.includes(value),
   mode: () => true
 };
 const isFilter = (v) => v !== null && typeof v === 'object' && !(v instanceof Date);
@@ -116,6 +117,15 @@ function table(defaults = () => ({})) {
       return row;
     },
     update: async ({ where, data }) => Object.assign(find(where), data),
+    upsert: async function ({ where, create, update }) {
+      return find(where) ? this.update({ where, data: update }) : this.create({ data: create });
+    },
+    delete: async ({ where }) => {
+      const row = find(where);
+      if (!row) throw new Error('No row to delete.');
+      rows.splice(rows.indexOf(row), 1);
+      return row;
+    },
     updateMany: async ({ where, data }) => {
       const found = rows.filter((row) => matches(row, where));
       found.forEach((row) => Object.assign(row, data));
@@ -136,6 +146,7 @@ export const db = {
   passwordResetToken: table(),
   globalSetting: table(),
   userBlock: table(),
+  supporter: table(() => ({ stripeCustomerId: null, subscriptionId: null, status: null, amountPence: null, since: null, paidUntil: null, endsAt: null, shown: true, checkoutAt: null })),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
   // Only getMemberSessionState (lib/sessionVersion.js) uses raw SQL here: its
   // last value is the member's id.
@@ -162,7 +173,7 @@ globalThis.__site = site;
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  for (const t of [db.user, db.emailVerificationToken, db.passwordResetToken, db.globalSetting, db.userBlock]) t.rows.length = 0;
+  for (const t of [db.user, db.emailVerificationToken, db.passwordResetToken, db.globalSetting, db.userBlock, db.supporter]) t.rows.length = 0;
   mail.length = 0;
   notices.length = 0;
   site.mailFails = false;

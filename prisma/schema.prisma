@@ -114,6 +114,7 @@ model User {
   // admins, and a guest list of only test members doesn't warn about real ones.
   isTest                  Boolean                  @default(false)
   contentReportsFiled     ContentReport[]          @relation("ContentReportReporter")
+  supporter               Supporter?
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
 }
@@ -485,4 +486,24 @@ enum BetaRequestStatus {
   PENDING
   APPROVED
   DECLINED
+}
+
+// A member who chips in on the website (lib/support). Stripe is the record;
+// this is a copy, for the badge and the total. Never sent to the app.
+model Supporter {
+  userId           String    @id
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stripeCustomerId String    @unique
+  subscriptionId   String?   @unique
+  status           String? // Stripe's own word; null until they first pay
+  amountPence      Int?
+  since            DateTime?
+  paidUntil        DateTime?
+  endsAt           DateTime? // set once they've cancelled
+  shown            Boolean   @default(true)
+  checkoutAt       DateTime? // when they last opened Stripe's page to join
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status])
 }
