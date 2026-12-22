@@ -12,7 +12,8 @@ import { colors, space, type } from '../theme';
 // left gold text at about 1.5:1.
 export function SheetCancel({ onPress, label = 'Cancel', done }) {
   const router = useRouter();
-  const close = onPress || (() => router.back());
+  // A link can start the app on a sheet, with nothing under it to go back to.
+  const close = onPress || (() => (router.canGoBack() ? router.back() : router.replace('/')));
   if (process.env.EXPO_OS === 'ios') {
     return (
       <>
