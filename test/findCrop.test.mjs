@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { findCrop, squareFrom } from '../scripts/lib/findCrop.mjs';
-import { squareReferencePhotos, undoSquares, unusedCircles } from '../scripts/square-reference-photos.mjs';
+import { sameCopy, squareReferencePhotos, undoSquares, unusedCircles } from '../scripts/square-reference-photos.mjs';
 
 // A made-up picture: overlapping soft discs, the same every time.
 function picture(w, h, seed) {
@@ -91,6 +91,11 @@ test('the script: a dry run changes nothing; then circles become squares, and ca
     assert.deepEqual(people, before);
     assert.equal(uploads.length, 0);
 
+    // If a change can't be noted down for undoing, it isn't made.
+    await assert.rejects(squareReferencePhotos(db, photos, { yes: true, onChange: () => { throw new Error('disk full'); } }), /disk full/);
+    assert.deepEqual(people, before);
+    uploads.length = 0;
+
     const { changes } = await squareReferencePhotos(db, photos, { yes: true });
     assert.deepEqual(changes, [{ userId: 'round', from: 'pinstripe:circle', to: 'pinstripe:made' }]);
     assert.equal(uploads[0].memberId, 'round');
@@ -104,4 +109,13 @@ test('the script: a dry run changes nothing; then circles become squares, and ca
   } finally {
     console.error = quiet;
   }
+});
+
+test('the script only works on one copy of the site at a time', () => {
+  for (const [database, site] of [['manchester_gents_dev', 'manchestergents-dev'], ['manchester_gents_uat', 'manchestergents-uat'], ['manchester_gents_prod', 'manchestergents'], ['manchester_gents', 'manchestergents']]) {
+    assert.equal(sameCopy(database, site), true, database);
+  }
+  assert.equal(sameCopy('manchester_gents_dev', 'manchestergents'), false);
+  assert.equal(sameCopy('manchester_gents_uat', 'manchestergents-dev'), false);
+  assert.equal(sameCopy('manchester_gents_prod', 'manchestergents-uat'), false);
 });

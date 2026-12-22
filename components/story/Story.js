@@ -94,6 +94,11 @@ function Slides({ mine, newMember, needsPhoto, referencePhoto, support, stores, 
     };
   }, []);
 
+  // On a very short window the words scroll: each slide starts at its top.
+  useEffect(() => {
+    if (words.current) words.current.scrollTop = 0;
+  }, [at]);
+
   // The clock: fills this slide's bar, then turns the page. Stops while it's
   // paused or held, or the tab is in the background.
   useEffect(() => {
@@ -225,7 +230,7 @@ function Slides({ mine, newMember, needsPhoto, referencePhoto, support, stores, 
   return (
     <dialog
       ref={dialog}
-      className={styles.story}
+      className={still ? `${styles.story} ${styles.byHand}` : styles.story}
       aria-label={newMember ? 'Welcome to Manchester Gents' : 'What’s new at Manchester Gents'}
       tabIndex={-1}
       onCancel={(event) => {

@@ -35,7 +35,7 @@ test('the words: their name, first on the app until February, their own photo', 
   const slide = (key, options) => storySlides({ ...all, ...options }).find((each) => each.key === key);
   assert.equal(slide('hello').title, 'Good to see you again, Alfie.');
   assert.equal(slide('hello', { firstName: null }).title, 'Good to see you again.');
-  assert.equal(slide('app').title, 'You’re one of the first on the app.');
+  assert.equal(slide('app').title, 'You’re one of the first on the\u00a0app.');
   assert.equal(slide('app', { now: new Date('2027-02-01T09:00:00Z') }).title, 'The app goes where you go.');
   assert.equal(slide('photo').title, 'Use this as your profile photo?');
   assert.equal(slide('photo', { reference: false }).title, 'Now add your photo.');

@@ -153,3 +153,11 @@ test('someone who’s just joined: a welcome, with nothing about before, no phot
   await db.user.update({ where: { id: 'me' }, data: { ageConfirmedAt: null } });
   assert.deepEqual([(await props()).newMember, (await props()).needsPhoto, (await props()).support], [false, true, true]);
 });
+
+test('it can always be marked as seen, even when a name setting is out of step', async () => {
+  const patch = (body) => PATCH(new Request('https://x/api/v1/me', { method: 'PATCH', body: JSON.stringify(body) }));
+  await db.user.update({ where: { id: 'me' }, data: { shareFirstName: false, preferredName: null } });
+  assert.equal((await patch({ whatsNewSeen: true, avatarPromptDone: true })).status, 200);
+  assert.ok((await db.user.findUnique({ where: { id: 'me' } })).whatsNewSeenAt);
+  assert.equal((await patch({ shareFirstName: false })).status, 400, 'choosing that still needs a preferred name');
+});

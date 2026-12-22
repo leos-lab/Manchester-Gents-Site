@@ -83,7 +83,7 @@ export function storySlides({ step = 'story', firstName, newMember = false, need
       key: 'app',
       scene: 'app',
       secs: 7,
-      title: early ? 'You’re one of the first on the app.' : 'The app goes where you go.',
+      title: early ? 'You’re one of the first on the\u00a0app.' : 'The app goes where you go.',
       text: `${early ? 'Thanks for getting in early. ' : ''}You’ll hear about new messages and nights right here, and everything’s on the website too, with the same email and password.`
     },
     ...(needsPhoto ? [photo] : [])

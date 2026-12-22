@@ -166,7 +166,9 @@ export const PATCH = v1(async ({ request, user }) => {
         );
   }
   const next = { ...current, ...data };
-  if (next.shareFirstName === false && !next.preferredName) {
+  // Only when they're changing it: some members' rows are already like this, and
+  // the rest of what's saved here mustn't fail for them.
+  if (('shareFirstName' in data || 'preferredName' in data) && next.shareFirstName === false && !next.preferredName) {
     throw new ApiError('Please provide a preferred name if you do not want your first name displayed.');
   }
   const now = new Date();

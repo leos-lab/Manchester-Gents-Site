@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -69,21 +69,28 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onUseRefere
 
   // The clock fills this slide's bar, then turns the page. Stopped, it keeps
   // its place.
+  // How far it had got is kept here, with its slide: the bar itself still says
+  // the last slide's just after a turn.
   const filled = useSharedValue(0);
+  const clock = useRef({ at: 0, done: 0 });
   useEffect(() => {
-    filled.set(waits || byHand ? 1 : 0);
-  }, [at, byHand, filled, waits]);
-  useEffect(() => {
+    if (clock.current.at !== at) clock.current = { at, done: 0 };
+    const { done } = clock.current;
+    filled.set(waits || byHand ? 1 : done);
     if (!running) return undefined;
-    const left = Math.max(0, 1 - filled.get()) || 1;
+    const length = slide.secs * 1000;
+    const began = performance.now();
     filled.set(
-      withTiming(1, { duration: left * slide.secs * 1000, easing: Easing.linear }, (finished) => {
+      withTiming(1, { duration: (1 - done) * length, easing: Easing.linear }, (finished) => {
         'worklet';
         if (finished) scheduleOnRN(timeUp, at);
       })
     );
-    return () => cancelAnimation(filled);
-  }, [at, filled, running, slide.secs, timeUp]);
+    return () => {
+      cancelAnimation(filled);
+      clock.current = { at, done: Math.min(1, done + (performance.now() - began) / length) };
+    };
+  }, [at, byHand, filled, running, slide.secs, timeUp, waits]);
   const fill = useAnimatedStyle(() => ({ transform: [{ scaleX: filled.get() }] }));
 
   useEffect(() => {
@@ -187,7 +194,7 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onUseRefere
                     style={({ pressed }) => [styles.quiet, (pressed || busy) && styles.dimmed]}
                     accessibilityRole="button"
                     accessibilityLabel={`Not now, show my initial, ${mine.initial}`}
-                    accessibilityState={{ disabled: Boolean(busy), busy: busy === 'none' }}
+                    accessibilityState={{ disabled: Boolean(busy) }}
                   >
                     <View style={styles.initial}>
                       <Letter text={mine.initial} size={INITIAL} style={styles.letter} />

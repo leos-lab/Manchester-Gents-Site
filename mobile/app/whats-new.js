@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { ScreenInsets } from '../src/components/ScreenInsets';
 import { Story } from '../src/components/story/Story';
 import { useAuth } from '../src/context/AuthContext';
@@ -24,7 +25,7 @@ export default function WhatsNew() {
   const firstName = user?.preferredName || user?.firstName || null;
   const [slides] = useState(() => storySlides({ step, firstName, newMember: Boolean(user?.newMember), needsPhoto: needsPhoto(user), reference: Boolean(reference) }));
   const [mine, setMine] = useState({ firstName, initial: initial(user?.name), night: null, met: [], photos: [] });
-  const [busy, setBusy] = useState(null); // 'reference' | 'upload' | 'none'
+  const [busy, setBusy] = useState(null); // 'reference' | 'upload'
 
   // Theirs arrives while the first slide is up; without it, it's stand-ins.
   useEffect(() => {
@@ -43,34 +44,51 @@ export default function WhatsNew() {
     };
   }, [step]);
 
-  // Seen, however it's closed. If that can't be saved, it comes back another day.
-  const saved = useRef(false);
-  useEffect(
-    () =>
-      navigation.addListener('beforeRemove', () => {
-        if (step !== 'story' || saved.current) return;
-        saved.current = true;
+  // It closes straight away, and what they did is saved behind it: nobody is
+  // kept here by a bad connection. If it can't be saved, it comes back another
+  // day. Only once, and only this screen: a photo can finish saving after they've
+  // gone back and opened something else.
+  const closed = useRef(false);
+  const close = useCallback(
+    (answered) => {
+      if (closed.current || !navigation.isFocused()) return;
+      closed.current = true;
+      const done = { ...(step === 'story' ? { whatsNewSeen: true } : null), ...(answered ? { avatarPromptDone: true } : null) };
+      if (Object.keys(done).length) {
         api
-          .updateMe({ whatsNewSeen: true })
+          .updateMe(done)
           .then(refreshMe)
           .catch(() => {});
-      }),
-    [navigation, refreshMe, step]
+      }
+      router.back();
+    },
+    [navigation, refreshMe, router, step]
   );
 
-  const close = () => router.back();
+  // Android's Back button closes it like Skip.
+  useFocusEffect(
+    useCallback(() => {
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        close(false);
+        return true;
+      });
+      return () => back.remove();
+    }, [close])
+  );
 
-  // Their answer about the photo, which is always the last slide.
+  // Their new photo, which is always the last slide.
   const answer = async (which, work) => {
     setBusy(which);
     try {
-      if (work) await work();
-      await api.updateMe({ avatarPromptDone: true, ...(step === 'story' ? { whatsNewSeen: true } : null) });
-      saved.current = true;
-      if (work) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      await refreshMe().catch(() => {});
-      close();
+      await work();
+      if (closed.current) {
+        refreshMe().catch(() => {});
+        return;
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      close(true);
     } catch (e) {
+      if (closed.current) return;
       Alert.alert('Couldn’t update your photo', e.message);
       setBusy(null);
     }
@@ -93,10 +111,10 @@ export default function WhatsNew() {
         mine={mine}
         referencePhoto={reference}
         busy={busy}
-        onClose={close}
+        onClose={() => close(false)}
         onUseReference={() => answer('reference', () => request('/api/v1/me/avatar/from-reference', { method: 'POST' }))}
         onChoose={chooseAnother}
-        onNoPhoto={() => answer('none')}
+        onNoPhoto={() => close(true)}
       />
     </ScreenInsets>
   );

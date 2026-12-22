@@ -401,6 +401,9 @@
   display: grid;
   align-items: start;
   min-height: 15.5rem;
+  /* Zoomed in, or a short window: the words scroll, so every button is there. */
+  max-height: calc(100dvh - 76px);
+  overflow: hidden auto;
   padding: 14px var(--story-gutter) max(26px, env(safe-area-inset-bottom));
 }
 
@@ -498,12 +501,15 @@
 
 /* ---------- Back and on ---------- */
 
-/* A phone has the whole screen to tap; these are for mice and keyboards. */
+/* A phone has the whole screen to tap, so there they're only for keyboards and
+   screen readers, unless the slides are turned by hand (reduced motion). */
 .turn {
   position: absolute;
   z-index: 2;
   top: 50%;
-  display: none;
+  display: grid;
+  opacity: 0;
+  pointer-events: none;
   place-items: center;
   width: 48px;
   height: 48px;
@@ -535,13 +541,16 @@
   height: 18px;
 }
 
+.turn:focus-visible,
+.byHand .turn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.byHand .turn:disabled,
 .turn:disabled {
   opacity: 0;
   pointer-events: none;
-}
-
-.turn:focus-visible {
-  display: grid;
 }
 
 .spoken {
@@ -567,7 +576,8 @@
 
   .words {
     grid-area: 2 / 1;
-    align-items: center;
+    align-items: safe center;
+    max-height: 100%;
     padding: 0 0 4vh calc(var(--story-gutter) + 60px);
   }
 
@@ -576,8 +586,9 @@
     padding: 0 calc(var(--story-gutter) + 72px) 4vh 40px;
   }
 
-  .turn {
-    display: grid;
+  .turn:not(:disabled) {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .back {
@@ -634,8 +645,9 @@
 
   .words {
     grid-area: 2 / 1;
-    align-items: center;
+    align-items: safe center;
     min-height: 0;
+    max-height: 100%;
     padding-right: 0;
   }
 
