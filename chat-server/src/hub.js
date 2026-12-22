@@ -5,6 +5,7 @@ import { COMMUNITY_ROOM_ID, displayName, emptyReactions, summariseReactions } fr
 import { normaliseEmoji } from './emoji.js';
 import { firstLink } from './links.js';
 import { MAX_MENTIONS, keptMentions, mentionedIds, pickCandidates, readMentions, sameMentions, shapeMentions } from './mentions.js';
+import { MIN_QUERY, readQuery } from './search.js';
 import { parseWebPushNotice } from './webPush.js';
 
 const MAX_BODY = 2000;
@@ -19,6 +20,10 @@ const PUSH_QUOTE_MAX = 60;
 // line (up to PREVIEW_QUEUE_MAX, beyond which they're dropped).
 const PREVIEWS_AT_ONCE = 4;
 const PREVIEW_QUEUE_MAX = 200;
+// What this server can do that older ones can't, told to clients in `ready`
+// so they only offer what will work. search: `search`, and `history` with
+// `around` and `after`.
+const FEATURES = ['search'];
 // Messages that can carry a link preview (the ones whose words can be edited).
 const PREVIEW_KINDS = new Set(['TEXT', 'IMAGE', 'ANNOUNCEMENT']);
 
@@ -76,7 +81,7 @@ export class ChatHub {
   }
 
   attach(conn) {
-    conn.state = { user: null, rooms: new Set(), sent: [], looked: [], asked: [], typingAt: 0 };
+    conn.state = { user: null, rooms: new Set(), sent: [], looked: [], asked: [], searched: [], typingAt: 0 };
     this.conns.add(conn);
   }
 
@@ -136,6 +141,7 @@ export class ChatHub {
         dm: this.dm,
         leave: this.leave,
         history: this.history,
+        search: this.search,
         send: (c, r) => this.inTurn(c, () => this.sendMessage(c, r)),
         announce: (c, r) => this.inTurn(c, () => this.sendMessage(c, r, 'ANNOUNCEMENT')),
         read: this.read,
@@ -186,6 +192,7 @@ export class ChatHub {
     conn.state.blocked = new Set(await this.store.blockedIds(user.id));
     this.reply(conn, req, {
       type: 'ready',
+      features: FEATURES,
       user: { id: user.id, name: displayName(user), isAdmin: user.role === 'ADMIN', ...receiptSettings(user) }
     });
   }
@@ -206,8 +213,8 @@ export class ChatHub {
     this.rooms.get(roomId).add(conn);
     conn.state.rooms.add(roomId);
     const viewer = this.viewer(conn);
-    const [messages, readStates, audience, readReceiptsFrom] = await Promise.all([
-      this.store.history(roomId),
+    const [{ messages, more }, readStates, audience, readReceiptsFrom] = await Promise.all([
+      this.store.historyPage(roomId, { blocked: [...viewer.blocked] }),
       this.store.readStates(roomId, viewer),
       this.store.receiptAudience(access, viewer),
       this.store.readReceiptsFrom()
@@ -229,6 +236,7 @@ export class ChatHub {
       closesAt: access.closesAt || null,
       muted: access.muted,
       messages: await this.decorate(this.filterBlocked(conn, messages), viewer),
+      hasOlder: more,
       // Read receipts: where the others have read up to (as this member may
       // see it), how many could read a message of theirs, and the launch
       // time (messages before it show no receipt).
@@ -379,12 +387,52 @@ export class ChatHub {
   async history(conn, req) {
     const access = await this.store.getAccess(conn.state.user, req.roomId);
     if (!access.canRead) return this.fail(conn, req, 'forbidden', 'RSVP to join this chat.');
-    const messages = await this.store.history(req.roomId, req.before);
-    this.reply(conn, req, {
-      type: 'history',
-      roomId: req.roomId,
-      messages: await this.decorate(this.filterBlocked(conn, messages), this.viewer(conn))
+    const text = (value) => (typeof value === 'string' && value ? value : null);
+    const viewer = this.viewer(conn);
+    const blocked = [...viewer.blocked];
+    const answer = async (messages, extra) =>
+      this.reply(conn, req, { type: 'history', roomId: req.roomId, messages: await this.decorate(this.filterBlocked(conn, messages), viewer), ...extra });
+
+    const around = text(req.around);
+    if (around) {
+      const page = await this.store.historyAround(req.roomId, around, { blocked });
+      if (!page) return this.fail(conn, req, 'not_found', 'Message not found.');
+      return answer(page.messages, { around, hasOlder: page.hasOlder, hasNewer: page.hasNewer });
+    }
+    const after = text(req.after);
+    if (after) {
+      const { messages, more } = await this.store.historyPage(req.roomId, { after, afterId: text(req.afterId), blocked });
+      return answer(messages, { hasNewer: more });
+    }
+    const { messages, more } = await this.store.historyPage(req.roomId, { before: req.before, beforeId: text(req.beforeId), blocked });
+    return answer(messages, { hasOlder: more });
+  }
+
+  // Messages in a chat with these words in them, newest first, 30 at a time
+  // (`before`: the last one's id, for the next page). The same access as
+  // history; what's left out is in store.searchMessages. It marks nothing
+  // read. A connection's searches run one at a time: they're asked for as
+  // someone types, and one member shouldn't take all the database's time.
+  async search(conn, req) {
+    if (this.rateLimited(conn, 'searched', LOOK_MAX)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
+    const turn = (conn.state.searching || Promise.resolve()).then(() => (conn.state.dropped ? undefined : this.searchNow(conn, req)));
+    conn.state.searching = turn.catch(() => {});
+    return turn;
+  }
+
+  async searchNow(conn, req) {
+    const access = await this.store.getAccess(conn.state.user, req.roomId);
+    if (!access.canRead) return this.fail(conn, req, 'forbidden', 'Not in this chat.');
+    const q = readQuery(req.q);
+    if (!q) return this.fail(conn, req, 'too_short', `Type at least ${MIN_QUERY} characters.`);
+    const found = await this.store.searchMessages(access.room.id, conn.state.user.id, q, {
+      before: typeof req.before === 'string' && req.before ? req.before : null,
+      blocked: [...conn.state.blocked]
     });
+    if (!found) return this.fail(conn, req, 'not_found', 'Message not found.');
+    // Someone blocked while it ran is left out too.
+    const results = found.results.filter((m) => !m.sender || !conn.state.blocked.has(m.sender.id));
+    this.reply(conn, req, { type: 'search', roomId: req.roomId, q, results, more: found.more });
   }
 
   // Who is looking: their id, the people they've blocked and whether they

@@ -3,8 +3,11 @@
 import { randomBytes } from 'node:crypto';
 import { firstLink, previewImagePath } from './links.js';
 import { MAX_CANDIDATES, foldName, shapeMentions } from './mentions.js';
+import { SEARCH_PAGE, likePatterns } from './search.js';
 
 export const PAGE_SIZE = 50;
+// How many messages come either side of the one a member jumps to.
+export const AROUND_SIDE = 25;
 export const COMMUNITY_ROOM_ID = 'community';
 // Event chats go read-only 48 hours after the event ends (an event with no end
 // time is treated as lasting 6 hours).
@@ -218,6 +221,15 @@ const CAN_READ = `(NOT u."isPlaceholder" AND ${EMAIL_CONFIRMED} AND CASE r."kind
 // Nobody blocked, either way, between member u and the member in $n.
 const NOT_BLOCKED_WITH = (n) => `NOT EXISTS (SELECT 1 FROM "UserBlock" b
     WHERE (b."blockerId" = u."id" AND b."blockedId" = ${n}) OR (b."blockerId" = ${n} AND b."blockedId" = u."id"))`;
+
+// When this member ("me") could first see chat r: since they joined the group
+// or DM ("cm"), said they're coming to the night ("s"), or became a member.
+// A site admin who isn't going to a night: since they became a member.
+const VISIBLE_FROM = `CASE r."kind" WHEN 'COMMUNITY' THEN me."createdAt"
+    WHEN 'EVENT' THEN COALESCE(s."createdAt", me."createdAt") ELSE cm."createdAt" END`;
+
+// Not from anyone in $n, the people the viewer has blocked.
+const NOT_FROM = (n) => `(m."userId" IS NULL OR NOT (m."userId" = ANY(${n}::text[])))`;
 
 // Members without Instagram have a stand-in handle that's never shown (the
 // website's lib/instagramHandle.js).
@@ -644,19 +656,84 @@ export function createStore(pool, { log = console } = {}) {
       }));
     },
 
-    async history(roomId, before, limit = PAGE_SIZE) {
+    // A page of messages, oldest first, and whether there are more past it:
+    // the newest, those before a message ({ before, beforeId }) or those
+    // after one ({ after, afterId }). A place is a message's createdAt, and
+    // its id too for messages sent in the same millisecond (old clients send
+    // only the time). Never from anyone in `blocked`.
+    async historyPage(roomId, { before = null, beforeId = null, after = null, afterId = null, blocked = [], limit = PAGE_SIZE } = {}) {
+      const [at, id] = after ? [after, afterId] : [before, beforeId];
+      const sign = after ? '>' : '<';
+      const order = after ? 'ASC' : 'DESC';
       const { rows } = await pool.query(
         `SELECT m.*, ${SENDER_COLUMNS}, ${REPLY_COLUMNS}, ${PREVIEW_COLUMNS}
            FROM "ChatMessage" m
            LEFT JOIN "User" u ON u."id" = m."userId"
            ${REPLY_JOIN}
            ${PREVIEW_JOIN}
-          WHERE m."roomId" = $1 AND ($2::timestamp IS NULL OR m."createdAt" < $2)
-          ORDER BY m."createdAt" DESC
+          WHERE m."roomId" = $1 AND ${NOT_FROM('$2')}
+            ${at ? (id ? `AND (m."createdAt", m."id" COLLATE "C") ${sign} ($4::timestamp, $5::text)` : `AND m."createdAt" ${sign} $4::timestamp`) : ''}
+          ORDER BY m."createdAt" ${order}, m."id" COLLATE "C" ${order}
           LIMIT $3`,
-        [roomId, before || null, limit]
+        [roomId, blocked, limit + 1, ...(at ? (id ? [at, id] : [at]) : [])]
       );
-      return rows.reverse().map(shapeMessage);
+      const messages = rows.slice(0, limit).map(shapeMessage);
+      return { messages: after ? messages : messages.reverse(), more: rows.length > limit };
+    },
+
+    // The newest messages, or those before a time.
+    async history(roomId, before, limit = PAGE_SIZE) {
+      return (await this.historyPage(roomId, { before, limit })).messages;
+    },
+
+    // The messages either side of one (a search result or a quote), and
+    // whether there are more each way. Null if it isn't in this chat, or is
+    // from someone in `blocked`.
+    async historyAround(roomId, messageId, { blocked = [], side = AROUND_SIDE } = {}) {
+      const message = await this.messageWithSender(messageId);
+      if (!message || message.roomId !== roomId || (message.sender && blocked.includes(message.sender.id))) return null;
+      const at = new Date(message.createdAt).toISOString();
+      const [older, newer] = await Promise.all([
+        this.historyPage(roomId, { before: at, beforeId: messageId, blocked, limit: side }),
+        this.historyPage(roomId, { after: at, afterId: messageId, blocked, limit: side })
+      ]);
+      return { messages: [...older.messages, message, ...newer.messages], hasOlder: older.more, hasNewer: newer.more };
+    },
+
+    // Messages in a chat with q (readQuery's) in their words, newest first,
+    // and whether there are more. Only what's there to read now: not deleted
+    // messages, "X joined"-style lines or earlier versions of edited ones,
+    // nobody's in `blocked`, and nothing from before the member could first
+    // see the chat. `before`: the last message of the page above. Resolves
+    // null when that isn't in this chat. Reads one chat through its (roomId,
+    // createdAt) index, stopping at a full page.
+    async searchMessages(roomId, userId, q, { before = null, blocked = [], limit = SEARCH_PAGE } = {}) {
+      if (before && !(await one(`SELECT 1 AS x FROM "ChatMessage" WHERE "id" = $1 AND "roomId" = $2`, [before, roomId]))) return null;
+      const { rows } = await pool.query(
+        `SELECT m."id", m."kind", m."body", m."createdAt", m."imageUrl" IS NOT NULL AS "photo", ${SENDER_COLUMNS}
+           FROM "ChatMessage" m
+           LEFT JOIN "User" u ON u."id" = m."userId"
+          WHERE m."roomId" = $1 AND m."deletedAt" IS NULL AND m."kind" <> 'SYSTEM' AND ${NOT_FROM('$3')}
+            AND m."createdAt" >= (
+              SELECT COALESCE(${VISIBLE_FROM}, 'epoch') FROM "ChatRoom" r JOIN "User" me ON me."id" = $2
+                LEFT JOIN "ChatRoomMember" cm ON cm."roomId" = r."id" AND cm."userId" = $2
+                LEFT JOIN "EventSignup" s ON s."eventId" = r."eventId" AND s."userId" = $2
+               WHERE r."id" = $1)
+            ${before ? `AND (m."createdAt", m."id" COLLATE "C") < ((SELECT b."createdAt" FROM "ChatMessage" b WHERE b."id" = $6), $6::text)` : ''}
+            AND m."body" ILIKE ANY($4::text[])
+          ORDER BY m."createdAt" DESC, m."id" COLLATE "C" DESC
+          LIMIT $5`,
+        [roomId, userId, blocked, likePatterns(q), limit + 1, ...(before ? [before] : [])]
+      );
+      const results = rows.slice(0, limit).map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        body: row.body,
+        photo: row.photo,
+        createdAt: row.createdAt,
+        sender: row.senderId ? { id: row.senderId, name: displayName(row), photoUrl: row.avatarUrl || null } : null
+      }));
+      return { results, more: rows.length > limit };
     },
 
     // mentions: already checked (hub.checkMentions).
@@ -890,8 +967,7 @@ export function createStore(pool, { log = console } = {}) {
       // mentions to read there.
       const row = await one(
         `WITH before AS (
-           SELECT GREATEST(cm."lastReadAt", CASE r."kind" WHEN 'COMMUNITY' THEN me."createdAt"
-                    WHEN 'EVENT' THEN COALESCE(s."createdAt", me."createdAt") ELSE cm."createdAt" END) AS "from",
+           SELECT GREATEST(cm."lastReadAt", ${VISIBLE_FROM}) AS "from",
                   r."kind" <> 'EVENT' OR s."id" IS NOT NULL AS "countsAll"
              FROM "ChatRoom" r JOIN "User" me ON me."id" = $2
              LEFT JOIN "ChatRoomMember" cm ON cm."roomId" = r."id" AND cm."userId" = $2
