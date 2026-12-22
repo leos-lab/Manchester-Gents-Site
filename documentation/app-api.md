@@ -223,8 +223,10 @@ chat; not DMs, and no `@everyone`.
 - The same access as `history`, less: deleted messages, group events ("Leo joined"),
   anything from before you were a member (as the unread count has it) and people you've
   blocked. `history` itself has no such start: you can scroll back past it.
-- Errors: `too_short`, `forbidden`, `not_found` (a `before` that isn't in the chat) and
+- Errors: `too_short`, `forbidden`, `not_found` (a `before` you couldn't have been given; one
+  deleted since is fine) and
   `rate_limited` (30 searches in 10 seconds on a connection, which run one at a time).
+- `history` with `around` has a limit of its own: 30 in 10 seconds. Other pages have none.
 - It marks nothing read. No index: a search with no match in a chat of 200,000 messages
   takes about 0.13 s.
 - `beforeId` and `afterId` settle messages sent in the same instant. History pages are full

@@ -228,6 +228,12 @@ const NOT_BLOCKED_WITH = (n) => `NOT EXISTS (SELECT 1 FROM "UserBlock" b
 const VISIBLE_FROM = `CASE r."kind" WHEN 'COMMUNITY' THEN me."createdAt"
     WHEN 'EVENT' THEN COALESCE(s."createdAt", me."createdAt") ELSE cm."createdAt" END`;
 
+// The same, looked up for the member $user and the chat $room.
+const VISIBLE_SINCE = (user, room) => `(SELECT COALESCE(${VISIBLE_FROM}, 'epoch') FROM "ChatRoom" r JOIN "User" me ON me."id" = ${user}
+    LEFT JOIN "ChatRoomMember" cm ON cm."roomId" = r."id" AND cm."userId" = me."id"
+    LEFT JOIN "EventSignup" s ON s."eventId" = r."eventId" AND s."userId" = me."id"
+   WHERE r."id" = ${room})`;
+
 // Not from anyone in $n, the people the viewer has blocked.
 const NOT_FROM = (n) => `(m."userId" IS NULL OR NOT (m."userId" = ANY(${n}::text[])))`;
 
@@ -607,15 +613,15 @@ export function createStore(pool, { log = console } = {}) {
                 o."name" AS "otherName", o."instagramHandle" AS "otherInstagramHandle",
                 o."avatarUrl" AS "otherAvatarUrl",
                 lm."body" AS "lastBody", lm."kind" AS "lastKind", lm."createdAt" AS "lastShownAt",
+                ls."id" AS "lastSenderId", ls."firstName" AS "lastSenderFirstName", ls."lastName" AS "lastSenderLastName",
+                ls."preferredName" AS "lastSenderPreferredName", ls."shareFirstName" AS "lastSenderShareFirstName",
+                ls."name" AS "lastSenderName", ls."instagramHandle" AS "lastSenderInstagramHandle",
                 -- Unread: other members' messages since you last read the chat
                 -- (or could first see it). Not "X joined"-style lines, and not
                 -- from anyone you've blocked (you never see those).
                 (SELECT count(*)::int FROM "ChatMessage" m
                   WHERE m."roomId" = v."id" AND m."deletedAt" IS NULL
                     AND m."kind" <> 'SYSTEM'
-                ls."id" AS "lastSenderId", ls."firstName" AS "lastSenderFirstName", ls."lastName" AS "lastSenderLastName",
-                ls."preferredName" AS "lastSenderPreferredName", ls."shareFirstName" AS "lastSenderShareFirstName",
-                ls."name" AS "lastSenderName", ls."instagramHandle" AS "lastSenderInstagramHandle",
                     AND (m."userId" IS NULL OR m."userId" <> $1)
                     AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = $1 AND b."blockedId" = m."userId")
                     AND m."createdAt" > GREATEST(COALESCE(me."lastReadAt", 'epoch'), COALESCE(v."since", 'epoch'))) AS "unread",
@@ -630,16 +636,16 @@ export function createStore(pool, { log = console } = {}) {
              -- Not one from someone you've blocked: the chat doesn't show it either.
              SELECT m."body", m."kind", m."createdAt", m."userId" FROM "ChatMessage" m
               WHERE m."roomId" = v."id" AND m."deletedAt" IS NULL
+                AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = $1 AND b."blockedId" = m."userId")
               ORDER BY m."createdAt" DESC LIMIT 1
            ) lm ON true
+           LEFT JOIN "User" ls ON ls."id" = lm."userId"
           ORDER BY (v."kind" = 'COMMUNITY') DESC, COALESCE(lm."createdAt", v."lastMessageAt", e."startTime", v."createdAt") DESC`,
         [user.id, isAdmin, Boolean(user.isPlaceholder)]
       );
       const now = new Date();
-                AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = $1 AND b."blockedId" = m."userId")
       return rows.map((r) => ({
         id: r.id,
-           LEFT JOIN "User" ls ON ls."id" = lm."userId"
         kind: r.kind,
         eventId: r.eventId,
         title:
@@ -657,14 +663,14 @@ export function createStore(pool, { log = console } = {}) {
         lastMessageAt: r.lastShownAt ?? null,
         lastBody: r.lastBody,
         lastKind: r.lastKind,
+        // Who sent it, by the name members see ("Bertie: Evening all").
+        lastSender: r.lastSenderId ? { id: r.lastSenderId, name: shapePerson(r, 'lastSender').name } : null,
         unread: r.unread,
         unreadMentions: r.unreadMentions
       }));
     },
 
     // A page of messages, oldest first, and whether there are more past it:
-        // Who sent it, by the name members see ("Bertie: Evening all").
-        lastSender: r.lastSenderId ? { id: r.lastSenderId, name: shapePerson(r, 'lastSender').name } : null,
     // the newest, those before a message ({ before, beforeId }) or those
     // after one ({ after, afterId }). A place is a message's createdAt, and
     // its id too for messages sent in the same millisecond (old clients send
@@ -713,20 +719,25 @@ export function createStore(pool, { log = console } = {}) {
     // messages, "X joined"-style lines or earlier versions of edited ones,
     // nobody's in `blocked`, and nothing from before the member could first
     // see the chat. `before`: the last message of the page above. Resolves
-    // null when that isn't in this chat. Reads one chat through its (roomId,
-    // createdAt) index, stopping at a full page.
+    // null when that isn't one they could have been given (another chat's, too
+    // old, from someone in `blocked`), as what comes before it would say when
+    // it was sent. Deleted since is fine: the pages go on. Reads one chat
+    // through its (roomId, createdAt) index, stopping at a full page.
     async searchMessages(roomId, userId, q, { before = null, blocked = [], limit = SEARCH_PAGE } = {}) {
-      if (before && !(await one(`SELECT 1 AS x FROM "ChatMessage" WHERE "id" = $1 AND "roomId" = $2`, [before, roomId]))) return null;
+      if (before) {
+        const given = await one(
+          `SELECT 1 AS x FROM "ChatMessage" m
+            WHERE m."id" = $1 AND m."roomId" = $2 AND m."kind" <> 'SYSTEM' AND ${NOT_FROM('$4')} AND m."createdAt" >= ${VISIBLE_SINCE('$3', '$2')}`,
+          [before, roomId, userId, blocked]
+        );
+        if (!given) return null;
+      }
       const { rows } = await pool.query(
         `SELECT m."id", m."kind", m."body", m."createdAt", m."imageUrl" IS NOT NULL AS "photo", ${SENDER_COLUMNS}
            FROM "ChatMessage" m
            LEFT JOIN "User" u ON u."id" = m."userId"
           WHERE m."roomId" = $1 AND m."deletedAt" IS NULL AND m."kind" <> 'SYSTEM' AND ${NOT_FROM('$3')}
-            AND m."createdAt" >= (
-              SELECT COALESCE(${VISIBLE_FROM}, 'epoch') FROM "ChatRoom" r JOIN "User" me ON me."id" = $2
-                LEFT JOIN "ChatRoomMember" cm ON cm."roomId" = r."id" AND cm."userId" = $2
-                LEFT JOIN "EventSignup" s ON s."eventId" = r."eventId" AND s."userId" = $2
-               WHERE r."id" = $1)
+            AND m."createdAt" >= ${VISIBLE_SINCE('$2', '$1')}
             ${before ? `AND (m."createdAt", m."id" COLLATE "C") < ((SELECT b."createdAt" FROM "ChatMessage" b WHERE b."id" = $6), $6::text)` : ''}
             AND m."body" ILIKE ANY($4::text[])
           ORDER BY m."createdAt" DESC, m."id" COLLATE "C" DESC
@@ -863,6 +874,11 @@ export function createStore(pool, { log = console } = {}) {
       return rows.length > 0;
     },
 
+    // { id, kind, eventId }, or null.
+    async roomById(roomId) {
+      return one(`SELECT "id", "kind", "eventId" FROM "ChatRoom" WHERE "id" = $1`, [roomId]);
+    },
+
     // The newest message still showing in a chat (what the chat list shows).
     async latestMessageId(roomId) {
       return (await one(`SELECT "id" FROM "ChatMessage" WHERE "roomId" = $1 AND "deletedAt" IS NULL ORDER BY "createdAt" DESC LIMIT 1`, [roomId]))?.id ?? null;
@@ -874,11 +890,6 @@ export function createStore(pool, { log = console } = {}) {
       if (room.kind === 'COMMUNITY') return null;
       const { rows } =
         room.kind === 'EVENT'
-    // { id, kind, eventId }, or null.
-    async roomById(roomId) {
-      return one(`SELECT "id", "kind", "eventId" FROM "ChatRoom" WHERE "id" = $1`, [roomId]);
-    },
-
           ? await pool.query(
               `SELECT s."userId" FROM "EventSignup" s WHERE s."eventId" = $1 AND s."status" = 'CONFIRMED'
                UNION SELECT u."id" FROM "User" u WHERE u."role" = 'ADMIN'`,

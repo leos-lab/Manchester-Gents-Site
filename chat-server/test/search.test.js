@@ -180,6 +180,37 @@ test('too short, too fast and someone else’s cursor are refused', async () => 
   assert.equal(alex.last('sent').message.body, 'still able to send');
 });
 
+test('a cursor the member couldn’t have been given is refused, as one that doesn’t exist; a deleted one still works', async () => {
+  const { alex, sam, olly, say, send, search, roomId } = await group();
+  const first = await send(olly, 'pint one');
+  const hidden = await send(sam, 'pint two');
+  const last = await send(olly, 'pint three');
+  await sql(`INSERT INTO "ChatMessage" ("id","roomId","userId","body","createdAt") VALUES ('long-ago','${roomId}','outsider','pint zero','2020-01-01')`);
+  const code = async (before) => (await search(alex, 'pint', { before })).code;
+  assert.equal(await code(hidden.id), undefined);
+  await say(alex, { type: 'block', userId: 'sam' });
+  assert.equal(await code(hidden.id), 'not_found', 'from someone blocked');
+  assert.equal(await code('long-ago'), 'not_found', 'from before they could see the chat');
+  assert.deepEqual((await search(sam, 'pint', { before: hidden.id })).results.map((m) => m.id), [first.id]);
+  await say(olly, { type: 'delete', messageId: last.id });
+  assert.deepEqual((await search(alex, 'pint', { before: last.id })).results.map((m) => m.id), [first.id], 'deleted since the page above');
+});
+
+test('history around has a limit of its own; scrolling and searching go on', async () => {
+  const { alex, say, search, roomId } = await group();
+  await lines(roomId, 60);
+  const ask = async (extra) => {
+    alex.inbox.length = 0;
+    await say(alex, { type: 'history', roomId, ...extra });
+    return alex.inbox[0];
+  };
+  for (let i = 0; i < 30; i += 1) assert.equal((await ask({ around: 'l0030' })).type, 'history');
+  assert.equal((await ask({ around: 'l0030' })).code, 'rate_limited');
+  const { createdAt } = (await ask({})).messages[0];
+  for (let i = 0; i < 40; i += 1) assert.equal((await ask(i % 2 ? { before: createdAt } : { after: createdAt })).type, 'history');
+  assert.equal((await search(alex, 'line 1')).type, 'search');
+});
+
 test('pages run on, newest first, with nothing missed or repeated, even sent in the same millisecond', async () => {
   const { alex, roomId, search } = await group();
   await lines(roomId, 40);

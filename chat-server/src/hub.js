@@ -89,7 +89,7 @@ export class ChatHub {
   }
 
   attach(conn) {
-    conn.state = { user: null, rooms: new Set(), sent: [], looked: [], asked: [], searched: [], typingAt: 0 };
+    conn.state = { user: null, rooms: new Set(), sent: [], looked: [], asked: [], searched: [], jumped: [], typingAt: 0 };
     this.conns.add(conn);
   }
 
@@ -404,6 +404,9 @@ export class ChatHub {
 
     const around = text(req.around);
     if (around) {
+      // A jump, with a limit of its own: scrolling, however fast, asks for
+      // pages before and after instead.
+      if (this.rateLimited(conn, 'jumped', LOOK_MAX)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
       const page = await this.store.historyAround(req.roomId, around, { blocked });
       if (!page) return this.fail(conn, req, 'not_found', 'Message not found.');
       return answer(page.messages, { around, hasOlder: page.hasOlder, hasNewer: page.hasNewer });
@@ -548,9 +551,6 @@ export class ChatHub {
     for (const id of userIds) this.forEachConnOf(id, (c) => !c.state.rooms.has(exceptIn) && c.send({ type: 'rooms_changed' }));
   }
 
-  // Who can be mentioned here, for the picker shown while "@…" is typed: at
-  // most 8 people who can read the chat, by the name or handle members see.
-  async mentionCandidates(conn, req) {
   // A chat's line in the chat list changed (a message came, changed or
   // went): tell everyone who has it in their list and is connected. Straight
   // away, then together with any others that follow within LIST_NEWS_MS.
@@ -597,6 +597,9 @@ export class ChatHub {
     }
   }
 
+  // Who can be mentioned here, for the picker shown while "@…" is typed: at
+  // most 8 people who can read the chat, by the name or handle members see.
+  async mentionCandidates(conn, req) {
     if (this.rateLimited(conn, 'asked', LOOK_MAX)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
     const access = await this.store.getAccess(conn.state.user, req.roomId);
     if (!access.canRead || access.room.kind === 'DIRECT') return this.fail(conn, req, 'forbidden', 'Not in this chat.');
@@ -662,10 +665,10 @@ export class ChatHub {
     // Their chat lists show the "@" straight away.
     const mentioned = mentionedIds(message.mentions);
     this.refreshLists(mentioned, { exceptIn: req.roomId });
+    await this.listsChanged(access.room, { senderId: user.id, exceptIn: true, told: mentioned });
     if (!this.sendPush) return;
 
     // One push each: someone mentioned gets "Alfie mentioned you in …" (even
-    await this.listsChanged(access.room, { senderId: user.id, exceptIn: true, told: mentioned });
     // with the chat muted, and in the community chat), everyone else the
     // usual one. Nobody who has the chat open now.
     const isAnnouncement = kind === 'ANNOUNCEMENT';
@@ -880,14 +883,14 @@ export class ChatHub {
     await this.store.softDelete(msg.id);
     this.broadcast(msg.roomId, { type: 'deleted', roomId: msg.roomId, messageId: msg.id });
     this.reply(conn, req, { type: 'ok' });
-  }
-
-  // Your own text message or photo caption (or your own announcement), any
     // With the chat open too: old builds and tabs don't reload their list on
     // `deleted`, and would go on showing its words there.
     const mentioned = mentionedIds(msg.mentions);
     this.refreshLists(mentioned);
     await this.listsChanged(access.room, { senderId: msg.userId, told: mentioned });
+  }
+
+  // Your own text message or photo caption (or your own announcement), any
   // time. Earlier versions are kept for the admins' report screens. No push,
   // not even for a mention it adds. Its mentions are sent again with it; an
   // old build that doesn't send any keeps those its edit didn't move.
@@ -1063,10 +1066,10 @@ export class ChatHub {
     this.conns.forEach((c) => c.state.user && c.send({ type: 'rooms_changed' }));
   }
 
+  // From the website (admin moderation): a message was removed.
   async onMessageDeleted({ roomId, messageId }) {
     if (!roomId || !messageId) return;
     this.broadcast(roomId, { type: 'deleted', roomId, messageId });
-  // From the website (admin moderation): a message was removed.
     const [msg, room] = await Promise.all([this.store.getMessage(messageId), this.store.roomById(roomId)]);
     const mentioned = mentionedIds(msg?.mentions);
     this.refreshLists(mentioned);
