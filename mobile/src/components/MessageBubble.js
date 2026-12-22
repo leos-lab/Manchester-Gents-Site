@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { privateImage } from '../lib/api';
 import { colors, radius, space, type } from '../theme';
@@ -19,6 +19,9 @@ import { cardLabel } from '../lib/linkRoutes';
 import { mentionParts, mentionsMember } from '../lib/mentions';
 
 const DELETED = 'This message was deleted';
+
+// Nothing to open there: a tap puts the keyboard away, as one beside it does.
+const closeKeyboard = () => Keyboard.dismiss();
 
 // One message. Inside a chat the day dividers say the day, so a message
 // shows its time ("8.52pm"), and only once under the last of a run from one
@@ -126,6 +129,7 @@ function MessageBubbleBase({
     return (
       <SwipeReply enabled={replyable} onReply={onReply} highlighted={highlighted}>
         <Pressable
+          onPress={closeKeyboard}
           onLongPress={onLongPress}
           style={styles.announcement}
           accessibilityRole="text"
@@ -164,7 +168,7 @@ function MessageBubbleBase({
   const bubble = (
     <Pressable
       onLongPress={nativeMenu ? undefined : onLongPress}
-      onPress={failed ? onPressFailed : undefined}
+      onPress={failed ? onPressFailed : closeKeyboard}
       delayLongPress={300}
       style={({ pressed }) => [
         styles.bubble,
@@ -186,7 +190,7 @@ function MessageBubbleBase({
       {!message.deleted && message.kind === 'LOCATION' && message.location ? <LocationBody location={message.location} mine={mine} /> : null}
       {!message.deleted && (message.imageUrl || message.localUri) ? (
         <Pressable
-          onPress={failed ? onPressFailed : pressImage && !pending ? () => pressImage(message) : undefined}
+          onPress={failed ? onPressFailed : pressImage && !pending ? () => pressImage(message) : closeKeyboard}
           // The picture has its own press, so the bubble's never hears one held here.
           onLongPress={nativeMenu ? undefined : onLongPress}
           delayLongPress={300}

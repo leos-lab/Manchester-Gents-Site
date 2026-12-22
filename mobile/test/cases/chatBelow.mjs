@@ -37,6 +37,11 @@ export function chatBelowCases({ START, countText, latestLabel, seenNow, unseen 
     assert.equal(unseen(w, seen, 'me'), 2);
   });
 
+  test('one that waits and has been loaded meanwhile counts once', () => {
+    const w = win([theirs(1), theirs(2)], [theirs(2), theirs(3)]);
+    assert.equal(unseen(w, { createdAt: at(1), id: 'm1' }, 'me'), 2);
+  });
+
   test('your own, the chat’s own lines and deleted ones aren’t new', () => {
     const w = win([mine(2), theirs(3, { kind: 'SYSTEM', sender: null }), theirs(4, { deleted: true }), theirs(5, { sender: null })]);
     assert.equal(unseen(w, { createdAt: at(1), id: 'm1' }, 'me'), 1);
