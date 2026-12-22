@@ -16,7 +16,7 @@ const freeze = (value) => {
 };
 
 export function chatWindowCases(lib, test) {
-  const { addNewer, addOlder, changeMessages, EMPTY_WINDOW, leave: goAway, openAround, openLatest, receive, rejoin } = lib;
+  const { addNewer, addOlder, changeMessages, EMPTY_WINDOW, leave: goAway, openAround, openLatest, receive, refresh, refreshAround, rejoin } = lib;
   const page = (from, to, more = {}) => freeze({ messages: range(from, to), ...more });
   const latest = freeze(openLatest(EMPTY_WINDOW, page(951, 1000, { hasOlder: true })));
   const back = freeze(openAround(latest, page(75, 125, { hasOlder: true, hasNewer: true })));
@@ -145,6 +145,76 @@ export function chatWindowCases(lib, test) {
     assert.equal(answered.hasNewer, true);
     assert.equal(addNewer(answered, page(131, 135, { hasNewer: false }), answered.newest, answered.breaks).hasNewer, false);
     assert.equal(openLatest(w, page(1001, 1050), asked).hasNewer, true);
+  });
+
+  // Whatever happens to a message while you're away isn't heard here: the
+  // server's copy, loaded later, is the one that counts.
+  const changes = {
+    deleted: { deleted: true, body: null },
+    edited: { body: 'Edited', editedAt: at(1100) },
+    'reacted to': { reactions: { total: 1, counts: [{ emoji: '🥃', count: 1 }], mine: null } }
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    test(`a waiting message ${what} while you’re away shows as it is now`, () => {
+      const now = freeze({ messages: [...range(990, 1000), msg(1001, change), msg(1002)], hasOlder: true });
+      const shown = (w) => w.messages.find((m) => m.id === id(1001));
+      const waited = receive(back, msg(1001));
+      // Further back, away and back again, then on to the newest.
+      const joined = rejoin(goAway(waited), now);
+      assert.deepEqual(shown(openLatest(joined, now)), msg(1001, change));
+      // Or it came just after leaving.
+      assert.deepEqual(shown(openLatest(rejoin(receive(goAway(back), msg(1001)), now), now)), msg(1001, change));
+      // Or by scrolling down to it.
+      const near = { ...joined, messages: range(940, 989), newest: { id: id(989), createdAt: at(989) } };
+      const w = addNewer(near, { ...now, hasNewer: false }, near.newest, near.breaks);
+      assert.deepEqual([ids(w), shown(w)], [span(940, 1002), msg(1001, change)]);
+    });
+
+    test(`a message on screen further back, ${what} while you were away, is refreshed`, () => {
+      const joined = rejoin(goAway(back), page(951, 1000, { hasOlder: true }));
+      const reply = freeze({ messages: [...range(80, 99), msg(100, change), ...range(101, 130)], hasOlder: true, hasNewer: true });
+      const w = freeze(refresh(joined, reply, joined.messages));
+      assert.deepEqual(w.messages.find((m) => m.id === id(100)), msg(100, change));
+      // Only fresh copies: the run is as long as it was, and in its place.
+      assert.deepEqual(ids(w), ids(back));
+      assert.deepEqual([w.oldest, w.newest, w.hasOlder, w.hasNewer, w.opened, w.breaks], [joined.oldest, joined.newest, true, true, joined.opened, joined.breaks]);
+    });
+  }
+
+  test('your unsent messages, and any sent since, are kept through being away further back', () => {
+    const mine = { id: 'pending:c1', clientId: 'c1', createdAt: at(1005), body: 'Mine', status: 'pending' };
+    const away = goAway(receive(receive(back, msg(1001)), mine));
+    assert.deepEqual(away.waiting, [mine]);
+    // 1003 is sent after the page is read, and gets here before it.
+    const reply = page(953, 1002, { hasOlder: true });
+    const w = rejoin(receive(away, msg(1003)), reply);
+    assert.deepEqual(w.waiting.map((m) => m.id), [id(1003), mine.id]);
+    assert.deepEqual(ids(openLatest(w, reply)), [...span(953, 1003), mine.id]);
+  });
+
+  test('a refresh doesn’t undo a change that came while it was on its way', () => {
+    const asked = back.messages;
+    const reply = page(75, 125, { hasOlder: true, hasNewer: true });
+    const w = changeMessages(back, (list) => list.map((m) => (m.id === id(100) ? { ...m, deleted: true, body: null } : m)));
+    const after = refresh(w, reply, asked);
+    assert.equal(after.messages.find((m) => m.id === id(100)).deleted, true);
+    assert.equal(after.messages.find((m) => m.id === id(101)), reply.messages[26]);
+    assert.equal(refresh(back, page(1, 60), asked), back, 'none of them loaded: the same window');
+  });
+
+  test('what to refresh around: what’s in view, unless joining again has just brought it', () => {
+    const reply = page(951, 1000, { hasOlder: true });
+    const w = rejoin(goAway(back), reply);
+    assert.equal(refreshAround(w, reply, id(80)), id(80));
+    assert.equal(refreshAround(w, reply), id(100), 'not known: the middle of the list');
+    assert.equal(refreshAround(w, reply, 'gone'), id(100));
+    // At the newest: only once scrolled up past that page.
+    const long = addOlder(latest, page(901, 950, { hasOlder: true }), latest.oldest);
+    const again = rejoin(goAway(long), reply);
+    assert.equal(refreshAround(again, reply, id(990)), null);
+    assert.equal(refreshAround(again, reply, id(910)), id(910));
+    assert.equal(refreshAround(rejoin(goAway(latest), reply), reply), null);
+    assert.equal(refreshAround(EMPTY_WINDOW, { messages: [] }), null);
   });
 
   test('a page for a list that has since been replaced isn’t used', () => {

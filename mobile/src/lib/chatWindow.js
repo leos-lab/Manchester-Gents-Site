@@ -143,24 +143,28 @@ export function addNewer(w, reply, from, breaks) {
   });
 }
 
-// Out of the room for now (out of sight), or offline: see `away`.
+// Out of the room for now (out of sight), or offline: see `away`. What waited
+// is let go of, but for unsent messages: it may be edited or deleted
+// meanwhile, so it's loaded again when it's scrolled to.
 export function leave(w) {
   if (w.away) return w;
   const sent = w.messages.filter((m) => !unsent(m));
-  return { ...w, away: true, newest: w.hasNewer ? w.newest : placeOf(sent[sent.length - 1]) };
+  return { ...w, away: true, newest: w.hasNewer ? w.newest : placeOf(sent[sent.length - 1]), waiting: w.waiting.filter(unsent) };
 }
 
 // The chat joined again (back online, back in sight), with its newest page.
 // At the newest end that's merged in, or, when more was missed than one page
 // holds, opened instead. Further back nothing's shown yet: scrolling down
-// loads it.
+// loads it (what's already on screen there: see `refresh`).
 export function rejoin(w, reply) {
-  const next = { ...w, away: false, breaks: w.breaks + 1 };
-  if (w.hasNewer) return next;
   const page = reply.messages || [];
-  if (!page.length) return next;
   const first = placeOf(page[0]);
   const last = placeOf(page[page.length - 1]);
+  // One that came just as it was left may have changed since, like those
+  // `leave` lets go of. Any after the page came since joining: they're kept.
+  const waiting = w.waiting.filter((m) => unsent(m) || !last || isBefore(last, m));
+  const next = { ...w, waiting, away: false, breaks: w.breaks + 1 };
+  if (w.hasNewer || !page.length) return next;
   const sent = w.messages.filter((m) => !unsent(m));
   const older = sent.filter((m) => isBefore(m, first));
   // How far the list surely had everything: when it went away, else its end.
@@ -174,6 +178,27 @@ export function rejoin(w, reply) {
     hasOlder: older.length ? w.hasOlder : olderThan(reply),
     oldest: older.length ? w.oldest : first
   };
+}
+
+// After joining again (`reply`, once `rejoin` has had it): the message to ask
+// for `history` around, for `refresh`. That's the one in the middle of the
+// screen (`inView`, its id), or of the list if that isn't known. Null when
+// the reply has brought its latest copy already.
+export function refreshAround(w, reply, inView) {
+  const sent = w.messages.filter((m) => !unsent(m));
+  const middle = sent.find((m) => m.id === inView) || sent[Math.floor(sent.length / 2)];
+  return !middle || (reply.messages || []).some((m) => m.id === middle.id) ? null : middle.id;
+}
+
+// The server's latest copies of loaded messages (a `history` page), in their
+// places: edited, deleted or reacted to while away. Nothing's added or taken
+// out. `asked` is the window's `messages` when the page was asked for: one
+// that has changed since is newer than the page, and stays.
+export function refresh(w, reply, asked) {
+  const fresh = new Map((reply.messages || []).map((m) => [m.id, m]));
+  const before = new Set(asked);
+  if (!w.messages.some((m) => fresh.has(m.id) && before.has(m))) return w;
+  return { ...w, messages: w.messages.map((m) => (before.has(m) && fresh.get(m.id)) || m) };
 }
 
 // A live message, or your own just sent (or being sent): in its place if the
