@@ -26,7 +26,7 @@ if [ -n "$(git status --porcelain)" ] && [ "${CF_ALLOW_DIRTY:-}" != 1 ]; then
 fi
 
 HIDDEN=()
-restore() { for f in "${HIDDEN[@]:-}"; do [ -n "$f" ] && [ -f "$f.cf-hidden" ] && mv "$f.cf-hidden" "$f"; done; }
+restore() { for f in "${HIDDEN[@]:-}"; do [ -n "$f" ] && [ -f "$f.cf-hidden" ] && mv "$f.cf-hidden" "$f"; done; return 0; }
 trap restore EXIT
 for f in .env .env.local .env.production .env.production.local .dev.vars; do
   if [ -f "$f" ]; then mv "$f" "$f.cf-hidden"; HIDDEN+=("$f"); fi
