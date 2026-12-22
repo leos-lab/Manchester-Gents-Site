@@ -34,8 +34,8 @@ for (const [where, lib] of IMPLEMENTATIONS) {
 
   const USER = { id: 'alex', name: 'Alex', isAdmin: false, readReceipts: true, readReceiptsNoteSeen: false };
 
-  async function readyClient(user = USER) {
-    const client = new ChatClient({ url: 'fake://chat', getToken: async () => 'token', WebSocketImpl: FakeSocket, setTimer: () => 0, clearTimer: () => {} });
+  async function readyClient(user = USER, setTimer = () => 0) {
+    const client = new ChatClient({ url: 'fake://chat', getToken: async () => 'token', WebSocketImpl: FakeSocket, setTimer, clearTimer: () => {} });
     client.connect();
     const socket = FakeSocket.last;
     await socket.onopen();
@@ -228,6 +228,52 @@ for (const [where, lib] of IMPLEMENTATIONS) {
     client.setStatus('offline');
     await assert.rejects(client.mentionCandidates('r1', 's'), { code: 'disconnected' });
     assert.equal(client.queue.length, 0, 'never queued');
+  });
+
+  test('search asks for a page; an older server, or offline, refuses at once', async () => {
+    const { client, socket, lastSent, reply } = await readyClient();
+    assert.equal(client.canSearch, false, 'a server that doesn’t say it can');
+    const before = socket.sent.length;
+    await assert.rejects(client.search('r1', 'pint'), { code: 'unknown_type' });
+    assert.equal(socket.sent.length, before);
+
+    client.handle(JSON.stringify({ type: 'ready', ref: 'auth', user: USER, features: ['search'] }));
+    assert.equal(client.canSearch, true);
+    const results = [{ id: 'm2', body: 'Pint?' }];
+    const asked = client.search('r1', 'pint', 'm9');
+    assert.deepEqual(lastSent(), { type: 'search', roomId: 'r1', q: 'pint', before: 'm9', ref: lastSent().ref });
+    reply({ type: 'search', roomId: 'r1', q: 'pint', results, more: true, ref: lastSent().ref });
+    assert.deepEqual(await asked, { results, more: true });
+
+    client.setStatus('offline');
+    await assert.rejects(client.search('r1', 'pint'), { code: 'disconnected' });
+    assert.equal(client.queue.length, 0, 'never queued');
+  });
+
+  test('joined again: an answer from before the chat was hidden again isn’t used; no answer, and it’s asked again', async () => {
+    let expire = null;
+    const { client, socket, lastSent, reply } = await readyClient(USER, (fn) => (expire = fn));
+    const joining = client.join({ roomId: 'r1' });
+    reply({ type: 'joined', roomId: 'r1', ref: lastSent().ref });
+    await joining;
+    const heard = [];
+    client.on('rejoined', ({ n }) => heard.push(n));
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+    client.hide('r1');
+    client.show('r1');
+    const first = lastSent().ref;
+    client.hide('r1');
+    client.show('r1');
+    reply({ type: 'joined', roomId: 'r1', n: 1, ref: first });
+    await tick();
+    assert.deepEqual(heard, []);
+    expire();
+    await tick();
+    assert.equal(lastSent().type, 'join');
+    assert.equal(socket.sent.filter((m) => m.type === 'join').length, 4);
+    reply({ type: 'joined', roomId: 'r1', n: 2, ref: lastSent().ref });
+    await tick();
+    assert.deepEqual(heard, [2]);
   });
 
   test('a mute is heard the same way whether it was made here or on another device', async () => {

@@ -54,6 +54,9 @@ export class ChatClient {
     this.retryTimer = null;
     this.nextRef = 1;
     this.user = null;
+    this.timesHidden = new Map(); // roomId -> how often it has gone out of sight (see rejoin)
+    // What the server says it can do ('search'): none from older servers.
+    this.features = [];
   }
 
   on(event, fn) {
@@ -213,6 +216,7 @@ export class ChatClient {
     if (msg.ref === 'auth') {
       if (msg.type === 'ready') {
         this.user = msg.user;
+        this.features = Array.isArray(msg.features) ? msg.features : [];
         this.attempt = 0;
         this.setStatus('ready');
         this.emit('ready', msg.user);
@@ -258,9 +262,14 @@ export class ChatClient {
   }
 
   rejoin(roomId) {
+    const times = this.timesHidden.get(roomId);
     this.request('join', { roomId })
-      .then((reply) => this.emit('rejoined', reply))
-      .catch(() => {});
+      // Hidden again before the answer: messages may have been missed since,
+      // so it isn't the latest. show() joins again.
+      .then((reply) => this.timesHidden.get(roomId) === times && this.emit('rejoined', reply))
+      // No answer though still connected: ask again, or the chat would go on
+      // with messages missing.
+      .catch((error) => error.code === 'timeout' && this.status === 'ready' && this.timesHidden.get(roomId) === times && this.joined.has(roomId) && this.rejoin(roomId));
   }
 
   // Is one of the room's open screens in sight?
@@ -273,7 +282,9 @@ export class ChatClient {
     if (!this.joined.has(roomId)) return;
     const wasLive = this.isLive(roomId);
     this.hidden.set(roomId, Math.min((this.hidden.get(roomId) || 0) + 1, this.joined.get(roomId)));
-    if (wasLive && !this.isLive(roomId) && this.status === 'ready') this.raw({ type: 'leave', roomId });
+    if (!wasLive || this.isLive(roomId)) return;
+    this.timesHidden.set(roomId, (this.timesHidden.get(roomId) || 0) + 1);
+    if (this.status === 'ready') this.raw({ type: 'leave', roomId });
   }
 
   // A hidden screen of the room is in sight again.
@@ -399,6 +410,22 @@ export class ChatClient {
     if (this.status !== 'ready') throw Object.assign(new Error('Not connected.'), { code: 'disconnected' });
     const reply = await this.request('mention_candidates', { roomId, q });
     return reply.people || [];
+  }
+
+  // Whether this server has search inside a chat, and history around a
+  // message for opening what it finds. Known once connected.
+  get canSearch() {
+    return this.features.includes('search');
+  }
+
+  // Messages in a chat with q in them, newest first, a page at a time
+  // (`before`: the last one's id): { results, more }. Only if connected now:
+  // never queued.
+  async search(roomId, q, before) {
+    if (this.status !== 'ready') throw Object.assign(new Error('Not connected.'), { code: 'disconnected' });
+    if (!this.canSearch) throw Object.assign(new Error('Search isn’t available.'), { code: 'unknown_type' });
+    const { results, more } = await this.request('search', { roomId, q, before });
+    return { results: results || [], more: Boolean(more) };
   }
 
   // Mutes or unmutes a chat. The server tells the member's other devices
