@@ -81,6 +81,17 @@ test('security headers on pages and API replies', async () => {
   }
 });
 
+// The Pinstripe origin is baked into the middleware at build time: if that
+// failed, the CSP would leave it out and photos and uploads would be blocked.
+test('the CSP allows Pinstripe for images and connections', async () => {
+  const res = await fetch(`${s.baseUrl}/login`, { redirect: 'manual' });
+  const csp = res.headers.get('content-security-policy') || '';
+  for (const name of ['img-src', 'connect-src']) {
+    const sources = csp.split('; ').find((d) => d.startsWith(`${name} `))?.split(' ') || [];
+    assert.ok(sources.includes('https://api.pinstripehq.com'), `${name}: ${csp}`);
+  }
+});
+
 test('security headers on a reply the middleware makes itself, and on a static file', async () => {
   const refused = await fetch(`${s.baseUrl}/api/v1/reports`, {
     method: 'POST',
