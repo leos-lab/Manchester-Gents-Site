@@ -8,6 +8,7 @@ import { EmojiKeyboard, emojisByCategory, useRecentPicksPersistence } from 'rn-e
 import { Alert } from '../src/lib/alert';
 import { useChat } from '../src/context/ChatContext';
 import { SheetCancel } from '../src/components/SheetCancel';
+import { useSheetGutter } from '../src/lib/layout';
 import { nextReaction, parseRecent, pushRecent, reactionError, RECENT_KEY } from '../src/lib/reactions';
 import { colors, radius, space } from '../src/theme';
 
@@ -65,6 +66,7 @@ export default function EmojiPickerScreen() {
   const { messageId, mine } = useLocalSearchParams();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const gutter = useSheetGutter();
   const { client } = useChat();
   // The stored list, read once. A pick waits for it, so a pick made before
   // it has loaded adds to it rather than replacing it.
@@ -92,7 +94,7 @@ export default function EmojiPickerScreen() {
   };
 
   return (
-    <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.sm), paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.sm) }, gutter]}>
       <SheetCancel />
       <EmojiKeyboard
         onEmojiSelected={onEmojiSelected}
