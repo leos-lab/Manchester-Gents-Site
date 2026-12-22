@@ -53,7 +53,9 @@ export default function Chats() {
   // back (src/lib/duo.js).
   const split = useSplit();
   const [selected, select] = useSelection('chats');
-  const chatHref = (s) => ({ pathname: '/chats/chat/[roomId]', params: { roomId: s.roomId, pane: 'chats' } });
+  // One opened from New message has the member's id instead ({ roomId: 'new', userId }).
+  const chatHref = (s) => ({ pathname: '/chats/chat/[roomId]', params: { ...s, pane: 'chats' } });
+  const isSelected = (r) => Boolean(selected) && (selected.userId ? r.other?.id === selected.userId : r.id === selected.roomId);
   useFoldToStack({ split, selected, href: chatHref });
   const openRoom = (roomId) => {
     select({ roomId });
@@ -145,14 +147,14 @@ export default function Chats() {
             ) : null
           }
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          extraData={split && selected?.roomId}
+          extraData={split && (selected?.userId || selected?.roomId)}
           renderItem={({ item }) =>
             split ? (
               <RoomRow
                 room={item}
                 myId={user?.id}
                 night={item.eventId ? nights[item.eventId] : null}
-                selected={selected?.roomId === item.id}
+                selected={isSelected(item)}
                 onPress={() => openRoom(item.id)}
               />
             ) : (
@@ -206,7 +208,7 @@ export default function Chats() {
         list={list}
         detail={
           pane === 'chat' ? (
-            <ChatRoom key={selected.roomId} params={selected} embedded onClose={() => select(null)} onOpenRoom={openRoom} />
+            <ChatRoom key={selected.userId || selected.roomId} params={selected} embedded onClose={() => select(null)} onOpenRoom={openRoom} />
           ) : (
             <View style={styles.noChat}>
               {pane === 'choose' ? (

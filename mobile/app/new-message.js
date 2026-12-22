@@ -39,8 +39,9 @@ export default function NewMessage() {
 
   const open = (member) => {
     router.back();
-    // In the Chats tab, so the tab bar stays as it does from the list.
-    router.push(`/chats/chat/new?userId=${encodeURIComponent(member.id)}`);
+    // In the Chats tab, as from its list: the tab bar stays, and on an
+    // unfolded iPhone Duo it goes beside the list (`pane`).
+    router.push({ pathname: '/chats/chat/[roomId]', params: { roomId: 'new', userId: member.id, pane: 'chats' } });
   };
 
   const gutter = useSheetPadding(space.lg);

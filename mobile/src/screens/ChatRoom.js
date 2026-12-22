@@ -1032,7 +1032,15 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // A message's actions: a native context menu on the bubble on iOS
   // (src/components/MessageMenu.ios.js), the list of choices elsewhere.
   const messageActions = (message) => {
-    if (message.deleted || message.status) return [];
+    if (message.deleted) return [];
+    // Not sent yet: only a photo that failed has any (src/lib/photoQueue.js).
+    if (message.status) {
+      if (!photoSends.failed(message.clientId)) return [];
+      return [
+        { key: 'retry', label: 'Try again', icon: 'arrow.clockwise', onPress: () => retry(message) },
+        { key: 'delete', label: 'Delete', icon: 'trash', destructive: true, onPress: () => photoSends.cancel(message.clientId) }
+      ];
+    }
     const mine = message.sender?.id === myId;
     const isAdmin = Boolean(client?.user?.isAdmin);
     const options = [];
@@ -1084,7 +1092,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       // put the cursor back themselves.
       if (process.env.EXPO_OS === 'android') composerRef.current?.blur();
       showActions({
-        title: mine ? 'Your message' : message.sender?.name ? `Message from ${message.sender.name}` : 'Message',
+        title: message.status ? 'Photo not sent' : mine ? 'Your message' : message.sender?.name ? `Message from ${message.sender.name}` : 'Message',
         // Android's sheet can cover the message it's about, so it says which.
         message: process.env.EXPO_OS === 'android' ? firstLine(message).slice(0, 120) || undefined : undefined,
         items,
@@ -1153,6 +1161,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     });
   };
 
+  // A tap on one that wasn't sent: a photo can be deleted instead.
+  const pressFailed = (message) => (photoSends.failed(message.clientId) ? showMessageActions(message) : retry(message));
+
   // A photo, full screen (app/chat-photo.js): pinch to zoom, save, share.
   const openPhoto = (message) => {
     if (message.status || !message.imageUrl) return;
@@ -1174,7 +1185,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   handlers.current = {
     messageActions,
     showMessageActions,
-    retry,
+    pressFailed,
     openPhoto,
     react,
     openEmojiPicker,
@@ -1191,7 +1202,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       getActions: NATIVE_MESSAGE_MENU ? (m) => handlers.current.messageActions(m) : undefined,
       onLongPress: (m) => handlers.current.showMessageActions(m),
       onPressSender: (m) => handlers.current.openSender(m),
-      onRetry: (m) => handlers.current.retry(m),
+      onPressFailed: (m) => handlers.current.pressFailed(m),
       onPressImage: (m) => handlers.current.openPhoto(m),
       onReact: (m, emoji) => handlers.current.react(m, emoji),
       onMoreReactions: (m) => handlers.current.openEmojiPicker(m),

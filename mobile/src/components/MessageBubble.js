@@ -74,14 +74,14 @@ function MessageBubbleBase({
   onPressReactions: pressReactions,
   onLongPress: longPress,
   onPressSender: pressSender,
-  onRetry: retry,
+  onPressFailed: pressFailed,
   onPressImage: pressImage
 }) {
   const actions = getActions?.(message);
   const onLongPress = longPress ? () => longPress(message) : undefined;
   const onPressSender = pressSender ? () => pressSender(message) : undefined;
   const onPressReactions = pressReactions ? () => pressReactions(message) : undefined;
-  const onRetry = retry ? () => retry(message) : undefined;
+  const onPressFailed = pressFailed ? () => pressFailed(message) : undefined;
   const replyable = canReplyTo(message, { canPost: canReply }) && Boolean(replyTo);
   const onReply = replyable ? () => replyTo(message) : undefined;
   const onPressQuote = pressQuote && message.replyTo ? () => pressQuote(message) : undefined;
@@ -91,7 +91,7 @@ function MessageBubbleBase({
   const onPressLink = card && pressLink ? () => pressLink(message) : undefined;
   const quoteOpens = Boolean(onPressQuote) && !message.deleted && !message.replyTo?.blocked;
   const parts = message.deleted ? [] : mentionParts(message.body, message.mentions);
-  // Not sent yet: a tap anywhere in it tries again, or does nothing.
+  // Not sent yet: a tap anywhere in it is for that (onPressFailed), or does nothing.
   const openMention = message.status ? undefined : pressMention;
   const others = openMention ? parts.filter((p, i) => p.userId && p.userId !== myId && parts.findIndex((q) => q.userId === p.userId) === i) : [];
   const forMe = mentionsMember(message, myId);
@@ -154,6 +154,7 @@ function MessageBubbleBase({
 
   const failed = message.status === 'failed';
   const pending = message.status === 'pending';
+  const notSent = message.localUri ? 'Not sent. Tap to try again or delete' : 'Not sent. Tap to try again';
   const reactable = canReact && !message.deleted && !failed && !pending && Boolean(react);
   const reactions = reactable
     ? { mine: message.reactions?.mine ?? null, onPick: (emoji) => react(message, emoji), onMore: () => moreReactions?.(message) }
@@ -163,7 +164,7 @@ function MessageBubbleBase({
   const bubble = (
     <Pressable
       onLongPress={nativeMenu ? undefined : onLongPress}
-      onPress={failed ? onRetry : undefined}
+      onPress={failed ? onPressFailed : undefined}
       delayLongPress={300}
       style={({ pressed }) => [
         styles.bubble,
@@ -176,7 +177,7 @@ function MessageBubbleBase({
         nativeMenu && bubbleMax ? { maxWidth: bubbleMax } : null
       ]}
       accessibilityLabel={accessibleText(message, mine, forMe)}
-      accessibilityHint={failed ? 'Not sent. Tap to retry.' : 'Long press for options'}
+      accessibilityHint={failed ? `${notSent}.` : 'Long press for options'}
       {...replyAction}
     >
       {message.replyTo && !message.deleted ? (
@@ -185,7 +186,7 @@ function MessageBubbleBase({
       {!message.deleted && message.kind === 'LOCATION' && message.location ? <LocationBody location={message.location} mine={mine} /> : null}
       {!message.deleted && (message.imageUrl || message.localUri) ? (
         <Pressable
-          onPress={failed ? onRetry : pressImage && !pending ? () => pressImage(message) : undefined}
+          onPress={failed ? onPressFailed : pressImage && !pending ? () => pressImage(message) : undefined}
           // The picture has its own press, so the bubble's never hears one held here.
           onLongPress={nativeMenu ? undefined : onLongPress}
           delayLongPress={300}
@@ -236,7 +237,7 @@ function MessageBubbleBase({
           {failed || pending || showTime || edited ? (
             <Text style={[styles.time, mine && styles.timeMine, failed && styles.failed]}>
               {failed
-                ? 'Not sent. Tap to try again'
+                ? notSent
                 : pending
                   ? 'Sending…'
                   : edited

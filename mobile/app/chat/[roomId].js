@@ -5,7 +5,7 @@ import { ScreenInsets } from '../../src/components/ScreenInsets';
 import { CollapsingPlaceholder, useCollapseIntoSplit } from '../../src/lib/duo';
 
 // Opened as /chat/<roomId>, /chat/new?eventId=<id> for an event's chat, or
-// /chat/new?userId=<id> for a DM. The Chats list adds pane=chats: unfolding
+// /chat/new?userId=<id> for a DM. The Chats tab adds pane=chats: unfolding
 // an iPhone Duo then moves the chat back beside the list (src/lib/duo.js).
 // Opened inside a tab (app/(tabs)/<tab>/chat/[roomId].js) the tab bar stays,
 // so the screen measures its own insets (ScreenInsets): the composer then
@@ -22,7 +22,9 @@ export default function ChatRoomScreen() {
 }
 
 function OpenChat({ params }) {
-  const collapsing = useCollapseIntoSplit({ pane: params.pane, selection: { roomId: params.roomId }, forget: true });
+  // A new chat with someone is known by them until it's listed.
+  const selection = params.userId ? { roomId: params.roomId, userId: params.userId } : { roomId: params.roomId };
+  const collapsing = useCollapseIntoSplit({ pane: params.pane, selection, forget: true });
   // Unfolding: it's moving into the pane beside the list, so draw nothing here.
   if (collapsing) return <CollapsingPlaceholder />;
   return (

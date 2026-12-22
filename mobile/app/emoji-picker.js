@@ -63,6 +63,13 @@ const STYLES = {
   searchBar: { container: { borderRadius: radius.sm, borderWidth: 0 } }
 };
 
+// Android's modal fills the screen, so it makes room for the keyboard. An iOS
+// sheet doesn't: KeyboardAvoidingView measures it before it moves up with the
+// keyboard, and takes off too much, up to all of it (as in edit-profile.js).
+// The search field is at the top, clear of the keyboard, and the last rows
+// are there once the keyboard is put away.
+const Room = process.env.EXPO_OS === 'android' ? KeyboardRoom : View;
+
 export default function EmojiPickerScreen() {
   const { messageId, mine } = useLocalSearchParams();
   const router = useRouter();
@@ -97,7 +104,7 @@ export default function EmojiPickerScreen() {
   return (
     <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.sm) }, gutter]}>
       <SheetCancel />
-      <KeyboardRoom style={styles.keyboard}>
+      <Room style={styles.keyboard}>
         {/* Categories at the foot puts the search field at the top, clear of
             the keyboard (the library swaps the two ends round). */}
         <EmojiKeyboard
@@ -110,7 +117,7 @@ export default function EmojiPickerScreen() {
           theme={THEME}
           styles={STYLES}
         />
-      </KeyboardRoom>
+      </Room>
     </View>
   );
 }

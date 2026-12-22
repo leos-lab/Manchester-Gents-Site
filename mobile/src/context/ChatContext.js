@@ -93,8 +93,8 @@ export function ChatProvider({ children }) {
       }),
       c.on('message', () => refreshRooms()),
       // Your own, from here: the row shows it, and moves up.
-      c.on('sent', ({ clientId }) => {
-        photoSends.sent(clientId);
+      c.on('sent', ({ clientId, message }) => {
+        photoSends.sent(clientId, message);
         refreshRooms();
       }),
       c.on('send_failed', ({ clientId }) => photoSends.refused(clientId)),
@@ -131,7 +131,9 @@ export function ChatProvider({ children }) {
       appState.remove();
       received.remove();
       c.close();
-      photoSends.clear();
+      // Photos on their way wait for the next connection; signing out stops
+      // them (AuthContext).
+      photoSends.disconnected();
       clientRef.current = null;
       setClient(null);
       setRooms([]);

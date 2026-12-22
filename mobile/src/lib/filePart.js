@@ -22,6 +22,11 @@ export function filePart({ uri, mimeType, fileName = 'photo.jpg' }) {
 export const uploadFile = (url, asset, { headers, onProgress, signal }) =>
   new File(asset.uri).upload(url, {
     uploadType: UploadType.MULTIPART,
+    // iOS's background session (the default) waits for a connection for as
+    // long as it takes, so with none a photo would sit at 0% and never say it
+    // hadn't gone. This one fails, and the chat tries again (photoQueue.js).
+    // Leaving the app may stop one: it goes again on coming back.
+    sessionType: 'foreground',
     fieldName: 'file',
     mimeType: fileType(asset),
     headers,
