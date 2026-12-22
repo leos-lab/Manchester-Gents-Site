@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { useAuth } from '../src/context/AuthContext';
 import { api, privateImage, request, uploadToPinstripe } from '../src/lib/api';
 import { pickImage } from '../src/lib/pickImage';
-import { useGutter } from '../src/lib/layout';
+import { useSheetGutter } from '../src/lib/layout';
 import { Avatar } from '../src/components/Avatar';
 import { Button } from '../src/components/Button';
 import { Icon } from '../src/components/Icon';
@@ -15,6 +15,13 @@ import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../src/theme';
 const UPGRADES = [
   { symbol: 'house.fill', text: 'A new Home tab with your next night, unread chats and the latest photos.' },
   { symbol: 'person.3.fill', text: 'A community chat for every member. A night’s chat is archived 48 hours after the night.' },
+  { symbol: 'face.smiling', text: 'React to a message with any emoji: press and hold it.' },
+  { symbol: 'arrowshape.turn.up.left', text: 'Reply to one message, so everyone knows which you mean.' },
+  { symbol: 'pencil', text: 'Edit a message after you’ve sent it.' },
+  { symbol: 'at', text: 'Type @ and a name to mention someone in a group.' },
+  { symbol: 'eye', text: 'See who’s read your messages. You can turn this off in Profile.' },
+  { symbol: 'link', text: 'Links show a preview of the page.' },
+  { symbol: 'bell.slash', text: 'Mute a chat you don’t want notifications from.' },
   { symbol: 'photo.on.rectangle', text: 'Send photos in chats, and share your location in messages.' },
   { symbol: 'square.and.arrow.down', text: 'Save event photos: hold one to select several, or save them all.' },
   { symbol: 'person.crop.circle', text: 'Edit your whole profile, and read the community guidelines, in the app.' }
@@ -25,7 +32,7 @@ const UPGRADES = [
 // sets avatarPromptDoneAt so it isn't shown again.
 export default function WhatsNew() {
   const router = useRouter();
-  const gutter = useGutter(space.xl);
+  const gutter = useSheetGutter(space.xl);
   const { user, refreshMe } = useAuth();
   // Members who joined this week haven't seen the old app: skip to the photo.
   const isNew = user?.memberSince && Date.now() - new Date(user.memberSince).getTime() < 7 * 24 * 3600 * 1000;
