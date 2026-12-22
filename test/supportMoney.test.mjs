@@ -21,13 +21,40 @@ test('costs add up, and the admin line drops out by itself', () => {
 });
 
 const sum = (paying, count = paying.length) => supportSummary({ count, paying, running: during.pence });
-test('the total is the real mix of amounts', () => {
-  assert.equal(sum([499, 300, 1000, 200]).line, 'Together that’s about £19 of the £47 a month it costs to run.');
-  assert.equal(sum([499, 300, 1000, 200, 499, 500, 499, 750, 300, 499, 600, 499]).line, 'That covers the £47 a month it costs to run. The other £11 goes on extras for the club.');
+const TWELVE = [499, 300, 1000, 200, 499, 500, 499, 750, 300, 499, 600, 499]; // £11 over
+test('the total is the real mix of amounts, to the nearest £5', () => {
+  assert.equal(sum([499, 300, 1000, 200]).line, 'Together that’s about £20 of the £47 a month it costs to run.');
+  assert.equal(sum(TWELVE).line, 'That covers the £47 a month it costs to run. The other £10 goes on extras for the club.');
 });
 test('just under never reads as reached; just over leaves out “the other £0”', () => {
-  assert.match(sum([...Array(9).fill(499), 478]).line, /about £46 of the £47/);
+  assert.match(sum([...Array(9).fill(499), 478]).line, /about £45 of the £47/);
   assert.equal(sum(Array(10).fill(499)).line, 'That covers the £47 a month it costs to run.');
+  // Costs that are themselves a multiple of £5: these three come to £29, then £30.10.
+  for (const last of [1008, 1120]) {
+    const { covered, line } = supportSummary({ count: 3, paying: [1008, 1008, last], running: after.pence });
+    assert.deepEqual([covered, line], [false, 'Together that’s about £25 of the £30 a month it costs to run.']);
+  }
+});
+test('one more supporter can give the same total, whether they give £3 or £4.99', () => {
+  const before = [499, 499, 499, 300];
+  assert.deepEqual(sum([...before, 300]), sum([...before, 499]));
+  const covered = [...TWELVE, 499];
+  assert.deepEqual(sum([...covered, 300]), sum([...covered, 499]));
+});
+test('nothing finer than the nearest £5 and a tenth of the bar comes out, whatever they give', () => {
+  for (const { pence: running, pounds } of [during, after]) {
+    const bars = new Map(); // by line: the bar mustn't say more than it does
+    for (let last = 200; last <= 10000; last += 1) {
+      const { covered, fraction, line, ...rest } = supportSummary({ count: 4, paying: [499, 300, 499, last], running });
+      assert.deepEqual(rest, { count: 4, showTotal: true });
+      assert.equal(fraction, Math.round(fraction * 10) / 10);
+      if (!bars.has(line)) bars.set(line, fraction);
+      assert.equal(fraction, bars.get(line), line);
+      const [shown] = line.match(/(?<=about £|other £)\d+/) || [0];
+      assert.equal(shown % 5, 0, line);
+      if (!covered) assert.ok(shown < pounds && fraction <= 0.9, line);
+    }
+  }
 });
 test('fewer than three paying: no total', () => {
   for (const s of [sum([]), sum([750]), sum([750, 499]), sum([750, 499], 3)]) {
@@ -35,10 +62,17 @@ test('fewer than three paying: no total', () => {
     assert.equal(s.line, 'It costs about £47 a month to run.');
   }
 });
-test('the bar: our share so far, then the costs’ share of what’s given', () => {
-  const [under, over] = [sum([499, 499, 499]), sum(Array(20).fill(499))];
-  assert.deepEqual([under.covered, over.covered], [false, true]);
-  assert.equal(under.fraction.toFixed(2), '0.30');
-  assert.equal(over.fraction.toFixed(2), '0.50');
+test('the bar: our share so far, then the costs’ share of what’s given, to the nearest tenth', () => {
+  for (const [paying, covered, fraction] of [
+    [[499, 499, 499], false, 0.3],
+    [[499, 300, 1000, 200], false, 0.4],
+    [[...Array(9).fill(499), 478], false, 0.9],
+    [Array(10).fill(499), true, 1],
+    [TWELVE, true, 0.8],
+    [Array(20).fill(499), true, 0.5]
+  ]) {
+    const s = sum(paying);
+    assert.deepEqual([s.covered, s.fraction], [covered, fraction], String(paying));
+  }
   assert.equal(during.rows.at(-1).part, 1);
 });

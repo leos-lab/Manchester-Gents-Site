@@ -49,9 +49,10 @@ export async function PATCH(request, props) {
     const current = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, isPlaceholder: true } });
     if (!current) return Response.json({ error: GONE }, { status: 404 });
     // An admin can always try this again later, so it waits until Stripe is sure.
-    if (data.isPlaceholder && !current.isPlaceholder && !(await paymentsEnded(userId, { mustConfirm: true }))) {
-      return Response.json({ error: 'Couldn’t save this member just now. Please try again.' }, { status: 503 });
-    }
+    // A placeholder rarely has anything left to end, and then Stripe isn't asked.
+    const endForGood = () => paymentsEnded(userId, { removeRow: true });
+    const tryAgain = () => Response.json({ error: 'Couldn’t save this member just now. Please try again.' }, { status: 503 });
+    if ((data.isPlaceholder || current.isPlaceholder) && !(await endForGood())) return tryAgain();
 
     // Worked out before anything is saved.
     const newEmail = Boolean(data.email) && data.email !== current.email.toLowerCase();
@@ -96,6 +97,8 @@ export async function PATCH(request, props) {
     if (updated.isPlaceholder) {
       await signOutForGood(userId);
       await forgetMemberPreviews(userId).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));
+      // Until just now they could still have joined again.
+      if (!(await endForGood())) return tryAgain();
     }
 
     return Response.json({ member: updated });

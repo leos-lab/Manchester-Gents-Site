@@ -81,7 +81,7 @@ Tracks password reset links issued to members.
 | `createdAt` | `DateTime` | Timestamp when the token was issued. |
 
 ### Supporter
-A member who makes, or has started to make, monthly payments on the website (`lib/support/`). One row per member, kept after their payments stop, and dropped when a placeholder is claimed. Stripe is the record and the row a copy: it's always rewritten from what Stripe says now. No card details. Never sent to the app.
+A member who makes, or has started to make, monthly payments on the website (`lib/support/`). One row per member, kept after their payments stop, and removed once their payments have ended when they're made a placeholder, so whoever has the account next never gets their Stripe customer. If one is left over, saving the placeholder or claiming it removes it. Stripe is the record and the row a copy: it's always rewritten from what Stripe says now. No card details. Never sent to the app.
 
 | Field | Type | Notes |
 |-------|------|-------|

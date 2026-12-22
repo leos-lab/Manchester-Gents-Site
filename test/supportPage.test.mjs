@@ -175,8 +175,8 @@ test('one supporter: “1 member supports the club”, no bar, no total; none: �
 test('three or more: the bar and the total; costs covered: the rest in a softer gold', async () => {
   await chippers(4);
   const some = await html();
-  has(some, '4 members support the club', 'Together that’s about £19 of the £47 a month it costs to run.');
-  assert.match(some, /class="track"/);
+  has(some, '4 members support the club', 'Together that’s about £20 of the £47 a month it costs to run.');
+  assert.match(some, /class="track" style="--to:40%"/);
   assert.doesNotMatch(some, /class="more"/);
   await db.supporter.update({ where: { userId: 'm1' }, data: { amountPence: 10000 } });
   const covered = await html();
@@ -240,8 +240,9 @@ test('no amount but your own is anywhere in what’s sent to the browser', async
   for (const text of [sent(await page()), await html()]) {
     for (const pence of theirs) assert.ok(!text.includes(String(pence)) && !text.includes((pence / 100).toFixed(2)), `${pence} isn’t sent`);
   }
-  // An exact share of the total would give away what the last to join gives.
-  assert.match(await html(), /--to:\d+%/);
+  // Theirs and this member's come to £112.67 after fees: £65.98 over, 41% of the bar.
+  has(await html(), 'The other £65 goes on extras for the club.');
+  assert.match(await html(), /"--to:40%"/);
   has(await html(), '£45.67');
   assert.doesNotMatch(await html(), /cus_|sub_|sk_test/);
 });

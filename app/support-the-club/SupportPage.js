@@ -69,8 +69,7 @@ export default function SupportPage({ board, support, me, publishableKey, thanks
         <section className={styles.fund} aria-labelledby="count">
           <h2 id="count">{count ? `${count} ${count === 1 ? 'member supports' : 'members support'} the club` : 'Supporting the club'}</h2>
           {summary.showTotal ? (
-            // Whole percents: an exact share would give away what the last to join gives.
-            <div className={styles.track} style={{ '--to': `${Math.round(summary.fraction * 100)}%` }} aria-hidden="true">
+            <div className={styles.track} style={{ '--to': `${summary.fraction * 100}%` }} aria-hidden="true">
               <div className={styles.fill} />
               {summary.covered ? <div className={styles.more} /> : null}
             </div>
@@ -120,7 +119,7 @@ export default function SupportPage({ board, support, me, publishableKey, thanks
             <h3>A small thank you</h3>
             <p>
               A badge on your website profile and your name in the thank-you list, or neither if you’d rather keep it quiet. The badge is the same whatever you
-              give, and we never show amounts. Everyone gets the same nights, places and chat, whether they chip in or not.
+              give, and we never show what each person gives. Everyone gets the same nights, places and chat, whether they chip in or not.
             </p>
             <div className={styles.sample}>
               <BadgePreview name={me.name} avatarUrl={me.avatarUrl}>

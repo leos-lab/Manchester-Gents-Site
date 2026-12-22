@@ -17,7 +17,7 @@ test('says who takes card payments, and where', () => {
 
 test('says what is kept about payments, who sees it and what deleting an account does', () => {
   assert.match(section('what-we-keep'), /Payments on the website.*monthly amount.*badge.*email address/);
-  assert.match(section('who-can-see-it'), /badge by your name.*unless you turn .* off.*never see how much/);
+  assert.match(section('who-can-see-it'), /badge by your name.*unless you turn .* off\. We never show them how much you pay\./);
   assert.match(section('how-long'), /Records of payments made on the website","Six years, for tax\. Card details are never stored by us\./);
   assert.match(section('how-long'), /any monthly payment ends first, and records of your payments stay at Stripe for six years, with your email address/);
   assert.match(section('how-long'), /only opened the payment window and never paid, your record at Stripe is deleted with your account/);

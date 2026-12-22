@@ -22,6 +22,7 @@ const { createPasswordResetToken } = await load('lib/passwordReset.js');
 const admin = await load('app/api/admin/members/[userId]/route.js');
 const { confirmEmail, sendEmailConfirmation } = await load('lib/emailVerification.js');
 const { handleEvent } = await load('lib/support/messages.js');
+const { startSupport } = await load('lib/support/service.js');
 
 // What was called, in order.
 const log = [];
@@ -38,6 +39,11 @@ for (const name of ['delete', 'update']) {
     return real(query);
   };
 }
+const removeRow = db.supporter.delete;
+db.supporter.delete = async (query) => {
+  log.push('supporter.delete');
+  return removeRow(query);
+};
 db.linkPreview = { findMany: async () => [] };
 
 const DOWN = stripeError('StripeConnectionError', { message: 'No answer about cal@example.com (sk_test_madeup)' });
@@ -182,15 +188,113 @@ test('made a placeholder: payments end first; Stripe down → 503, still not a p
   log.length = 0;
   delete stripe.failOn['subscriptions.cancel'];
   assert.equal((await patch({ isPlaceholder: true })).status, 200);
-  assert.deepEqual(log, [...PAYMENTS_END, EVER_PAID, 'user.update', 'user.update']); // the second signs them out
+  // Their row goes last of all that's theirs at Stripe; the second update signs them out.
+  assert.deepEqual(log, [...PAYMENTS_END, EVER_PAID, 'supporter.delete', 'user.update', 'user.update']);
+  assert.deepEqual([found().isPlaceholder, db.supporter.rows], [true, []]);
+  assert.deepEqual(at('customers.del'), [], 'their paid records stay');
+});
+
+test('made a placeholder, but the row can’t be removed: the same 503, still a member, and saving again finishes it', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  await supporter();
+  t.mock.method(db.supporter, 'delete', async () => { throw new Error('The database is down.'); }, { times: 1 });
+  assert.deepEqual(reply(await patch({ isPlaceholder: true })), [503, { error: 'Couldn’t save this member just now. Please try again.' }]);
+  assert.deepEqual([found().isPlaceholder, db.supporter.rows[0].status, stripe.subscriptions.rows[0].status], [false, 'canceled', 'canceled']);
+  assert.match(linesOf(errors), /member cal/);
+  assert.equal((await patch({ isPlaceholder: true })).status, 200);
+  assert.deepEqual([found().isPlaceholder, db.supporter.rows], [true, []]);
+  assert.equal(at('subscriptions.cancel').length, 1);
+});
+
+test('made a placeholder, but saving that fails: nothing goes on being charged, and saving again finishes it', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  await supporter();
+  t.mock.method(db.user, 'update', async () => { throw new Error('The database is down.'); }, { times: 1 });
+  assert.equal((await patch({ isPlaceholder: true })).status, 500);
+  assert.deepEqual([found().isPlaceholder, stripe.subscriptions.rows[0].status, db.supporter.rows], [false, 'canceled', []]);
+  assert.equal((await patch({ isPlaceholder: true })).status, 200);
   assert.equal(found().isPlaceholder, true);
 });
 
+test('made a placeholder while a payment of theirs gets in between: it’s ended before the save is done, or the admin is told to try again', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  for (const down of [false, true]) {
+    fresh();
+    await person('cal');
+    const { update } = db.user;
+    t.mock.method(db.user, 'update', async (query) => {
+      // As Stripe's message about it leaves things.
+      await db.supporter.create({ data: { userId: 'cal', stripeCustomerId: 'cus_cal', subscriptionId: 'sub_1', status: 'active' } });
+      payingAtStripe();
+      if (down) stripe.failOn['subscriptions.cancel'] = DOWN;
+      return update(query);
+    }, { times: 1 });
+    assert.equal((await patch({ isPlaceholder: true })).status, down ? 503 : 200);
+    if (down) {
+      assert.deepEqual([found().isPlaceholder, db.supporter.rows.length], [true, 1]);
+      stripe.failOn = {};
+      assert.equal((await patch({ isPlaceholder: true })).status, 200);
+    }
+    assert.deepEqual([stripe.subscriptions.rows[0].status, db.supporter.rows], ['canceled', []]);
+  }
+});
+
+test('late messages about someone made a placeholder: nothing to end, and no row comes back', async () => {
+  const user = await supporter();
+  assert.equal((await patch({ isPlaceholder: true })).status, 200);
+  const [sub] = stripe.subscriptions.rows;
+  for (const [type, object] of [
+    ['customer.subscription.deleted', { ...sub, metadata: { userId: 'cal', stage: 'prod' } }],
+    ['customer.subscription.updated', { ...sub, status: 'active', metadata: { userId: 'cal', stage: 'prod' } }],
+    ['checkout.session.completed', { id: 'cs_1', customer: 'cus_cal', metadata: {} }]
+  ]) {
+    for (const isPlaceholder of [true, false]) {
+      user.isPlaceholder = isPlaceholder;
+      assert.equal(await handleEvent({ type, data: { object: structuredClone(object) } }), 'ignored', type);
+      assert.deepEqual([db.supporter.rows, alerts], [[], []], type);
+    }
+  }
+});
+
+test('made a full member again, with a new address: joining makes a new Stripe customer, and the old one never hears of it', async () => {
+  await supporter();
+  assert.equal((await patch({ isPlaceholder: true })).status, 200);
+  stripe.calls.length = 0;
+  assert.equal((await patch({ isPlaceholder: false, email: 'someone@example.com' })).status, 200);
+  assert.deepEqual(stripe.calls, []);
+  await startSupport({ id: 'cal', email: 'someone@example.com' }, 499);
+  assert.equal(at('customers.create')[0][0].email, 'someone@example.com');
+  assert.deepEqual(db.supporter.rows.map((row) => row.stripeCustomerId), ['cus_1']);
+  assert.ok(!JSON.stringify(stripe.calls).includes('cus_cal'));
+});
+
 test('saving a placeholder again, or making one a member, leaves Stripe alone', async () => {
-  await supporter({ isPlaceholder: true });
+  await person('cal', { isPlaceholder: true });
   assert.equal((await patch({ isPlaceholder: true })).status, 200);
   assert.equal((await patch({ isPlaceholder: false })).status, 200);
   assert.deepEqual(new Set(log), new Set(['user.update']));
+});
+
+test('a placeholder with a row left over: any save ends what’s live and clears it first, or says to try again', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  for (const body of [{ firstName: 'Calvin' }, { isPlaceholder: true }, { isPlaceholder: false, email: 'new@example.com' }]) {
+    fresh();
+    await supporter({ isPlaceholder: true });
+    stripe.fail = DOWN;
+    assert.equal((await patch(body)).status, 503);
+    assert.deepEqual([found().isPlaceholder, found().firstName, db.supporter.rows.length], [true, 'Cal', 1]);
+    stripe.fail = null;
+    assert.equal((await patch(body)).status, 200);
+    assert.deepEqual([stripe.subscriptions.rows[0].status, db.supporter.rows, at('customers.update')], ['canceled', [], []]);
+  }
+});
+
+test('an ordinary save of a member never looks at their support', async (t) => {
+  await supporter();
+  const look = t.mock.method(db.supporter, 'findUnique');
+  assert.equal((await patch({ firstName: 'Calvin', isPlaceholder: false })).status, 200);
+  assert.equal(look.mock.callCount(), 0);
+  assert.deepEqual([log, db.supporter.rows[0].status], [['user.update'], 'active']);
 });
 
 test('signing up on a placeholder’s handle: the earlier person’s Stripe customer isn’t passed on', async () => {
@@ -198,14 +302,14 @@ test('signing up on a placeholder’s handle: the earlier person’s Stripe cust
   await person('bob');
   await db.supporter.create({ data: { userId: 'bob', stripeCustomerId: 'cus_bob' } });
   assert.equal((await patch({ isPlaceholder: true })).status, 200);
-  assert.equal(db.supporter.rows[0].stripeCustomerId, 'cus_cal');
 
   log.length = 0;
   const { status, json } = await signUp();
   assert.deepEqual([status, json.user?.id, found().isPlaceholder], [201, 'cal', false], json.error);
   assert.deepEqual(db.supporter.rows.map((row) => row.userId), ['bob']);
-  // Signed out, claimed, and only then is Stripe asked. They paid, so they're kept.
-  assert.deepEqual(log, ['user.update', 'user.update', 'customers.retrieve', 'checkout.sessions.list', 'subscriptions.list', EVER_PAID]);
+  // Signed out, then claimed. Nothing is left to ask Stripe about.
+  assert.deepEqual(log, ['user.update', 'user.update']);
+  assert.ok(!stripe.deleted.size);
 });
 
 test('a member who doesn’t exist: 404, and Stripe isn’t asked', async () => {
@@ -450,8 +554,8 @@ test('their customer can’t be deleted, or whether they paid can’t be checked
 
 // Claiming a placeholder
 
-// A placeholder whose earlier owner opened the window, and whose customer is still
-// at Stripe: it couldn't be deleted when they were made one.
+// A placeholder with a row left over: its earlier owner was just opening the
+// payment window when they were made one.
 const oldPlaceholder = () => opened(7 * 24 * HOUR, { isPlaceholder: true });
 
 test('claiming a placeholder: the earlier person’s customer is cleaned up like any other', async () => {
@@ -468,7 +572,20 @@ test('claiming a placeholder: the earlier person’s customer is cleaned up like
   assert.equal(stripe.subscriptions.rows[0].status, 'canceled');
   assert.deepEqual(at('customers.del'), []);
   const [alert] = alerts.filter(({ title }) => title !== 'New member');
-  assert.match(alert.body, /cus_cal/);
+  assert.match(alert.body, /which has now ended.*cus_cal/);
+});
+
+test('claiming a placeholder, and Stripe’s answer to the cancel is lost: they’re in, and the admins hear that it may have ended', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  await oldPlaceholder();
+  payingAtStripe();
+  stripe.failOn['subscriptions.cancel'] = DOWN;
+  assert.equal((await signUp()).status, 201);
+  const about = alerts.filter(({ title }) => title !== 'New member');
+  assert.equal(about.length, 1);
+  assert.match(`${about[0].title} ${about[0].body}`, /may have ended.*may have ended.*cus_cal/);
+  assert.match(linesOf(errors), /cus_cal.*StripeConnectionError/);
+  assert.doesNotMatch(linesOf(errors), /@|sk_/);
 });
 
 test('claiming a placeholder works with Stripe down, no key or the wrong one; only the clean-up is left, and logged', async (t) => {

@@ -775,15 +775,78 @@ test('ending: only a customer who may be paying stops it when Stripe can’t be 
   }
 });
 
-test('ending: told that it must be confirmed, any customer Stripe can’t be asked about stops it', async (t) => {
+test('ending: only when nothing can keep them here does Stripe get the few seconds of the quick client', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const every = () => assert.deepEqual(stripe.quickCalls, names());
+  for (const extra of [{}, { status: 'canceled' }, { status: 'incomplete_expired', checkoutAt: LONG_AGO }]) {
+    reset();
+    await member(extra);
+    await endSupport('cal');
+    assert.equal(names().at(-1), 'customers.del');
+    every();
+
+    // Silent: the first call is the only one.
+    reset();
+    await member(extra);
+    stripe.fail = DOWN;
+    await endSupport('cal');
+    assert.deepEqual(names(), ['customers.retrieve']);
+    every();
+  }
+  for (const [extra, options] of [[LIVE], [{ checkoutAt: new Date() }], [{}, { removeRow: true }], [{ status: 'canceled' }, { removeRow: true }]]) {
+    reset();
+    await member(extra);
+    atStripe(sub());
+    await endSupport('cal', options);
+    assert.deepEqual([names().includes('subscriptions.cancel'), stripe.quickCalls], [true, []]);
+  }
+});
+
+test('ending: the quick client finds they are paying after all: the other one ends it, or they stay', async () => {
+  const LOOKED = ['customers.retrieve', 'checkout.sessions.list', 'subscriptions.list'];
+  await member();
+  atStripe(sub(), sub({ id: 'sub_2', status: 'unpaid' }));
+  stripe.failOn['subscriptions.cancel'] = DOWN;
+  await assert.rejects(endSupport('cal'), (error) => error === DOWN);
+  assert.deepEqual([names(), stripe.quickCalls], [[...LOOKED, 'subscriptions.cancel'], LOOKED]);
+
+  reset();
+  await member();
+  atStripe(sub());
+  await endSupport('cal');
+  assert.equal(stripe.subscriptions.rows[0].status, 'canceled');
+  assert.deepEqual(stripe.quickCalls, LOOKED);
+});
+
+test('ending, and removing the row: only once everything has ended, and never one that says they pay again', async (t) => {
+  await member(LIVE);
+  atStripe(sub());
+  paidAtStripe();
+  stripe.failOn['subscriptions.cancel'] = DOWN;
+  await assert.rejects(endSupport('cal', { removeRow: true }), (error) => error === DOWN);
+  assert.deepEqual(saved(), row(LIVE));
+  stripe.failOn = {};
+  await endSupport('cal', { removeRow: true });
+  assert.deepEqual([saved(), stripe.subscriptions.rows[0].status, stripe.deleted.size], [null, 'canceled', 0]);
+
+  // They join again while it's under way, and Stripe's message about it comes first.
+  reset();
+  await member();
+  stripe.failOn['invoices.list'] = () => { Object.assign(db.supporter.rows[0], LIVE); };
+  paidAtStripe();
+  await assert.rejects(endSupport('cal', { removeRow: true }));
+  assert.deepEqual(saved(), row(LIVE));
+});
+
+test('ending, and removing the row: any customer Stripe can’t be asked about stops it', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
-  await endSupport('cal', { mustConfirm: true });
+  await endSupport('cal', { removeRow: true });
   assert.deepEqual(stripe.calls, [], 'no row, no customer');
   for (const extra of [{}, { checkoutAt: LONG_AGO }, { status: 'canceled' }, { status: 'incomplete_expired' }]) {
     reset();
     await member(extra);
     stripe.fail = DOWN;
-    await assert.rejects(endSupport('cal', { mustConfirm: true }), (error) => error === DOWN);
+    await assert.rejects(endSupport('cal', { removeRow: true }), (error) => error === DOWN);
     assert.deepEqual(saved(), row(extra));
   }
   assert.equal(errors.mock.callCount(), 0);
@@ -1009,6 +1072,12 @@ const LEFT_PAYING = {
   body: 'A former member still had a monthly payment, which has now ended. Please check in Stripe if customer cus_cal is owed a refund.',
   path: '/admin/members'
 };
+// A cancel got no answer. It may have worked, and then no later message finds it.
+const MAY_HAVE_LEFT_PAYING = {
+  title: 'Payments may have ended after someone left',
+  body: 'A former member still had a monthly payment, which may have ended. Please check in Stripe that it has, and if customer cus_cal is owed a refund.',
+  path: '/admin/members'
+};
 
 test('our member, but their account is gone: all that could still charge them is cancelled at once, and logged', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
@@ -1042,6 +1111,27 @@ test('their account is gone and one couldn’t be cancelled: throws, but the one
   assert.equal(await handleEvent(subMessage()), 'ended');
   assert.deepEqual(argsOf('subscriptions.cancel').map(([id]) => id), ['sub_1', 'sub_2', 'sub_2']);
   assert.match(errors.mock.calls[1].arguments.join(' '), /sub_2/);
+});
+
+test('their account is gone and Stripe’s answer to the cancel is lost: the admins hear that it may have ended, as the next message finds nothing', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  atStripe(sub());
+  stripe.failOn['subscriptions.cancel'] = () => {
+    stripe.subscriptions.rows[0].status = 'canceled';
+    return DOWN;
+  };
+  await assert.rejects(handleEvent(subMessage()), (error) => error === DOWN);
+  assert.deepEqual(alerts, [MAY_HAVE_LEFT_PAYING]);
+  assert.equal(errors.mock.callCount(), 0, 'nothing is said to be cancelled');
+  assert.equal(await handleEvent(subMessage()), 'ignored');
+  assert.equal(alerts.length, 1);
+
+  // Only a cancel says that.
+  reset();
+  atStripe(sub());
+  stripe.failOn['subscriptions.list'] = DOWN;
+  await assert.rejects(handleEvent(subMessage()), (error) => error === DOWN);
+  assert.deepEqual(alerts, []);
 });
 
 test('our member, still here, with no row: this customer becomes theirs', async () => {
@@ -1110,11 +1200,11 @@ test('a placeholder, and it can’t be ended: throws, so Stripe sends it again, 
   atStripe(sub());
   stripe.failOn['subscriptions.cancel'] = DOWN;
   await assert.rejects(handleEvent(subMessage()), (error) => error === DOWN);
-  assert.deepEqual([saved(), alerts], [row(), []]);
+  assert.deepEqual([saved(), alerts], [row(), [MAY_HAVE_LEFT_PAYING]]);
   stripe.failOn = {};
   assert.equal(await handleEvent(subMessage()), 'ended');
   assert.equal(saved().status, 'canceled');
-  assert.equal(alerts.length, 1);
+  assert.deepEqual(alerts, [MAY_HAVE_LEFT_PAYING, LEFT_PAYING]);
 });
 
 test('a customer from before the account was theirs is the earlier person’s: ended, never passed on', async (t) => {

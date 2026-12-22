@@ -89,12 +89,12 @@ A local copy counts as dev, so test payments locally with dev's own database. Wi
 
 **Six years, then delete.** The privacy policy says records of payments are kept for six years, and nothing deletes Stripe's records by itself. Once a year, someone goes through the live account in Stripe's dashboard for customers who aren't paying and whose last payment was over six years ago, deletes each one, and redacts their personal data ([Stripe's redaction tool](https://docs.stripe.com/privacy/redaction)). Deleting a customer alone keeps their past payments.
 
-**Who's still in Stripe.** When someone leaves, or a placeholder is claimed, the site ends what could still charge them. It then deletes their customer if Stripe has no paid invoice for them, and keeps it if there is one. If someone who isn't paying as far as we know deletes their account or is removed, or a placeholder is claimed, and Stripe can't be asked, it goes ahead and the log has the customer id: look it up in Stripe, end anything live, and delete it if they never paid.
+**Who's still in Stripe.** When someone leaves or is made a placeholder, the site ends what could still charge them. It then deletes their customer if Stripe has no paid invoice for them, and keeps it if there is one. If someone who isn't paying as far as we know deletes their account or is removed, or a placeholder with a support row left over is claimed, and Stripe can't be asked, it goes ahead and the log has the customer id: look it up in Stripe, end anything live, and delete it if they never paid.
 
 **Alerts to admins' phones**, each with the Stripe customer or invoice id to look up:
 
 - a refund didn't go through
-- payments ended after someone had already left, been made a placeholder, or had their old account claimed (they may be owed a refund)
+- payments ended, or may have ended, after someone had already left, been made a placeholder, or had their old account claimed (they may be owed a refund). "May have" means Stripe didn't confirm the cancel: check that nothing is still live
 - a member is paying on two Stripe customers (neither is cancelled; it can come again later, as each running copy of the site only remembers its own)
 
 **Before this code is deployed to a stage**, run the migration `20261223090000_supporters` on its database, even with support off. Without the `Supporter` table, deleting an account, removing a member, making one a placeholder and claiming a placeholder all fail. Running the migration before the deploy is harmless: the old code doesn't use the table.

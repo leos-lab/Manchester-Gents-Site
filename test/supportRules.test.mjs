@@ -206,7 +206,7 @@ test('the board: hidden supporters count but aren’t named; names A to Z whatev
   // Zed, Adeel and Ben are paying; Cal's payment is failing.
   assert.equal(board.summary.showTotal, true);
   assert.equal(board.summary.count, 4);
-  assert.match(board.summary.line, /about £21 of the £47/);
+  assert.match(board.summary.line, /about £20 of the £47/);
   assert.equal(board.costs.pounds, 47);
 });
 

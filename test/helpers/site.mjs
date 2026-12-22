@@ -28,7 +28,7 @@ const STANDINS = {
   ),
   // Needs a key set, like the real one.
   [`${ROOT}lib/support/stripe.js`]: stand(
-    'export const getStripe = () => { if (!process.env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY isn’t set."); return globalThis.__site.stripe; };'
+    'export const getStripe = ({ quick = false } = {}) => { if (!process.env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY isn’t set."); const { stripe } = globalThis.__site; return quick ? stripe.quick : stripe; };'
   ),
   'next-auth': stand('export const getServerSession = async () => globalThis.__site.cookie.session;'),
   'next-auth/jwt': stand('export const getToken = async () => globalThis.__site.cookie.token;'),
@@ -221,11 +221,12 @@ const STRIPE_PARAMS = {
 // by adding its id to `deleted`, makes one that the key doesn't know (another
 // account's) by adding it to `unknown`, and breaks it with `fail = error` (every call) or `failOn['subscriptions.cancel']
 // = error` (that call; a function gets the arguments and returns an error or
-// nothing).
+// nothing). `quickCalls` has the names of those made by the client that gives up
+// soon.
 function fakeStripe() {
   const byKey = new Map(); // customers by idempotency key
   let customers = 0;
-  const account = { calls: [], deleted: new Set(), unknown: new Set(), created: {}, fail: null, failOn: {} };
+  const account = { calls: [], deleted: new Set(), unknown: new Set(), created: {}, quickCalls: [], fail: null, failOn: {} };
   const call = (name, work) => async (...args) => {
     account.calls.push([name, ...structuredClone(args)]);
     // They come first, or after an id.
@@ -258,6 +259,17 @@ function fakeStripe() {
     if (!page) throw missing('checkout.session', 'session');
     return page;
   };
+
+  // The same account; it only notes which calls came this way.
+  const noting = (part, path = []) =>
+    new Proxy(part, {
+      get(target, key) {
+        const value = target[key];
+        if (typeof value === 'function') return (...args) => { account.quickCalls.push([...path, key].join('.')); return value(...args); };
+        return value && typeof value === 'object' ? noting(value, [...path, key]) : value;
+      }
+    });
+  account.quick = noting(account);
 
   return Object.assign(account, {
     customers: {
