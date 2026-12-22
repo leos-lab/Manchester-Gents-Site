@@ -46,3 +46,10 @@ test('searchWords: nothing typed, a bare @, and very long text', () => {
   assert.deepEqual(searchWords(' @ '), []);
   assert.equal(searchWords('a b c d e f g h i').length, 6);
 });
+
+test('only @ signs find nobody, and an empty box leaves the list alone', () => {
+  for (const search of [memberSearch, adminMemberSearch]) {
+    for (const q of ['@', '@ @', ' @  @ ']) assert.deepEqual(search(q), [{ id: { in: [] } }], q);
+    for (const q of ['', '   ', null, undefined]) assert.deepEqual(search(q), []);
+  }
+});
