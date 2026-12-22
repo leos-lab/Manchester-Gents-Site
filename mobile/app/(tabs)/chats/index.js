@@ -10,6 +10,7 @@ import { ClubMark } from '../../../src/components/ClubMark';
 import { Icon } from '../../../src/components/Icon';
 import { messageTime } from '../../../src/lib/format';
 import { roomTitle } from '../../../src/lib/chatNames';
+import { lastSaidBy } from '../../../src/lib/chatList';
 import { isWaiting, roomStates } from '../../../src/lib/mentions';
 import { colors, radius, ripple, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
 import { Gutter } from '../../../src/lib/layout';
@@ -33,7 +34,7 @@ const FOLDERS = [
 
 export default function Chats() {
   const router = useRouter();
-  const { rooms, status, refreshRooms, configured, client } = useChat();
+  const { rooms, status, refreshRooms, configured, client, user } = useChat();
   const [refreshing, setRefreshing] = useState(false);
   const [folder, setFolder] = useState('active');
   const shown = rooms.filter(FOLDERS.find((f) => f.key === folder).match);
@@ -90,7 +91,7 @@ export default function Chats() {
               refreshing={refreshing}
               onRefresh={async () => {
                 setRefreshing(true);
-                await refreshRooms();
+                await refreshRooms({ now: true });
                 setRefreshing(false);
               }}
               tintColor={colors.gold}
@@ -148,6 +149,7 @@ export default function Chats() {
             split ? (
               <RoomRow
                 room={item}
+                myId={user?.id}
                 night={item.eventId ? nights[item.eventId] : null}
                 selected={selected?.roomId === item.id}
                 onPress={() => openRoom(item.id)}
@@ -162,7 +164,7 @@ export default function Chats() {
                     : { title: 'Mute notifications', icon: 'bell.slash', onPress: () => setMuted(item, true) }
                 ]}
               >
-                <RoomRow room={item} night={item.eventId ? nights[item.eventId] : null} />
+                <RoomRow room={item} myId={user?.id} night={item.eventId ? nights[item.eventId] : null} />
               </PreviewLink>
             )
           }
@@ -219,7 +221,7 @@ export default function Chats() {
   );
 }
 
-function RoomRow({ room, night, selected, ...press }) {
+function RoomRow({ room, myId, night, selected, ...press }) {
   const unread = isWaiting(room);
   const preview =
     room.lastKind === 'ANNOUNCEMENT'
@@ -278,6 +280,7 @@ function RoomRow({ room, night, selected, ...press }) {
         </View>
         <View style={styles.topLine}>
           <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={2}>
+            {lastSaidBy(room, myId)}
             {preview}
           </Text>
           {/* "@": an unread message mentions you, gold even when muted. */}

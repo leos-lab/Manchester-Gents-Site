@@ -2,6 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState }
 import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { ChatClient } from '../lib/chatClient';
+import { listRefresher, withRead } from '../lib/chatList';
 import { applyMuted } from '../lib/mentions';
 import { useAuth } from './AuthContext';
 import { api, ApiError } from '../lib/api';
@@ -23,16 +24,29 @@ export function ChatProvider({ children }) {
   // one-time note is only shown when it's false).
   const [user, setUser] = useState(null);
 
-  const refreshRooms = useCallback(async () => {
-    const c = clientRef.current;
-    if (!c) return;
-    try {
-      const reply = await c.request('rooms');
-      setRooms(reply.rooms || []);
-    } catch {
-      // offline; the list refreshes on reconnect
-    }
-  }, []);
+  // The Chats list again, shortly: a burst of messages is one load
+  // (src/lib/chatList.js). { now: true } doesn't wait.
+  const [list] = useState(() =>
+    listRefresher({
+      load: async () => {
+        const c = clientRef.current;
+        const reply = await c?.request('rooms');
+        if (reply && c === clientRef.current) setRooms(reply.rooms || []);
+      }
+    })
+  );
+  const refreshRooms = list.refresh;
+
+  // Reads a chat (its screen decides when: src/lib/chatPresence.js). Its
+  // count goes at once, here and on the app icon.
+  const readRoom = useCallback(
+    async (roomId) => {
+      await clientRef.current?.request('read', { roomId });
+      setRooms((all) => withRead(all, roomId));
+      refreshRooms();
+    },
+    [refreshRooms]
+  );
 
   useEffect(() => {
     // No chat until they've confirmed their email (the server gives no token).
@@ -64,19 +78,22 @@ export function ChatProvider({ children }) {
       c.on('ready', (me) => {
         const noteSeen = me?.readReceiptsNoteSeen;
         setUser({ ...me, readReceipts: me?.readReceipts !== false, readReceiptsNoteSeen: typeof noteSeen === 'boolean' ? noteSeen : null });
-        refreshRooms();
+        refreshRooms({ now: true });
       }),
       // The client re-joins open chats itself when receipts come back on.
       c.on('me', ({ user: settings }) => setUser((u) => (u ? { ...u, ...settings } : u))),
-      c.on('rooms_changed', refreshRooms),
+      // The server's word that something changed in a chat that isn't open.
+      c.on('rooms_changed', () => refreshRooms()),
       // Muted or unmuted, here or on another device.
       c.on('muted', (event) => {
         setRooms((list) => applyMuted(list, event));
         refreshRooms();
       }),
-      c.on('message', refreshRooms),
+      c.on('message', () => refreshRooms()),
+      // Your own, from here: the row shows it, and moves up.
+      c.on('sent', () => refreshRooms()),
       // A deleted message can be the one the Chats list shows (M6).
-      c.on('deleted', refreshRooms),
+      c.on('deleted', () => refreshRooms()),
       // The chat server refused the chat token (expired, or the member's
       // sessions changed, e.g. a new password). Get a fresh one and try once
       // more; if the website itself says we're signed out, the API client
@@ -95,13 +112,13 @@ export function ChatProvider({ children }) {
     const appState = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
         c.reconnectNow();
-        refreshRooms();
+        refreshRooms({ now: true });
       } else if (next === 'background') {
         c.suspend();
       }
     });
-    // The server only sends live messages for open chats; a push for another
-    // chat is the sign that the Chats list and badges are out of date.
+    // Older chat servers don't say when a chat that isn't open has a new
+    // message: a push for it is the sign that the list is out of date.
     const received = Notifications.addNotificationReceivedListener(() => refreshRooms());
     return () => {
       offs.forEach((off) => off());
@@ -138,8 +155,8 @@ export function ChatProvider({ children }) {
   }, [unreadTotal, token, status]);
 
   const value = useMemo(
-    () => ({ client, status, user, updateUser, rooms, unreadTotal, refreshRooms, configured: Boolean(chatUrl) }),
-    [client, status, user, updateUser, rooms, unreadTotal, refreshRooms, chatUrl]
+    () => ({ client, status, user, updateUser, rooms, unreadTotal, refreshRooms, readRoom, configured: Boolean(chatUrl) }),
+    [client, status, user, updateUser, rooms, unreadTotal, refreshRooms, readRoom, chatUrl]
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

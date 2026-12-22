@@ -167,6 +167,15 @@ within 10 seconds. Every request may carry a `ref`, echoed in the reply.
 Server-pushed: `message`, `deleted`, `typing`, `muted` (from another of your devices), `removed` (RSVP cancelled),
 `rooms_changed`, `error {code, message}`.
 
+**The chat list (2026-12-22).** `rooms_changed` means "ask for `rooms` again". It's sent to every
+connected member who has the chat in their list when a message arrives, is deleted, or is the
+latest one and is edited (a new message isn't told where the chat is open, as it's there already).
+The first goes at once, then at most one every 2 seconds per chat (10 in the community chat)
+covers any that follow; people who've blocked the sender aren't told. Clients put requests
+together too (`mobile/src/lib/chatList.js`, copied to `lib/chatList.js`).
+`rooms[].lastSender` is who sent the message the row shows, `{id, name}` or null; the row
+never shows one from someone you've blocked.
+
 Rules: event chats are open to confirmed attendees and admins. Any member can DM
 any member. DMs are private to the two people (admins can't read them). A block
 in either direction stops both sides posting in that DM and hides the blocked

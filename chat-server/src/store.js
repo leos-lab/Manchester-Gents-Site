@@ -613,6 +613,9 @@ export function createStore(pool, { log = console } = {}) {
                 (SELECT count(*)::int FROM "ChatMessage" m
                   WHERE m."roomId" = v."id" AND m."deletedAt" IS NULL
                     AND m."kind" <> 'SYSTEM'
+                ls."id" AS "lastSenderId", ls."firstName" AS "lastSenderFirstName", ls."lastName" AS "lastSenderLastName",
+                ls."preferredName" AS "lastSenderPreferredName", ls."shareFirstName" AS "lastSenderShareFirstName",
+                ls."name" AS "lastSenderName", ls."instagramHandle" AS "lastSenderInstagramHandle",
                     AND (m."userId" IS NULL OR m."userId" <> $1)
                     AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = $1 AND b."blockedId" = m."userId")
                     AND m."createdAt" > GREATEST(COALESCE(me."lastReadAt", 'epoch'), COALESCE(v."since", 'epoch'))) AS "unread",
@@ -624,7 +627,8 @@ export function createStore(pool, { log = console } = {}) {
            LEFT JOIN "User" o ON v."kind" = 'DIRECT'
                 AND o."id" = (SELECT x FROM unnest(string_to_array(v."directKey", ':')) x WHERE x <> $1 LIMIT 1)
            LEFT JOIN LATERAL (
-             SELECT m."body", m."kind", m."createdAt" FROM "ChatMessage" m
+             -- Not one from someone you've blocked: the chat doesn't show it either.
+             SELECT m."body", m."kind", m."createdAt", m."userId" FROM "ChatMessage" m
               WHERE m."roomId" = v."id" AND m."deletedAt" IS NULL
               ORDER BY m."createdAt" DESC LIMIT 1
            ) lm ON true
@@ -632,8 +636,10 @@ export function createStore(pool, { log = console } = {}) {
         [user.id, isAdmin, Boolean(user.isPlaceholder)]
       );
       const now = new Date();
+                AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = $1 AND b."blockedId" = m."userId")
       return rows.map((r) => ({
         id: r.id,
+           LEFT JOIN "User" ls ON ls."id" = lm."userId"
         kind: r.kind,
         eventId: r.eventId,
         title:
@@ -657,6 +663,8 @@ export function createStore(pool, { log = console } = {}) {
     },
 
     // A page of messages, oldest first, and whether there are more past it:
+        // Who sent it, by the name members see ("Bertie: Evening all").
+        lastSender: r.lastSenderId ? { id: r.lastSenderId, name: shapePerson(r, 'lastSender').name } : null,
     // the newest, those before a message ({ before, beforeId }) or those
     // after one ({ after, afterId }). A place is a message's createdAt, and
     // its id too for messages sent in the same millisecond (old clients send
@@ -866,6 +874,11 @@ export function createStore(pool, { log = console } = {}) {
       if (room.kind === 'COMMUNITY') return null;
       const { rows } =
         room.kind === 'EVENT'
+    // { id, kind, eventId }, or null.
+    async roomById(roomId) {
+      return one(`SELECT "id", "kind", "eventId" FROM "ChatRoom" WHERE "id" = $1`, [roomId]);
+    },
+
           ? await pool.query(
               `SELECT s."userId" FROM "EventSignup" s WHERE s."eventId" = $1 AND s."status" = 'CONFIRMED'
                UNION SELECT u."id" FROM "User" u WHERE u."role" = 'ADMIN'`,

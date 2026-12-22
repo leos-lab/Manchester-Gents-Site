@@ -1,0 +1,119 @@
+// The chat list follows what happens in chats that aren't open: new chats,
+// new and deleted messages, and your own from another device.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, sql } from './setup.js';
+
+const news = (c) => c.inbox.filter((m) => m.type === 'rooms_changed').length;
+const hush = (...conns) => conns.forEach((c) => (c.inbox.length = 0));
+let n = 0;
+const send = (ctx, c, roomId, body = 'Evening') => ctx.say(c, { type: 'send', roomId, clientId: `l${(n += 1)}`, body });
+
+// Alex has their DM with Sam open; Sam is connected, looking at the list.
+async function dm() {
+  const ctx = await setup();
+  const alex = await ctx.connect('alex');
+  const alexLaptop = await ctx.connect('alex');
+  const sam = await ctx.connect('sam');
+  const olly = await ctx.connect('outsider');
+  await ctx.say(alex, { type: 'dm', userId: 'sam' });
+  return { ...ctx, alex, alexLaptop, sam, olly, roomId: alex.last('joined').roomId };
+}
+
+async function lastLine(ctx, c, roomId) {
+  await ctx.say(c, { type: 'rooms' });
+  const room = c.last('rooms').rooms.find((r) => r.id === roomId);
+  return room && [room.lastSender?.name ?? null, room.lastBody];
+}
+
+test('a first message in a new chat reaches the other member’s list, and the sender’s other devices', async () => {
+  const ctx = await dm();
+  const { alex, alexLaptop, sam, olly, roomId } = ctx;
+  assert.equal(await lastLine(ctx, sam, roomId), undefined, 'not listed before anyone has written');
+  await send(ctx, alex, roomId, 'Pint?');
+  assert.deepEqual([news(sam), news(alexLaptop)], [1, 1]);
+  assert.deepEqual([news(alex), news(olly)], [0, 0], 'not where the chat is open, nor to anyone outside it');
+  assert.deepEqual(await lastLine(ctx, sam, roomId), ['Alex', 'Pint?']);
+});
+
+test('messages in a row: told at once, then together', async () => {
+  const ctx = await dm();
+  const { alex, sam, roomId, passTime } = ctx;
+  for (let i = 0; i < 5; i += 1) await send(ctx, alex, roomId, `${i}`);
+  assert.equal(news(sam), 1);
+  await passTime(2000);
+  assert.equal(news(sam), 2, 'the other four in one');
+  await passTime(2000);
+  assert.equal(news(sam), 2, 'nothing more to tell');
+  await send(ctx, alex, roomId);
+  assert.equal(news(sam), 3, 'quiet since: at once again');
+});
+
+test('the community chat: everyone hears, but seldom', async () => {
+  const ctx = await dm();
+  const { alex, sam, olly, say, passTime } = ctx;
+  await say(alex, { type: 'join', roomId: 'community' });
+  for (let i = 0; i < 4; i += 1) await send(ctx, alex, 'community', `${i}`);
+  assert.deepEqual([news(sam), news(olly), news(alex)], [1, 1, 0]);
+  await passTime(9000);
+  assert.equal(news(olly), 1);
+  await passTime(1000);
+  assert.equal(news(olly), 2);
+});
+
+test('someone who has blocked the sender hears nothing, and their list keeps to what they can see', async () => {
+  const ctx = await dm();
+  const { alex, sam, olly, say, passTime } = ctx;
+  await say(alex, { type: 'join', roomId: 'community' });
+  await say(sam, { type: 'join', roomId: 'community' });
+  await send(ctx, sam, 'community', 'Evening all');
+  await passTime(10_000);
+  await say(olly, { type: 'block', userId: 'alex' });
+  hush(olly);
+  await send(ctx, alex, 'community', 'Anyone about?');
+  assert.equal(news(olly), 0);
+  assert.deepEqual(await lastLine(ctx, olly, 'community'), ['Sam', 'Evening all']);
+  assert.deepEqual(await lastLine(ctx, sam, 'community'), ['Alex', 'Anyone about?']);
+});
+
+test('a deleted message leaves every list, the ones with the chat open too', async () => {
+  const ctx = await dm();
+  const { hub, alex, alexLaptop, sam, roomId, say, passTime } = ctx;
+  await send(ctx, alex, roomId, 'First');
+  await send(ctx, alex, roomId, 'Second');
+  const messageId = alex.last('sent').message.id;
+  await passTime(2000);
+  await passTime(2000);
+  hush(alex, alexLaptop, sam);
+  await say(alex, { type: 'delete', messageId });
+  assert.deepEqual([news(alex), news(alexLaptop), news(sam)], [1, 1, 1]);
+  assert.deepEqual(await lastLine(ctx, sam, roomId), ['Alex', 'First']);
+
+  // Removed by an admin on the website.
+  await passTime(2000);
+  hush(alex, alexLaptop, sam);
+  const first = await sql(`SELECT "id" FROM "ChatMessage" WHERE "body" = 'First'`);
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = now() WHERE "id" = '${first}'`);
+  await hub.onMessageDeleted({ roomId, messageId: first });
+  assert.deepEqual([news(alex), news(sam)], [1, 1]);
+});
+
+test('a mention is told once, not twice', async () => {
+  const ctx = await dm();
+  const { alex, sam, olly, say } = ctx;
+  await say(alex, { type: 'join', roomId: 'community' });
+  await say(alex, { type: 'send', roomId: 'community', clientId: 'm1', body: '@Sam hello', mentions: [{ userId: 'sam', offset: 0, length: 4 }] });
+  assert.deepEqual([news(sam), news(olly)], [1, 1]);
+});
+
+test('a failed lookup never fails the send', async () => {
+  const ctx = await dm();
+  const { hub, alex, roomId } = ctx;
+  hub.log = { error() {} };
+  ctx.store.listedTo = async () => {
+    throw new Error('database away');
+  };
+  await send(ctx, alex, roomId);
+  assert.ok(alex.last('sent'));
+  assert.equal(alex.last('error'), undefined);
+});

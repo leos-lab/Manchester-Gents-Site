@@ -564,7 +564,8 @@ test('edits: someone who blocked the author never hears of it; an edited reply k
 });
 
 test('edits: editing the latest message refreshes members’ chat lists; an older one does not', async () => {
-  const { alex, sam, connect, say, roomId, messageId } = await dmWithAlexMessage();
+  const { alex, sam, connect, say, passTime, roomId, messageId } = await dmWithAlexMessage();
+  await passTime(2000);
   const samElsewhere = await connect('sam'); // on the chat list, not in the chat
   const olly = await connect('outsider');
   const changes = (c) => c.inbox.filter((m) => m.type === 'rooms_changed').length;
@@ -575,8 +576,11 @@ test('edits: editing the latest message refreshes members’ chat lists; an olde
   assert.equal(changes(olly), 0, 'not to people outside the chat');
 
   await say(sam, { type: 'send', roomId, clientId: 's1', body: 'Hello' });
+  await passTime(2000);
+  assert.equal(changes(samElsewhere), 2, 'the new message');
+  await passTime(2000);
   await say(alex, { type: 'edit', messageId, body: 'Evening, everyone' });
-  assert.equal(changes(samElsewhere), 1, 'not the latest message any more');
+  assert.equal(changes(samElsewhere), 2, 'not the latest message any more');
 });
 
 test('edits after a report: the report keeps the reported text and the history has the original; no push', async () => {

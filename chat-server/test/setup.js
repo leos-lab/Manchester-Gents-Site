@@ -54,13 +54,23 @@ export function fakeConn() {
 
 // requestPreview: a stand-in for the website's link previews (never the real
 // one). sendWebPush: a stand-in for the browser pusher's toUsers. log:
-// replaces the default, which fails the test on any logged error.
+// replaces the default, which fails the test on any logged error. The hub's
+// timers wait for passTime(), which runs those due by then.
 export async function setup({ requestPreview, sendWebPush, log } = {}) {
   await seed();
   const pushes = [];
   const store = createStore(pool);
+  let timers = [];
+  let now = 0;
+  const passTime = async (ms) => {
+    now += ms;
+    const due = timers.filter((t) => t.at <= now);
+    timers = timers.filter((t) => t.at > now);
+    for (const t of due) await t.fn();
+  };
   const hub = new ChatHub({
     store,
+    setTimer: (fn, ms) => timers.push({ fn, at: now + ms }),
     secret: SECRET,
     sendPush: async (targets, msg) => pushes.push({ targets, msg }),
     requestPreview,
@@ -78,5 +88,5 @@ export async function setup({ requestPreview, sendWebPush, log } = {}) {
     return c;
   };
   const say = (c, msg) => hub.handle(c, JSON.stringify(msg));
-  return { hub, store, pushes, connect, say };
+  return { hub, store, pushes, connect, say, passTime };
 }

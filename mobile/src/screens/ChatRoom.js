@@ -100,7 +100,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // Profiles and other chats open inside the tab this chat is in (N10).
   const href = useTabHref();
   const insets = useSafeAreaInsets();
-  const { client, status, refreshRooms, configured, user: chatUser } = useChat();
+  const { client, status, refreshRooms, readRoom, configured, user: chatUser } = useChat();
   const { user } = useAuth();
   const [room, setRoom] = useState(null); // joined reply
   // Where the others have read up to (newest first): the joined reply's,
@@ -465,10 +465,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     if (winRef.current.hasNewer || finding.current || pendingJump(roomId)) return;
     const allowed = canMarkRead({ focused: focusedRef.current, appState: AppState.currentState, status: client?.status, noteDue: noteDue(chatUser) });
     if (!client || !roomId || !allowed) return;
-    client
-      .request('read', { roomId })
-      .then(refreshRooms)
-      .catch(() => {});
+    readRoom(roomId).catch(() => {});
   };
   const markReadRef = useRef(markRead);
   markReadRef.current = markRead;

@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatClient } from '@/lib/chatClient';
+import { lastSaidBy, listRefresher, withRead } from '@/lib/chatList';
 import { awayTimer, canMarkRead } from '@/lib/chatPresence';
 import { focusStaysOnEscape } from '@/lib/chatFocus';
 import {
@@ -423,25 +424,34 @@ export default function ChatApp({ me, initialOpen }) {
   const highlightTimer = useRef(null);
   useEffect(() => () => clearTimeout(highlightTimer.current), []);
 
-  const refreshRooms = useCallback(async () => {
-    try {
-      const reply = await clientRef.current?.request('rooms');
-      if (reply) setRooms(reply.rooms || []);
-    } catch {}
-  }, []);
+  // The list again, shortly: a burst of messages is one load
+  // (lib/chatList.js). { now: true } doesn't wait.
+  const [list] = useState(() =>
+    listRefresher({
+      load: async () => {
+        const reply = await clientRef.current?.request('rooms');
+        if (reply) setRooms(reply.rooms || []);
+      }
+    })
+  );
+  const refreshRooms = list.refresh;
 
   // Marks a chat read, but only while it's really on screen (the spec: the
   // website marks read only when the tab is visible and focused) with its
   // newest messages: not further back after a jump, or on the way there, as
   // the new ones haven't been shown.
-  // `refresh: false` when the list is being fetched again anyway.
+  // Its count in the list goes at once.
   const markRead = useCallback(
-    (roomId, { refresh = true } = {}) => {
+    (roomId) => {
       const client = clientRef.current;
       if (!client || !roomId || winRef.current.hasNewer || finding.current || !onScreenNow(client)) return;
       client
         .markRead(roomId)
-        .then((reply) => reply && refresh && refreshRooms())
+        .then((reply) => {
+          if (!reply) return;
+          setRooms((all) => withRead(all, roomId));
+          refreshRooms();
+        })
         .catch(() => {});
     },
     [refreshRooms]
@@ -480,12 +490,12 @@ export default function ChatApp({ me, initialOpen }) {
       client.on('ready', (user) => {
         setChatUser(user || null);
         setCanSearch(client.canSearch);
-        refreshRooms();
+        refreshRooms({ now: true });
       });
       // A setting changed (here, another browser or the app); the client has
       // already merged it into its own user.
       client.on('me', () => setChatUser(client.user ? { ...client.user } : null));
-      client.on('rooms_changed', refreshRooms);
+      client.on('rooms_changed', () => refreshRooms());
       // Muted or unmuted, here or on another device.
       client.on('muted', (event) => {
         setRooms((list) => applyMuted(list, event));
@@ -705,17 +715,21 @@ export default function ChatApp({ me, initialOpen }) {
         if (message.roomId === roomId) {
           upsert(message);
           setTyping(null);
-          markRead(roomId, { refresh: false });
+          markRead(roomId);
         }
         refreshRooms();
       }),
-      client.on('sent', ({ message }) => message.roomId === roomId && upsert(message)),
+      client.on('sent', ({ message }) => {
+        if (message.roomId === roomId) upsert(message);
+        refreshRooms();
+      }),
       client.on('send_failed', ({ clientId, roomId: r, message }) => {
         if (r !== roomId) return;
         setMessages((list) => list.map((m) => (m.clientId === clientId ? { ...m, status: 'failed' } : m)));
         setError(message);
       }),
       client.on('deleted', ({ roomId: r, messageId }) => {
+        refreshRooms();
         if (r !== roomId) return;
         setMessages((list) =>
           applyQuotedChange(
@@ -773,7 +787,7 @@ export default function ChatApp({ me, initialOpen }) {
         });
         // Back online, or back in the tab: anything missed is read now (if
         // the chat is on screen).
-        markRead(roomId, { refresh: false });
+        markRead(roomId);
         setReadStates(reply.readStates || []);
         setOpen((o) =>
           o && o.roomId === reply.roomId
@@ -1783,7 +1797,10 @@ export default function ChatApp({ me, initialOpen }) {
                     <RoomThumb room={room} cover={room.kind === 'EVENT' ? coverFor(room) : null} />
                     <span className={styles.roomText}>
                       <b className={styles.roomTitle}>{titleOf(room)}</b>
-                      <span className={`${styles.roomPreview} ${unread ? styles.roomPreviewUnread : ''}`}>{preview(room)}</span>
+                      <span className={`${styles.roomPreview} ${unread ? styles.roomPreviewUnread : ''}`}>
+                        {lastSaidBy(room, chatUser?.id || me.id)}
+                        {preview(room)}
+                      </span>
                     </span>
                     <span className={styles.roomMeta}>
                       <span className={styles.roomWhen}>

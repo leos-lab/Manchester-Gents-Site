@@ -20,6 +20,11 @@ const PUSH_QUOTE_MAX = 60;
 // line (up to PREVIEW_QUEUE_MAX, beyond which they're dropped).
 const PREVIEWS_AT_ONCE = 4;
 const PREVIEW_QUEUE_MAX = 200;
+// "Your chat list changed" goes out at once, then at most this often per
+// chat while messages keep coming (each one makes a client load its list).
+// Everyone online hears about the community chat, so that's less often.
+const LIST_NEWS_MS = 2000;
+const COMMUNITY_LIST_NEWS_MS = 10_000;
 // What this server can do that older ones can't, told to clients in `ready`
 // so they only offer what will work. search: `search`, and `history` with
 // `around` and `after`.
@@ -64,7 +69,8 @@ export class ChatHub {
   // previews (see previewClient.js). Without it there are no previews.
   // sendWebPush: (userIds, { title, body, path }) => Promise, the browser
   // pusher's toUsers (webPush.js), for the website's sends; null with web push off.
-  constructor({ store, sendPush, secret, requestPreview = null, sendWebPush = null, log = console }) {
+  // setTimer: (fn, ms), for the tests; a waiting one never keeps the process up.
+  constructor({ store, sendPush, secret, requestPreview = null, sendWebPush = null, log = console, setTimer = (fn, ms) => setTimeout(fn, ms).unref() }) {
     this.store = store;
     this.sendPush = sendPush;
     this.sendWebPush = sendWebPush;
@@ -77,6 +83,8 @@ export class ChatHub {
     this.previewsInFlight = 0;
     this.previewWaiters = []; // resolved when no preview request is left (tests)
     this.reactionSends = new Map(); // messageId -> the last reaction send queued for it
+    this.setTimer = setTimer;
+    this.listNews = new Map(); // roomId -> changes to its line in the chat list, waiting to be told
     this.receiptsSeen = new Map(); // userId -> their read-receipt switch as last seen
   }
 
@@ -365,6 +373,7 @@ export class ChatHub {
   async systemMessage(roomId, actor, body) {
     const { message } = await this.store.insertMessage({ roomId, userId: actor.id, kind: 'SYSTEM', body });
     await this.broadcastMessage(roomId, message);
+    await this.listsChanged({ id: roomId, kind: 'GROUP' }, { senderId: actor.id, exceptIn: true });
   }
 
   // Start (or reopen) a DM with any member.
@@ -542,6 +551,52 @@ export class ChatHub {
   // Who can be mentioned here, for the picker shown while "@…" is typed: at
   // most 8 people who can read the chat, by the name or handle members see.
   async mentionCandidates(conn, req) {
+  // A chat's line in the chat list changed (a message came, changed or
+  // went): tell everyone who has it in their list and is connected. Straight
+  // away, then together with any others that follow within LIST_NEWS_MS.
+  //   senderId  whose message: people who've blocked them hear nothing
+  //   exceptIn  not to phones and browsers with the chat open, which have had
+  //             the message itself
+  //   told      members who know already (refreshLists)
+  // Never throws: the message itself is sent and saved by now.
+  async listsChanged(room, { senderId = null, exceptIn = false, told = [] } = {}) {
+    const change = { senderId, exceptIn, told: new Set(told) };
+    const waiting = this.listNews.get(room.id);
+    if (waiting) {
+      waiting.push(change);
+      return;
+    }
+    this.listNews.set(room.id, []);
+    this.setTimer(() => this.moreListNews(room), room.kind === 'COMMUNITY' ? COMMUNITY_LIST_NEWS_MS : LIST_NEWS_MS);
+    await this.sendListNews(room, [change]);
+  }
+
+  moreListNews(room) {
+    const [first, ...rest] = this.listNews.get(room.id) || [];
+    this.listNews.delete(room.id);
+    if (!first) return undefined;
+    // One send for all of them, and the wait starts again.
+    this.listNews.set(room.id, []);
+    this.setTimer(() => this.moreListNews(room), room.kind === 'COMMUNITY' ? COMMUNITY_LIST_NEWS_MS : LIST_NEWS_MS);
+    return this.sendListNews(room, [first, ...rest]);
+  }
+
+  async sendListNews(room, changes) {
+    try {
+      const listedTo = await this.store.listedTo(room);
+      for (const c of this.conns) {
+        const id = c.state.user?.id;
+        if (!id || (listedTo && !listedTo.has(id))) continue;
+        const news = changes.some(
+          ({ senderId, exceptIn, told }) => !told.has(id) && !(senderId && c.state.blocked.has(senderId)) && !(exceptIn && c.state.rooms.has(room.id))
+        );
+        if (news) c.send({ type: 'rooms_changed' });
+      }
+    } catch (error) {
+      this.log.error('telling chat lists failed', error?.message || error);
+    }
+  }
+
     if (this.rateLimited(conn, 'asked', LOOK_MAX)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
     const access = await this.store.getAccess(conn.state.user, req.roomId);
     if (!access.canRead || access.room.kind === 'DIRECT') return this.fail(conn, req, 'forbidden', 'Not in this chat.');
@@ -610,6 +665,7 @@ export class ChatHub {
     if (!this.sendPush) return;
 
     // One push each: someone mentioned gets "Alfie mentioned you in …" (even
+    await this.listsChanged(access.room, { senderId: user.id, exceptIn: true, told: mentioned });
     // with the chat muted, and in the community chat), everyone else the
     // usual one. Nobody who has the chat open now.
     const isAnnouncement = kind === 'ANNOUNCEMENT';
@@ -823,11 +879,15 @@ export class ChatHub {
     if (!access.canRead || (!isOwn && !canModerate)) return this.fail(conn, req, 'forbidden', 'Not your message.');
     await this.store.softDelete(msg.id);
     this.broadcast(msg.roomId, { type: 'deleted', roomId: msg.roomId, messageId: msg.id });
-    this.refreshLists(mentionedIds(msg.mentions));
     this.reply(conn, req, { type: 'ok' });
   }
 
   // Your own text message or photo caption (or your own announcement), any
+    // With the chat open too: old builds and tabs don't reload their list on
+    // `deleted`, and would go on showing its words there.
+    const mentioned = mentionedIds(msg.mentions);
+    this.refreshLists(mentioned);
+    await this.listsChanged(access.room, { senderId: msg.userId, told: mentioned });
   // time. Earlier versions are kept for the admins' report screens. No push,
   // not even for a mention it adds. Its mentions are sent again with it; an
   // old build that doesn't send any keeps those its edit didn't move.
@@ -878,12 +938,10 @@ export class ChatHub {
     if (!msg.previewRemoved && (!keepPreview || stale)) this.queuePreview(msg.id, link);
     // Anyone it stopped or started mentioning: their "@" in the chat list.
     const [before, after] = [mentionedIds(had), mentionedIds(message.mentions)];
-    this.refreshLists([...before.filter((id) => !after.includes(id)), ...after.filter((id) => !before.includes(id))]);
+    const told = [...before.filter((id) => !after.includes(id)), ...after.filter((id) => !before.includes(id))];
+    this.refreshLists(told);
     // The chat list shows the latest message's words.
-    if ((await this.store.latestMessageId(msg.roomId)) === msg.id) {
-      const listedTo = await this.store.listedTo(access.room);
-      this.conns.forEach((c) => c.state.user && (!listedTo || listedTo.has(c.state.user.id)) && c.send({ type: 'rooms_changed' }));
-    }
+    if ((await this.store.latestMessageId(msg.roomId)) === msg.id) await this.listsChanged(access.room, { senderId: user.id, told });
   }
 
   // The sender doesn't want their message's card (Remove preview). Saying it
@@ -996,7 +1054,6 @@ export class ChatHub {
     for (const c of this.conns) if (c.state.user?.id === userId) fn(c);
   }
 
-  // From the website (admin moderation): a message was removed.
   // From the website: a message it posted (an admin announcement) goes out
   // live, and everyone's chat list updates.
   async onMessageCreated({ roomId, messageId }) {
@@ -1009,7 +1066,11 @@ export class ChatHub {
   async onMessageDeleted({ roomId, messageId }) {
     if (!roomId || !messageId) return;
     this.broadcast(roomId, { type: 'deleted', roomId, messageId });
-    this.refreshLists(mentionedIds((await this.store.getMessage(messageId))?.mentions));
+  // From the website (admin moderation): a message was removed.
+    const [msg, room] = await Promise.all([this.store.getMessage(messageId), this.store.roomById(roomId)]);
+    const mentioned = mentionedIds(msg?.mentions);
+    this.refreshLists(mentioned);
+    if (room) await this.listsChanged(room, { senderId: msg?.userId, told: mentioned });
   }
 
   // From the website: a member was banned/unbanned from chat, or changed
