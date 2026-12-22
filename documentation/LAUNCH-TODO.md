@@ -16,11 +16,13 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 
 ## Close before launch
 
-- [ ] **Sign-up checks.** Right now anyone can register, and a place can be claimed automatically (architect review round 1, `documentation/reviews/round1-architect.md`). Leo chose: verify the email address only (no admin approval).
-- [ ] **Security headers on the Worker:** CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy` and frame protection (same review).
-- ✅ **Mute a chat**, per chat, synced across devices. No pushes while muted; mentions still come through (as WhatsApp and iMessage do). Built 2026-12-22; still to deploy and check on dev.
-- ✅ **@mentions in group chats:** a picker as you type `@`, highlighted in the bubble, and a push even when the chat is muted. Built 2026-12-22 (migration `20261222150000_chat_mentions` first); still to deploy and check on dev.
-- [ ] **Search inside a chat:** find a message and jump to it (on the app and the website).
+- ✅ **Sign-up checks:** new members confirm their email address, no admin approval (Leo's choice; architect review round 1, `documentation/reviews/round1-architect.md`). On dev and UAT since 2026-12-22. Still to run: `e2e/email-verification.e2e.test.mjs` on both (it pushes a "New member" alert to the admins' phones, so in the daytime).
+- ✅ **Security headers on the Worker:** CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy` and frame protection. On dev and UAT since 2026-12-22, nothing blocked on any page tested. Prod's own image hosts aren't checked: 134 profile photos on prod are still on `res.cloudinary.com`, so run `scripts/migrate-photos-to-pinstripe.mjs` with the release or the CSP blocks them.
+- ✅ **Mute a chat**, per chat, synced across devices. No pushes while muted; mentions still come through (as WhatsApp and iMessage do). On dev and UAT since 2026-12-22.
+- ✅ **@mentions in group chats:** a picker as you type `@`, highlighted in the bubble, and a push even when the chat is muted. On dev and UAT since 2026-12-22.
+- ✅ **Search inside a chat:** find a message and jump to it (app and website). On dev and UAT since 2026-12-22.
+- [ ] **Leo:** the blanks in the privacy policy (`lib/consentContent.js`): who runs the club, their address, the country, the month and year. Also: it doesn't list ImgBB, which holds some cover images.
+- [ ] **Photo service:** anyone can create or change a gallery with `createIfMissing=true` without signing in. Needs a careful fix of its own before launch. The two fixes reviewed on 2026-12-22 (`6682ece`, `d2bd1f4`) wait for Leo's yes.
 
 ## Store requirements
 
@@ -32,7 +34,7 @@ Checked in the code 2026-12-22:
 - ✅ Privacy policy in the app (`info/privacy`) and a privacy manifest (`privacyManifests` in `mobile/app.config.js`).
 - ✅ Permission texts for the camera, photo library and saving photos.
 - ✅ Sign in with Apple isn't needed: the app has no third-party sign-in (Apple 4.8).
-- [ ] **Leo:** a **review account for Apple and Google.** Sign-in is required and new members wait for approval, so reviewers need a ready, approved member, with notes saying what the club is and that a night's chat opens after you RSVP. Create a member for this on prod, not a test member.
+- [ ] **Leo:** a **review account for Apple and Google.** Sign-in is required, so reviewers need a ready member with a confirmed email address, with notes saying what the club is and that a night's chat opens after you RSVP. Create a member for this on prod, not a test member.
 - [ ] **Apple 1.2:** say in the review notes that reports are acted on within 24 hours, and give a contact address. Check that an admin is alerted when a report comes in.
 - [ ] **Leo:** App Store Connect, the **App Privacy** labels (from the privacy manifest: contact info, photos, user content, identifiers; no tracking).
 - [ ] **Leo:** Play Console, the **Data safety** form, the content rating questionnaire and target audience (18+).
@@ -43,8 +45,9 @@ Checked in the code 2026-12-22:
 
 ## Release (see the KB article for the steps)
 
-- [ ] UAT onto its Worker, then a full UAT rehearsal.
-- [ ] Prod Worker: Hyperdrive, secrets, VAPID key, and `main` no longer auto-deploys to Vercel.
-- [ ] chat-prod on the VPS; the migration on the prod DB; the read-receipt start date.
+- [ ] UAT is on its Worker (2026-12-22). A full UAT rehearsal is still to do.
+- [ ] Prod Worker `mg-site`: Hyperdrive, VAPID key and 6 of 7 secrets are set, and a trial build works (2026-12-22). Missing: `NEXTAUTH_SECRET` (a new one signs everyone out of the website once). `NEXT_PUBLIC_COMING_SOON` is `false` in `cloudflare/prod.build.env`, so **deploying prod is the launch**.
+- [ ] `main` no longer auto-deploys to Vercel. Until launch keep prod's coming-soon page on: `main` still has the admin-page hole fixed on dev and UAT on 2026-12-22.
+- [ ] chat-prod on the VPS (`/opt/mg-chat/.env.prod` is started: still needs the database URLs, the Expo token and the tunnel token); the migration on the prod DB; the read-receipt start date.
 - [ ] Live failover drill (Leo around).
 - [ ] Production app builds with update signing.
