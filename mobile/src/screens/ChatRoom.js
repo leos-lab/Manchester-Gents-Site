@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { COMPATIBLE_PHOTOS } from '../lib/filePart';
-import { launchPicker } from '../lib/pickImage';
+import { launchPhotos } from '../lib/pickImage';
 import * as Location from 'expo-location';
 import { useChat } from '../context/ChatContext';
 import { api } from '../lib/api';
@@ -44,6 +44,8 @@ import {
 } from '../lib/chatWindow';
 import { jumpDone, pendingJump } from '../lib/chatJump';
 import { chatRows } from '../lib/chatRows';
+import { askPhotos } from '../lib/photoPreview';
+import { photoSends } from '../lib/photoSends';
 import { latestOwnMessage, receiptLine, receiptsApply } from '../lib/receipts';
 import { nextReaction, reactionError } from '../lib/reactions';
 import {
@@ -88,6 +90,7 @@ const reportLabel = (m) => {
   return `${firstName(m.sender?.name) || 'A member'} ${when}at ${clockTime(m.createdAt)}: “${snippet(m)}”`;
 };
 
+const MAX_PHOTOS = 10; // sent at once
 // Drafts are kept per chat (src/lib/drafts.js).
 const draftKey = (params) => (params.roomId && params.roomId !== 'new' ? params.roomId : `${params.userId || ''}:${params.eventId || ''}`);
 
@@ -285,7 +288,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       .then((reply) => {
         // Another chat by now: this one isn't open here after all.
         if (cancelled) return client.leave(reply.roomId);
-        updateWindow(() => openLatest(EMPTY_WINDOW, reply));
+        // With its photos that are still on their way (src/lib/photoQueue.js).
+        updateWindow(() => photoSends.unsent(reply.roomId).reduce(receive, openLatest(EMPTY_WINDOW, reply)));
         // Out of sight before it opened (another screen pushed on top).
         if (!focusedRef.current) {
           hiddenRooms.current.add(reply.roomId);
@@ -705,37 +709,48 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     post(message, 'send');
   };
 
-  // Photos go up through the website first (stored privately), then send.
+  // Photos, up to ten at once, are looked over with one caption
+  // (app/send-photos.js), then shown here while they upload
+  // (src/lib/photoQueue.js; the `listen` effect below).
   const sendPhoto = async (source) => {
-    const options = { mediaTypes: ['images'], quality: 0.8, ...COMPATIBLE_PHOTOS };
+    const options = {
+      mediaTypes: ['images'],
+      quality: 0.8,
+      exif: false,
+      ...(source === 'library' ? { allowsMultipleSelection: true, orderedSelection: true, selectionLimit: MAX_PHOTOS } : {}),
+      ...COMPATIBLE_PHOTOS
+    };
     // A refused camera explains how to turn it back on (src/lib/pickImage.js).
-    const asset = await launchPicker(source, options);
-    if (!asset) return;
-    // Who it replies to is settled now; an edit started during the upload
-    // doesn't change it.
-    const replyToMessage = replyingTo();
-    setAttaching(true);
-    try {
-      const { imageUrl } = await api.uploadChatImage({
-        uri: asset.uri,
-        mimeType: asset.mimeType || 'image/jpeg',
-        fileName: asset.fileName || 'photo.jpg'
-      });
-      // Whatever's been typed goes with the photo, as its caption: the draft,
-      // never an edit that's open in the field (its words belong to another
-      // message).
-      const { body, mentions } = trimDraft(composerRef.current?.draft() || EMPTY_DRAFT);
-      const optimistic = client.send(roomId, { body: body || undefined, mentions, imageUrl, replyToMessage });
-      updateWindow((w) => receive(w, { ...optimistic, localUri: asset.uri }));
-      if (winRef.current.hasNewer) goToNewest();
-      composerRef.current?.clear();
-      endReply(replyToMessage);
-    } catch (e) {
-      Alert.alert('Couldn’t send the photo', e.message);
-    } finally {
-      setAttaching(false);
-    }
+    const picked = await launchPhotos(source, options);
+    if (!picked) return;
+    // Whatever's been typed starts as the caption: the draft, never an edit
+    // that's open in the field (its words belong to another message).
+    const draft = composerRef.current?.draft() || EMPTY_DRAFT;
+    const answer = await askPhotos(router, { assets: picked.slice(0, MAX_PHOTOS), draft, to: isDm ? other?.name || title : title });
+    if (!answer) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    photoSends.add(roomId, answer.assets, { body: answer.body, mentions: answer.mentions, replyToMessage: replyingTo() });
   };
+
+  // This chat's photos on their way, whichever copy of it (an iPhone Duo's
+  // pane, or the pushed screen) they were picked in.
+  const onPhotos = ({ type: what, roomId: r, clientId, message, last, error: problem }) => {
+    if (r !== roomId) return;
+    if (what === 'added') {
+      updateWindow((w) => receive(w, message));
+      if (!last) return;
+      // The words went with them, and the reply.
+      setDraft(roomId, EMPTY_DRAFT);
+      composerRef.current?.clear();
+      if (modeRef.current?.kind === 'reply') changeMode(null);
+      goToNewest();
+    } else if (what === 'changed') updateWindow((w) => receive(w, message));
+    else if (what === 'removed') setMessages((list) => list.filter((m) => m.clientId !== clientId));
+    else if (what === 'problem') Alert.alert('Couldn’t send the photo', problem.message);
+  };
+  const onPhotosRef = useRef(onPhotos);
+  onPhotosRef.current = onPhotos;
+  useEffect(() => photoSends.listen((event) => onPhotosRef.current(event)), []);
 
   const sendLocation = async () => {
     const permission = await Location.requestForegroundPermissionsAsync();
@@ -1072,6 +1087,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   // Sends it again as it was: a photo with its photo, an announcement as one.
   const retry = (message) => {
+    if (photoSends.retry(message.clientId)) return;
     setMessages((list) => list.map((m) => (m.clientId === message.clientId ? { ...m, status: 'pending' } : m)));
     client.retry(message.clientId, {
       roomId,

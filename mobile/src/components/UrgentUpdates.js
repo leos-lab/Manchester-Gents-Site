@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import * as Updates from 'expo-updates';
 import { hasDrafts } from '../lib/drafts';
+import { photoSends } from '../lib/photoSends';
 import { urgentUpdateStep } from '../lib/urgentUpdate';
 
 export function UrgentUpdates() {
@@ -18,7 +19,7 @@ export function UrgentUpdates() {
     let awaySince = AppState.currentState === 'active' ? null : Date.now();
     let reloading = false;
     const sub = AppState.addEventListener('change', (nextState) => {
-      const step = urgentUpdateStep({ awaySince, nextState, now: Date.now(), hasDrafts: hasDrafts(), ...latest.current });
+      const step = urgentUpdateStep({ awaySince, nextState, now: Date.now(), hasDrafts: hasDrafts() || photoSends.busy(), ...latest.current });
       awaySince = step.awaySince;
       if (step.reload && !reloading) {
         reloading = true;

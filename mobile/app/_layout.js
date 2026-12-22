@@ -80,7 +80,13 @@ function Navigator() {
             scroll-edge blur covered every message and the title sat on top of
             them. Chats get a solid navy header and no edge effects. */}
         <Stack.Screen name="chat/[roomId]" options={{ title: 'Chat', ...chatScreenOptions }} />
-        <Stack.Screen name="chat-photo" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
+        {/* Transparent, so dragging the photo down shows the chat behind it. */}
+        <Stack.Screen
+          name="chat-photo"
+          options={{ presentation: 'transparentModal', headerShown: false, animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}
+        />
+        {/* Photos picked for a chat, with a caption, before they're sent. */}
+        <Stack.Screen name="send-photos" options={{ presentation: 'fullScreenModal', headerShown: false }} />
         <Stack.Screen name="member/[id]" options={{ title: '' }} />
         <Stack.Screen name="members" options={{ title: 'Members' }} />
         <Stack.Screen name="gallery/[eventId]" options={{ title: 'Photos' }} />

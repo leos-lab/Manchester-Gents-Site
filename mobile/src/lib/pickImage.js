@@ -29,11 +29,16 @@ export async function ensureCameraPermission() {
 // The camera or the photo picker (the picker needs no permission). Null when
 // cancelled; a camera that can't open (a simulator has none) says so.
 export async function launchPicker(source, options) {
+  return (await launchPhotos(source, options))?.[0] ?? null;
+}
+
+// The same for several at once (options.allowsMultipleSelection): a list, or null.
+export async function launchPhotos(source, options) {
   if (source === 'camera' && !(await ensureCameraPermission())) return null;
   try {
     const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-    if (result.canceled || !result.assets?.[0]) return null;
-    return result.assets[0];
+    if (result.canceled || !result.assets?.length) return null;
+    return result.assets;
   } catch (e) {
     Alert.alert(source === 'camera' ? 'Couldn’t open the camera' : 'Couldn’t open your photos', e?.message);
     return null;

@@ -1,6 +1,6 @@
 // Client for the website's /api/v1 (see documentation/app-api.md).
 import { API_URL } from '../config';
-import { filePart } from './filePart';
+import { filePart, uploadFile } from './filePart';
 import { isEmailUnverified } from './emailCheck';
 import { enterMaintenance, probeAfterServerError } from './maintenance';
 
@@ -48,27 +48,57 @@ export async function request(path, { method = 'GET', body, form, token = authTo
       signal
     });
   } catch {
-    throw new ApiError('Can’t reach Manchester Gents. Check your connection.', 0);
+    throw new ApiError(UNREACHABLE, 0);
   }
   // Every /api route answers JSON. An HTML page (the coming-soon or app-only
   // page, a captive wifi login) or a redirect means the reply isn't the API's,
   // so it's an error rather than an empty success.
   const isJson = /json/i.test(res.headers?.get?.('content-type') || '');
   const parsed = isJson ? await res.json().catch(() => null) : null;
+  return answer({ ok: res.ok, status: res.status, redirected: res.redirected, parsed, token });
+}
+
+// A reply's JSON, or the error it means.
+function answer({ ok, status, redirected = false, parsed, token }) {
   const json = parsed && typeof parsed === 'object' ? parsed : null;
-  if (!res.ok) {
+  if (!ok) {
     // Only the session's own token signs the member out (not one being checked).
-    if (res.status === 401 && token && token === authToken && onUnauthorized) onUnauthorized();
+    if (status === 401 && token && token === authToken && onUnauthorized) onUnauthorized();
     if (json?.maintenance) enterMaintenance(json.error);
-    else if (res.status >= 500) probeAfterServerError();
-    const error = new ApiError(json?.error || 'Something went wrong.', res.status, json?.code);
+    else if (status >= 500) probeAfterServerError();
+    const error = new ApiError(json?.error || 'Something went wrong.', status, json?.code);
     if (isEmailUnverified(error) && token && token === authToken) onEmailUnverified?.();
     throw error;
   }
-  if (res.status === 204) return {};
-  if (res.redirected || !json) throw new ApiError(UNEXPECTED_REPLY, res.status);
+  if (status === 204) return {};
+  if (redirected || !json) throw new ApiError(UNEXPECTED_REPLY, status);
   return json;
 }
+
+// One picture as a multipart form, saying how far it's got (fetch can't).
+//   onProgress  (0 to 1) => void
+//   signal      an AbortSignal: cancelled, it rejects with an AbortError
+async function uploadPicture(path, asset, { onProgress, signal } = {}) {
+  const token = authToken;
+  const headers = { Accept: 'application/json', 'X-MG-Client': 'app' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let res;
+  try {
+    res = await uploadFile(`${API_URL}${path}`, asset, { headers, onProgress, signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError(UNREACHABLE, 0);
+  }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(res.body);
+  } catch {
+    // Not from the API: answer() says so.
+  }
+  return answer({ ok: res.status >= 200 && res.status < 300, status: res.status, parsed, token });
+}
+
+const UNREACHABLE = 'Can’t reach Manchester Gents. Check your connection.';
 
 const UNEXPECTED_REPLY = 'Manchester Gents isn’t answering properly right now. Try again in a moment.';
 
@@ -137,11 +167,7 @@ export const api = {
     return request('/api/profile/photo', { method: 'POST', form });
   },
   // A photo for a chat message: returns { imageUrl } to send with it.
-  uploadChatImage: (asset) => {
-    const form = new FormData();
-    form.append('file', filePart(asset));
-    return request('/api/v1/chat/images', { method: 'POST', form });
-  },
+  uploadChatImage: (asset, options) => uploadPicture('/api/v1/chat/images', asset, options),
   // A group or community chat's picture (group admins / site admins).
   setChatPhoto: (roomId, asset) => {
     const form = new FormData();

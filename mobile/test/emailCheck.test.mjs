@@ -8,7 +8,7 @@ import { register } from 'node:module';
 const hooks = `
 export async function resolve(specifier, context, next) {
   if (specifier === '../config') return { url: 'data:text/javascript,export const API_URL = "https://mg.test";', shortCircuit: true };
-  if (specifier === './filePart') return { url: 'data:text/javascript,export const filePart = (a) => a;', shortCircuit: true };
+  if (specifier === './filePart') return { url: 'data:text/javascript,export const filePart = (a) => a; export const uploadFile = (...a) => globalThis.uploadFile(...a);', shortCircuit: true };
   if (specifier === './maintenance' || specifier === './emailCheck') specifier += '.js';
   return next(specifier, context);
 }`;
@@ -90,4 +90,28 @@ test('a change of address is checked before it’s sent', () => {
   assert.deepEqual(changeEmailProblems({ email: 'nope', password: '', current }), { email: 'Enter a valid email address.', password: 'Enter your password.' });
   assert.equal(isEmail(' a.b+c@example.co.uk '), true);
   for (const bad of ['', 'a@b', 'a..b@example.com', '.a@example.com', 'a b@example.com', null]) assert.equal(isEmail(bad), false, String(bad));
+});
+
+test('a chat photo’s upload: its answer, and its errors, are read as any other request’s', async () => {
+  const sent = [];
+  let answer = { status: 200, body: '{"imageUrl":"pinstripe:1"}' };
+  globalThis.uploadFile = async (url, asset, options) => {
+    sent.push({ url, asset, ...options });
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  const photo = { uri: 'file:///a.jpg' };
+  assert.deepEqual(await api.uploadChatImage(photo, {}), { imageUrl: 'pinstripe:1' });
+  assert.equal(sent[0].url, 'https://mg.test/api/v1/chat/images');
+  assert.equal(sent[0].headers.Authorization, 'Bearer token');
+
+  answer = { status: 400, body: '{"error":"Photos must be 10MB or smaller."}' };
+  await assert.rejects(api.uploadChatImage(photo), (e) => e instanceof ApiError && e.status === 400 && /10MB/.test(e.message));
+  answer = { status: 403, body: JSON.stringify(REFUSAL) };
+  await assert.rejects(api.uploadChatImage(photo), isEmailUnverified);
+  assert.equal(told, 1);
+  answer = { status: 200, body: '<html>Sign in to the wifi</html>' };
+  await assert.rejects(api.uploadChatImage(photo), ApiError);
+  answer = new Error('offline');
+  await assert.rejects(api.uploadChatImage(photo), (e) => e.status === 0, 'no connection: the queue tries it again by itself');
 });

@@ -9,7 +9,7 @@ import { register } from 'node:module';
 const hooks = `
 export async function resolve(specifier, context, next) {
   if (specifier === '../config') return { url: 'data:text/javascript,export const API_URL = "https://mg.test";', shortCircuit: true };
-  if (specifier === './filePart') return { url: 'data:text/javascript,export const filePart = (a) => a;', shortCircuit: true };
+  if (specifier === './filePart') return { url: 'data:text/javascript,export const filePart = (a) => a; export const uploadFile = (...a) => globalThis.uploadFile(...a);', shortCircuit: true };
   if (specifier === './maintenance' || specifier === './emailCheck') specifier += '.js';
   return next(specifier, context);
 }`;

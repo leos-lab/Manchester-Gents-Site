@@ -375,18 +375,26 @@ export class ChatClient {
   // reply to a message that isn't sent yet (a pending id) is sent as a
   // plain message, as the server would refuse it. mentions: who it @mentions
   // (mentions.js), over body; the server keeps the ones it allows.
-  send(roomId, { body, mentions, replyToId, replyToMessage, imageUrl, location, kind = 'send' }) {
+  send(roomId, message) {
+    const { payload, optimistic } = this.prepare(roomId, message);
+    this.dispatch(payload);
+    return optimistic;
+  }
+
+  // The same without sending it yet: { payload, optimistic }, for a photo
+  // that's shown while it uploads (`photo`; photoQueue.js adds its imageUrl
+  // to the payload, then dispatches it). at: the time it shows, in ms.
+  prepare(roomId, { body, mentions, replyToId, replyToMessage, imageUrl, location, kind = 'send', photo = false, at = Date.now() }) {
     const clientId = makeClientId();
     const asked = replyToId || replyToMessage?.id || undefined;
     const replyId = isPendingId(asked) ? undefined : asked;
     const payload = { kind, roomId, clientId, body, replyToId: replyId, imageUrl, location };
     if (mentions?.length) payload.mentions = mentions;
-    this.outbox.set(clientId, payload);
     const optimistic = {
       id: `${PENDING_PREFIX}${clientId}`,
       clientId,
       roomId,
-      kind: kind === 'announce' ? 'ANNOUNCEMENT' : location ? 'LOCATION' : imageUrl ? 'IMAGE' : 'TEXT',
+      kind: kind === 'announce' ? 'ANNOUNCEMENT' : location ? 'LOCATION' : imageUrl || photo ? 'IMAGE' : 'TEXT',
       body,
       mentions: mentions || [],
       imageUrl: imageUrl || null,
@@ -396,12 +404,17 @@ export class ChatClient {
       reactions: emptyReactions(),
       preview: null,
       editedAt: null,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(at).toISOString(),
       sender: this.user ? { id: this.user.id, name: this.user.name, isAdmin: this.user.isAdmin } : null,
       status: 'pending'
     };
+    return { payload, optimistic };
+  }
+
+  // Sends it now, or on reconnecting.
+  dispatch(payload) {
+    this.outbox.set(payload.clientId, payload);
     this.trySend(payload);
-    return optimistic;
   }
 
   // Your reaction to a message (one emoji), or null to take it off. The

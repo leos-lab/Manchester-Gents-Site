@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { ChatClient } from '../lib/chatClient';
 import { listRefresher, withRead } from '../lib/chatList';
+import { photoSends } from '../lib/photoSends';
 import { applyMuted } from '../lib/mentions';
 import { useAuth } from './AuthContext';
 import { api, ApiError } from '../lib/api';
@@ -79,6 +80,7 @@ export function ChatProvider({ children }) {
         const noteSeen = me?.readReceiptsNoteSeen;
         setUser({ ...me, readReceipts: me?.readReceipts !== false, readReceiptsNoteSeen: typeof noteSeen === 'boolean' ? noteSeen : null });
         refreshRooms({ now: true });
+        photoSends.connected(c);
       }),
       // The client re-joins open chats itself when receipts come back on.
       c.on('me', ({ user: settings }) => setUser((u) => (u ? { ...u, ...settings } : u))),
@@ -91,7 +93,11 @@ export function ChatProvider({ children }) {
       }),
       c.on('message', () => refreshRooms()),
       // Your own, from here: the row shows it, and moves up.
-      c.on('sent', () => refreshRooms()),
+      c.on('sent', ({ clientId }) => {
+        photoSends.sent(clientId);
+        refreshRooms();
+      }),
+      c.on('send_failed', ({ clientId }) => photoSends.refused(clientId)),
       // A deleted message can be the one the Chats list shows (M6).
       c.on('deleted', () => refreshRooms()),
       // The chat server refused the chat token (expired, or the member's
@@ -125,6 +131,7 @@ export function ChatProvider({ children }) {
       appState.remove();
       received.remove();
       c.close();
+      photoSends.clear();
       clientRef.current = null;
       setClient(null);
       setRooms([]);

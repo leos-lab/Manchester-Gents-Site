@@ -11,6 +11,8 @@ import { LinkPreviewCard } from './chat/LinkPreviewCard';
 import { ReactionPill } from './chat/ReactionPill';
 import { ReplyQuote } from './chat/ReplyQuote';
 import { SwipeReply } from './chat/SwipeReply';
+import { UploadProgress } from './chat/UploadProgress';
+import { photoSends } from '../lib/photoSends';
 import { canReplyTo, quoteLabel } from '../lib/replies';
 import { cardLabel } from '../lib/linkRoutes';
 import { mentionParts, mentionsMember } from '../lib/mentions';
@@ -163,7 +165,7 @@ function MessageBubbleBase({
         styles.bubble,
         mine ? styles.bubbleMine : styles.bubbleTheirs,
         showTime && (mine ? styles.tailMine : styles.tailTheirs),
-        pending && styles.pending,
+        pending && !message.localUri && styles.pending, // a photo shows its progress
         nativeMenu && bubbleMax ? { maxWidth: bubbleMax } : null
       ]}
       accessibilityLabel={accessibleText(message, mine, forMe)}
@@ -176,11 +178,15 @@ function MessageBubbleBase({
       {!message.deleted && message.kind === 'LOCATION' && message.location ? <LocationBody location={message.location} mine={mine} /> : null}
       {!message.deleted && (message.imageUrl || message.localUri) ? (
         <Pressable
-          onPress={pressImage && !pending && !failed ? () => pressImage(message) : undefined}
+          onPress={failed ? onRetry : pressImage && !pending ? () => pressImage(message) : undefined}
+          // The picture has its own press, so the bubble's never hears one held here.
+          onLongPress={nativeMenu ? undefined : onLongPress}
+          delayLongPress={300}
           accessibilityRole="imagebutton"
-          accessibilityLabel="Photo. Opens full screen"
+          accessibilityLabel={failed ? 'Photo. Not sent' : pending ? 'Photo. Sending' : 'Photo. Opens full screen'}
         >
           <ChatImage message={message} />
+          {message.localUri ? <UploadProgress clientId={message.clientId} /> : null}
         </Pressable>
       ) : null}
       {message.deleted || message.body ? (
@@ -322,8 +328,10 @@ function previewText(message) {
 // Chat photos are private: loaded through the website, which checks the viewer
 // is in the chat. While sending, the local copy is shown.
 function ChatImage({ message }) {
-  const source = message.localUri
-    ? { uri: message.localUri }
+  // One sent from here keeps the copy on this phone, so it doesn't blink.
+  const local = message.localUri || photoSends.picture(message.clientId);
+  const source = local
+    ? { uri: local }
     : message.imageUrl?.startsWith('pinstripe:')
       ? privateImage(`/api/v1/chat/messages/${encodeURIComponent(message.id)}/image?v=medium`)
       : { uri: message.imageUrl };
