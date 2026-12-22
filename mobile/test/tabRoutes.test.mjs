@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TAB_ROUTES, tabHref } from '../src/lib/tabRoutes.js';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 test('paths a tab has open inside it', () => {
   assert.equal(tabHref('/member/12', 'home'), '/home/member/12');
@@ -45,6 +45,32 @@ test('links from outside open nights and galleries in What’s on (L15)', async 
   assert.equal(deepLinkPath('mcrgents.dev://dev-sign-in?token=t'), 'mcrgents.dev://dev-sign-in?token=t');
   assert.equal(deepLinkPath('mcrgents://chat/community'), 'mcrgents://chat/community');
   assert.equal(deepLinkPath('/events/gallery/abc'), '/events/gallery/abc');
+  assert.equal(deepLinkPath('mcrgents://gallery'), 'mcrgents://gallery');
+});
+
+test('a link that starts the app opens inside a tab, so there is a way back', async () => {
+  const { deepLinkPath } = await import('../src/lib/tabRoutes.js');
+  const cold = (path) => deepLinkPath(path, { initial: true });
+  assert.equal(cold('mcrgents://chat/community'), '/chats/chat/community');
+  assert.equal(cold('mcrgents.dev://chat/new?userId=3'), '/chats/chat/new?userId=3');
+  assert.equal(cold('/chat/abc'), '/chats/chat/abc');
+  assert.equal(cold('mcrgents://member/abc'), '/home/member/abc');
+  assert.equal(cold('mcrgents://members?filter=met'), '/home/members?filter=met');
+  assert.equal(cold('mcrgents://notifications/'), '/home/notifications/');
+  assert.equal(cold('mcrgents://gallery/abc'), '/events/gallery/abc');
+  // Open to anyone, for signing in, already in a tab, or not one of ours.
+  for (const path of ['mcrgents.dev://dev-sign-in?token=t', 'mcrgents://', 'mcrgents://forgot-password', 'mcrgents://info/privacy', '/chats/chat/abc', 'mcrgents://chat', 'mcrgents://members/abc', '/constructor', '/', '', null]) {
+    assert.equal(cold(path), path, String(path));
+  }
+  // With the app open it goes over the screen you're on.
+  assert.equal(deepLinkPath('mcrgents://chat/community', { initial: false }), 'mcrgents://chat/community');
+});
+
+test('each tab a link can start in keeps its first screen behind it', () => {
+  for (const tab of ['home', 'events', 'chats']) {
+    const source = readFileSync(new URL(`../app/(tabs)/${tab}/_layout.js`, import.meta.url), 'utf8');
+    assert.match(source, /unstable_settings = \{ anchor: 'index' \}/, tab);
+  }
 });
 
 test('an "open the app" link is one with nowhere in it', async () => {

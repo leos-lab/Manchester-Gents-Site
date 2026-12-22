@@ -1,6 +1,10 @@
 import { Stack } from 'expo-router';
 import { chatScreenOptions, stackScreenOptions } from '../../../src/navigation';
 
+// A link that starts the app on one of these screens has this tab's first
+// screen behind it, so there's always a way back (src/lib/tabRoutes.js).
+export const unstable_settings = { anchor: 'index' };
+
 export default function EventsStack() {
   return (
     <Stack screenOptions={stackScreenOptions}>

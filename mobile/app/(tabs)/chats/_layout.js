@@ -1,6 +1,10 @@
 import { Stack } from 'expo-router';
 import { chatScreenOptions, stackScreenOptions } from '../../../src/navigation';
 
+// A link that starts the app on one of these screens has this tab's first
+// screen behind it, so there's always a way back (src/lib/tabRoutes.js).
+export const unstable_settings = { anchor: 'index' };
+
 // Header buttons (New message, notifications) come from the screen's
 // native toolbar (see app/(tabs)/chats/index.js).
 export default function ChatsStack() {
