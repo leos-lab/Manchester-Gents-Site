@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { isNewMember } from '@/lib/whatsNew';
 import { notifyChat } from '@/lib/chatNotify';
 import { v1, ApiError } from '@/lib/apiV1';
 import { verifyPassword } from '@/lib/password';
@@ -40,6 +41,7 @@ async function loadMe(userId) {
         photoNoticeAgreedAt: true,
         avatarPromptDoneAt: true,
         whatsNewSeenAt: true,
+        ageConfirmedAt: true,
         emailNews: true,
         readReceipts: true,
         readReceiptsNoteSeenAt: true,
@@ -72,6 +74,8 @@ async function loadMe(userId) {
     avatarPromptDoneAt: user.avatarPromptDoneAt,
     // Null: the "what's new" story is still to come (GET /api/v1/me/whats-new).
     whatsNewSeenAt: user.whatsNewSeenAt,
+    // Joined on this site: that story is a welcome instead.
+    newMember: isNewMember(user),
     // Emails about nights and club news (PATCH { emailNews }).
     emailNews: user.emailNews,
     // Chat read receipts (PATCH { readReceipts }), and whether the one-time

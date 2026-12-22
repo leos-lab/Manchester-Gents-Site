@@ -91,7 +91,7 @@ model User {
   // none), so they aren't asked again.
   avatarPromptDoneAt      DateTime?
   // When they finished or skipped the "what's new" story, on the website or in
-  // the app. Set at sign-up: it's for members from the old site.
+  // the app. Null: still to come, once they've confirmed their email.
   whatsNewSeenAt          DateTime?
   announcementsMade       Announcement[]
   notifications           Notification[]
@@ -108,7 +108,8 @@ model User {
   // to see the signed-in site and use the app.
   betaApprovedAt          DateTime?
   betaRequests            BetaRequest[]
-  // Confirmed "I'm 18 or over" at sign-up (required from 2026-12).
+  // Confirmed "I'm 18 or over" at sign-up (required from 2026-12). Also how a
+  // new member is told from one from the old site (lib/whatsNew.js).
   ageConfirmedAt          DateTime?
   // Emails about nights and club news (announcements, reminders). Account
   // emails (password reset) are always sent.

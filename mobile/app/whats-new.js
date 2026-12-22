@@ -9,10 +9,10 @@ import { Alert } from '../src/lib/alert';
 import { api, privateImage, request, uploadToPinstripe } from '../src/lib/api';
 import { initial } from '../src/lib/format';
 import { pickImage } from '../src/lib/pickImage';
-import { storySlides, whatsNewStep } from '../src/lib/story';
+import { needsPhoto, storySlides, whatsNewStep } from '../src/lib/story';
 
 // Once per member, over the first screen after signing in (app/_layout.js):
-// the "what's new" story, or just the photo question if they've seen the story
+// the "what's new" story (a welcome, for someone who's just joined), or just the photo question if they've seen the story
 // on the website (src/lib/story.js).
 export default function WhatsNew() {
   const router = useRouter();
@@ -22,7 +22,7 @@ export default function WhatsNew() {
   const [step] = useState(() => whatsNewStep(user) || 'story');
   const [reference] = useState(() => privateImage(user?.referencePhotoUrl));
   const firstName = user?.preferredName || user?.firstName || null;
-  const [slides] = useState(() => storySlides({ step, firstName, needsPhoto: !user?.avatarUrl, reference: Boolean(reference) }));
+  const [slides] = useState(() => storySlides({ step, firstName, newMember: Boolean(user?.newMember), needsPhoto: needsPhoto(user), reference: Boolean(reference) }));
   const [mine, setMine] = useState({ firstName, initial: initial(user?.name), night: null, met: [], photos: [] });
   const [busy, setBusy] = useState(null); // 'reference' | 'upload' | 'none'
 

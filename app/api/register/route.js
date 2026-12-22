@@ -102,8 +102,8 @@ export async function POST(request) {
       // They chose a profile photo (or none) while signing up: the app
       // doesn't ask again.
       avatarPromptDoneAt: data.avatarChoice ? consentTimestamp : null,
-      // The "what's new" story is for members from the old site.
-      whatsNewSeenAt: consentTimestamp,
+      // Theirs is a welcome (lib/whatsNew.js isNewMember), also when claiming a placeholder.
+      whatsNewSeenAt: null,
       // On dev and UAT, joining from the test app itself counts as being in
       // the beta (they already have the app), so they're signed straight in.
       // Website sign-ups request access on /get-the-app.

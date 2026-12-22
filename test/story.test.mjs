@@ -136,3 +136,20 @@ test('the website and the app draw the same pictures', () => {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
   assert.equal(read('mobile/src/lib/storyScenes.js'), read('lib/storyScenes.js'));
 });
+
+test('someone who’s just joined: a welcome, with nothing about before, no photo asked twice and no ask for money', async () => {
+  const said = storySlides({ ...all, newMember: true }).flatMap((slide) => [slide.title, slide.text]).join(' ');
+  assert.match(said, /^Welcome, Alfie\. /);
+  assert.equal(storySlides({ ...all, newMember: true, firstName: null })[0].title, 'Welcome.');
+  assert.doesNotMatch(said, /again|changed|moved|used to|new home|profiles now/);
+
+  const props = async () => (await WhatsNew({ userId: 'me' })).props;
+  await db.user.update({ where: { id: 'me' }, data: { ageConfirmedAt: NOW, avatarPromptDoneAt: null } });
+  assert.deepEqual([(await props()).newMember, (await props()).needsPhoto, (await props()).support], [true, true, false]);
+  await db.user.update({ where: { id: 'me' }, data: { avatarPromptDoneAt: NOW } });
+  assert.equal((await props()).needsPhoto, false);
+  assert.equal((await (await GET(new Request('https://x/api/v1/me'))).json()).me.newMember, true);
+  // A member from the old site is still asked, whatever they said in the app before.
+  await db.user.update({ where: { id: 'me' }, data: { ageConfirmedAt: null } });
+  assert.deepEqual([(await props()).newMember, (await props()).needsPhoto, (await props()).support], [false, true, true]);
+});

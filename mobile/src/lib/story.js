@@ -11,6 +11,10 @@ export function whatsNewStep(me) {
   return !me.avatarUrl && !me.avatarPromptDoneAt ? 'photo' : null;
 }
 
+// Has the photo question still to be asked? People who've just joined answered
+// it while signing up.
+export const needsPhoto = (me) => !me?.avatarUrl && !(me?.newMember && me?.avatarPromptDoneAt);
+
 // After this they aren't the first any more.
 const EARLY_UNTIL = Date.parse('2027-02-01T00:00:00Z');
 
@@ -18,9 +22,10 @@ const EARLY_UNTIL = Date.parse('2027-02-01T00:00:00Z');
 //   scene   which picture (storyScenes.js)
 //   secs    how long it stays before moving on; 0 waits for an answer
 //   step         'story', or 'photo' for the photo question alone
+//   newMember    they joined on the new site, so nothing has changed for them
 //   needsPhoto   no public photo yet
 //   reference    we hold a reference photo to offer them
-export function storySlides({ step = 'story', firstName, needsPhoto, reference, now = new Date() }) {
+export function storySlides({ step = 'story', firstName, newMember = false, needsPhoto, reference, now = new Date() }) {
   const photo = {
     key: 'photo',
     scene: reference ? 'photo' : 'initial',
@@ -31,14 +36,16 @@ export function storySlides({ step = 'story', firstName, needsPhoto, reference, 
       : 'Members see it on your profile and next to your messages.'
   };
   if (step === 'photo') return [photo];
-  const early = now.getTime() < EARLY_UNTIL;
+  const early = !newMember && now.getTime() < EARLY_UNTIL;
   return [
     {
       key: 'hello',
       scene: 'hello',
       secs: 5,
-      title: `Good to see you again${firstName ? `, ${firstName}` : ''}.`,
-      text: 'Manchester Gents has a new home, and you’ve just walked in. Here’s what’s changed.'
+      title: newMember ? `Welcome${firstName ? `, ${firstName}` : ''}.` : `Good to see you again${firstName ? `, ${firstName}` : ''}.`,
+      text: newMember
+        ? 'It’s good to have you with us. Here’s how Manchester Gents works.'
+        : 'Manchester Gents has a new home, and you’ve just walked in. Here’s what’s changed.'
     },
     {
       key: 'night',
@@ -51,8 +58,10 @@ export function storySlides({ step = 'story', firstName, needsPhoto, reference, 
       key: 'chat',
       scene: 'chat',
       secs: 7,
-      title: 'Our chats have moved here.',
-      text: 'They used to be on Instagram. Now each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.'
+      title: newMember ? 'Say hello before you arrive.' : 'Our chats have moved here.',
+      text: newMember
+        ? 'Each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.'
+        : 'They used to be on Instagram. Now each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.'
     },
     {
       key: 'photos',
@@ -66,7 +75,9 @@ export function storySlides({ step = 'story', firstName, needsPhoto, reference, 
       scene: 'people',
       secs: 6.5,
       title: 'Remember who you’ve met.',
-      text: 'Members have profiles now, and yours shows you the people you’ve shared a night with.'
+      text: newMember
+        ? 'After your first night, your profile shows you the people you shared it with.'
+        : 'Members have profiles now, and yours shows you the people you’ve shared a night with.'
     },
     {
       key: 'app',

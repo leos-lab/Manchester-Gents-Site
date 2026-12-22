@@ -4,18 +4,21 @@ import { isOpenBeforeEmailCheck } from '@/lib/emailCheck';
 // no React (test/story.test.mjs). The app's are in mobile/src/lib/story.js.
 //   scene   which picture (lib/storyScenes.js)
 //   secs    how long it stays before moving on; 0 waits for an answer
+//   newMember    they joined on this site, so nothing has changed for them
 //   needsPhoto   no public photo yet, so the story asks for one
 //   reference    the reference photo we hold can be shown to them
 //   support      supporting is open, and they don't already
 //   stores       { ios, android } links once the app is out, else null
-export function storySlides({ firstName, needsPhoto, reference, support, stores }) {
+export function storySlides({ firstName, newMember = false, needsPhoto, reference, support, stores }) {
   const slides = [
     {
       key: 'hello',
       scene: 'hello',
       secs: 5,
-      title: `Good to see you again${firstName ? `, ${firstName}` : ''}.`,
-      text: 'Manchester Gents has a new home. Here’s what’s changed since you were last here.'
+      title: newMember ? `Welcome${firstName ? `, ${firstName}` : ''}.` : `Good to see you again${firstName ? `, ${firstName}` : ''}.`,
+      text: newMember
+        ? 'It’s good to have you with us. Here’s how Manchester Gents works.'
+        : 'Manchester Gents has a new home. Here’s what’s changed since you were last here.'
     },
     {
       key: 'night',
@@ -28,8 +31,10 @@ export function storySlides({ firstName, needsPhoto, reference, support, stores 
       key: 'chat',
       scene: 'chat',
       secs: 7,
-      title: 'Our chats have moved here.',
-      text: 'They used to be on Instagram. Now each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.'
+      title: newMember ? 'Say hello before you arrive.' : 'Our chats have moved here.',
+      text: newMember
+        ? 'Each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.'
+        : 'They used to be on Instagram. Now each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.'
     },
     {
       key: 'photos',
@@ -43,7 +48,9 @@ export function storySlides({ firstName, needsPhoto, reference, support, stores 
       scene: 'people',
       secs: 6.5,
       title: 'Remember who you’ve met.',
-      text: 'Members have profiles now, and yours shows you the people you’ve shared a night with.'
+      text: newMember
+        ? 'After your first night, your profile shows you the people you shared it with.'
+        : 'Members have profiles now, and yours shows you the people you’ve shared a night with.'
     },
     {
       key: 'app',

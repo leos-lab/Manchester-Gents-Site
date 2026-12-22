@@ -1,7 +1,7 @@
 // The "what's new" story (src/lib/story.js): who sees it, and its slides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { storySlides, whatsNewStep } from '../src/lib/story.js';
+import { needsPhoto, storySlides, whatsNewStep } from '../src/lib/story.js';
 import { SCENES } from '../src/lib/storyScenes.js';
 
 const SEEN = '2027-01-01T10:00:00Z';
@@ -43,6 +43,19 @@ test('the words: their name, first on the app until February, their own photo', 
 });
 
 test('Apple’s rules: never a word about supporting the club, or paying', () => {
-  const words = [all, { ...all, reference: false }, { ...all, now: new Date('2027-03-01') }].flatMap((o) => storySlides(o).flatMap((s) => [s.title, s.text])).join(' ');
+  const words = [all, { ...all, reference: false }, { ...all, now: new Date('2027-03-01') }, { ...all, newMember: true }].flatMap((o) => storySlides(o).flatMap((s) => [s.title, s.text])).join(' ');
   assert.doesNotMatch(words, /support|chip in|£|donat|\bpay/i);
+});
+
+test('someone who’s just joined: a welcome, with nothing about before', () => {
+  const said = storySlides({ ...all, newMember: true }).flatMap((slide) => [slide.title, slide.text]).join(' ');
+  assert.match(said, /^Welcome, Alfie\. /);
+  assert.doesNotMatch(said, /again|changed|moved|used to|new home|profiles now|one of the first|early/);
+});
+
+test('the photo question: not twice for someone who answered it while joining', () => {
+  assert.equal(needsPhoto({ newMember: true, avatarPromptDoneAt: SEEN, avatarUrl: null }), false);
+  assert.equal(needsPhoto({ newMember: true, avatarPromptDoneAt: null, avatarUrl: null }), true);
+  assert.equal(needsPhoto({ newMember: false, avatarPromptDoneAt: SEEN, avatarUrl: null }), true);
+  assert.equal(needsPhoto({ avatarPromptDoneAt: null, avatarUrl: 'x' }), false);
 });
