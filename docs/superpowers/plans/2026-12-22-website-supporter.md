@@ -293,6 +293,37 @@ stripe.checkout.sessions.create({
 
 ---
 
+### Task 12: Cancelling on our own page (runs after Task 5)
+
+Added 2026-12-22: Leo approved cancelling, and changing your mind, on the support page. This is the server side. Its look is in Task 7, once Leo has approved `documentation/mockups/support-cancel.html`.
+
+**Files:** Modify `lib/support/service.js`, `app/api/support/route.js`, `app/api/support/webhook/route.js`, `lib/support/api.js` (one comment), `test/helpers/site.mjs`. Test: `test/supportService.test.mjs`, `test/supportApi.test.mjs`.
+
+**Interfaces — Produces:**
+- `cancelSupport(userId): Promise<supportView | null>` (null when it ended at once)
+- `resumeSupport(userId): Promise<supportView>`
+- `PATCH /api/support` takes exactly one of `amountPence`, `shown` or `ending`. `{ ending: true }` cancels, `{ ending: false }` undoes it. Reply: `{ support: supportView | null }`
+
+- [ ] **Step 1: Write the failing tests**
+  - `cancelling: ends with the period they've paid for` (`subscriptions.update(id, { cancel_at_period_end: true })`, row and view from the reply, state 'ending')
+  - `cancelling with a failed payment: ends at once, so Stripe stops trying the card` (`past_due` → `subscriptions.cancel(id, { invoice_now: false, prorate: false })`, view null)
+  - `cancelling covers every live subscription, if there are two`
+  - `cancelling twice: nothing more is sent, same answer`
+  - `changing their mind clears whichever way Stripe recorded it`: `cancel_at_period_end: true` → send only `{ cancel_at_period_end: false }`, even though Stripe fills in `cancel_at` as well; only `cancel_at` set → send only `{ cancel_at: '' }`
+  - `changing their mind when it isn't ending: nothing sent; when it's already over: 409 'not_supporter'`
+  - `Stripe down: 503, row unchanged` for both
+  - `an unconfirmed email can still cancel and change their mind; the app can't`
+  - `a placeholder can't start paying` (403, no Stripe call), but can still cancel
+  - `two messages at once: the row ends up as Stripe says now` (the first listing is older than the second, and its write lands last)
+  - `a message for a member deleted while it's being handled: fails, so Stripe sends it again`
+  - `a bad signature leaves one line in the log, with nothing from the message in it`
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement.** Decide from what Stripe says now, never from our row or the browser. For two messages at once: after writing the row, list again and write again if the answer changed, at most three times.
+- [ ] **Step 4: Run** the tests, then `npm run test:unit`. Expected: PASS.
+- [ ] **Step 5: Commit** `Supporters: cancelling and changing your mind on our page`
+
+---
+
 ### Task 6: The badge
 
 **Files:** Create `components/support/SupporterBadge.js`, `SupporterBadge.module.css`. Modify `app/members/page.js`, `app/members/[id]/page.js`, `app/members/members.module.css`. Test: `test/supportBadge.test.mjs`.
@@ -336,7 +367,7 @@ stripe.checkout.sessions.create({
   - The page passes `<SupportOffer>` nothing about other members. The wall uses `<Avatar shape="portrait">`, each linking to `/members/<id>`.
   - **The window.** A `<dialog>` with our heading, close button, loading and "didn't load" states; Stripe's form goes in the cream part, which the mock-up only sketches. Load `https://js.stripe.com/endive/stripe.js` when the window first opens, never before (it sets cookies), and never bundle it. Then `stripe.createEmbeddedCheckoutPage({ fetchClientSecret, onComplete })`, `mount()`, and `destroy()` before closing or trying again. `onComplete` goes to `/support-the-club?thanks=1`, the same way back as from a bank's page. A 409 `already_supporter` reloads the page. If the script, our call or the form takes over 20 seconds or fails, show "didn't load". Each opening asks for a new Checkout with the chosen amount.
   - **Security headers.** When `STRIPE_PUBLISHABLE_KEY` is set, on every page (someone may arrive by a link inside the site, which keeps the first page's rules): `script-src` and `frame-src` gain `https://js.stripe.com https://*.js.stripe.com`, `frame-src` also `https://hooks.stripe.com https://checkout.stripe.com`, `connect-src` `https://api.stripe.com https://checkout.stripe.com`, `img-src` `https://*.stripe.com`. `payment=()` becomes `payment=(self "https://js.stripe.com" "https://checkout.stripe.com")` everywhere, `public/_headers` included.
-  - "Manage or cancel", "Change your mind" and "Update your card" open Stripe's page with `window.location.assign(url)`: disabled and "Opening Stripe…" while waiting, and enabled again if they come back with the Back button (`pageshow`).
+  - Cancelling and "Change your mind" happen on this page (Task 12), looking as in `support-cancel.html`. "Card and payments" and "Update your card" open Stripe's page with `window.location.assign(url)`: disabled and "Opening Stripe…" while waiting, and enabled again if they come back with the Back button (`pageshow`).
   - The crown drops only with `?thanks=1` and a live subscription; then `history.replaceState` removes the query, so a refresh doesn't replay it. Reduced motion: no movement.
   - Dates are London time. `metadata.title`: `Support the club | Manchester Gents`. Don't add it to the sitemap or footer.
   - `OPEN_PATH` gains `support-the-club`; the page does its own check, as above.

@@ -101,7 +101,8 @@ Show that I'm a supporter                             [ on ]
 ```
 
 - **"Change amount"** opens the same choice on our page. The new amount starts with the next payment, with nothing extra charged or refunded now *(call)*.
-- "Manage or cancel" opens Stripe's own page: cancel, change card, see receipts.
+- **Cancelling** happens on this page (approved by Leo 2026-12-22; its look is waiting for his yes). One short step says when it ends and that they won't be charged again. No reasons asked, no persuading. Until it ends, "Change your mind" undoes it in one click. If their last payment failed, cancelling ends it at once, because Stripe would otherwise keep trying the card.
+- "Card and payments" opens Stripe's own page: change card, see receipts. Cancelling there still works too.
 - **Cancelling** stops the next payment; the badge stays until the end of the month already paid for. The page then says "Your support ends on 14 February", with a way to carry on.
 - **A failed payment:** the badge stays while Stripe retries. The page says "Your last payment didn't go through" with a link to update the card. If every retry fails, the subscription ends and so does the badge.
 - **Coming back later** works. "Since" is the start of the current run *(call)*.
