@@ -558,23 +558,37 @@ export default function ChatApp({ me, initialOpen }) {
     };
   }, [refreshRooms]);
 
+  // The chat on screen, and chats being opened. The one on screen is left only
+  // once another has taken its place, so a chat that can't be opened leaves
+  // the last one as it was, still live.
+  const shownRoom = useRef(null);
+  const opening = useRef({ turn: 0, waiting: 0 });
+  const leaveOthers = useCallback(() => {
+    const client = clientRef.current;
+    if (!client || opening.current.waiting) return;
+    for (const roomId of [...client.joined]) if (roomId !== shownRoom.current) client.leave(roomId);
+  }, []);
   const openRoom = useCallback(
     async (target) => {
       const client = clientRef.current;
       if (!client) return;
+      const turn = ++opening.current.turn;
+      opening.current.waiting += 1;
       const fromList = !openRef.current;
-      if (openRef.current) client.leave(openRef.current.roomId);
-      // Another chat: earlier pages and jumps are for the old one.
-      roomEpoch.current += 1;
-      olderRequest.current = null;
-      newerRequest.current = null;
-      finding.current = null;
-      toNewest.current = false;
-      setShowFinding(false);
       setPanel(null);
       setError(null);
       try {
         const reply = await client.join(target);
+        // Another chat was picked meanwhile, or this one closed.
+        if (turn !== opening.current.turn) return;
+        // Another chat: earlier pages and jumps are for the old one.
+        roomEpoch.current += 1;
+        olderRequest.current = null;
+        newerRequest.current = null;
+        finding.current = null;
+        toNewest.current = false;
+        setShowFinding(false);
+        shownRoom.current = reply.roomId;
         setOpen(reply);
         updateWindow((w) => openLatest({ ...EMPTY_WINDOW, opened: w.opened }, reply));
         setReadStates(reply.readStates || []);
@@ -588,19 +602,23 @@ export default function ChatApp({ me, initialOpen }) {
           else window.history.replaceState(window.history.state, '', url);
         }
       } catch (e) {
-        setError(friendlyError(e));
+        if (turn === opening.current.turn) setError(friendlyError(e));
+      } finally {
+        opening.current.waiting -= 1;
+        leaveOthers();
       }
     },
-    [markRead, setPanel, updateWindow]
+    [leaveOthers, markRead, setPanel, updateWindow]
   );
 
   // Back to the list: out of the chat's room on the server too, or it would
   // count this member as looking at it (and hold back their pushes).
   const leaveRoom = useCallback(() => {
-    const roomId = openRef.current?.roomId;
-    if (roomId) clientRef.current?.leave(roomId);
+    opening.current.turn += 1;
+    shownRoom.current = null;
+    leaveOthers();
     setOpen(null);
-  }, []);
+  }, [leaveOthers]);
   const closeRoom = useCallback(() => {
     leaveRoom();
     if (window.history.state?.[FROM_LIST]) window.history.back();
@@ -744,23 +762,15 @@ export default function ChatApp({ me, initialOpen }) {
     };
   }, [panel, setPanel, changeMode]);
 
-  // Open the room from the URL once connected. With none, on a screen wide
-  // enough for both panes, open the latest active chat (as the app does), so
-  // the right-hand pane is never empty. Phones start on the list.
+  // Open the room from the URL once connected. With none, no chat opens by
+  // itself, however wide the screen (as in the app): an open chat counts as
+  // read, and tells the others so.
   const openedInitial = useRef(false);
   useEffect(() => {
     if (status !== 'ready' || openedInitial.current) return;
-    if (initialOpen) {
-      openedInitial.current = true;
-      openRoom(initialOpen);
-      return;
-    }
-    if (!rooms.length) return;
     openedInitial.current = true;
-    const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 761px)').matches;
-    const latest = rooms.find((r) => !r.closed);
-    if (wide && latest) openRoom({ roomId: latest.id });
-  }, [status, initialOpen, openRoom, rooms]);
+    if (initialOpen) openRoom(initialOpen);
+  }, [status, initialOpen, openRoom]);
 
   // Live events for the open room.
   useEffect(() => {
@@ -870,6 +880,7 @@ export default function ChatApp({ me, initialOpen }) {
       }),
       client.on('removed', ({ roomId: r }) => {
         if (r !== roomId) return;
+        shownRoom.current = null;
         setOpen(null);
         updateWindow((w) => ({ ...EMPTY_WINDOW, opened: w.opened + 1 }));
         setError('You’ve left this chat because you gave your place at the night back.');
@@ -1746,7 +1757,7 @@ export default function ChatApp({ me, initialOpen }) {
             ? `About ${open.regarding.title}`
             : 'Group chat'
           : 'Only the two of you see these messages';
-  // Deleted messages just disappear.
+  // Deleted messages stay, saying so.
   const shown = messages;
   const editing = mode?.kind === 'edit';
   // Message info, while it's open.

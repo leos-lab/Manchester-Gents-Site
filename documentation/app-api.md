@@ -175,6 +175,7 @@ covers any that follow; people who've blocked the sender aren't told. Clients pu
 together too (`mobile/src/lib/chatList.js`, copied to `lib/chatList.js`).
 `rooms[].lastSender` is who sent the message the row shows, `{id, name}` or null; the row
 never shows one from someone you've blocked.
+For the community chat each connection hears at its own moment within 5 seconds.
 
 Rules: event chats are open to confirmed attendees and admins. Any member can DM
 any member. DMs are private to the two people (admins can't read them). A block

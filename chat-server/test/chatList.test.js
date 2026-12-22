@@ -54,11 +54,62 @@ test('the community chat: everyone hears, but seldom', async () => {
   const { alex, sam, olly, say, passTime } = ctx;
   await say(alex, { type: 'join', roomId: 'community' });
   for (let i = 0; i < 4; i += 1) await send(ctx, alex, 'community', `${i}`);
+  // Within a few seconds of each other, so they don't all reload at once.
+  await passTime(5000);
   assert.deepEqual([news(sam), news(olly), news(alex)], [1, 1, 0]);
-  await passTime(9000);
+  await passTime(4000);
   assert.equal(news(olly), 1);
   await passTime(1000);
+  await passTime(5000);
   assert.equal(news(olly), 2);
+});
+
+test('the community chat: not everyone in the same moment, nor someone who has gone', async () => {
+  const ctx = await dm();
+  const { hub, alex, sam, olly, say } = ctx;
+  const waits = [];
+  hub.setTimer = (fn, ms) => waits.push({ fn, ms });
+  await say(alex, { type: 'join', roomId: 'community' });
+  await send(ctx, alex, 'community');
+  const spread = waits.filter((w) => w.ms <= 5000);
+  assert.equal(spread.length, 3, 'one for each connection without it open');
+  assert.ok(new Set(spread.map((w) => w.ms)).size > 1);
+  hub.detach(olly);
+  spread.forEach((w) => w.fn());
+  assert.deepEqual([news(sam), news(olly)], [1, 0]);
+});
+
+test('a new name or picture: only the people in the group hear, with it open or not', async () => {
+  const ctx = await dm();
+  const { hub, alex, sam, olly, say, passTime } = ctx;
+  await say(alex, { type: 'create_group', title: 'Whisky', userIds: ['sam'] });
+  const roomId = alex.last('ok')?.roomId ?? (await sql(`SELECT "id" FROM "ChatRoom" WHERE "title" = 'Whisky'`));
+  await say(alex, { type: 'join', roomId });
+  await passTime(2000);
+  await passTime(2000);
+  hush(alex, sam, olly);
+  await say(alex, { type: 'rename_group', roomId, title: 'Gin' });
+  await passTime(2000);
+  assert.ok(news(alex) >= 1 && news(sam) >= 1);
+  assert.equal(news(olly), 0);
+  await passTime(2000);
+  hush(alex, sam, olly);
+  await hub.onRoomChanged({ roomId, photoUrl: 'https://example.com/a.jpg' });
+  await passTime(2000);
+  assert.deepEqual([news(alex), news(sam), news(olly)], [1, 1, 0]);
+  await hub.onRoomChanged({ roomId: 'gone', photoUrl: null });
+});
+
+test('an announcement from the website: the lists that show the chat, even where its sender is blocked', async () => {
+  const ctx = await dm();
+  const { hub, sam, olly, say, passTime } = ctx;
+  await say(sam, { type: 'join', roomId: 'community' });
+  await say(olly, { type: 'block', userId: 'admin' });
+  hush(sam, olly);
+  await sql(`INSERT INTO "ChatMessage" ("id","roomId","userId","kind","body") VALUES ('ann2','community','admin','ANNOUNCEMENT','Doors at 7')`);
+  await hub.onMessageCreated({ roomId: 'community', messageId: 'ann2' });
+  await passTime(5000);
+  assert.deepEqual([news(sam), news(olly)], [1, 1]);
 });
 
 test('someone who has blocked the sender hears nothing, and their list keeps to what they can see', async () => {
@@ -71,6 +122,7 @@ test('someone who has blocked the sender hears nothing, and their list keeps to 
   await say(olly, { type: 'block', userId: 'alex' });
   hush(olly);
   await send(ctx, alex, 'community', 'Anyone about?');
+  await passTime(5000);
   assert.equal(news(olly), 0);
   assert.deepEqual(await lastLine(ctx, olly, 'community'), ['Sam', 'Evening all']);
   assert.deepEqual(await lastLine(ctx, sam, 'community'), ['Alex', 'Anyone about?']);
@@ -103,6 +155,7 @@ test('a mention is told once, not twice', async () => {
   const { alex, sam, olly, say } = ctx;
   await say(alex, { type: 'join', roomId: 'community' });
   await say(alex, { type: 'send', roomId: 'community', clientId: 'm1', body: '@Sam hello', mentions: [{ userId: 'sam', offset: 0, length: 4 }] });
+  await ctx.passTime(5000);
   assert.deepEqual([news(sam), news(olly)], [1, 1]);
 });
 

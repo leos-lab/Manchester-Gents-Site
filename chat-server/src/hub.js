@@ -25,6 +25,9 @@ const PREVIEW_QUEUE_MAX = 200;
 // Everyone online hears about the community chat, so that's less often.
 const LIST_NEWS_MS = 2000;
 const COMMUNITY_LIST_NEWS_MS = 10_000;
+// The community chat is in everyone's list: they hear within this long of each
+// other, so they don't all fetch their lists at once.
+const COMMUNITY_SPREAD_MS = 5000;
 // What this server can do that older ones can't, told to clients in `ready`
 // so they only offer what will work. search: `search`, and `history` with
 // `around` and `after`.
@@ -359,14 +362,16 @@ export class ChatHub {
     await this.store.renameGroup(req.roomId, title);
     await this.systemMessage(req.roomId, conn.state.user, `${displayName(conn.state.user)} renamed the group to ${title}`);
     this.broadcast(req.roomId, { type: 'room_updated', roomId: req.roomId, title });
-    this.conns.forEach((c) => c.state.user && c.send({ type: 'rooms_changed' }));
+    // Its name is in the list, so members with it open hear too.
+    await this.listsChanged({ id: req.roomId, kind: 'GROUP' });
     this.reply(conn, req, { type: 'ok' });
   }
 
   // From the website: a chat's picture changed.
-  onRoomChanged({ roomId, photoUrl }) {
+  async onRoomChanged({ roomId, photoUrl }) {
     this.broadcast(roomId, { type: 'room_updated', roomId, photoUrl: photoUrl ?? null });
-    this.conns.forEach((c) => c.state.user && c.send({ type: 'rooms_changed' }));
+    const room = await this.store.roomById(roomId);
+    if (room) await this.listsChanged(room);
   }
 
   // A line in the chat about what happened (created, added, left).
@@ -590,7 +595,10 @@ export class ChatHub {
         const news = changes.some(
           ({ senderId, exceptIn, told }) => !told.has(id) && !(senderId && c.state.blocked.has(senderId)) && !(exceptIn && c.state.rooms.has(room.id))
         );
-        if (news) c.send({ type: 'rooms_changed' });
+        if (!news) continue;
+        const tell = () => this.conns.has(c) && c.send({ type: 'rooms_changed' });
+        if (room.kind === 'COMMUNITY') this.setTimer(tell, Math.random() * COMMUNITY_SPREAD_MS);
+        else tell();
       }
     } catch (error) {
       this.log.error('telling chat lists failed', error?.message || error);
@@ -1058,12 +1066,14 @@ export class ChatHub {
   }
 
   // From the website: a message it posted (an admin announcement) goes out
-  // live, and everyone's chat list updates.
+  // live, and the lists that show the chat update. That includes people who've
+  // blocked whoever posted it: an announcement is the club's.
   async onMessageCreated({ roomId, messageId }) {
     const message = await this.store.messageWithSender(messageId);
     if (!message || message.roomId !== roomId) return;
     await this.broadcastMessage(roomId, message);
-    this.conns.forEach((c) => c.state.user && c.send({ type: 'rooms_changed' }));
+    const room = await this.store.roomById(roomId);
+    if (room) await this.listsChanged(room);
   }
 
   // From the website (admin moderation): a message was removed.
