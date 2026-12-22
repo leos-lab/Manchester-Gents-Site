@@ -5,6 +5,7 @@ import { forgetMemberPreviews } from '@/lib/linkPreview';
 import { requireAuth } from '@/lib/auth';
 import { friendlyError } from '@/lib/friendlyError';
 import { findMemberByEmail } from '@/lib/memberEmail';
+import { endSupport, updateSupporterEmail } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -25,6 +26,20 @@ const updateSchema = z.object({
 });
 
 const EMAIL_TAKEN = 'Another member already uses that email.';
+const GONE = 'That member no longer exists.';
+
+// Nobody may go on paying once they're no longer a member. False if that can't
+// be confirmed: then nothing may be changed.
+async function paymentsEnded(userId) {
+  try {
+    await endSupport(userId);
+    return true;
+  } catch (error) {
+    // Not the message: Stripe's can quote an email address or part of a key.
+    console.error(`Couldn’t end payments of member ${userId}: ${error?.code || error?.type || error?.name}`);
+    return false;
+  }
+}
 
 export async function PATCH(request, props) {
   const params = await props.params;
@@ -42,6 +57,15 @@ export async function PATCH(request, props) {
       const other = await findMemberByEmail(data.email);
       if (other && other.id !== userId) return Response.json({ error: EMAIL_TAKEN }, { status: 409 });
     }
+
+    const current = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, isPlaceholder: true } });
+    if (!current) return Response.json({ error: GONE }, { status: 404 });
+    if (data.isPlaceholder && !current.isPlaceholder && !(await paymentsEnded(userId))) {
+      return Response.json({ error: 'Couldn’t save this member just now. Please try again.' }, { status: 503 });
+    }
+
+    // Worked out before anything is saved.
+    const newEmail = Boolean(data.email) && data.email !== current.email.toLowerCase();
 
     const updatePayload = {};
     if ('firstName' in data) updatePayload.firstName = data.firstName;
@@ -76,6 +100,7 @@ export async function PATCH(request, props) {
         isPlaceholder: true
       }
     });
+    if (newEmail) await updateSupporterEmail(userId);
     // Made a placeholder: their page has no card any more (ownPagePreview
     // skips placeholders), so drop the stored ones now.
     if (updated.isPlaceholder) {
@@ -91,7 +116,7 @@ export async function PATCH(request, props) {
       return Response.json({ error: EMAIL_TAKEN }, { status: 409 });
     }
     if (error?.code === 'P2025') {
-      return Response.json({ error: 'That member no longer exists.' }, { status: 404 });
+      return Response.json({ error: GONE }, { status: 404 });
     }
     console.error('Admin update member error:', error);
     return Response.json({ error: 'Unable to update member.' }, { status: 500 });
@@ -110,6 +135,9 @@ export async function DELETE(request, props) {
     return Response.json({ error: 'You can’t remove yourself. Ask another admin.' }, { status: 409 });
   }
   try {
+    if (!(await paymentsEnded(userId))) {
+      return Response.json({ error: 'Couldn’t remove this member just now. Please try again.' }, { status: 503 });
+    }
     await prisma.user.delete({ where: { id: userId } });
     // Link cards for their page in chats go now.
     await forgetMemberPreviews(userId).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));

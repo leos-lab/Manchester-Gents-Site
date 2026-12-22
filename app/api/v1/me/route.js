@@ -13,6 +13,7 @@ import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
 import { isLinkSent } from '@/lib/emailVerification';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
+import { endSupport } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -201,8 +202,8 @@ export const PATCH = v1(async ({ request, user }) => {
 
 // In-app account deletion (required by the App Store). Signups, chat
 // memberships, push tokens and blocks cascade; chat messages stay but show
-// no author. Their photos (avatar + private reference photo) are removed
-// from Pinstripe first.
+// no author. Any payments to the club end first, then their photos (avatar +
+// private reference photo) are removed from Pinstripe.
 export const DELETE = v1(async ({ request, user }) => {
   const { password } = (await request.json().catch(() => ({}))) || {};
   const account = await prisma.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
@@ -212,6 +213,16 @@ export const DELETE = v1(async ({ request, user }) => {
   // The club always keeps at least one admin.
   if (user.role === 'ADMIN' && (await prisma.user.count({ where: { role: 'ADMIN' } })) <= 1) {
     throw new ApiError('You’re the only admin. Make someone else an admin before you delete your account.', 409);
+  }
+  // Nobody may go on paying after they've left: if that can't be confirmed,
+  // nothing is deleted.
+  try {
+    await endSupport(user.id);
+  } catch (error) {
+    // Not the message: Stripe's can quote an email address or part of a key.
+    console.error(`Couldn’t end payments before member ${user.id} deleted their account: ${error?.code || error?.type || error?.name}`);
+    // Not thrown: v1 replaces the words of a 503.
+    return Response.json({ error: 'Couldn’t delete your account just now. Please try again.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
   await deleteAllMemberPhotos(user.id).catch((error) => {
     console.error('Deleting member photos failed', error);
