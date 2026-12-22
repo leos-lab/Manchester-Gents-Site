@@ -600,20 +600,79 @@ test('our member, still here, with no row: this customer becomes theirs', async 
   assert.deepEqual(saved(), row(LIVE));
 });
 
-test('our member, still here, with another customer on their row and nothing live there: this one replaces it', async () => {
+// The row has cus_old; the message is about cus_cal.
+const OLD = { stripeCustomerId: 'cus_old', subscriptionId: 'sub_old' };
+const oldPage = () => stripe.checkout.sessions.rows.push({ id: 'cs_old', customer: 'cus_old', status: 'open' });
+const oldPagesListed = ['checkout.sessions.list', { customer: 'cus_old', status: 'open', limit: 100 }];
+const SWITCHED = [LIST_SUBS, listOf('cus_old'), oldPagesListed, listOf('cus_old'), LIST_SUBS];
+
+test('our member, still here, with another customer on their row and nothing live there: the live one replaces it', async () => {
   for (const before of ['nothing', 'ended', 'deleted']) {
     reset();
     await joined();
     // Our copy can be behind, so Stripe decides whether anything is live.
-    await member({ ...LIVE, stripeCustomerId: 'cus_old', subscriptionId: 'sub_old', shown: false });
+    await member({ ...LIVE, ...OLD, shown: false });
     if (before === 'ended') atStripe(sub({ id: 'sub_old', customer: 'cus_old', status: 'canceled' }));
     if (before === 'deleted') stripe.deleted.add('cus_old');
     atStripe(sub());
     assert.equal(await handleEvent(subMessage()), 'synced', before);
-    assert.deepEqual(stripe.calls, [listOf('cus_old'), LIST_SUBS], before);
+    assert.deepEqual(stripe.calls, SWITCHED, before);
     assert.deepEqual(saved(), row({ ...LIVE, shown: false }), before);
   }
 });
+
+test('a late message about an old customer with nothing live: the row and its open page are left alone', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  for (const old of ['ended', 'deleted']) {
+    reset();
+    await joined();
+    const before = { stripeCustomerId: 'cus_new', checkoutAt: new Date() };
+    await member(before);
+    stripe.checkout.sessions.rows.push({ id: 'cs_new', customer: 'cus_new', status: 'open' });
+    if (old === 'ended') atStripe(sub({ status: 'canceled' }));
+    else stripe.deleted.add('cus_cal');
+    // The message is from when it was still live.
+    assert.equal(await handleEvent(subMessage()), 'ignored', old);
+    assert.deepEqual(stripe.calls, [LIST_SUBS], old);
+    assert.deepEqual(saved(), row(before), old);
+    assert.equal(stripe.checkout.sessions.rows[0].status, 'open', old);
+  }
+  assert.equal(errors.mock.callCount(), 0);
+});
+
+test('switching customer: the old one’s open page is closed first', async () => {
+  await joined();
+  await member({ ...OLD, status: 'canceled' });
+  oldPage();
+  atStripe(sub());
+  let during;
+  stripe.failOn['checkout.sessions.expire'] = () => {
+    during = saved().stripeCustomerId;
+  };
+  assert.equal(await handleEvent(subMessage()), 'synced');
+  assert.deepEqual(stripe.calls, [LIST_SUBS, listOf('cus_old'), oldPagesListed, ['checkout.sessions.expire', 'cs_old'], listOf('cus_old'), LIST_SUBS]);
+  assert.equal(during, 'cus_old');
+  assert.equal(stripe.checkout.sessions.rows[0].status, 'expired');
+  assert.deepEqual(saved(), row(LIVE));
+});
+
+test('switching customer: a page that couldn’t be closed stops it, and the row stays', async () => {
+  await joined();
+  const before = { ...OLD, status: 'canceled' };
+  await member(before);
+  oldPage();
+  atStripe(sub());
+  stripe.failOn['checkout.sessions.expire'] = DOWN;
+  await assert.rejects(handleEvent(subMessage()), (error) => error === DOWN);
+  assert.deepEqual(saved(), row(before));
+});
+
+// Every id Leo needs to sort it out by hand.
+const bothLogged = (errors) => {
+  assert.equal(errors.mock.callCount(), 1);
+  const line = errors.mock.calls[0].arguments.join(' ');
+  for (const id of ['cal', 'cus_old', 'sub_old', 'cus_cal', 'sub_1']) assert.ok(line.includes(id), `${id} in: ${line}`);
+};
 
 test('our member, still here, with another customer that’s live too: both left alone, and logged', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
@@ -622,16 +681,33 @@ test('our member, still here, with another customer that’s live too: both left
     await joined();
     errors.mock.resetCalls();
     // Our copy says it ended; Stripe says it hasn't.
-    const before = { stripeCustomerId: 'cus_old', subscriptionId: 'sub_old', status: 'canceled' };
+    const before = { ...OLD, status: 'canceled' };
     await member(before);
+    oldPage();
     atStripe(sub({ id: 'sub_old', customer: 'cus_old', status }), sub());
     assert.equal(await handleEvent(subMessage()), 'ignored');
-    assert.deepEqual(stripe.calls, [listOf('cus_old')], 'nothing cancelled');
+    assert.deepEqual(stripe.calls, [LIST_SUBS, listOf('cus_old')], 'nothing cancelled or closed');
     assert.deepEqual(saved(), row(before));
-    assert.equal(errors.mock.callCount(), 1);
-    const line = errors.mock.calls[0].arguments.join(' ');
-    for (const id of ['cal', 'cus_old', 'sub_old', 'cus_cal', 'sub_1']) assert.ok(line.includes(id), `${id} in: ${line}`);
+    bothLogged(errors);
   }
+});
+
+test('switching customer while they pay on the old one’s page: both are live, so both are left and logged', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  await joined();
+  const before = { ...OLD, status: 'canceled' };
+  await member(before);
+  oldPage();
+  atStripe(sub());
+  stripe.failOn['checkout.sessions.expire'] = () => {
+    stripe.checkout.sessions.rows[0].status = 'complete';
+    atStripe(sub({ id: 'sub_old', customer: 'cus_old' }));
+    return NOT_OPEN;
+  };
+  assert.equal(await handleEvent(subMessage()), 'ignored');
+  assert.deepEqual(argsOf('subscriptions.cancel'), []);
+  assert.deepEqual(saved(), row(before));
+  bothLogged(errors);
 });
 
 test('a message when Stripe or the database is down: throws, so Stripe sends it again', async (t) => {
