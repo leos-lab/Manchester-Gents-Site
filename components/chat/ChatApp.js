@@ -568,6 +568,19 @@ export default function ChatApp({ me, initialOpen }) {
     if (!client || opening.current.waiting) return;
     for (const roomId of [...client.joined]) if (roomId !== shownRoom.current) client.leave(roomId);
   }, []);
+  // Staying in the chat on screen after all: one still being opened doesn't
+  // take its place.
+  const stay = useCallback(() => {
+    opening.current.turn += 1;
+  }, []);
+  // The address says which chat is on screen: after Back or Forward to one
+  // that can't be opened, it's put right.
+  const fixAddress = useCallback(() => {
+    if (window.location.pathname !== '/chat') return;
+    const roomId = shownRoom.current;
+    const search = roomId ? `?room=${encodeURIComponent(roomId)}` : '';
+    if (window.location.search !== search) window.history.replaceState(roomId ? window.history.state : null, '', `/chat${search}`);
+  }, []);
   const openRoom = useCallback(
     async (target) => {
       const client = clientRef.current;
@@ -602,23 +615,26 @@ export default function ChatApp({ me, initialOpen }) {
           else window.history.replaceState(window.history.state, '', url);
         }
       } catch (e) {
-        if (turn === opening.current.turn) setError(friendlyError(e));
+        if (turn === opening.current.turn) {
+          setError(friendlyError(e));
+          fixAddress();
+        }
       } finally {
         opening.current.waiting -= 1;
         leaveOthers();
       }
     },
-    [leaveOthers, markRead, setPanel, updateWindow]
+    [fixAddress, leaveOthers, markRead, setPanel, updateWindow]
   );
 
   // Back to the list: out of the chat's room on the server too, or it would
   // count this member as looking at it (and hold back their pushes).
   const leaveRoom = useCallback(() => {
-    opening.current.turn += 1;
+    stay();
     shownRoom.current = null;
     leaveOthers();
     setOpen(null);
-  }, [leaveOthers]);
+  }, [leaveOthers, stay]);
   const closeRoom = useCallback(() => {
     leaveRoom();
     if (window.history.state?.[FROM_LIST]) window.history.back();
@@ -630,11 +646,12 @@ export default function ChatApp({ me, initialOpen }) {
       if (window.location.pathname !== '/chat') return;
       const roomId = new URLSearchParams(window.location.search).get('room');
       if (!roomId) leaveRoom();
-      else if (roomId !== openRef.current?.roomId) openRoom({ roomId });
+      else if (roomId !== shownRoom.current) openRoom({ roomId });
+      else stay();
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [leaveRoom, openRoom]);
+  }, [leaveRoom, openRoom, stay]);
 
   // A tab hidden a while (lib/chatPresence.js AWAY_AFTER_MS) leaves the open
   // chat's room, so the member gets pushes for it; shown again, the chat
@@ -672,11 +689,13 @@ export default function ChatApp({ me, initialOpen }) {
         window.location.assign(target.href);
         return;
       }
-      if (target.roomId && target.roomId !== openRef.current?.roomId) openRoom({ roomId: target.roomId });
+      if (!target.roomId) return;
+      if (target.roomId !== shownRoom.current) openRoom({ roomId: target.roomId });
+      else stay();
     };
     worker.addEventListener('message', onMessage);
     return () => worker.removeEventListener('message', onMessage);
-  }, [openRoom]);
+  }, [openRoom, stay]);
 
   // Coming back to the tab, or to the window: the open chat is read now.
   useEffect(() => {
@@ -1818,6 +1837,16 @@ export default function ChatApp({ me, initialOpen }) {
     );
   }
 
+  const errorLine = (className) =>
+    error ? (
+      <p className={className} role="alert">
+        {error}{' '}
+        <button type="button" onClick={() => setError(null)}>
+          Dismiss
+        </button>
+      </p>
+    ) : null;
+
   return (
     <main
       className={`${styles.app} ${open || panel ? styles.hasOpen : ''} ${panel === 'info' && open ? styles.infoOpen : ''} ${
@@ -1941,6 +1970,8 @@ export default function ChatApp({ me, initialOpen }) {
             Count yourself in to a <Link href="/events">night</Link> to join its chat, or message any member.
           </EmptyState>
         ) : null}
+        {/* A phone shows only the list until a chat is open. */}
+        {open || panel ? null : errorLine(`${styles.error} ${styles.errorOnList}`)}
       </aside>
 
       <section className={styles.conversation} aria-label={open ? openTitle : 'Conversation'}>
@@ -2425,14 +2456,7 @@ export default function ChatApp({ me, initialOpen }) {
             onClose={() => setPicking(null)}
           />
         ) : null}
-        {error ? (
-          <p className={styles.error} role="alert">
-            {error}{' '}
-            <button type="button" onClick={() => setError(null)}>
-              Dismiss
-            </button>
-          </p>
-        ) : null}
+        {errorLine(styles.error)}
       </section>
     </main>
   );

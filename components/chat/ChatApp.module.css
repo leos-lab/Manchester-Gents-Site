@@ -1654,6 +1654,11 @@ button.quoteMine:focus-visible {
   line-height: 1.5;
 }
 
+/* The same over the list, for a phone with no chat open. */
+.errorOnList {
+  display: none;
+}
+
 .error button {
   margin-left: 8px;
   padding: 0;
@@ -2751,6 +2756,12 @@ a.linkCardMine:focus-visible {
     left: 14px;
     right: 14px;
     bottom: 84px;
+  }
+
+  .errorOnList {
+    display: block;
+    position: fixed;
+    bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }
 
