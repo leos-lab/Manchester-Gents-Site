@@ -5,6 +5,7 @@ import { requireAdminPage } from '@/lib/adminPage';
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(props) {
   const params = await props.params;
+  await requireAdminPage(`/events/${params.slug}/admin`);
   const event = await prisma.event.findUnique({ where: { slug: params.slug }, select: { title: true } }).catch(() => null);
   return { title: `${event?.title || 'Night'} | Manchester Gents admin`, robots: { index: false } };
 }

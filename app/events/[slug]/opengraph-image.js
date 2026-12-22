@@ -36,12 +36,13 @@ export default async function Image({ params } = {}) {
         photosOgTitle: true,
         photosOgSubtitle: true,
         photosOgDetail: true,
-        isTest: true
+        isTest: true,
+        published: true
       }
     });
 
-    // A test night never gets a share card of its own: the club's instead.
-    if (!event || event.isTest) {
+    // A draft or test night never gets a share card of its own: the club's instead.
+    if (!event || !event.published || event.isTest) {
       return renderOgCard({ logo, fonts, title: 'Manchester Gents', subtitle: CLUB_LINE, detail: 'Manchester' });
     }
 

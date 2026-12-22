@@ -65,7 +65,7 @@ async function lastTimeHere(event) {
 export async function generateMetadata(props) {
   const params = await props.params;
   const event = await prisma.event.findUnique({
-    where: { slug: params.slug },
+    where: { slug: params.slug, published: true }, // a draft's title stays private
     select: { title: true, description: true }
   });
   if (!event) {

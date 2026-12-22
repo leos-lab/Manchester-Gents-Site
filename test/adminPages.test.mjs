@@ -4,13 +4,14 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { cookie, load, reset } from './helpers/site.mjs';
+import { cookie, db, load, reset } from './helpers/site.mjs';
 
 const { NextRequest } = await import('next/server.js');
 const PAGES = readdirSync(new URL('../app/admin/', import.meta.url), { recursive: true })
   .filter((file) => /(^|\/)page\.js$/.test(file))
-  .map((file) => `app/admin/${file}`);
-const props = () => ({ params: Promise.resolve({ handle: 'someone' }), searchParams: Promise.resolve({}) });
+  .map((file) => `app/admin/${file}`)
+  .concat(['admin', 'admin/door', 'assets'].map((path) => `app/events/[slug]/${path}/page.js`));
+const props = () => ({ params: Promise.resolve({ handle: 'someone', slug: 'a-night' }), searchParams: Promise.resolve({}) });
 const member = { id: 'm1', role: 'MEMBER', emailVerifiedAt: new Date().toISOString() };
 
 beforeEach(() => reset());
@@ -32,7 +33,7 @@ for (const file of PAGES) {
   });
 }
 
-test('middleware: /admin is closed to everyone but admins, crafted headers or not', async (t) => {
+test('middleware: signed-out visitors stop at /admin, crafted headers or not; the pages judge the rest', async (t) => {
   const { middleware } = await load('middleware.js');
   // The middleware's settings; the test never contacts the site.
   t.mock.method(globalThis, 'fetch', async () => Response.json({ sessionVersion: '1', comingSoon: { enabled: false }, photoNotice: { enabled: false } }));
@@ -44,8 +45,17 @@ test('middleware: /admin is closed to everyone but admins, crafted headers or no
   };
   for (const path of ['/admin', '/admin/members', '/admin/members/someone']) {
     assert.equal(await go(path, null), '/login');
-    assert.equal(await go(path, { sessionVersion: '1', role: 'MEMBER', betaApprovedAt: '2026-01-01' }), '/');
+    assert.equal(await go(path, { sessionVersion: '1', role: 'MEMBER', betaApprovedAt: '2026-01-01' }), null);
     assert.equal(await go(path, { sessionVersion: '1', role: 'ADMIN' }), null);
   }
   assert.equal(await go('/administration', null), null);
+});
+
+test('a draft night keeps its title from everyone', async (t) => {
+  const draft = { title: 'Secret night', description: 'Shh', published: false };
+  const before = db.event;
+  t.after(() => { db.event = before; });
+  db.event = { findUnique: async ({ where }) => (where.published === true ? null : draft) };
+  const { generateMetadata } = await load('app/events/[slug]/page.js');
+  assert.doesNotMatch(JSON.stringify(await generateMetadata(props())), /Secret|Shh/);
 });

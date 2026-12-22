@@ -286,13 +286,14 @@ async function gateRequest(req) {
 
   const isAdmin = validToken?.role === 'ADMIN';
 
-  // A first lock on the admin pages; each page checks again (lib/adminPage.js),
-  // which is where a stale sign-in is caught.
-  if (/^\/admin(\/|$)/i.test(pathname) && token?.role !== 'ADMIN' && !comingSoonActive) {
+  // Signed-out visitors stop here. Whether someone signed in is an admin is for
+  // each page to say (lib/adminPage.js): the cookie's role is from sign-in, so
+  // it's out of date for a member who has just been made an admin.
+  if (/^\/admin(\/|$)/i.test(pathname) && !token && !comingSoonActive) {
     const redirectUrl = req.nextUrl.clone();
-    redirectUrl.pathname = token ? '/' : '/login';
+    redirectUrl.pathname = '/login';
     redirectUrl.search = '';
-    if (!token) redirectUrl.searchParams.set('redirect', '/admin');
+    redirectUrl.searchParams.set('redirect', '/admin');
     return NextResponse.redirect(redirectUrl);
   }
 
