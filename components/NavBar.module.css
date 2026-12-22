@@ -192,9 +192,14 @@
   width: min(260px, calc(100vw - 2 * var(--nav-gutter)));
   padding: 8px;
   border-radius: 6px;
-  background: #141d29;
+  /* When the menu runs past the screen, a soft shade at its foot shows there's
+     more below. It goes at the last item: the "local" layer covers it there. */
+  background:
+    linear-gradient(rgba(20, 29, 41, 0), #141d29 70%) center bottom / 100% 36px no-repeat local,
+    linear-gradient(rgba(255, 212, 96, 0), rgba(255, 212, 96, 0.28)) center bottom / 100% 22px no-repeat scroll,
+    #141d29;
   box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.14), 0 18px 40px rgba(0, 0, 0, 0.4);
-  /* A phone on its side: the menu scrolls inside itself, clear of Safari's toolbar. */
+  /* A short screen: the menu scrolls inside itself, clear of Safari's toolbar. */
   max-height: calc(100svh - 90px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -330,18 +335,14 @@
   }
 }
 
-/* A phone on its side: shorter rows, and when the menu runs past the screen a
-   soft shade at its foot shows there's more below (it scrolls away with the
-   last item: the "local" layers cover the shade once you reach the end). */
-@media (max-height: 500px) {
+/* A short screen (a Duo's cover, a phone on its side): shorter rows, so the
+   whole menu fits more often. */
+@media (max-height: 640px) {
   .menuLink {
     min-height: 38px;
   }
 
-  .menu {
-    background:
-      linear-gradient(rgba(20, 29, 41, 0), #141d29 70%) center bottom / 100% 36px no-repeat local,
-      linear-gradient(rgba(255, 212, 96, 0), rgba(255, 212, 96, 0.28)) center bottom / 100% 22px no-repeat scroll,
-      #141d29;
+  .menuToggle {
+    padding-block: 4px 8px;
   }
 }
