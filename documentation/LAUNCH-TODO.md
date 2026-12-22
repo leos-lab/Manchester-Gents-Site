@@ -45,9 +45,37 @@ Checked in the code 2026-12-22:
 
 ## Release (see the KB article for the steps)
 
-- [ ] UAT is on its Worker (2026-12-22). A full UAT rehearsal is still to do.
+- [ ] UAT is on its Worker (2026-12-22), and all four platforms were tested there that night. A rehearsal of the launch itself is still to do.
 - [ ] Prod Worker `mg-site`: Hyperdrive, VAPID key and 6 of 7 secrets are set, and a trial build works (2026-12-22). Missing: `NEXTAUTH_SECRET` (a new one signs everyone out of the website once). `NEXT_PUBLIC_COMING_SOON` is `false` in `cloudflare/prod.build.env`, so **deploying prod is the launch**.
 - [ ] `main` no longer auto-deploys to Vercel. Until launch keep prod's coming-soon page on: `main` still has the admin-page hole fixed on dev and UAT on 2026-12-22.
 - [ ] chat-prod on the VPS (`/opt/mg-chat/.env.prod` is started: still needs the database URLs, the Expo token and the tunnel token); the migration on the prod DB; the read-receipt start date.
 - [ ] Live failover drill (Leo around).
 - [ ] Production app builds with update signing.
+
+## Known small things, for after launch unless Leo says otherwise
+
+Found testing UAT on 2026-12-22. None loses messages or lets anyone in who shouldn't be.
+
+Chat, app:
+- Flicking up while a burst of messages is arriving can pull you back down (Android, 3 of 8). A second flick works.
+- Jumping to a search result clears the number on the "latest messages" button, though those messages are still unread (iPhone and Android).
+- Just after you block someone, their open chat hides only some of their messages until it's reopened. If two members have blocked each other, Unblock may not be offered in the chat.
+- Tapping a group's name does nothing; WhatsApp opens the group's info.
+- Turning the phone straight after a jump can move the chat by a line.
+- A scroll by TalkBack or VoiceOver just after a jump, a fold or a turn can be undone.
+
+App, elsewhere:
+- Members: "Joined in Nove…" is cut off (`lib/memberWall.js`). At very large text, names are too.
+- iPhone Duo: folding while an admin edits a member loses what was typed; Home and the admin overview cross the fold when half open.
+- Android: the emoji search cursor is teal and the fifth skin tone is cut off (both need a new build); a full-screen gallery photo has an empty band at the top; a profile opened by a link that starts the app opens partway down.
+- Notifications shows only the newest 60, and opening it marks them all read.
+- Gallery photos stay in the phone's cache after signing out.
+
+Website:
+- Admin: "Make a reset link" acts without asking first.
+- Links inside sentences are marked by colour alone, and night pages skip a heading level (accessibility).
+- `/api/events` shows the test nights to anyone (nothing private).
+- If the database fails at the moment someone saves their profile, photo or password, the website signs them out.
+- The reasons a session ends are in both `lib/auth.js` and `lib/signedOut.js`: one shared function would keep them the same.
+
+Never tested, because a simulator can't: push notifications, the camera, real keyboards and autofill, VoiceOver and TalkBack themselves, Safari on a real iPhone, and a real iPhone Duo.
