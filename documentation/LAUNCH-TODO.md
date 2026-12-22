@@ -68,7 +68,7 @@ Checked in the code 2026-12-22:
 - [ ] UAT is on its Worker (2026-12-22), and all four platforms were tested there that night. A rehearsal of the launch itself is still to do.
 - ✅ **The new site is live behind "coming soon"** (2026-12-22, 12:06 UTC, Leo's go-ahead): Worker `mg-site` on www and the bare domain, the 20 waiting migrations run, live chat up, 134 members' profile photos moved off Cloudinary (0 failed). Everyone was signed out of the website once. The deploy doesn't launch the site: turning "coming soon" off (Admin, Security) does.
 - [ ] **Leo:** sign in on the live site (<https://www.manchestergents.com/login?admin=1>) and send a chat message: no test member exists there, so signed-in pages haven't been tried on live.
-- [ ] **Before "coming soon" goes off: shut the old copy of the site** at `mg-new.vercel.app`. It still reads the live database, and only "coming soon" keeps its admin pages closed. **It also serves mcr.gent**, so move that first.
+- ✅ **The old copies of the site on Vercel are paused** (`mg-new`, `mg-uat`, `mg-dev`; 2026-12-22, Leo's go-ahead), and mcr.gent, which `mg-new` served, now redirects to www.
 - ✅ `main` is the new site and prod deploys from it on Cloudflare; Vercel `mg-new` is disconnected from GitHub (2026-12-22, Leo's go-ahead).
 - ✅ chat-prod on the VPS (`chat-prod` in `/opt/mg-chat/compose.yml`, same image as chat-uat). Read receipts count from 2026-12-22 on live. Still to do: a stopped copy on the N100 for failover.
 - [ ] Live failover drill (Leo around).
