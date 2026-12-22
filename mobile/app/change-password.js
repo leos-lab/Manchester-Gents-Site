@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
@@ -7,8 +7,9 @@ import { useAuth } from '../src/context/AuthContext';
 import { useSheetPadding } from '../src/lib/layout';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
-import { ShortSheetHeader } from '../src/components/ShortSheetHeader';
-import { fitSheet } from '../src/navigation';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { SheetScrollView } from '../src/components/SheetScrollView';
+import { formSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
 import { space } from '../src/theme';
 
@@ -68,14 +69,14 @@ export default function ChangePassword() {
   };
 
   return (
-    <ScrollView
-      style={fitSheet}
+    <SheetScrollView
+      style={formSheet}
       contentContainerStyle={[styles.content, gutter]}
       contentInsetAdjustmentBehavior="never"
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <ShortSheetHeader title="Change password" />
+      <SheetCancel />
       <ThemedText variant="callout" tone="muted">
         You’ll stay signed in on this phone. Anywhere else you’re signed in will ask for the new password.
       </ThemedText>
@@ -120,7 +121,7 @@ export default function ChangePassword() {
         error={errors.again}
       />
       <Button title="Change password" onPress={save} loading={busy} />
-    </ScrollView>
+    </SheetScrollView>
   );
 }
 

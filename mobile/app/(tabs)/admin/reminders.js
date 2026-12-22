@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
 import { Alert } from '../../../src/lib/alert';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
@@ -12,6 +12,7 @@ import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
+import { TextInput } from '../../../src/components/TextInput';
 import { colors, radius, shadows, space, type } from '../../../src/theme';
 
 // A reminder to people who haven't replied about the next night. It's sent

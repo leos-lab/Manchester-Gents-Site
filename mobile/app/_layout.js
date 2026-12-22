@@ -18,7 +18,7 @@ import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
 import { UrgentUpdates } from '../src/components/UrgentUpdates';
 import { useMaintenanceRecoveries } from '../src/lib/maintenance';
-import { chatScreenOptions, fitSheetOptions, stackScreenOptions, sheetOptions } from '../src/navigation';
+import { chatScreenOptions, fitSheetOptions, formSheetOptions, stackScreenOptions, sheetOptions } from '../src/navigation';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -95,11 +95,11 @@ function Navigator() {
         <Stack.Screen name="whats-new" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="new-group" options={{ ...sheetOptions, title: 'New group' }} />
-        <Stack.Screen name="rsvp" options={{ ...fitSheetOptions, title: 'Before you come' }} />
-        <Stack.Screen name="change-password" options={{ ...fitSheetOptions, title: 'Change password' }} />
+        <Stack.Screen name="rsvp" options={{ ...formSheetOptions, title: 'Before you come' }} />
+        <Stack.Screen name="change-password" options={{ ...formSheetOptions, title: 'Change password' }} />
         <Stack.Screen name="change-email" options={{ ...fitSheetOptions, title: 'Change email address' }} />
         {/* Reporting a member, photo, group or message (a reason, then send). */}
-        <Stack.Screen name="report" options={{ ...fitSheetOptions, title: 'Report' }} />
+        <Stack.Screen name="report" options={{ ...formSheetOptions, title: 'Report' }} />
         {/* Who to credit for photos being added to a night's gallery. */}
         <Stack.Screen name="upload-credit" options={{ ...sheetOptions, title: 'Add photos', sheetAllowedDetents: [0.5, 1] }} />
         <Stack.Screen name="chat-info" options={{ title: '' }} />

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { TextInput } from '../components/TextInput';
 import { Alert } from '../lib/alert';
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -248,8 +248,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // then jumped (M3). While the keyboard is up the bottom inset (the home
   // indicator, or the tab bar when the chat is inside a tab) is under it, so
   // the composer's bottom padding eases from the inset to a small gap.
-  const keyboard = useReanimatedKeyboardAnimation();
-  const composerPadding = useFootPadding(keyboard.progress, insets.bottom);
+  const composerPadding = useFootPadding(insets.bottom);
   // The list's width, for the widest a bubble gets (a native context menu
   // sizes to its bubble, so the bubble needs a width in points).
   const [listWidth, setListWidth] = useState(null);

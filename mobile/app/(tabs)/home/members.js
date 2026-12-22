@@ -1,2 +1,2 @@
 // The members wall opened from the home tab, inside the tab (see app/members.js).
-export { default } from '../../members';
+export { MembersWall as default } from '../../members';

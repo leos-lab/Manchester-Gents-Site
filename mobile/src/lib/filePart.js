@@ -26,6 +26,9 @@ export const uploadFile = (url, asset, { headers, onProgress, signal }) =>
     // long as it takes, so with none a photo would sit at 0% and never say it
     // hadn't gone. This one fails, and the chat tries again (photoQueue.js).
     // Leaving the app may stop one: it goes again on coming back.
+    // Never leave this out: the background session also killed the app on
+    // every photo (a main-thread check fails as iOS sets it up; seen on
+    // iPhones on 2026-12-22, expo-file-system 58).
     sessionType: 'foreground',
     fieldName: 'file',
     mimeType: fileType(asset),

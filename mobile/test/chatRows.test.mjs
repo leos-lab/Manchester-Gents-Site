@@ -21,3 +21,9 @@ test('a deleted message keeps its place in the run', () => {
   const rows = chatRows([m('a', 'x', '05T10:00'), m('b', 'x', '05T10:01', { deleted: true, body: null }), m('c', 'x', '05T10:02')]);
   assert.deepEqual(rows.filter((r) => r.type === 'message').map((r) => r.key), ['c', 'b', 'a']);
 });
+
+test('a message keeps its row from sending to sent', () => {
+  const at = '05T10:00';
+  const keys = (list) => chatRows(list).map((r) => r.key);
+  assert.deepEqual(keys([m('pending:c1', 'x', at, { clientId: 'c1' })]), keys([m('real', 'x', at, { clientId: 'c1' })]));
+});

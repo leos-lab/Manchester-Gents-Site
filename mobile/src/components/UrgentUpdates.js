@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import * as Updates from 'expo-updates';
 import { hasDrafts } from '../lib/drafts';
-import { photoSends } from '../lib/photoSends';
+import { forgetKeptPhotos, keepUnsentPhotos, photoSends } from '../lib/photoSends';
 import { urgentUpdateStep } from '../lib/urgentUpdate';
 
 export function UrgentUpdates() {
@@ -21,10 +21,12 @@ export function UrgentUpdates() {
     const sub = AppState.addEventListener('change', (nextState) => {
       const step = urgentUpdateStep({ awaySince, nextState, now: Date.now(), hasDrafts: hasDrafts() || photoSends.busy(), ...latest.current });
       awaySince = step.awaySince;
-      if (step.reload && !reloading) {
+      // Photos that failed don't hold it back, and are there again after it.
+      if (step.reload && !reloading && keepUnsentPhotos()) {
         reloading = true;
         Updates.reloadAsync().catch(() => {
           reloading = false;
+          forgetKeptPhotos();
         });
       }
     });

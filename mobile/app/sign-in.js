@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { useContent } from '../src/lib/content';
 import { clubCoverFromHero } from '../src/lib/cover';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
+import { SheetScrollView } from '../src/components/SheetScrollView';
 import { ThemedText } from '../src/components/ThemedText';
 import { CoverImage, NightSentence, NightSub } from '../src/components/night';
 import { colors, space, FORM_MAX_WIDTH, MAX_CONTENT_WIDTH } from '../src/theme';
@@ -48,7 +49,7 @@ export default function SignIn() {
   };
 
   return (
-    <ScrollView
+    <SheetScrollView
       style={styles.screen}
       contentContainerStyle={styles.scroll}
       contentInsetAdjustmentBehavior="never"
@@ -116,7 +117,7 @@ export default function SignIn() {
           </ThemedText>
         </View>
       </View>
-    </ScrollView>
+    </SheetScrollView>
   );
 }
 

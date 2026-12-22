@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -10,8 +10,9 @@ import { reasonsFor, reportReason } from '../src/lib/report';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
-import { ShortSheetHeader } from '../src/components/ShortSheetHeader';
-import { fitSheet } from '../src/navigation';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { SheetScrollView } from '../src/components/SheetScrollView';
+import { formSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
 import { colors, radius, space } from '../src/theme';
 
@@ -66,15 +67,15 @@ export default function Report() {
   const title = `Report ${name || what || 'this'}`;
 
   return (
-    <ScrollView
-      style={fitSheet}
+    <SheetScrollView
+      style={formSheet}
       contentContainerStyle={[styles.content, gutter]}
       contentInsetAdjustmentBehavior="never"
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
       <Stack.Screen options={{ title }} />
-      <ShortSheetHeader title={title} />
+      <SheetCancel />
       <ThemedText variant="callout" tone="muted">
         What’s wrong with {what || 'it'}? The team reads every report within 24 hours.
       </ThemedText>
@@ -99,7 +100,7 @@ export default function Report() {
       </View>
       <Field label="Anything to add?" hint="Optional." value={note} onChangeText={setNote} multiline maxLength={500} />
       <Button title="Send report" onPress={send} loading={busy} disabled={!reason || !targetId} />
-    </ScrollView>
+    </SheetScrollView>
   );
 }
 

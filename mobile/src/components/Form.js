@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Host, Switch } from '@expo/ui';
 import { colors, radius, space, type } from '../theme';
 import { useKeyboardDone } from './KeyboardDone';
+import { TextInput } from './TextInput';
 
 // Labelled text field used by the join, profile and admin forms. The label
 // stays above the field while typing; `error` replaces the hint in red.

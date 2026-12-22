@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { SheetCancel } from '../src/components/SheetCancel';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -12,6 +12,7 @@ import { Button } from '../src/components/Button';
 import { Icon } from '../src/components/Icon';
 import { colors, radius, space, type } from '../src/theme';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
+import { TextInput } from '../src/components/TextInput';
 
 // New group chat: a name, optionally the event it's about, and people.
 // With ?roomId= it adds people to that group instead.

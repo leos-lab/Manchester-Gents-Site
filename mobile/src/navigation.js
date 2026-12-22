@@ -37,8 +37,8 @@ export const sheetOptions = {
   ...(process.env.EXPO_OS === 'ios' ? { headerTitle: ({ children }) => createElement(SheetTitle, null, children) } : null)
 };
 
-// A short sheet sized to what's in it (Before you come, Change password,
-// Report), instead of opening full height with an empty lower half. Its
+// A short sheet sized to what's in it (Change email address, Delete
+// account), instead of opening full height with an empty lower half. Its
 // root scroll view uses `fitSheet` so it takes its contents' height, and
 // scrolls once that's more than the screen allows.
 // A real sheet on Android as well, with Material's rounded top corners.
@@ -48,7 +48,29 @@ export const fitSheetOptions = {
   sheetAllowedDetents: 'fitToContents',
   ...(process.env.EXPO_OS === 'android' ? { sheetCornerRadius: 28 } : null)
 };
+
 export const fitSheet = { flexGrow: 0, flexShrink: 1, backgroundColor: colors.navy };
+
+// A short sheet whose form can be taller than the room above Android's
+// keyboard (Before you come, Change password, Report). Android lifts a sheet
+// no further than the top of the screen and leaves the rest of it, the last
+// field included, behind the keyboard. So there it's a page like the taller
+// sheets, with their Cancel (SheetCancel) and a SheetScrollView.
+const PAGE = process.env.EXPO_OS === 'android';
+export const formSheetOptions = PAGE ? sheetOptions : fitSheetOptions;
+export const formSheet = PAGE ? { flex: 1, backgroundColor: colors.navy } : fitSheet;
+
+// The header of a list that has its detail beside it when there's room
+// (`split`, src/lib/duo.js). Side by side it's a small title on solid navy:
+// a large one changes height as the list scrolls, and iOS 27 hides a
+// see-through bar altogether, and both moved the pane beside the list. Every
+// key is given both ways, as options left out keep their last value.
+// useKeptScroll needs to know: { solid: true }.
+export const listHeaderOptions = (split) => ({
+  headerLargeTitle: !split,
+  headerTransparent: process.env.EXPO_OS === 'ios' && !split,
+  headerStyle: split || process.env.EXPO_OS === 'android' ? { backgroundColor: colors.navy } : undefined
+});
 
 // A conversation (an inverted list with a composer): a solid header, so
 // nothing scrolls under it, and no scroll-edge effects (with the list

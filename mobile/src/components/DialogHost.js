@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { setAlertHost } from '../lib/alert';
@@ -26,9 +26,17 @@ export function DialogHost() {
   }, [dialog, scale]);
   const settle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
-  const next = () => setQueue((q) => q.slice(1));
+  // Each is answered once: a second tap lands while it's still fading, and
+  // would act again and take the next one in the queue with it.
+  const answered = useRef(null);
+  const next = () => {
+    if (answered.current === dialog) return false;
+    answered.current = dialog;
+    setQueue((q) => q.slice(1));
+    return true;
+  };
   const press = (button) => {
-    next();
+    if (!next()) return;
     // After this dialog has gone, so one the button opens isn't lost with it.
     if (button?.onPress) setTimeout(() => button.onPress(), 0);
   };
@@ -39,10 +47,7 @@ export function DialogHost() {
     if (!dialog) return;
     const cancel = dialog.buttons.find((b) => b.style === 'cancel') || (dialog.buttons.length === 1 ? dialog.buttons[0] : null);
     if (cancel) return press(cancel);
-    if (dialog.options.cancelable) {
-      next();
-      dialog.options.onDismiss?.();
-    }
+    if (dialog.options.cancelable && next()) dialog.options.onDismiss?.();
   };
 
   const buttons = dialog ? orderButtons(dialog.buttons) : [];

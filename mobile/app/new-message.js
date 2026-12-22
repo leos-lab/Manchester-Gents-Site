@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
 import { Avatar } from '../src/components/Avatar';
@@ -8,6 +8,7 @@ import { SheetCancel } from '../src/components/SheetCancel';
 import { colors, radius, space, type } from '../src/theme';
 import { useSheetPadding } from '../src/lib/layout';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
+import { TextInput } from '../src/components/TextInput';
 
 // Find any member to message.
 export default function NewMessage() {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../../../src/lib/alert';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -27,6 +27,7 @@ import { Chip } from '../../../src/components/Chip';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Icon } from '../../../src/components/Icon';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
+import { TextInput } from '../../../src/components/TextInput';
 import { colors, radius, space, type } from '../../../src/theme';
 
 // Other admins may be on the door too.

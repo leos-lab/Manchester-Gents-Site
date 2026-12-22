@@ -29,12 +29,23 @@ export function tabHref(href, tab) {
 // its photos opens in the What's on tab, as the same screens do from inside
 // the app: on the root stack the gallery had no tab bar and a shorter cover
 // band (L15). Other links are left alone. Used by app/+native-intent.js.
-export function deepLinkPath(path) {
+//
+// `initial`: the link that opened the app. There's nothing behind its screen,
+// so a chat, a member or the inbox had no way back; in a tab, the tab's own
+// first screen is behind it (`anchor` in the tab's _layout.js). With the app
+// already open they go over the screen you're on, as before.
+const OPENS_IN = { chat: 'chats', member: 'home', members: 'home', notifications: 'home' };
+
+export function deepLinkPath(path, { initial = false } = {}) {
   if (typeof path !== 'string') return path;
-  const match = path.match(/^(?:[a-z][a-z0-9+.-]*:\/\/)?\/?(gallery|event)\/([^/?#]+)(.*)$/i);
-  if (!match) return path;
-  const [, screen, id, rest] = match;
-  return `/events/${screen.toLowerCase()}/${id}${rest}`;
+  const [, screen, rest] = path.match(/^(?:[a-z][a-z0-9+.-]*:\/\/)?\/?([a-z]+)(\/[^/?#]+(?:[?#].*)?|\/?(?:[?#].*)?)$/i) || [];
+  if (!screen) return path;
+  const name = screen.toLowerCase();
+  const id = /^\/[^/?#]/.test(rest);
+  if (name === 'gallery' || name === 'event') return id ? `/events/${name}${rest}` : path;
+  const tab = initial && Object.hasOwn(OPENS_IN, name) ? OPENS_IN[name] : null;
+  if (!tab || id !== (name === 'chat' || name === 'member')) return path;
+  return `/${tab}/${name}${rest}`;
 }
 
 // mcrgents:// with nothing after it: "Open the app" on the website's "Email

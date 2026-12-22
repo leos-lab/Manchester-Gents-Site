@@ -9,6 +9,10 @@
 // again after these, then left for the member (or the next connection).
 const RETRY_MS = [3_000, 10_000, 30_000, 60_000, 120_000];
 
+// How full the bar is: the last tenth is the website's answer, which comes
+// after everything has left the phone.
+export const shownProgress = (progress) => progress * 0.9;
+
 export function createPhotoQueue({ upload, setTimer = (fn, ms) => setTimeout(fn, ms) }) {
   // clientId -> { batch, asset, payload, message, state, offline, tries, progress, abort }
   // state: waiting, uploading, failed (its upload), sending (handed over),
@@ -85,18 +89,26 @@ export function createPhotoQueue({ upload, setTimer = (fn, ms) => setTimeout(fn,
   const onItsWay = (job) => job.state !== 'refused' && (job.state !== 'failed' || (job.offline && job.tries < RETRY_MS.length));
 
   // Its words, or a reply's quote, go to another of the photos picked with it
-  // that hasn't been handed over: the words to the last, the quote to the first.
+  // that hasn't been handed over: the words to the last, the quote to the
+  // first. To one still on its way; if they've all failed, to one of those,
+  // which says so, rather than nowhere. Never to another chat, whatever the
+  // batch says, and never over what a photo already has.
   const passOn = (job) => {
-    const rest = [...jobs.values()].filter((j) => j.batch === job.batch && j.state !== 'sending');
+    const left = [...jobs.values()].filter((j) => j.batch === job.batch && j.payload.roomId === job.payload.roomId && j.state !== 'sending');
+    const without = (key) => {
+      const free = left.filter((j) => !j.payload[key]);
+      const going = free.filter(onItsWay);
+      return going.length ? going : free;
+    };
     const give = (to, payload, message) => {
+      if (!to) return;
       Object.assign(to.payload, payload);
       to.message = { ...to.message, ...message };
       tell('changed', to);
     };
-    if (!rest.length) return;
     const { body, mentions, replyToId } = job.payload;
-    if (body) give(rest.at(-1), { body, mentions }, { body, mentions: job.message.mentions });
-    if (replyToId) give(rest[0], { replyToId }, { replyToId, replyTo: job.message.replyTo });
+    if (body) give(without('body').at(-1), { body, mentions }, { body, mentions: job.message.mentions });
+    if (replyToId) give(without('replyToId')[0], { replyToId }, { replyToId, replyTo: job.message.replyTo });
   };
 
   return {
@@ -149,6 +161,20 @@ export function createPhotoQueue({ upload, setTimer = (fn, ms) => setTimeout(fn,
     // Failed, so there's a choice: retry() or cancel().
     failed: (clientId) => ['failed', 'refused'].includes(jobs.get(clientId)?.state),
 
+    // The failed ones, as plain data, and back again after the app has started
+    // afresh for an update (photoSends.js). They're the member's who sent
+    // them: connected() drops them for anyone else.
+    keep: () => [...jobs.values()].filter((j) => !onItsWay(j)).map(({ batch, asset, payload, message, state, offline }) => ({ batch, asset, payload, message, state, offline })),
+    restore(kept) {
+      // Photos picked together still are; the rest stay apart.
+      const now = new Map();
+      for (const { batch, asset, payload, message, state, offline } of kept) {
+        if (batch == null || !now.has(batch)) now.set(batch, (batches += 1));
+        jobs.set(payload.clientId, { batch: now.get(batch), asset, payload, message: { ...message, status: 'failed' }, state, offline, tries: RETRY_MS.length, progress: 0, abort: null, restored: true });
+        pictures.set(payload.clientId, asset.uri);
+      }
+    },
+
     // Resolves whether it was one of these.
     retry(clientId) {
       const job = jobs.get(clientId);
@@ -182,8 +208,11 @@ export function createPhotoQueue({ upload, setTimer = (fn, ms) => setTimeout(fn,
       const another = now !== client || !connected;
       client = now;
       connected = true;
-      for (const job of jobs.values()) {
-        if (job.state === 'failed' && job.offline) {
+      for (const [clientId, job] of jobs) {
+        if (job.restored && job.message.sender?.id !== now.user?.id) {
+          jobs.delete(clientId);
+          pictures.delete(clientId);
+        } else if (job.state === 'failed' && job.offline) {
           job.tries = 0;
           again(job);
         } else if (job.state === 'sending' && another) {

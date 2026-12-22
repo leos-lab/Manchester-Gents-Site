@@ -15,9 +15,10 @@ import { lines } from '../../../src/components/admin/overview';
 import { adminColors } from '../../../src/components/admin/tokens';
 import { colors, radius, space, type } from '../../../src/theme';
 import { EmptyState } from '../../../src/components/EmptyState';
+import { SheetScrollView } from '../../../src/components/SheetScrollView';
 import { SplitView } from '../../../src/components/SplitView';
 import { AdminMember } from '../../../src/screens/AdminMember';
-import { useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
+import { openedByItself, useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
 
 // Beside a side rail the list's gutter is the rail plus our own, a gutter
 // wider than the header's search bar leaves; trim it so the two line up.
@@ -109,7 +110,7 @@ export default function AdminMembers() {
   const selectedShown = Boolean(selected && shown.some((m) => m.id === selected.id));
   useEffect(() => {
     if (!split || !members || selectedShown) return;
-    select(firstShown ? { id: firstShown } : null);
+    select(firstShown ? openedByItself({ id: firstShown }) : null);
   }, [split, members, filter, selectedShown, firstShown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = (
@@ -122,6 +123,8 @@ export default function AdminMembers() {
           // gutter short of the rail; the list ends there too (L-R2).
           contentContainerStyle={[styles.content, gutter, !split && railTrim(gutter)]}
           data={shown}
+          // The form for a gent not signed up yet is at the top of the list.
+          renderScrollComponent={(props) => <SheetScrollView {...props} />}
           keyboardDismissMode="on-drag"
           keyExtractor={(m) => m.id}
           keyboardShouldPersistTaps="handled"

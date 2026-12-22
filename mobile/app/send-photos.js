@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TextInput } from '../src/components/TextInput';
 import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import Animated from 'react-native-reanimated';
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFootPadding } from '../src/lib/footPadding';
 import { answerPhotos, photosAsked } from '../src/lib/photoPreview';
@@ -66,8 +66,7 @@ export default function SendPhotos() {
   };
 
   // The home indicator's space is under the keyboard while it's up.
-  const keyboard = useReanimatedKeyboardAnimation();
-  const footPadding = useFootPadding(keyboard.progress, insets.bottom, space.md);
+  const footPadding = useFootPadding(insets.bottom, space.md);
 
   const several = photos.length > 1;
   const words = several ? `${current + 1} of ${photos.length}` : 'Photo';
@@ -95,7 +94,8 @@ export default function SendPhotos() {
         </Pressable>
       </View>
 
-      <View style={styles.pages} onLayout={(e) => setPage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+      {/* Between the insets, as the rest is (an iPhone Duo's rail is on one side). */}
+      <View style={[styles.pages, { marginLeft: insets.left, marginRight: insets.right }]} onLayout={(e) => setPage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
         {page ? (
           <FlatList
             ref={pagesRef}

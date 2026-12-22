@@ -45,6 +45,7 @@ export const colors = {
   goldRing: goldA(0.25), // portraits
   goldWash: goldA(0.16), // gold chips
   goldTint: goldA(0.1), // the item open beside a list
+  goldSelection: goldA(0.35), // selected text in a field (Android)
   goldFaint: goldA(0.55), // a disabled gold button's words
 
   // States.

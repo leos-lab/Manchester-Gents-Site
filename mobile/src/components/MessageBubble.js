@@ -234,17 +234,19 @@ function MessageBubbleBase({
           {!message.deleted && !failed && !pending ? (
             <ReactionPill reactions={message.reactions} onPress={onPressReactions} align={mine ? 'flex-end' : 'flex-start'} />
           ) : null}
-          {failed || pending || showTime || edited ? (
-            <Text style={[styles.time, mine && styles.timeMine, failed && styles.failed]}>
-              {failed
-                ? notSent
-                : pending
-                  ? 'Sending…'
-                  : edited
-                    ? showTime
-                      ? `Edited · ${clockTime(message.createdAt)}`
-                      : 'Edited'
-                    : clockTime(message.createdAt)}
+          {failed ? (
+            <Pressable onPress={onPressFailed} onLongPress={onLongPress} hitSlop={space.sm} accessibilityRole="button">
+              <Text style={[styles.time, mine && styles.timeMine, styles.failed]}>{notSent}</Text>
+            </Pressable>
+          ) : pending || showTime || edited ? (
+            <Text style={[styles.time, mine && styles.timeMine]}>
+              {pending
+                ? 'Sending…'
+                : edited
+                  ? showTime
+                    ? `Edited · ${clockTime(message.createdAt)}`
+                    : 'Edited'
+                  : clockTime(message.createdAt)}
             </Text>
           ) : (
             <View style={styles.tight} />
@@ -343,7 +345,7 @@ function ChatImage({ message }) {
     : message.imageUrl?.startsWith('pinstripe:')
       ? privateImage(`/api/v1/chat/messages/${encodeURIComponent(message.id)}/image?v=medium`)
       : { uri: message.imageUrl };
-  return <Image source={source} style={styles.image} contentFit="cover" transition={150} accessibilityLabel="Photo" />;
+  return <Image source={source} style={styles.image} contentFit="cover" transition={local ? 0 : 150} accessibilityLabel="Photo" />;
 }
 
 function openInMaps({ latitude, longitude, name }) {
@@ -378,7 +380,8 @@ export const MessageBubble = memo(MessageBubbleBase);
 
 const styles = StyleSheet.create({
   system: { ...type.caption, color: colors.textFaint, alignSelf: 'center', marginVertical: space.sm, paddingHorizontal: space.lg, textAlign: 'center' },
-  image: { width: 220, height: 220, borderRadius: radius.md, borderCurve: 'continuous', marginBottom: space.xs },
+  // Navy until it's drawn, not the bubble's gold.
+  image: { width: 220, height: 220, backgroundColor: colors.steel, borderRadius: radius.md, borderCurve: 'continuous', marginBottom: space.xs },
   location: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 180, paddingVertical: space.xxs },
   locationText: { flexShrink: 1 },
   locationHint: { ...type.footnote, opacity: 0.75 },

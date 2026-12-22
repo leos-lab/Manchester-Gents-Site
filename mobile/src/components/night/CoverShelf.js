@@ -50,16 +50,17 @@ function IssueCover({ event, date, detail, width, selected, action = 'Open its p
       <Text style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 0.98) }]} numberOfLines={3} maxFontSizeMultiplier={1.2}>
         {event.title}
       </Text>
-      <View style={styles.meta}>
-        {/* The two wrap onto two lines on a narrow cover rather than cutting
-            "79 photos" short (L16). */}
+      <View style={[styles.meta, width < SIDE_BY_SIDE && styles.metaStacked]}>
+        {/* One under the other on a narrow cover, where only the shortest
+            pair fits on a line: each cover in a row reads the same, and
+            "79 photos" isn't cut short (L16). */}
         {date ? (
           <Text style={styles.metaText} maxFontSizeMultiplier={META_MAX_SCALE}>
             {date}
           </Text>
         ) : null}
         {detail ? (
-          <Text style={[styles.metaText, styles.metaRight]} maxFontSizeMultiplier={META_MAX_SCALE}>
+          <Text style={styles.metaText} maxFontSizeMultiplier={META_MAX_SCALE}>
             {detail}
           </Text>
         ) : null}
@@ -105,6 +106,8 @@ export function CoverShelf({ items, onOpen, openLabel, hrefFor, selectedId, layo
 // The date and photo count are small print on the cover; past this they
 // covered the photo.
 export const META_MAX_SCALE = 1.6;
+// A cover this wide has room for the date and the photo count on one line.
+const SIDE_BY_SIDE = 170;
 
 const styles = StyleSheet.create({
   issue: { aspectRatio: 3 / 4, borderRadius: radius.xs, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.navyDeep },
@@ -120,8 +123,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     columnGap: space.sm
   },
+  metaStacked: { flexDirection: 'column', flexWrap: 'nowrap', justifyContent: 'flex-start' },
   metaText: { ...type.caption, color: colors.text },
-  metaRight: { marginLeft: 'auto', textAlign: 'right' },
   row: { gap: space.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap' }
 });
