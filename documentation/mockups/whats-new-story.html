@@ -70,6 +70,7 @@ a { color: inherit; text-decoration: none; }
 .dots { display: flex; align-items: center; justify-content: center; gap: 1.5cqw; }
 .dots i { width: 1.8cqw; height: 1.8cqw; border-radius: 50%; background: var(--cream); opacity: .7; }
 .photo { background-size: cover; }
+.letter { place-items: center; padding-top: 3cqw; font: 400 27cqw/1 Thelorin, serif; color: var(--cream); }
 .icon { place-items: center; color: var(--navy); }
 .icon svg { width: 46%; height: 46%; }
 .phoneNote { align-content: center; padding: 0 3.4cqw; font-size: 3.2cqw; line-height: 1.35; color: var(--navy); }
@@ -90,7 +91,8 @@ a { color: inherit; text-decoration: none; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border-radius: 999px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .gold { background: var(--gold); color: var(--navy); } .gold:hover { background: var(--gold-soft); }
 .line { box-shadow: inset 0 0 0 1.5px rgba(247,244,237,.4); } .line:hover { box-shadow: inset 0 0 0 1.5px var(--gold); color: var(--gold); }
-.quiet { padding: 0 10px; } .quiet:hover { color: var(--gold); }
+.initial { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding-top: 2px; border-radius: 50%; background: #2d4059; box-shadow: 0 0 0 1.5px rgba(255,212,96,.3); color: var(--cream); font: 400 17px/1 Thelorin, serif; }
+.quiet { gap: 10px; padding: 0 10px 0 0; } .quiet:hover { color: var(--gold); }
 
 /* Back and on: the whole surface on a phone, with buttons for keys and mice */
 .turn { position: absolute; z-index: 2; top: 50%; width: 48px; height: 48px; margin-top: -24px; border-radius: 50%; display: none; place-items: center; background: rgba(20,29,41,.5); box-shadow: inset 0 0 0 1.5px rgba(247,244,237,.3); }
@@ -109,10 +111,11 @@ a { color: inherit; text-decoration: none; }
   .view { grid-area: 2 / 2; padding: 0 calc(var(--gutter) + 72px) 4vh 40px; }
   .turn { display: grid; } .turn.back { left: calc(var(--gutter) - 24px); } .turn.on { right: calc(var(--gutter) - 24px); }
 }
+@media (max-width: 899px) { .mock { flex-wrap: nowrap; overflow-x: auto; } .mock > * { flex: none; } }
 /* Short windows: a phone on its side, or an iPhone Duo's cover */
 @media (max-height: 640px) and (max-width: 899px) {
   .words { min-height: 12.4rem; padding-top: 6px; padding-bottom: 16px; }
-  .slide h2 { font-size: 2.05rem; } .slide p { margin-top: 8px; font-size: 15.5px; line-height: 1.45; } .act { margin-top: 12px; } .btn { min-height: 44px; padding: 0 18px; font-size: 15px; }
+  .slide h2 { font-size: 2.05rem; } .slide p { margin-top: 8px; font-size: 15.5px; line-height: 1.45; } .act { margin-top: 12px; } .btn { min-height: 44px; padding: 0 16px; font-size: 15px; } .btn.quiet { padding-left: 0; } 
 }
 @media (max-height: 480px) and (min-width: 600px) and (max-width: 899px) {
   .story { grid-template: auto minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, .9fr); } .top { grid-column: 1 / -1; } .words { grid-area: 2 / 1; align-items: center; min-height: 0; padding-right: 0; } .view { grid-area: 2 / 2; }
@@ -126,6 +129,8 @@ a { color: inherit; text-decoration: none; }
   <button id="mRestart">Start again</button>
   <button id="mApp" aria-pressed="false">On the website</button>
   <button id="mSupport" aria-pressed="true">Support is open</button>
+  <button id="mRef" aria-pressed="true">Has a reference photo</button>
+  <button id="mPref" aria-pressed="false">Goes by Alfie</button>
   <button id="mStores" aria-pressed="false">App is in the stores</button>
   <button id="mStill" aria-pressed="false">Reduce motion</button>
 </div>
@@ -163,11 +168,14 @@ a { color: inherit; text-decoration: none; }
 const AMBER = 'rgba(255,187,110,.62)', GOLD = 'rgba(255,212,96,.7)', BLUE = 'rgba(200,215,255,.42)';
 const F = { amber: '#ffbb6e', gold: '#ffd460', blue: '#c8d7ff', cream: '#f7f4ed', steel: '#8fa9cc' };
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const state = { i: 0, paused: false, held: false, app: false, support: true, stores: false, still, spent: 0 };
+const state = { i: 0, paused: false, held: false, app: false, ref: true, pref: false, support: true, stores: false, still, spent: 0 };
+
+// Their preferred name if they gave one, else their first name (as the site does).
+const name = () => (state.pref ? 'Freddie' : 'Alfie');
 
 // The words. `secs`: how long it stays; `scene`: what the lights do.
 const SLIDES = [
-  { secs: 5, title: 'Good to see you again, Alfie.', text: () => state.app ? 'Manchester Gents has a new home, and you’ve just walked in. Here’s what’s changed.' : 'Manchester Gents has a new home. Here’s what’s changed since you were last here.' },
+  { secs: 5, title: () => `Good to see you again, ${name()}.`, text: () => state.app ? 'Manchester Gents has a new home, and you’ve just walked in. Here’s what’s changed.' : 'Manchester Gents has a new home. Here’s what’s changed since you were last here.' },
   { secs: 7, title: 'Every night has its own page.', text: 'See how long there is to go, who’s coming, and your place on the list. If you can’t make it, give your place back there too.' },
   { secs: 7, title: 'Our chats have moved here.', text: 'They used to be on Instagram. Now each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.' },
   { secs: 6.5, title: 'The photos, the morning after.', text: 'Every night keeps its photos in one place. Look through them, and save the ones you like.' },
@@ -178,16 +186,25 @@ const SLIDES = [
     act: () => '<a class="btn gold" href="#" data-go="“Support the club” opens.">Support the club</a><button class="btn line" data-go="The page they were going to: here, “Your evenings”.">Not now</button>' }
 ];
 SLIDES.forEach((slide, i) => (slide.scene = i));
+// Your profile photo: shows them the reference photo we hold, if there is one.
+function photoSlide(web) {
+  const go = (where) => (web ? 'data-on' : `data-go="${where}"`);
+  return {
+    get scene() { return state.ref ? 7 : 8; }, secs: 0, waits: web,
+    title: () => state.ref ? 'Use this as your profile photo?' : 'Now add your photo.',
+    text: () => state.ref ? 'It’s your reference photo, which only the team can see for now. As your profile photo, every member sees it.' : 'Members see it on your profile and next to your messages.',
+    act: () => (state.ref ? `<button class="btn gold" ${go('It becomes their profile photo, and then Home.')}>Use this photo</button><button class="btn line" ${go('Their photos open, and then Home.')}>Choose another</button>` : `<button class="btn gold" ${go('Their photos open, and then Home.')}>Choose a photo</button>`) + `<button class="btn quiet" ${go('Home. They can add one later from their profile.')} aria-label="Not now, show my initial, ${name()[0]}"><i class="initial" data-initial aria-hidden="true"></i>Not now, show my initial</button>`
+  };
+}
 // In the app: they've got it already, and it never mentions support (Apple's
 // rules). It ends on the profile photo, which the app asks for once today.
 const APP_SLIDES = [
   { scene: 5, secs: 7, title: 'You’re one of the first on the app.', text: 'Thanks for getting in early. You’ll hear about new messages and nights right here, and everything’s on the website too, with the same email and password.' },
-  { scene: 7, secs: 0, title: 'Now add your photo.', text: 'Members see it on your profile and next to your messages. Your reference photo stays private unless you use it here.',
-    act: '<button class="btn gold" data-go="Their photos open, and then Home.">Choose a photo</button><button class="btn line" data-go="Their reference photo becomes their profile photo, and then Home.">Use my reference photo</button><button class="btn quiet" data-go="Home. They can add one later from their profile.">Not now</button>' }
+  photoSlide(false)
 ];
 // On the website the same photo slide comes before the app, waits for an
 // answer, and carries on with the story afterwards. Only for members without one.
-const WEB_PHOTO = { ...APP_SLIDES[1], waits: true, act: APP_SLIDES[1].act.replace(/data-go="[^"]*"/g, 'data-on') };
+const WEB_PHOTO = photoSlide(true);
 
 // Where each light is on each slide: x, y, width, height (% of the stage), colour, and the rest.
 const amb = (x, y, s, c, o = .5) => ({ x, y, w: s, h: s, c, o, b: 3 });
@@ -208,25 +225,36 @@ const PLACES = [
   // 7: they gather round the emblem
   [0,1,2,3,4,5,6,7,8].map((n) => { const a = (n / 9) * Math.PI * 2 - Math.PI / 2, s = [11,8,12,7,10,13,8,11,9][n]; return { x: 50 + Math.cos(a) * 39 - s / 2, y: 50 + Math.sin(a) * 39 - s / 2, w: s, h: s, c: n % 3 === 1 ? 'rgba(255,187,110,.9)' : 'rgba(255,212,96,.92)', o: .92, b: .6 }; }),
   // The app's last: your photo
-  [{ x: 24, y: 20, w: 52, h: 52, c: F.gold }, { x: 62, y: 57, w: 18, h: 18, c: F.cream }, amb(6,10,17,AMBER,.6), amb(76,6,14,BLUE,.55), amb(2,52,12,BLUE,.5), amb(84,34,10,GOLD,.55), amb(14,80,15,GOLD,.5), amb(80,80,17,AMBER,.5), amb(44,3,8,AMBER,.6)]
+  [{ x: 11, y: 11, w: 78, h: 78, c: '#2d4059' }, amb(86,66,9,AMBER,.6), amb(-6,8,15,AMBER,.6), amb(86,6,13,BLUE,.55), amb(-9,46,12,BLUE,.5), amb(95,36,10,GOLD,.55), amb(-3,80,13,GOLD,.5), amb(82,86,15,AMBER,.5), amb(46,-3,8,AMBER,.6)],
+  // The same, for someone with no reference photo
+  [{ x: 24, y: 20, w: 52, h: 52, c: '#2d4059' }, { x: 62, y: 57, w: 18, h: 18, c: F.cream }, amb(6,10,17,AMBER,.6), amb(76,6,14,BLUE,.55), amb(2,52,12,BLUE,.5), amb(84,34,10,GOLD,.55), amb(14,80,15,GOLD,.5), amb(80,80,17,AMBER,.5), amb(44,3,8,AMBER,.6)]
 ];
 const DEPTH = { 5: [2, 3, 4, 5, 1, 1, 1, 1, 1] }; // which light is in front
 
 const download = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';
 const camera = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.4"/></svg>';
+// A stand-in for their reference photo. The real slide shows the real one.
+const person = `<svg viewBox="0 0 200 200" width="100%" height="100%" role="img" aria-label="Stand-in for the member's reference photo"><defs>
+  <linearGradient id="room" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b5140"/><stop offset=".55" stop-color="#3c3a41"/><stop offset="1" stop-color="#22303f"/></linearGradient>
+  <linearGradient id="skin" x1="0" y1="0" x2="1" y2=".6"><stop offset="0" stop-color="#e2b48f"/><stop offset="1" stop-color="#a87453"/></linearGradient>
+  <linearGradient id="knit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d7a72"/><stop offset="1" stop-color="#2c413f"/></linearGradient>
+  <filter id="far"><feGaussianBlur stdDeviation="5"/></filter><filter id="near"><feGaussianBlur stdDeviation="1.1"/></filter></defs>
+  <rect width="200" height="200" fill="url(#room)"/><g filter="url(#far)"><circle cx="34" cy="48" r="17" fill="#ffbb6e" opacity=".75"/><circle cx="164" cy="36" r="13" fill="#ffd460" opacity=".6"/><circle cx="176" cy="92" r="18" fill="#c8d7ff" opacity=".28"/><circle cx="18" cy="112" r="12" fill="#ffd460" opacity=".4"/></g>
+  <g filter="url(#near)"><path d="M22 210c2-42 26-58 56-63h44c30 5 54 21 56 63z" fill="url(#knit)"/><path d="M82 120h36v28c-8 12-28 12-36 0z" fill="#94644a"/><ellipse cx="100" cy="92" rx="31" ry="39" fill="url(#skin)"/><path d="M67 90c-4-34 12-50 35-50 24 0 37 17 31 50-3-14-8-22-15-27-14 6-32 6-41 2-5 6-8 13-10 25z" fill="#33261f"/></g></svg>`;
 const scene = (...spots) => `background-image:linear-gradient(180deg,transparent 40%,rgba(20,29,41,.5)),${spots.map(([x, y, s, c]) => `radial-gradient(circle at ${x}% ${y}%, ${c} 0 ${s}cqw, transparent ${s * 1.25}cqw)`).join(',')}`;
 const shot = (...s) => `<div class="in photo" style="${scene(...s)}"></div>`;
 const who = (t, f = 5) => `<div class="in face" style="--f:${f}">${t}</div>`;
 // What's in each light, by slide.
 const INSIDE = [
   {}, 
-  { 0: '<div class="in nightCard"><p class="say">Eleven days until the Winter Social, Alfie.</p><p>Friday 5 February at The Lodge, from 7pm.</p></div>', 1: who('B',5), 2: who('S',5), 3: who('J',5), 4: who('M',5), 5: who('+9',4.4), 6: '<div class="in pill">You’re going</div>' },
+  { 0: '<div class="in nightCard"><p class="say">Eleven days until the Winter Social, <span data-name></span>.</p><p>Friday 5 February at The Lodge, from 7pm.</p></div>', 1: who('B',5), 2: who('S',5), 3: who('J',5), 4: who('M',5), 5: who('+9',4.4), 6: '<div class="in pill">You’re going</div>' },
   { 0: '<div class="in bubble"><p><b>Bertie</b><br>First one for me. Anyone about early?</p></div>', 1: who('B',4.6), 2: '<div class="in bubble mine"><p>I’ll be there from seven, come say hi</p></div>', 3: who('S',4.6), 4: '<div class="in bubble"><p><b>Sam</b><br>Same here, I’ll save us a table</p></div>', 5: '<div class="in dots"><i></i><i></i><i></i></div>', 6: who('J',4.6) },
   { 0: shot([22,30,7,'rgba(255,187,110,.55)'],[56,22,9,'rgba(255,207,92,.5)'],[80,52,6,'rgba(200,215,255,.4)'],[40,64,5,'rgba(255,182,87,.45)']), 1: shot([40,26,8,'rgba(200,215,255,.42)'],[70,60,7,'rgba(255,187,110,.5)']), 2: shot([50,34,8,'rgba(255,212,96,.55)'],[24,70,4,'rgba(200,215,255,.4)']), 3: shot([30,28,5,'rgba(255,187,110,.55)'],[66,56,8,'rgba(255,207,92,.42)']), 4: shot([30,30,9,'rgba(200,215,255,.36)'],[66,44,6,'rgba(255,187,110,.55)']), 5: `<div class="in icon">${download}</div>` },
   { 0: who('You',8), 1: who('B',7.6), 2: who('S',6.4), 3: who('J',7.8), 4: who('T',6.4), 5: who('M',7.8), 6: who('R',6.6), 7: who('D',8), 8: who('L',5.8) },
   { 1: '<div class="in screen"><p class="say">Tonight at The Lodge, from seven.</p><p>Twenty-three are going.</p></div>', 2: '<div class="in tabs"><b>Home</b><span>What’s on</span><span>Chats</span></div>', 3: '<div class="in phoneNote"><p><b>Sam in Winter Social</b><br>Table by the window, come and find us</p></div>' },
   {},
-  { 0: who('A', 20), 1: `<div class="in icon">${camera}</div>` }
+  { 0: `<div class="in">${person}</div>` },
+  { 0: '<div class="in letter" data-initial></div>', 1: `<div class="in icon">${camera}</div>` }
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -247,8 +275,10 @@ function build() {
   $('words').innerHTML = shown().map((s, i) => {
     let act = val(s.act);
     if (i === shown().length - 1 && !state.app && !state.support) act += `<button class="btn ${state.stores ? 'line' : 'gold'}" data-go="The page they were going to: here, “Your evenings”.">See your evenings</button>`;
-    return `<div class="slide"><h2>${s.title}</h2><p>${val(s.text)}</p>${act ? `<div class="act">${act}</div>` : ''}</div>`;
+    return `<div class="slide"><h2>${val(s.title)}</h2><p>${val(s.text)}</p>${act ? `<div class="act">${act}</div>` : ''}</div>`;
   }).join('');
+  document.querySelectorAll('[data-name]').forEach((el) => (el.textContent = name()));
+  document.querySelectorAll('[data-initial]').forEach((el) => (el.textContent = name()[0]));
 }
 function show(i, spoken = true) {
   const last = shown().length - 1;
@@ -265,7 +295,7 @@ function show(i, spoken = true) {
   $('emblem').classList.toggle('on', scene === 6);
   [...$('words').children].forEach((el, n) => { el.classList.toggle('on', n === state.i); el.inert = n !== state.i; });
   $('back').disabled = state.i === 0; $('next').disabled = state.i === last;
-  if (spoken) $('live').textContent = `${state.i + 1} of ${last + 1}. ${shown()[state.i].title} ${val(shown()[state.i].text)}`;
+  if (spoken) $('live').textContent = `${state.i + 1} of ${last + 1}. ${val(shown()[state.i].title)} ${val(shown()[state.i].text)}`;
   bars();
 }
 const isLast = () => state.i === shown().length - 1;
@@ -310,7 +340,7 @@ $('skip').onclick = () => finish('Skipped. They go to the page they were going t
 $('words').addEventListener('click', (e) => { if (e.target.closest('[data-on]')) return show(state.i + 1); const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); finish(go.dataset.go); } });
 $('again').onclick = restart; $('mRestart').onclick = restart;
 const flip = (id, key, words) => ($(id).onclick = () => { state[key] = !state[key]; $(id).setAttribute('aria-pressed', state[key]); if (words) $(id).textContent = words[Number(state[key])]; document.body.classList.toggle('still', state.still); $('mSupport').hidden = $('mStores').hidden = state.app; build(); $('end').hidden = true; show(key === 'app' ? 0 : state.i); });
-flip('mApp', 'app', ['On the website', 'In the app']); flip('mSupport', 'support', ['Support isn’t open', 'Support is open']); flip('mStores', 'stores', ['App isn’t in the stores', 'App is in the stores']); flip('mStill', 'still');
+flip('mApp', 'app', ['On the website', 'In the app']); flip('mSupport', 'support', ['Support isn’t open', 'Support is open']); flip('mStores', 'stores', ['App isn’t in the stores', 'App is in the stores']); flip('mStill', 'still'); flip('mRef', 'ref', ['No reference photo', 'Has a reference photo']); flip('mPref', 'pref', ['Goes by Alfie', 'Prefers Freddie']);
 $('mStores').textContent = 'App isn’t in the stores'; $('mStill').setAttribute('aria-pressed', state.still); document.body.classList.toggle('still', state.still);
 if (new URLSearchParams(location.search).has('app')) { $('mApp').click(); }
 build(); show(Number(new URLSearchParams(location.search).get('slide') || 1) - 1, false); if (new URLSearchParams(location.search).has('paused')) { state.paused = true; bars(); }
