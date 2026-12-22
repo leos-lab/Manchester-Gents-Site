@@ -22,6 +22,7 @@ import styles from './AuthForm.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import { safeNext } from '@/lib/safeNext';
+import { verifyEmailHref } from '@/lib/emailCheck';
 import { friendlyError } from '@/lib/friendlyError';
 
 const goldButton = buttonClass({ variant: 'gold', block: true });
@@ -355,7 +356,8 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
         password: data.password
       });
       resetAdminMode();
-      router.push(safeNext(redirectTo));
+      // They've been emailed a link: "Check your email", then where they were going.
+      router.push(verifyEmailHref(safeNext(redirectTo)));
       router.refresh();
     } catch (err) {
       setFormError(err?.message && err.message !== 'Failed to fetch' ? err.message : 'Unable to create account. Check your connection and try again.');

@@ -1,4 +1,5 @@
 import { getSession } from '@/lib/session';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import { redirect } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
@@ -246,6 +247,7 @@ export default async function DashboardPage() {
   if (!session?.user?.id) {
     redirect(`/login?redirect=${encodeURIComponent('/dashboard')}`);
   }
+  if (needsEmailCheck(session.user)) redirect(verifyEmailHref('/dashboard'));
 
   const data = await getEvenings(session.user.id);
   const { later, met, metPeople, pastCount, pastNights, photoCounts, covers } = data;

@@ -97,5 +97,5 @@ export const GET = v1(
       nextCursor: nextOffset < all.length ? String(nextOffset) : null
     };
   },
-  { cacheSeconds: 60 }
+  { cacheSeconds: 60, emailCheck: true }
 );

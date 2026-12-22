@@ -1,4 +1,5 @@
 import { getSession } from '@/lib/session';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import { notFound, redirect } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
@@ -56,6 +57,7 @@ export default async function MemberPage(props) {
   const params = await props.params;
   const session = await getSession();
   if (!session?.user) redirect(`/login?redirect=${encodeURIComponent(`/members/${params.id}`)}`);
+  if (needsEmailCheck(session.user)) redirect(verifyEmailHref(`/members/${params.id}`));
 
   const user = await prisma.user.findFirst({ where: { id: params.id, isPlaceholder: false }, select: PUBLIC_MEMBER_SELECT });
   if (!user) notFound();

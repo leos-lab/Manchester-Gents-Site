@@ -13,6 +13,7 @@ import { ChatProvider } from '../src/context/ChatContext';
 import { ActionSheetHost } from '../src/components/ActionSheetHost';
 import { DialogHost } from '../src/components/DialogHost';
 import { registerForPush, notificationPath } from '../src/lib/push';
+import { needsEmailCheck } from '../src/lib/emailCheck';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
 import { UrgentUpdates } from '../src/components/UrgentUpdates';
@@ -25,7 +26,9 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const detailSheetOptions = { ...sheetOptions, ...(process.env.EXPO_OS === 'android' ? { presentation: 'modal' } : null) };
 
 function Navigator() {
-  const { loading, signedIn, refreshMe } = useAuth();
+  const { loading, signedIn, emailPending, refreshMe } = useAuth();
+  // Signed in with a confirmed email: everything's open.
+  const ready = signedIn && !emailPending;
   const router = useRouter();
   const askedAboutAvatar = useRef(false);
 
@@ -35,7 +38,7 @@ function Navigator() {
 
   // After sign-in: register for pushes and open chats from notification taps.
   useEffect(() => {
-    if (!signedIn) return undefined;
+    if (!ready) return undefined;
     registerForPush().catch((error) => console.warn('Push registration failed', error));
     const open = (response) => {
       const path = notificationPath(response);
@@ -52,11 +55,11 @@ function Navigator() {
       .catch(() => {});
     const sub = Notifications.addNotificationResponseReceivedListener(open);
     return () => sub.remove();
-  }, [signedIn, router]);
+  }, [ready, router]);
 
   // Once per member: what's new in the app, and choose a public avatar.
   useEffect(() => {
-    if (!signedIn) {
+    if (!ready) {
       askedAboutAvatar.current = false;
       return;
     }
@@ -64,16 +67,16 @@ function Navigator() {
     askedAboutAvatar.current = true;
     refreshMe()
       .then((me) => {
-        if (!me.avatarPromptDoneAt) setTimeout(() => router.push('/whats-new'), 600);
+        if (!needsEmailCheck(me) && !me.avatarPromptDoneAt) setTimeout(() => router.push('/whats-new'), 600);
       })
       .catch(() => {});
-  }, [signedIn, refreshMe, router]);
+  }, [ready, refreshMe, router]);
 
   if (loading) return null;
 
   return (
     <Stack screenOptions={stackScreenOptions}>
-      <Stack.Protected guard={signedIn}>
+      <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="event/[id]" options={{ title: '' }} />
         {/* A chat is an inverted list: under a see-through header, iOS's
@@ -85,13 +88,13 @@ function Navigator() {
         <Stack.Screen name="members" options={{ title: 'Members' }} />
         <Stack.Screen name="gallery/[eventId]" options={{ title: 'Photos' }} />
         <Stack.Screen name="edit-profile" options={{ ...sheetOptions, title: 'Edit profile' }} />
-        <Stack.Screen name="delete-account" options={{ ...fitSheetOptions, title: 'Delete account' }} />
         <Stack.Screen name="new-message" options={{ ...sheetOptions, title: 'New message', sheetAllowedDetents: [0.6, 1] }} />
         <Stack.Screen name="whats-new" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="new-group" options={{ ...sheetOptions, title: 'New group' }} />
         <Stack.Screen name="rsvp" options={{ ...fitSheetOptions, title: 'Before you come' }} />
         <Stack.Screen name="change-password" options={{ ...fitSheetOptions, title: 'Change password' }} />
+        <Stack.Screen name="change-email" options={{ ...fitSheetOptions, title: 'Change email address' }} />
         {/* Reporting a member, photo, group or message (a reason, then send). */}
         <Stack.Screen name="report" options={{ ...fitSheetOptions, title: 'Report' }} />
         {/* Who to credit for photos being added to a night's gallery. */}
@@ -114,6 +117,15 @@ function Navigator() {
             contentStyle: { backgroundColor: 'transparent' }
           }}
         />
+      </Stack.Protected>
+      {/* Until they open the link we emailed them. When a guard changes, the
+          app goes to "/" and app/index.js picks the screen. */}
+      <Stack.Protected guard={emailPending}>
+        <Stack.Screen name="check-email" options={{ headerShown: false, gestureEnabled: false }} />
+      </Stack.Protected>
+      {/* Open to them too, confirmed or not. */}
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="delete-account" options={{ ...fitSheetOptions, title: 'Delete account' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="welcome" options={{ headerShown: false }} />

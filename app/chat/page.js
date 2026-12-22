@@ -1,4 +1,5 @@
 import { getSession } from '@/lib/session';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import { redirect } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import ChatApp from '@/components/chat/ChatApp';
@@ -13,10 +14,10 @@ export const metadata = { title: 'Chats | Manchester Gents' };
 export default async function ChatPage(props) {
   const searchParams = await props.searchParams;
   const session = await getSession();
-  if (!session?.user) {
-    const query = new URLSearchParams(searchParams || {}).toString();
-    redirect(`/login?redirect=${encodeURIComponent(`/chat${query ? `?${query}` : ''}`)}`);
-  }
+  const query = new URLSearchParams(searchParams || {}).toString();
+  const here = `/chat${query ? `?${query}` : ''}`;
+  if (!session?.user) redirect(`/login?redirect=${encodeURIComponent(here)}`);
+  if (needsEmailCheck(session.user)) redirect(verifyEmailHref(here));
   const open = searchParams?.room
     ? { roomId: searchParams.room }
     : searchParams?.dm

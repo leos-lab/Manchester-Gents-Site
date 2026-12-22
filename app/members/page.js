@@ -1,4 +1,5 @@
 import { getSession } from '@/lib/session';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import NavBar from '@/components/NavBar';
@@ -39,6 +40,7 @@ export default async function MembersPage(props) {
   const searchParams = await props.searchParams;
   const session = await getSession();
   if (!session?.user) redirect('/login?redirect=/members');
+  if (needsEmailCheck(session.user)) redirect(verifyEmailHref('/members'));
   const me = session.user.id;
   const now = new Date();
 

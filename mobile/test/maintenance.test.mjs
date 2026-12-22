@@ -10,7 +10,7 @@ const hooks = `
 export async function resolve(specifier, context, next) {
   if (specifier === '../config') return { url: 'data:text/javascript,export const API_URL = "https://mg.test";', shortCircuit: true };
   if (specifier === './filePart') return { url: 'data:text/javascript,export const filePart = (a) => a;', shortCircuit: true };
-  if (specifier === './maintenance') specifier = './maintenance.js';
+  if (specifier === './maintenance' || specifier === './emailCheck') specifier += '.js';
   return next(specifier, context);
 }`;
 register(`data:text/javascript,${encodeURIComponent(hooks)}`, import.meta.url);

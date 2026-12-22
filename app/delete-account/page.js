@@ -3,6 +3,7 @@ import LongformPage, { LongformBlocks, LongformSection } from '@/components/long
 import { recentNightCover } from '@/components/longform/recentCover';
 import { PRIVACY_EMAIL } from '@/lib/consentContent';
 import { getSession } from '@/lib/session';
+import { needsEmailCheck } from '@/lib/emailCheck';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,9 @@ const SECTIONS = [
 export default async function DeleteAccountPage() {
   const [cover, session] = await Promise.all([recentNightCover(), getSession().catch(() => null)]);
   const signedIn = Boolean(session?.user?.id);
-  const profileHref = '/profile#account';
+  // The profile is closed until they confirm their email; that page has it too.
+  const unconfirmed = needsEmailCheck(session?.user);
+  const profileHref = unconfirmed ? '/verify-email' : '/profile#account';
   const signInHref = `/login?redirect=${encodeURIComponent(profileHref)}`;
   return (
     <LongformPage
@@ -54,7 +57,7 @@ export default async function DeleteAccountPage() {
         />
         <p>
           {signedIn ? (
-            <Link href={profileHref}>Go to your profile</Link>
+            <Link href={profileHref}>{unconfirmed ? 'Delete your account' : 'Go to your profile'}</Link>
           ) : (
             <Link href={signInHref}>Sign in to delete your account</Link>
           )}

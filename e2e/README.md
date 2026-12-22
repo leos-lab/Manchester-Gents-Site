@@ -17,6 +17,8 @@ These check what the MCR Gents app does, against a running website and chat serv
 - the app API gaps (`app-gaps.e2e.test.mjs`, 2026-12-01): the members wall (`GET /api/v1/members` filters, pages, search), "Your evenings" (`/api/v1/me/evenings`), nights together on a profile (A and B book the test event, then give their places back), `createdAt`/`photoCount` on event cards, the 60-second private cache header, and that no private member fields leak (also for the admin test member)
 - maintenance mode (`maintenance.e2e.test.mjs`): `/api/health` is 200 on a normal site. With `E2E_MAINTENANCE_URL` pointing at a site started with `MAINTENANCE_MODE=1`, `/api/health` and `/api/v1/*` answer 503 `{ maintenance: true }`, which shows the app's "Back shortly" screen.
 
+- the email check at sign-up (`email-verification.e2e.test.mjs`, 2026-12-22): a throwaway member joins, is held back until the address is confirmed, then changes it. The confirmation link only exists in the email, so the test adds its own hashed link to the database `DATABASE_URL` (`.env`) points at. That must be the tested site's own database, and its name must end in `_dev` or `_uat`. The member is deleted at the end.
+
 They are plain `node:test` files with no extra packages (Node 22+).
 
 ## Settings
@@ -37,7 +39,7 @@ The tests read their settings from `/Volumes/claude/tests/mg-dev-e2e.env`. That 
 node e2e/setup.mjs
 ```
 
-This creates (or resets) the two members, approved for the beta, and a published test event on 1 January 2030, in the database `DATABASE_URL` points at. It refuses any database that doesn't end in `_dev` or `_uat`.
+This creates (or resets) the two members, approved for the beta and with confirmed emails, and a published test event on 1 January 2030, in the database `DATABASE_URL` points at. It refuses any database that doesn't end in `_dev` or `_uat`.
 
 ## Run
 
@@ -60,4 +62,5 @@ If the settings file is missing, every test is skipped.
 
 - The tests only RSVP to the test event and chat in its room and in the A–B DM.
 - RSVPs send the usual "RSVP" push alert to admins' phones on that site.
-- No emails are sent.
+- The email check test sends one "New member" push alert to admins.
+- No emails are sent by the local runner. Against a deployed test site, the email check test sends up to three, to that site's `EMAIL_REDIRECT_TO`.

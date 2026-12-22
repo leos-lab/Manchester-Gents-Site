@@ -193,7 +193,8 @@ function ChangePassword({ onDone }) {
   );
 }
 
-function DeleteAccount({ onCancel }) {
+// Also on "Check your email" (components/VerifyEmail.js).
+export function DeleteAccount({ onCancel }) {
   const [password, setPassword] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState(null);

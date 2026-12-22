@@ -3,6 +3,7 @@ import { getToken } from 'next-auth/jwt';
 import { requestHost, stageFromHost } from './lib/stage';
 import { maintenanceHtml, MAINTENANCE_TEXT } from './lib/maintenancePage';
 import { securityHeaders, withSecurityHeaders } from './lib/securityHeaders';
+import { returnPath } from './lib/safeNext';
 
 function parseDateToMs(value) {
   if (!value) return null;
@@ -174,7 +175,7 @@ const OFFLINE_PATH = /^\/offline\/?$/;
 
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
-const BETA_PUBLIC_PATH = /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|coming-soon|photo-notice)/;
+const BETA_PUBLIC_PATH = /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|verify-email|coming-soon|photo-notice)/;
 // The API calls those pages make (their own account, asking for access). Every
 // other API answers 403 to them, so the test copies' real member data stays
 // behind the beta (the app's own sign-in already refuses non-beta members).
@@ -262,9 +263,10 @@ async function gateRequest(req) {
     pathname.startsWith('/coming-soon') ||
     pathname.startsWith('/api/auth') ||
     pathname.startsWith('/api/gate') ||
-    // Legal pages and unsubscribe links must work while the site is "coming soon".
-    /^\/(privacy|guidelines|photo-notice|delete-account)(\/|$)/.test(pathname) ||
-    pathname.startsWith('/api/email/unsubscribe') ||
+    // Legal pages, unsubscribe links and the link that confirms an email (people
+    // join in the app meanwhile) must work while the site is "coming soon".
+    /^\/(privacy|guidelines|photo-notice|delete-account|verify-email)(\/|$)/.test(pathname) ||
+    pathname.startsWith('/api/email/') ||
     STATIC_PUBLIC_PATH.test(pathname);
 
   const currentSessionVersion = (await getGate(req))?.sessionVersion || null;
@@ -333,6 +335,7 @@ async function gateRequest(req) {
     pathname.startsWith('/api/') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/register') ||
+    pathname.startsWith('/verify-email') ||
     pathname.startsWith('/coming-soon') ||
     STATIC_PUBLIC_PATH.test(pathname);
 
@@ -346,7 +349,7 @@ async function gateRequest(req) {
         const redirectUrl = req.nextUrl.clone();
         redirectUrl.pathname = '/photo-notice';
         redirectUrl.search = '';
-        redirectUrl.searchParams.set('next', pathname);
+        redirectUrl.searchParams.set('next', returnPath(req.nextUrl));
         return NextResponse.redirect(redirectUrl);
       }
     }

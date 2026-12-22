@@ -54,7 +54,10 @@ export async function POST(request) {
       instagramHandle: user.instagramHandle,
       profilePhotoUrl: user.profilePhotoUrl || null,
       isAdmin: user.role === 'ADMIN',
-      termsAgreed: user.termsAgreed
+      termsAgreed: user.termsAgreed,
+      // False: the app shows "Check your email" until they've confirmed it.
+      email: user.email,
+      emailVerified: Boolean(user.emailVerifiedAt)
     },
     chatUrl: process.env.CHAT_SERVER_URL || null
   });

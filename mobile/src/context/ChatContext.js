@@ -4,12 +4,13 @@ import * as Notifications from 'expo-notifications';
 import { ChatClient } from '../lib/chatClient';
 import { useAuth } from './AuthContext';
 import { api, ApiError } from '../lib/api';
+import { isEmailUnverified } from '../lib/emailCheck';
 
 const ChatContext = createContext(null);
 
 // One chat connection for the signed-in member, shared by every screen.
 export function ChatProvider({ children }) {
-  const { token, chatUrl, updateChatUrl } = useAuth();
+  const { token, chatUrl, updateChatUrl, emailPending } = useAuth();
   const clientRef = useRef(null);
   const [client, setClient] = useState(null);
   const [status, setStatus] = useState('idle');
@@ -33,7 +34,8 @@ export function ChatProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!token || !chatUrl) return undefined;
+    // No chat until they've confirmed their email (the server gives no token).
+    if (!token || !chatUrl || emailPending) return undefined;
     // Chat tokens last an hour; fetch a fresh one when this one is nearly up.
     let cached = null;
     let lastRetry = 0;
@@ -47,8 +49,9 @@ export function ChatProvider({ children }) {
         if (reply.chatUrl && reply.chatUrl !== chatUrl) updateChatUrl?.(reply.chatUrl);
         return reply.token;
       } catch (error) {
-        // Signed out (401) ends the session; anything else is a network blip.
-        if (error instanceof ApiError && error.status === 401) return null;
+        // Signed out (401) or an unconfirmed email ends the session; anything
+        // else is a network blip.
+        if (error instanceof ApiError && (error.status === 401 || isEmailUnverified(error))) return null;
         throw error;
       }
     };
@@ -104,7 +107,7 @@ export function ChatProvider({ children }) {
       setRooms([]);
       setUser(null);
     };
-  }, [token, chatUrl, refreshRooms]);
+  }, [token, chatUrl, emailPending, refreshRooms]);
 
   // Receipt settings just saved here (PATCH /api/v1/me): shown at once
   // (receipt lines hide or show by `user.readReceipts`). The client itself

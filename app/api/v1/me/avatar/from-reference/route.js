@@ -19,4 +19,4 @@ export const POST = v1(async ({ user }) => {
     if (error.status === 502) throw new ApiError(error.message, 502);
     throw error;
   }
-});
+}, { emailCheck: true });

@@ -39,6 +39,7 @@ export async function PATCH(request, props) {
     if ('lastName' in data) updatePayload.lastName = data.lastName;
     if ('preferredName' in data) updatePayload.preferredName = data.preferredName || null;
     if ('shareFirstName' in data) updatePayload.shareFirstName = data.shareFirstName;
+    // Doesn't touch emailVerifiedAt: an admin vouches for the address they set.
     if ('email' in data) updatePayload.email = data.email;
     if ('phoneNumber' in data) updatePayload.phoneNumber = data.phoneNumber || null;
     if ('generalPhotoConsent' in data) updatePayload.generalPhotoConsent = data.generalPhotoConsent;

@@ -27,6 +27,8 @@ async function member(m, firstName, role = 'MEMBER') {
     shareFirstName: true,
     instagramHandle: m.handle,
     betaApprovedAt: now,
+    emailVerifiedAt: now,
+    welcomeEmailSentAt: now,
     termsAgreed: true,
     termsConsentCulture: true,
     termsSafeSpace: true,

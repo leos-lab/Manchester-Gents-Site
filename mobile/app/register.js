@@ -10,6 +10,7 @@ import { api } from '../src/lib/api';
 import { useContent } from '../src/lib/content';
 import { pickImage } from '../src/lib/pickImage';
 import { useAuth } from '../src/context/AuthContext';
+import { isEmail } from '../src/lib/emailCheck';
 import { Button } from '../src/components/Button';
 import { Content } from '../src/components/Content';
 import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
@@ -17,8 +18,6 @@ import { colors, radius, space, type, FORM_MAX_WIDTH } from '../src/theme';
 
 const STEPS = ['About you', 'Staying in touch', 'Reference photo', 'Profile photo', 'Guidelines'];
 const HANDLE = /^[a-z0-9_.]{2,30}$/i;
-// The same email check as the server's (zod's, lib/validators.js).
-const EMAIL = /^(?!\.)(?!.*\.\.)[a-z0-9_'+\-.]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/i;
 // Field lengths, in step with the server (lib/validators.js; the other way to
 // reach you is capped at the profile's 120 so it can still be edited later).
 const MAX = { name: 60, email: 254, password: 200, handle: 31, contact: 120, phone: 30 };
@@ -94,7 +93,7 @@ export default function Register() {
       if (!form.firstName.trim()) e.firstName = 'Please provide your first name.';
       if (!form.lastName.trim()) e.lastName = 'Please provide your last name.';
       if (!form.shareFirstName && !form.preferredName.trim()) e.preferredName = 'Add the name you’d like members to see.';
-      if (!EMAIL.test(form.email.trim())) e.email = 'Enter a valid email address.';
+      if (!isEmail(form.email)) e.email = 'Enter a valid email address.';
       if (form.password.length < 8) e.password = 'Use at least 8 characters.';
     }
     if (at === 1) {

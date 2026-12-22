@@ -33,6 +33,8 @@ async function main() {
     },
     create: {
       email: adminEmail,
+      emailVerifiedAt: consentTimestamp,
+      welcomeEmailSentAt: consentTimestamp,
       instagramHandle: adminHandle,
       passwordHash,
       role: 'ADMIN',

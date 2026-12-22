@@ -1,0 +1,73 @@
+// The middleware's gates (middleware.js) for the email check: which pages stay
+// open, and that being sent to the photography notice keeps the whole address.
+import { beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cookie, load, reset } from './helpers/site.mjs';
+
+const { NextRequest } = await import('next/server.js');
+const { middleware } = await load('middleware.js');
+
+let gate;
+globalThis.fetch = async (url) => {
+  if (String(url).endsWith('/api/gate')) return Response.json(gate);
+  if (String(url).endsWith('/api/beta-access')) return Response.json({ approved: false });
+  throw new Error(`Unexpected request to ${url}`);
+};
+
+const NOTICE_AT = '2026-12-01T00:00:00.000Z';
+let copy = 0; // settings are cached per host, so each test asks another one
+const visit = async (path, { host, ...init } = {}) => {
+  const res = await middleware(new NextRequest(`https://${host}${path}`, { ...init, headers: { host, ...init.headers } }));
+  const location = res.headers.get('location');
+  return { status: res.status, to: location ? new URL(location) : null, passed: res.headers.get('x-middleware-next') === '1', csp: res.headers.get('content-security-policy') };
+};
+
+beforeEach(() => {
+  reset();
+  copy += 1;
+  gate = { sessionVersion: '1', comingSoon: { enabled: false }, photoNotice: { enabled: false } };
+});
+const signedIn = (extra) => {
+  cookie.token = { sessionVersion: '1', role: 'MEMBER', ...extra };
+};
+const here = () => `t${copy}.example.com`;
+
+test('dev and UAT: a member outside the beta can open the link, and nothing more than before', async () => {
+  signedIn({});
+  const host = here();
+  assert.equal((await visit('/verify-email?token=abc', { host })).passed, true);
+  assert.equal((await visit('/api/email/resend', { host, method: 'POST' })).passed, true);
+  assert.equal((await visit('/members', { host })).to.pathname, '/get-the-app');
+});
+
+test('coming soon: the link and what it calls work; other pages don’t', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  assert.equal((await visit('/verify-email?token=abc', { host })).passed, true);
+  assert.equal((await visit('/api/email/verify', { host, method: 'POST' })).passed, true);
+  assert.equal((await visit('/events', { host })).to.pathname, '/coming-soon');
+  assert.equal((await visit('/api/events', { host })).status, 503);
+});
+
+test('photography notice: the link isn’t interrupted; elsewhere the way back keeps its query', async () => {
+  gate.photoNotice = { enabled: true, updatedAt: NOTICE_AT };
+  signedIn({ betaApprovedAt: NOTICE_AT });
+  const host = here();
+  assert.equal((await visit('/verify-email?token=abc', { host })).passed, true);
+
+  const chat = await visit('/chat?room=r1&x=a%26b', { host });
+  assert.equal(chat.to.pathname, '/photo-notice');
+  assert.equal(chat.to.searchParams.get('next'), '/chat?room=r1&x=a%26b');
+  assert.equal((await visit('/events', { host })).to.searchParams.get('next'), '/events');
+  assert.ok(chat.csp, 'the security headers are still there');
+
+  // Never another site.
+  for (const path of ['//evil.example/x?y=1', '/\\evil.example/x', '/%5Cevil.example/x']) {
+    const { to } = await visit(path, { host });
+    assert.equal(to.host, host, path);
+    const next = to.searchParams.get('next');
+    assert.equal(new URL(next, `https://${host}`).host, host, `${path} → ${next}`);
+  }
+  signedIn({ betaApprovedAt: NOTICE_AT, photoNoticeAgreedAt: NOTICE_AT });
+  assert.equal((await visit('/chat?room=r1', { host })).passed, true);
+});

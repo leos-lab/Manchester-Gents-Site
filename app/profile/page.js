@@ -1,4 +1,5 @@
 import { getSession } from '@/lib/session';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import { redirect } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
@@ -30,6 +31,7 @@ export default async function ProfilePage(props) {
   if (!session?.user?.id) {
     redirect(`/login?redirect=${encodeURIComponent('/profile')}`);
   }
+  if (needsEmailCheck(session.user)) redirect(verifyEmailHref('/profile'));
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },

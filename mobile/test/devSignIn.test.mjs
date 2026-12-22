@@ -49,7 +49,7 @@ test('only APP_VARIANT=development makes a development build', () => {
   assert.equal(build('development').extra.variant, 'development');
   assert.deepEqual(build('development').scheme, ['mcrgents', 'mcrgents.dev']);
   assert.equal(build('uat').extra.variant, 'uat');
-  assert.equal(build('uat').scheme, 'mcrgents');
+  assert.deepEqual(build('uat').scheme, ['mcrgents', 'mcrgents.uat']);
   assert.equal(build(undefined).extra.variant, 'production');
   assert.equal(build(undefined).scheme, 'mcrgents');
 });

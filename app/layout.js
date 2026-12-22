@@ -3,6 +3,7 @@ import Providers from '@/components/Providers';
 import { getSession } from '@/lib/session';
 import SkipLink from '@/components/SkipLink';
 import ServiceWorker from '@/components/ServiceWorker';
+import EmailCheckGate from '@/components/EmailCheckGate';
 import localFont from 'next/font/local';
 import { Inter } from 'next/font/google';
 import { CLUB_LINE } from '@/lib/og';
@@ -121,7 +122,7 @@ export default async function RootLayout({ children }) {
       <body>
         <SkipLink />
         <Providers session={session}>
-          {children}
+          <EmailCheckGate>{children}</EmailCheckGate>
           <ServiceWorker />
         </Providers>
       </body>

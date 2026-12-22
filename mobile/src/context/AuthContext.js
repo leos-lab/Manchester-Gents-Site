@@ -1,5 +1,6 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, setAuthToken, setUnauthorizedHandler } from '../lib/api';
+import { api, setAuthToken, setEmailUnverifiedHandler, setUnauthorizedHandler } from '../lib/api';
+import { needsEmailCheck } from '../lib/emailCheck';
 import { clearSession, loadSession, saveChatUrl, saveSession, saveUser } from '../lib/session';
 import { unregisterPush } from '../lib/push';
 import { clearSelections } from '../lib/duo';
@@ -32,6 +33,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => signOut());
+    setEmailUnverifiedHandler(() => setState((s) => (!s.token || needsEmailCheck(s.user) ? s : { ...s, user: { ...s.user, emailVerified: false } })));
     loadSession()
       .then((session) => {
         if (session?.token) setAuthToken(session.token);
@@ -114,6 +116,8 @@ export function AuthProvider({ children }) {
     () => ({
       ...state,
       signedIn: Boolean(state.token),
+      // Signed in, but still to confirm their email (app/check-email.js).
+      emailPending: Boolean(state.token) && needsEmailCheck(state.user),
       signIn,
       signInWithToken,
       signOut,

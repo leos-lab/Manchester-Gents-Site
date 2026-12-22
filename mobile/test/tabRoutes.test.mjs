@@ -46,3 +46,9 @@ test('links from outside open nights and galleries in What’s on (L15)', async 
   assert.equal(deepLinkPath('mcrgents://chat/community'), 'mcrgents://chat/community');
   assert.equal(deepLinkPath('/events/gallery/abc'), '/events/gallery/abc');
 });
+
+test('an "open the app" link is one with nowhere in it', async () => {
+  const { isOpenAppLink } = await import('../src/lib/tabRoutes.js');
+  for (const link of ['mcrgents://', 'mcrgents.uat://', 'mcrgents.dev:///']) assert.equal(isOpenAppLink(link), true, link);
+  for (const link of ['mcrgents://chat/community', 'mcrgents.dev://dev-sign-in?token=t', '/', '', null]) assert.equal(isOpenAppLink(link), false, String(link));
+});

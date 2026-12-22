@@ -8,10 +8,10 @@ import styles from './AuthShell.module.css';
 // On a phone the cover becomes a short band above the form.
 //
 // night  getAuthNight() (or null for the placeholder)
-// page   'login' | 'register' | 'password': picks the words on the cover
+// page   'login' | 'register' | 'password' | 'email': picks the words on the cover
 export default function AuthShell({ night = null, page = 'login', children }) {
   const { sentence, sub } = authNightWords(night, page);
-  const gold = page !== 'register' && night?.phase === 'tonight';
+  const gold = page !== 'register' && page !== 'email' && night?.phase === 'tonight';
   return (
     <div className={styles.auth}>
       <div className={styles.top}>

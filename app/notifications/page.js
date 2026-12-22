@@ -1,4 +1,5 @@
 import { getSession } from '@/lib/session';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import NavBar from '@/components/NavBar';
@@ -63,6 +64,7 @@ function headline(unread, now) {
 export default async function NotificationsPage() {
   const session = await getSession();
   if (!session?.user?.id) redirect('/login?redirect=/notifications');
+  if (needsEmailCheck(session.user)) redirect(verifyEmailHref('/notifications'));
   const now = new Date();
   const all = await prisma.notification.findMany({
     where: { userId: session.user.id },

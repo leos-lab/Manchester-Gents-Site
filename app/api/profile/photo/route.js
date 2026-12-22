@@ -2,6 +2,7 @@ import { getRequestUser } from '@/lib/requestUser';
 import { uploadMemberPhoto, memberPhotoFileUrl } from '@/lib/pinstripeMedia';
 import { toPinstripeRef } from '@/lib/memberPhotoRef';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
+import { EMAIL_UNVERIFIED, EMAIL_UNVERIFIED_MESSAGE } from '@/lib/emailCheck';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,6 +18,11 @@ export async function POST(request) {
   if (await isRateLimited(request, 'RL_UPLOAD')) return tooManyRequests();
   try {
     const user = await getRequestUser(request); // website session or app token
+    // Signing up needs a photo before there's an account; once there is one,
+    // its email comes first.
+    if (user && !user.emailVerified) {
+      return Response.json({ error: EMAIL_UNVERIFIED_MESSAGE, code: EMAIL_UNVERIFIED }, { status: 403 });
+    }
     const formData = await request.formData();
     const file = formData.get('file');
 

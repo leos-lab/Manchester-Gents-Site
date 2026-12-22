@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import Section from '@/components/ui/Section';
 import KeyValue from '@/components/ui/KeyValue';
 import TextLink from '@/components/ui/TextLink';
@@ -15,12 +16,17 @@ import styles from './profile.module.css';
 import { getDisplayName } from '@/lib/displayName';
 import { REFERENCE_PHOTO_NOTE } from '@/lib/consentContent';
 import ProfileForm from '../ProfileForm';
+import ChangeEmailForm from '../ChangeEmailForm';
+import { verifyEmailHref } from '@/lib/emailCheck';
 
 // "Private details": what only the member and the organisers see, read as a
 // list. Each "Change" opens that one detail in place (the existing details
-// form and PATCH /api/profile). Email and Instagram can't be changed here.
+// form and PATCH /api/profile); the email address has its own form, and the
+// new address has to be confirmed. Instagram can't be changed here.
 export default function ProfileDetails({ user }) {
-  const [editing, setEditing] = useState(null); // 'name' | 'phone' | 'contact' | 'photo' | null
+  const router = useRouter();
+  const { update: updateSession } = useSession();
+  const [editing, setEditing] = useState(null); // 'name' | 'email' | 'phone' | 'contact' | 'photo' | null
   // The detail just saved: "Saved." shows on its own row, not at the foot.
   const [savedGroup, setSavedGroup] = useState(null);
   const returnTo = useRef(null);
@@ -53,6 +59,12 @@ export default function ProfileDetails({ user }) {
     setSavedGroup(saved ? editing : null);
     setEditing(null);
     requestAnimationFrame(() => returnTo.current?.focus?.());
+  };
+  // A changed address isn't confirmed yet: on to "Check your email".
+  const emailDone = async (email) => {
+    if (!email) return close({ saved: false });
+    await updateSession().catch(() => null);
+    router.push(verifyEmailHref('/profile'));
   };
   const form = (group) =>
     editing === group ? (
@@ -87,7 +99,13 @@ export default function ProfileDetails({ user }) {
             action: change('name', 'Change'),
             open: form('name')
           },
-          { key: 'email', label: 'Email', value: user.email },
+          {
+            key: 'email',
+            label: 'Email',
+            value: user.email,
+            action: change('email', 'Change'),
+            open: editing === 'email' ? <ChangeEmailForm onDone={emailDone} /> : null
+          },
           { key: 'instagram', label: 'Instagram', value: hasInstagram ? `@${user.instagramHandle}` : null },
           { key: 'phone', label: 'Phone', value: user.phoneNumber?.trim(), note: noteFor('phone'), action: change('phone', user.phoneNumber?.trim() ? 'Change' : 'Add'), open: form('phone') },
           {

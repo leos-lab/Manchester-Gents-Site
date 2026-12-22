@@ -47,9 +47,11 @@ module.exports = ({ config }) => ({
   name: 'MCR Gents', // short enough not to truncate on the home screen
   slug: 'manchester-gents',
   owner: 'leos-lab',
-  // Development builds also answer mcrgents.dev:// so links from
-  // scripts/sim-sign-in.sh reach them even with the UAT or store app installed.
-  scheme: IS_DEV ? ['mcrgents', 'mcrgents.dev'] : 'mcrgents',
+  // Development and UAT builds also answer mcrgents.dev:// and mcrgents.uat://,
+  // so links meant for them (scripts/sim-sign-in.sh, "Open the app" on that
+  // copy of the website: lib/emailCheck.js) reach them even with another build
+  // installed.
+  scheme: IS_DEV ? ['mcrgents', 'mcrgents.dev'] : IS_UAT ? ['mcrgents', 'mcrgents.uat'] : 'mcrgents',
   version: '1.0.0',
   orientation: 'default', // iOS 27 apps are resizable; layouts adapt (incl. iPhone Duo)
   icon: `./assets/images/icon${ICON_SUFFIX}.png`,

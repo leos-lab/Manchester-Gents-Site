@@ -24,7 +24,7 @@ export async function POST(request, props) {
     return Response.json({ signup }, { status: 201 });
   } catch (error) {
     if (error instanceof RsvpError) {
-      return Response.json({ error: error.message }, { status: error.status });
+      return Response.json({ error: error.message, code: error.code }, { status: error.status });
     }
     if (error?.name === 'ZodError') {
       return Response.json({ error: friendlyError(error.issues?.[0]?.message) }, { status: 400 });

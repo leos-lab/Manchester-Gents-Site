@@ -1,17 +1,21 @@
 // Client for the website's /api/v1 (see documentation/app-api.md).
 import { API_URL } from '../config';
 import { filePart } from './filePart';
+import { isEmailUnverified } from './emailCheck';
 import { enterMaintenance, probeAfterServerError } from './maintenance';
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  // `code`: the reply's machine-readable reason, if it has one.
+  constructor(message, status, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
 let authToken = null;
 let onUnauthorized = null;
+let onEmailUnverified = null;
 
 export function setAuthToken(token) {
   authToken = token;
@@ -21,6 +25,12 @@ export function setAuthToken(token) {
 // logged everyone out), so the app can return to sign-in.
 export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler;
+}
+
+// Called when the server says the member hasn't confirmed their email (e.g.
+// they changed it on the website), so the app can show "Check your email".
+export function setEmailUnverifiedHandler(handler) {
+  onEmailUnverified = handler;
 }
 
 export async function request(path, { method = 'GET', body, form, token = authToken, signal } = {}) {
@@ -51,7 +61,9 @@ export async function request(path, { method = 'GET', body, form, token = authTo
     if (res.status === 401 && token && token === authToken && onUnauthorized) onUnauthorized();
     if (json?.maintenance) enterMaintenance(json.error);
     else if (res.status >= 500) probeAfterServerError();
-    throw new ApiError(json?.error || 'Something went wrong.', res.status);
+    const error = new ApiError(json?.error || 'Something went wrong.', res.status, json?.code);
+    if (isEmailUnverified(error) && token && token === authToken) onEmailUnverified?.();
+    throw error;
   }
   if (res.status === 204) return {};
   if (res.redirected || !json) throw new ApiError(UNEXPECTED_REPLY, res.status);
@@ -138,6 +150,9 @@ export const api = {
   },
   removeChatPhoto: (roomId) => request(`/api/v1/chat/rooms/${enc(roomId)}/photo`, { method: 'DELETE' }),
   register: (details) => request('/api/register', { method: 'POST', body: details, token: null }),
+  // The email check at sign-up. Resend: at most once a minute (429).
+  resendConfirmation: () => request('/api/email/resend', { method: 'POST' }),
+  changeEmail: (email, password) => request('/api/email/change', { method: 'POST', body: { email, password } }),
   forgotPassword: (identifier) => request('/api/auth/forgot-password', { method: 'POST', body: { identifier }, token: null }),
 
   // Admin: reads come from /api/v1/admin, changes go through the website's

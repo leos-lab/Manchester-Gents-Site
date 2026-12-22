@@ -478,6 +478,7 @@ function ProfileScreen() {
               </ThemedText>
             </View>
             <View style={styles.rows}>
+              <Row label="Change email address" symbol="envelope" onPress={() => router.push('/change-email')} />
               <Row label="Change password" symbol="key" onPress={() => router.push('/change-password')} />
               {user.isAdmin ? <Row label="Admin" symbol="shield.lefthalf.filled" onPress={() => router.push('/admin')} /> : null}
               <Row label="Privacy policy" symbol="hand.raised" onPress={() => router.push('/info/privacy')} />

@@ -34,6 +34,21 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   saved as `ageConfirmedAt`) and takes `emailNews?: boolean`. New passwords: 8+.
   Validation problems: `400 { error, field }`, the first problem in plain words
   and the field it's about (`lib/registerErrors.js`, 2026-12-21).
+- Email check (2026-12-22): a new member has to open the link we email them.
+  `emailVerified` is in the login reply's `user` and in `GET /api/v1/me`; if
+  it's missing (an older server), treat the member as confirmed. Until then
+  RSVPs, chat tokens, members and profiles, and photo uploads answer
+  `403 { error, code: 'email_unverified' }`. `error` is words to show as they
+  are (older app builds do), `code` is what to check. Signing in, `/api/v1/me`,
+  the routes below and deleting the account keep working.
+  - `POST /api/email/resend` → `{ sent: true, email, emailVerified: false }`, or
+    `{ emailVerified: true }` if there's nothing to confirm. One a minute:
+    `429 { error, retryAfter }`. `502` if the email couldn't be sent.
+  - `POST /api/email/change` `{ email, password }` → `{ email, emailVerified: false }`.
+    The new address has to be confirmed. `403` wrong password, `409` in use.
+  - `POST /api/email/verify` `{ token }` (no sign-in; the website's
+    `/verify-email` page calls it) → `{ emailVerified: true, status }`, or
+    `400 { error, code: 'invalid' | 'expired' }`. Links last 48 hours and work once.
 
 ## Me
 - `GET /api/v1/me` → `{ me, refreshedToken? }`: own profile, incl. `eventsAttended` (`refreshedToken`: see Auth).

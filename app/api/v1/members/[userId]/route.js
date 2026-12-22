@@ -72,4 +72,4 @@ export const GET = v1(async ({ params, user }) => {
       bothGoingCount: upcoming.length
     })
   };
-});
+}, { emailCheck: true });

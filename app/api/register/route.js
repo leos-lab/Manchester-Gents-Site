@@ -3,8 +3,7 @@ import { hashPassword } from '@/lib/password';
 import { registerSchema } from '@/lib/validators';
 import { getDisplayName } from '@/lib/displayName';
 import { sendMakeWebhook, buildMemberSignupPayload } from '@/lib/makeWebhook';
-import { getBaseUrl } from '@/lib/appUrl';
-import { sendWelcomeEmail } from '@/lib/email';
+import { sendEmailConfirmation } from '@/lib/emailVerification';
 import { notifyAdmins } from '@/lib/adminAlerts';
 import { assertRegistrationPhotos, claimRegistrationPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { pinstripeRefId } from '@/lib/memberPhotoRef';
@@ -95,6 +94,9 @@ export async function POST(request) {
       consentUpdatedAt: consentTimestamp,
       photoNoticeAgreedAt: consentTimestamp,
       ageConfirmedAt: consentTimestamp,
+      // Until they open the link emailed below (also when claiming a placeholder).
+      emailVerifiedAt: null,
+      welcomeEmailSentAt: null,
       ...(typeof data.emailNews === 'boolean' ? { emailNews: data.emailNews } : {}),
       // They chose a profile photo (or none) while signing up: the app
       // doesn't ask again.
@@ -158,12 +160,11 @@ export async function POST(request) {
       path: `/admin/member/${user.id}`
     });
 
-    // Welcome email (replaces the old Instagram welcome DM).
-    await sendWelcomeEmail({
-      to: user.email,
-      name: displayName,
-      eventsUrl: `${getBaseUrl()}/events`
-    }).catch((error) => console.error('Welcome email failed:', error?.message || error));
+    // "Confirm your email". The welcome email follows once they have. If this
+    // fails, "Send it again" is on the screen they see next.
+    await sendEmailConfirmation({ ...user, firstName: data.firstName, preferredName }).catch((error) =>
+      console.error('Confirmation email failed:', error?.message || error)
+    );
 
     return Response.json({ user }, { status: 201 });
   } catch (error) {

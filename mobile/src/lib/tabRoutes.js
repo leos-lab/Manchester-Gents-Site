@@ -36,3 +36,7 @@ export function deepLinkPath(path) {
   const [, screen, id, rest] = match;
   return `/events/${screen.toLowerCase()}/${id}${rest}`;
 }
+
+// mcrgents:// with nothing after it: "Open the app" on the website's "Email
+// confirmed" page (the website's lib/emailCheck.js appLink).
+export const isOpenAppLink = (path) => /^[a-z][a-z0-9+.-]*:\/\/\/?$/i.test(String(path || ''));

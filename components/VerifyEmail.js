@@ -1,0 +1,240 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
+import ChangeEmailForm from '@/components/ChangeEmailForm';
+import { DeleteAccount } from '@/components/profile/AccountSettings';
+import Button, { buttonClass } from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
+import { friendlyError } from '@/lib/friendlyError';
+import { signOutMember } from '@/lib/signOut';
+import styles from './AuthForm.module.css';
+
+async function post(url, body) {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw Object.assign(new Error(data?.error || 'That didn’t work. Please try again.'), { code: data?.code });
+  return data;
+}
+
+// The email check at sign-up (app/verify-email/page.js). With the link's
+// `token` it confirms straight away, signed in or not. Without one it's
+// "Check your email", which moves on by itself once the address is confirmed,
+// here or on another device.
+//   next     where to go afterwards
+//   appHref  opens the app (lib/emailCheck.js appLink)
+//   member   { email, verified } of whoever is signed in here, or null
+export default function VerifyEmail({ token = '', next = '/', appHref, member = null }) {
+  const router = useRouter();
+  const { data: session, update } = useSession();
+  const [view, setView] = useState(token ? 'checking' : 'waiting'); // 'checking' | 'confirmed' | 'problem' | 'waiting'
+  const [problem, setProblem] = useState(null); // { message, retry }
+  const [attempt, setAttempt] = useState(0);
+  const stale = needsEmailCheck(session?.user);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    let gone = false;
+    post('/api/email/verify', { token })
+      .then(() => !gone && setView('confirmed'))
+      .catch((error) => {
+        if (gone) return;
+        setProblem({ message: friendlyError(error), retry: !error.code });
+        setView('problem');
+      });
+    return () => {
+      gone = true;
+    };
+  }, [token, attempt]);
+
+  // The browser's copy of the session still says "not confirmed": refresh it
+  // before leaving, or EmailCheckGate would send them straight back here.
+  // Once at a time: coming back to the tab fires two events.
+  const leaving = useRef(false);
+  const carryOn = useCallback(async () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    if (stale) await update().catch(() => null);
+    router.replace(next);
+    router.refresh();
+    leaving.current = false;
+  }, [stale, update, router, next]);
+
+  if (view === 'checking') {
+    return (
+      <div className={styles.form}>
+        <h2 className={styles.title}>Confirming your email</h2>
+        <p role="status" className={styles.intro}>
+          One moment…
+        </p>
+      </div>
+    );
+  }
+
+  if (view === 'confirmed') {
+    return (
+      <div className={styles.form}>
+        <h2 className={styles.title}>Email confirmed</h2>
+        <p role="status" className={styles.success}>
+          Thanks, you’re all set.
+        </p>
+        <a href={appHref} className={buttonClass({ variant: 'gold', block: true })}>
+          Open the app
+        </a>
+        {member ? (
+          <Button variant="line" block onClick={carryOn}>
+            Carry on here
+          </Button>
+        ) : (
+          <Button variant="line" block href="/login">
+            Sign in on the website
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  if (view === 'problem') {
+    return (
+      <div className={styles.form}>
+        <h2 className={styles.title}>That link didn’t work</h2>
+        <p role="alert" className={styles.alert}>
+          {problem.message}
+        </p>
+        {problem.retry ? (
+          <Button
+            block
+            onClick={() => {
+              setView('checking');
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </Button>
+        ) : !member ? (
+          <Button block href={`/login?redirect=${encodeURIComponent(verifyEmailHref(next))}`}>
+            Sign in to get a new link
+          </Button>
+        ) : member.verified ? (
+          <Button block onClick={carryOn}>
+            Carry on
+          </Button>
+        ) : (
+          <WaitingActions onConfirmed={carryOn} />
+        )}
+      </div>
+    );
+  }
+
+  return <Waiting member={member} onConfirmed={carryOn} />;
+}
+
+function Waiting({ member, onConfirmed }) {
+  const [email, setEmail] = useState(member?.email || '');
+  const verified = Boolean(member?.verified);
+
+  // Confirmed already, or while this page was in the background.
+  useEffect(() => {
+    if (verified) {
+      onConfirmed();
+      return undefined;
+    }
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const data = await fetch('/api/v1/me', { cache: 'no-store' })
+        .then((res) => res.json())
+        .catch(() => null);
+      if (data?.me?.emailVerified) onConfirmed();
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, [verified, onConfirmed]);
+
+  if (verified) {
+    return (
+      <div className={styles.form}>
+        <h2 className={styles.title}>Email confirmed</h2>
+        <p role="status" className={styles.intro}>
+          Taking you back…
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.form}>
+      <h2 className={styles.title}>Check your email</h2>
+      <p className={styles.intro}>
+        We’ve sent a link to {email ? <strong>{email}</strong> : 'your email address'}. Open it to confirm the address is yours, and you’re in.
+      </p>
+      <p className={styles.hint}>Nothing there after a few minutes? Look in junk, or send it again.</p>
+      <WaitingActions onConfirmed={onConfirmed} onEmail={setEmail} />
+    </div>
+  );
+}
+
+// Send it again, change the address, sign out, or leave the club.
+function WaitingActions({ onConfirmed, onEmail }) {
+  const [open, setOpen] = useState(null); // 'change' | 'delete' | null
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState(null); // { text, error }
+
+  const resend = async () => {
+    setSending(true);
+    setMessage(null);
+    try {
+      const data = await post('/api/email/resend');
+      if (data.emailVerified) {
+        await onConfirmed();
+        return;
+      }
+      setMessage({ text: `We’ve sent a new link to ${data.email}. Any earlier link has stopped working.` });
+    } catch (error) {
+      setMessage({ text: friendlyError(error), error: true });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const changed = (email) => {
+    setOpen(null);
+    if (!email) return;
+    onEmail?.(email);
+    setMessage({ text: `We’ve sent a link to ${email}.` });
+  };
+
+  if (open === 'change') return <ChangeEmailForm onDone={changed} />;
+  if (open === 'delete') return <DeleteAccount onCancel={() => setOpen(null)} />;
+
+  const show = (which) => () => {
+    setMessage(null);
+    setOpen(which);
+  };
+  return (
+    <>
+      {message ? (
+        <p role={message.error ? 'alert' : 'status'} className={message.error ? styles.alert : styles.success}>
+          {message.text}
+        </p>
+      ) : null}
+      <Button block onClick={resend} disabled={sending}>
+        {sending ? 'Sending…' : 'Send it again'}
+      </Button>
+      <Button variant="line" block onClick={show('change')}>
+        Change email address
+      </Button>
+      <TextLink tone="inline" className={styles.textButton} onClick={() => signOutMember({ callbackUrl: '/' })}>
+        Sign out
+      </TextLink>
+      <TextLink tone="mute" className={styles.textButton} onClick={show('delete')}>
+        Delete my account
+      </TextLink>
+    </>
+  );
+}

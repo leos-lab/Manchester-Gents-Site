@@ -28,6 +28,7 @@ async function loadMe(userId) {
       select: {
         ...PUBLIC_MEMBER_SELECT,
         email: true,
+        emailVerifiedAt: true,
         phoneNumber: true,
         preferredContactMethod: true,
         profilePhotoUrl: true,
@@ -48,6 +49,8 @@ async function loadMe(userId) {
   return {
     ...toPublicMember(user, { eventsAttended }),
     email: user.email,
+    // False until they confirm it (POST /api/email/resend, /api/email/change).
+    emailVerified: Boolean(user.emailVerifiedAt),
     firstName: user.firstName,
     lastName: user.lastName,
     preferredName: user.preferredName,
