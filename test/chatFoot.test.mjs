@@ -147,6 +147,37 @@ test('further back: nothing moves it, whatever loads or resizes', () => {
   assert.equal(c.end(), 315);
 });
 
+test('stopped at the end of what’s loaded, and the last page comes in below: it stays where it is', () => {
+  const lastPage = (by) => {
+    const c = farBack();
+    c.newest = false;
+    c.scrollBy(1500);
+    assert.equal(c.end(), 0);
+    c.el.scrollHeight += by; // moves nothing, so no scroll event
+    c.newest = true;
+    c.foot.landed();
+    return c;
+  };
+  const c = lastPage(1400);
+  const { scrollTop } = c.el;
+  c.photo();
+  c.foot.resized();
+  c.pass(400);
+  assert.deepEqual([c.el.scrollTop, c.foot.near()], [scrollTop, false]);
+  // Nothing more after all: that was the end, and it's kept to.
+  const d = lastPage(0);
+  d.photo();
+  assert.equal(d.end(), 0);
+  // Opened afresh at the newest instead ("latest messages", a message sent).
+  const e = farBack();
+  e.newest = true;
+  e.el.scrollHeight = 5000;
+  e.foot.put();
+  e.foot.landed();
+  e.photo();
+  assert.equal(e.end(), 0);
+});
+
 test('scrolling smoothly to the newest: photos that load on the way move where it’s going', () => {
   const c = farBack({ smooth: true });
   c.foot.go();

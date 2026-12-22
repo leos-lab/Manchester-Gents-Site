@@ -1038,6 +1038,12 @@ export default function ChatApp({ me, initialOpen }) {
   // Not further back in the chat: each page that loads would carry you along.
   const showNewest = useRef(false);
   const wasNewest = useRef(true);
+  // The last page came in below: the end of what was loaded isn't the end any
+  // more, and no scroll says so. Before a photo can load (a layout effect),
+  // and after the one above, which has put a list opened afresh at its end.
+  useLayoutEffect(() => {
+    if (!wasNewest.current && !win.hasNewer) foot.landed();
+  }, [win.hasNewer, foot]);
   useEffect(() => {
     const following = wasNewest.current && !win.hasNewer && !finding.current;
     wasNewest.current = !win.hasNewer;
