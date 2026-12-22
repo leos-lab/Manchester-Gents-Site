@@ -1,6 +1,6 @@
 import { forLog } from '@/lib/support/api';
 import { isSupportOpen } from '@/lib/support/config';
-import { handleEvent } from '@/lib/support/service';
+import { handleEvent } from '@/lib/support/messages';
 import { readEvent } from '@/lib/support/stripeEvent';
 
 export const dynamic = 'force-dynamic';

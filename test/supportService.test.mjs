@@ -8,8 +8,10 @@ import { db, load, reset, stripe, stripeError } from './helpers/site.mjs';
 
 Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_madeup', STRIPE_WEBHOOK_SECRET: 'whsec_madeup', STRIPE_PRODUCT_ID: 'prod_club' });
 
-const { SupportError, cancelSupport, changeAmount, endSupport, handleEvent, openPortal, resumeSupport, setShown, startSupport, syncMember, updateSupporterEmail } =
+const { SupportError, cancelSupport, changeAmount, endSupport, openPortal, resumeSupport, setShown, startSupport, updateSupporterEmail } =
   await load('lib/support/service.js');
+const { syncMember } = await load('lib/support/rows.js');
+const { handleEvent } = await load('lib/support/messages.js');
 
 const JAN14 = Date.UTC(2027, 0, 14) / 1000;
 const FEB14 = Date.UTC(2027, 1, 14) / 1000;

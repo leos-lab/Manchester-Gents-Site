@@ -6,7 +6,7 @@ import { getSession } from '@/lib/session';
 import { forLog } from '@/lib/support/api';
 import { isSupportOpen, publishableKey } from '@/lib/support/config';
 import { getSupport, supportBoard } from '@/lib/support/members';
-import { syncMember } from '@/lib/support/service';
+import { syncMember } from '@/lib/support/rows';
 import SupportPage from './SupportPage';
 
 export const dynamic = 'force-dynamic';

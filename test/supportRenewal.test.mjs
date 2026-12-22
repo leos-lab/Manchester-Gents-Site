@@ -8,7 +8,8 @@ import { alerts, db, load, reset, stripe, stripeError } from './helpers/site.mjs
 
 Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_madeup' });
 
-const { SupportError, cancelSupport, endSupport, handleEvent } = await load('lib/support/service.js');
+const { SupportError, cancelSupport, endSupport } = await load('lib/support/service.js');
+const { handleEvent } = await load('lib/support/messages.js');
 
 const FEB14 = Date.UTC(2027, 1, 14) / 1000;
 const MAR14 = Date.UTC(2027, 2, 14) / 1000;
