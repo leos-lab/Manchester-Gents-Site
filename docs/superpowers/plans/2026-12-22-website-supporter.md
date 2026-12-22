@@ -19,6 +19,7 @@
 - Supporters get nothing but the badge: it never affects order, search, filters or places.
 - Never write "donate", "donation", "charity appeal" or "pay back". Say "chip in" or "support".
 - UK English, sentence case, no all-caps labels, no arrows on buttons. Never show one member's amount to another.
+- The page's small print says the bank statement will read MANCHESTER GENTS, and refunds go through billing@manchestergents.com. hello@ stays for anything that isn't about a subscription.
 - Amounts are whole pence. £4.99 by default; £3, £4.99, £10 or other; least £2, most £100. Card fee: 2.2% plus 20p.
 - A supporter is someone whose subscription is `active` or `past_due`. Only `active` ones count towards the money.
 - Reuse the site's parts (`Button`, `Section`, `SettingRow`, `Switch`, `Field`, `FormMessage`, `Avatar`, `PageShell`, `NavBar`, `Footer`) and `--night-*` colours. Badge art comes from `documentation/mockups/supporter-badge.svg`, never redrawn.
@@ -410,8 +411,9 @@ Added 2026-12-22: Leo approved cancelling, and changing your mind, on the suppor
 
 **Files:** Create `e2e/support.e2e.test.mjs`. Modify `e2e/lib.mjs` (move `webSignIn` here from `hardening.e2e.test.mjs`), `e2e/README.md`.
 
-- [ ] **Step 1 (Leo): Stripe's test mode.** Open the account, then in test mode: a product "Supporting Manchester Gents"; the customer portal saved with cancelling at the end of the period on, reasons and coupons off, switching plans off; "limit customers to one subscription" sending people to `https://dev.manchestergents.com/support-the-club`; failed payments end the subscription after the last retry; statement name `PINSTRIPEHQ`; email receipts on. Test keys into 1Password.
-  - Done by the set-up chat, 2026-12-22: product `prod_VrEK3IVtvB0UnD`, the portal (it's the default, no id needed), and the secret key (1Password, Homelab API Keys, "Stripe Sandbox API Key"). Still Leo's: the publishable key, one subscription per customer, failed payments, statement name, receipts, branding.
+- [ ] **Step 1 (Leo): Stripe's test mode.** Open the account, then in test mode: a product "Supporting Manchester Gents"; the customer portal saved with cancelling at the end of the period on, reasons and coupons off, switching plans off; "limit customers to one subscription" sending people to `https://dev.manchestergents.com/support-the-club`; failed payments end the subscription after the last retry; statement name `MANCHESTER GENTS`, public business name Manchester Gents, support email billing@manchestergents.com (Stripe hides these until the account is activated); email receipts on. Test keys into 1Password.
+  - Done by the set-up chat, 2026-12-22: product `prod_VrEK3IVtvB0UnD`, the portal (it's the default, no id needed), and the secret key (1Password, Homelab API Keys, "Stripe Sandbox API Key"). Also done: one subscription per customer, failed payments, receipts, branding, Link and Adaptive Pricing off, `dev.manchestergents.com` registered for Apple Pay and Google Pay. Leo says the publishable key is in 1Password; check it. Statement name waits for activation. Delete the test customer "Alex Example" (`cus_VrEhLopSzH75gZ`).
+  - Check in the sandbox: does Stripe's portal show a way back to our page? If not, supporters return by themselves, and the page must still be right without `?back=1`. Send a test email to billing@.
 - [ ] **Step 2 (gate): Ask Leo,** then apply the migration to the dev database over `DIRECT_URL`, checking the host first. Put the test settings in the local `.env`.
 - [ ] **Step 3: Write the e2e test,** skipped without `STRIPE_SECRET_KEY` and refusing a live key. Stripe's card page can't be driven from a script, so it joins by adding `pm_card_visa` to the customer the site made and creating the same subscription through Stripe's API, then opens `?thanks=1`:
   - joining at £4.99 and at £7.50 shows the right next payment and the badge

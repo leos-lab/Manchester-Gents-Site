@@ -147,12 +147,12 @@ How to build it is yours, within these facts about the code:
 ## What Leo does
 
 1. Open a Stripe account for PinstripeHQ Ltd, with the Starling business account for payouts.
-2. In Stripe: set the statement name to `PINSTRIPEHQ`, turn on email receipts, and check the retry rule ends the subscription after the last failure.
+2. In Stripe: set the statement name to `MANCHESTER GENTS`, the public business name to Manchester Gents and the support email to billing@manchestergents.com, turn on email receipts, and check the retry rule ends the subscription after the last failure.
 3. Put the keys in 1Password (Homelab API Keys).
 4. Check the current UK subscription rules (business.gov.uk or the accountant) before the mock-ups.
 5. Ask the accountant, or check HMRC's guidance, whether anything needs reporting beyond normal sales.
 
-`PINSTRIPEHQ` rather than the club's name keeps members' bank statements discreet *(call)*.
+The bank statement says `MANCHESTER GENTS` (Leo, 2026-12-22; it was going to be `PINSTRIPEHQ`). The payment still goes to PinstripeHQ Ltd, and the page says so. Anything about someone's subscription goes to billing@manchestergents.com; hello@ stays for the rest.
 
 ## Going live
 
