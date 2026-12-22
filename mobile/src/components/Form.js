@@ -11,7 +11,8 @@ import { TextInput } from './TextInput';
 // `autoFocus` focuses the field once it's on screen, not as it mounts: a
 // field focused before its keyboard Done bar existed came up without the bar,
 // and the phone pad then had no way to close (N2).
-export function Field({ label, hint, error, style, inputStyle, autoFocus, ref, ...input }) {
+// `ref` is the text field; `boxRef` the whole of it, label and all (to scroll to).
+export function Field({ label, hint, error, style, inputStyle, autoFocus, ref, boxRef, ...input }) {
   const keyboard = useKeyboardDone();
   const own = useRef(null);
   const setRef = (node) => {
@@ -25,7 +26,7 @@ export function Field({ label, hint, error, style, inputStyle, autoFocus, ref, .
     return () => clearTimeout(timer);
   }, [autoFocus]);
   return (
-    <View style={[styles.field, style]}>
+    <View ref={boxRef} style={[styles.field, style]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <TextInput
         ref={setRef}

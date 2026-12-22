@@ -1,4 +1,5 @@
-import { TextInput as SystemTextInput } from 'react-native';
+import { StyleSheet, TextInput as SystemTextInput } from 'react-native';
+import { oneLine } from '../lib/oneLine';
 import { colors } from '../theme';
 
 // Every text field in the app: the cursor, its handles and selected text in
@@ -10,6 +11,7 @@ const TINT =
     ? { cursorColor: colors.gold, selectionHandleColor: colors.gold, selectionColor: colors.goldSelection }
     : { selectionColor: colors.gold };
 
-export function TextInput(props) {
-  return <SystemTextInput {...TINT} {...props} />;
+// In a one-line field the words sit in the middle of the box (oneLine.js).
+export function TextInput({ style, ...props }) {
+  return <SystemTextInput {...TINT} {...props} style={props.multiline ? style : oneLine(StyleSheet.flatten(style))} />;
 }

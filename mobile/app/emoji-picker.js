@@ -1,17 +1,19 @@
-import { useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useContext, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import * as SecureStore from 'expo-secure-store';
 import { EmojiKeyboard, emojisByCategory, useRecentPicksPersistence } from 'rn-emoji-keyboard';
+import { KeyboardContext } from 'rn-emoji-keyboard/src/contexts/KeyboardContext';
 import { Alert } from '../src/lib/alert';
 import { useChat } from '../src/context/ChatContext';
 import { KeyboardRoom } from '../src/components/KeyboardRoom';
 import { SheetCancel } from '../src/components/SheetCancel';
+import { nothingFound, WHOLE_CATEGORY } from '../src/lib/emojiPages';
 import { useSheetGutter } from '../src/lib/layout';
 import { nextReaction, parseRecent, pushRecent, reactionError, RECENT_KEY } from '../src/lib/reactions';
-import { colors, radius, space } from '../src/theme';
+import { colors, radius, space, type } from '../src/theme';
 
 // Every emoji, to react to a message with (the + after the quick six).
 // Opened as /emoji-picker?messageId=…&mine=…: a sheet on iOS, a modal on
@@ -62,6 +64,24 @@ const STYLES = {
   container: { borderRadius: 0, shadowOpacity: 0, elevation: 0 },
   searchBar: { container: { borderRadius: radius.sm, borderWidth: 0 } }
 };
+
+// A search with no match left an empty page. The library has nothing to say
+// then, but it draws `customButtons` beside its search field, inside its own
+// context: this sits there, takes no room, and shows below the field.
+function NoMatches() {
+  const { searchPhrase, renderList, activeCategoryIndex } = useContext(KeyboardContext);
+  if (!nothingFound({ phrase: searchPhrase, pages: renderList, open: activeCategoryIndex })) return null;
+  return (
+    <View style={styles.noMatches} pointerEvents="none">
+      <Text style={styles.noMatchesText} accessibilityLiveRegion="polite">
+        No emojis found
+      </Text>
+    </View>
+  );
+}
+
+// Android only; the iPhone's picker is as it was.
+const ON_ANDROID = process.env.EXPO_OS === 'android' ? { defaultHeight: WHOLE_CATEGORY, customButtons: <NoMatches /> } : null;
 
 // Android's modal fills the screen, so it makes room for the keyboard. An iOS
 // sheet doesn't: KeyboardAvoidingView measures it before it moves up with the
@@ -116,6 +136,7 @@ export default function EmojiPickerScreen() {
           translation={TRANSLATION}
           theme={THEME}
           styles={STYLES}
+          {...ON_ANDROID}
         />
       </Room>
     </View>
@@ -124,5 +145,8 @@ export default function EmojiPickerScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy, paddingTop: space.sm },
-  keyboard: { flex: 1 }
+  keyboard: { flex: 1 },
+  // Clear of the "Search" heading under the field, large text included.
+  noMatches: { position: 'absolute', top: '100%', left: 0, right: 0, marginTop: space.xxl * 2, alignItems: 'center' },
+  noMatchesText: { ...type.callout, color: colors.textMuted }
 });

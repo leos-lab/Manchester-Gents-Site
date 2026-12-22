@@ -35,6 +35,7 @@ import {
 import { nightSentence } from '../../../src/lib/tonight';
 import { coverActions, coverAside, nightWhere, placesLine, rsvpStatus, shelfDate, shelfDetail, stripStatus, whoYoullSee } from '../../../src/lib/nights';
 import { roomTitle } from '../../../src/lib/chatNames';
+import { lastSaidBy } from '../../../src/lib/chatList';
 import { coverHeight, useNights } from '../../../src/lib/useNights';
 import { addNightToCalendar, confirmGiveBack, galleryHref, nightHref, useNightActions } from '../../../src/lib/useNightActions';
 import { tabHref } from '../../../src/lib/tabRoutes';
@@ -299,7 +300,8 @@ function HomeScreen() {
                         {roomTitle(room)}
                       </ThemedText>
                       <ThemedText variant="subhead" tone="muted" numberOfLines={1}>
-                        {room.lastBody || 'New messages'}
+                        {/* Who said it, as in the chat list: "You: " for your own. */}
+                        {room.lastBody ? `${lastSaidBy(room, user?.id)}${room.lastBody}` : 'New messages'}
                       </ThemedText>
                     </View>
                     <View style={styles.badge}>

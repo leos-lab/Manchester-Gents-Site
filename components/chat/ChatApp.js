@@ -19,6 +19,7 @@ import { createDraftStore, putBack } from '@/lib/chatDraft';
 import { EMPTY_DRAFT, applyMuted, canMention, draftOf, isWaiting, sameMentions, trimDraft } from '@/lib/chatMentions';
 import { BIG_EMOJI_SIZE, bigEmojiIn } from '@/lib/chatBigEmoji';
 import { START, countText, latestLabel, seenNow, unseen } from '@/lib/chatBelow';
+import { afterBlocking, isWith, withDetails } from '@/lib/chatDetails';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
 import { isMac, isSearchKey } from '@/lib/chatSearchKeys';
@@ -73,6 +74,8 @@ import TextLink from '@/components/ui/TextLink';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { friendlyError } from '@/lib/friendlyError';
 import { openTarget } from '@/lib/webNotify';
+import { askChatToken, untilAnswered } from '@/lib/chatTokenRequest';
+import { offlineLine } from '@/lib/chatOfflineLine';
 import { EMAIL_UNVERIFIED, verifyEmailHref } from '@/lib/emailCheck';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
@@ -110,6 +113,15 @@ const roomBeside = () => typeof window !== 'undefined' && window.matchMedia('(mi
 // window has focus (not just open behind another one), and the chat is
 // connected now (lib/chatPresence.js).
 const onScreenNow = (client) => canMarkRead({ visible: document.visibilityState === 'visible', focused: document.hasFocus(), status: client.status });
+
+const SESSION_ENDED = 'Your session has ended. Sign in again to keep chatting.';
+
+// Whether something covers the conversation, or at least its foot: New
+// message, New group (inert), chat info where there's no room beside
+// (hidden, CSS), a phone's Message info, search or emoji picker, or a photo.
+const COVERS = 'dialog[open][data-sheet], dialog[open][data-covers]';
+const PHONE_COVERS = `${COVERS}, dialog[open].${styles.emojiSheet}`;
+const covered = (el) => Boolean(el.closest('[inert]') || document.querySelector(narrowScreen() ? PHONE_COVERS : COVERS)) || getComputedStyle(el).visibility === 'hidden';
 
 // A list just opened at a message: photos above it have no height until they
 // load, so it's put back in the middle as they do, for a moment or until the
@@ -525,24 +537,28 @@ export default function ChatApp({ me, initialOpen }) {
     // confirm it: the chat server closes the connection. A full page load, as
     // this page's copy of the session doesn't know yet.
     const checkEmail = () => !cancelled && window.location.assign(verifyEmailHref(`/chat${window.location.search}`));
-    (async () => {
-      const first = await fetch('/api/v1/chat/token', { cache: 'no-store' })
-        .then((r) => r.json())
-        .catch(() => ({}));
-      if (cancelled) return;
-      if (first.code === EMAIL_UNVERIFIED) return checkEmail();
+    const signedOut = ({ unverified }) => {
+      if (unverified) checkEmail();
+      else if (!cancelled) setError(SESSION_ENDED);
+    };
+    const start = (first) => {
+      if (first.signedOut) {
+        setStatus('unauthorized');
+        signedOut(first);
+        return;
+      }
       if (!first.chatUrl) {
         setConfigured(false);
         return;
       }
       client = new ChatClient({
         url: first.chatUrl,
+        // Null only when signed out, which ends the connection. It throws
+        // when there's no answer, and the client tries again.
         getToken: async () => {
-          const res = await fetch('/api/v1/chat/token', { cache: 'no-store' })
-            .then((r) => r.json())
-            .catch(() => ({}));
-          if (res.code === EMAIL_UNVERIFIED) checkEmail();
-          return res.token || null;
+          const reply = await askChatToken();
+          if (reply.signedOut) signedOut(reply);
+          return reply.token || null;
         }
       });
       clientRef.current = client;
@@ -563,15 +579,24 @@ export default function ChatApp({ me, initialOpen }) {
       });
       client.on('unauthorized', (reply) => {
         if (reply?.code === EMAIL_UNVERIFIED) checkEmail();
-        else setError('Your session has ended. Sign in again to keep chatting.');
+        else setError(SESSION_ENDED);
       });
       client.connect();
-    })();
-    const onVisible = () => document.visibilityState === 'visible' && clientRef.current?.reconnectNow();
+    };
+    const asking = untilAnswered(askChatToken, { onAnswer: start, onFail: () => setStatus('offline') });
+    // Back in the tab, or online again: try now, not when the wait is up.
+    const tryNow = () => {
+      asking.now();
+      client?.reconnectNow();
+    };
+    const onVisible = () => document.visibilityState === 'visible' && tryNow();
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', tryNow);
     return () => {
       cancelled = true;
+      asking.stop();
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', tryNow);
       client?.close();
     };
   }, [refreshRooms]);
@@ -787,8 +812,6 @@ export default function ChatApp({ me, initialOpen }) {
   // nothing of the focus going.
   useEffect(() => {
     fitRef.current?.();
-    // What came under it is on screen now.
-    lookRef.current();
   }, [panel]);
 
   // Escape closes an open message menu first, then a panel. A click outside
@@ -936,11 +959,8 @@ export default function ChatApp({ me, initialOpen }) {
         // the chat is on screen).
         markRead(roomId);
         setReadStates(reply.readStates || []);
-        setOpen((o) =>
-          o && o.roomId === reply.roomId
-            ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom, muted: reply.muted ?? o.muted }
-            : o
-        );
+        // Renamed, blocked or unblocked, closed: missed while away.
+        setOpen((o) => withDetails(o, reply));
       }),
       client.on('removed', ({ roomId: r }) => {
         if (r !== roomId) return;
@@ -1124,8 +1144,7 @@ export default function ChatApp({ me, initialOpen }) {
   // scrolled, and as the list or its place changes (a message, a photo).
   const look = () => {
     const el = listRef.current;
-    // Nor under New message or New group, which cover it.
-    if (!el || !seen.current || finding.current || el.closest('[inert]')) return;
+    if (!el || !seen.current || finding.current || covered(el)) return;
     setScrolledUp(toEnd(el) > el.clientHeight * 1.5);
     const before = belowRef.current || unseen(winRef.current, seen.current, me.id);
     const foot = el.getBoundingClientRect().bottom + 1;
@@ -1325,6 +1344,9 @@ export default function ChatApp({ me, initialOpen }) {
   }, [searchable, openSearch]);
 
   const [photo, setPhoto] = useState(null); // open full screen (PhotoViewer)
+  // What came under a panel, a photo or the emoji picker (`covered`) is on
+  // screen now.
+  useEffect(() => lookRef.current(), [panel, photo, picking]);
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('active');
   const [attaching, setAttaching] = useState(false);
@@ -1539,14 +1561,14 @@ export default function ChatApp({ me, initialOpen }) {
   };
 
   // You've blocked someone: their read goes at once. In a DM with them there
-  // are no receipts either way now; elsewhere the server's count of who could
+  // are no receipts either way now, and no message box; elsewhere the server's count of who could
   // read your message (it leaves out anyone blocked) is asked for again.
   const afterBlock = (userId) => {
     setReadStates((list) => dropReadState(list, userId));
     const room = openRef.current;
     if (!room) return;
-    if (room.kind === 'DIRECT') {
-      setOpen((o) => (o && o.roomId === room.roomId ? { ...o, audience: 0 } : o));
+    if (isWith(room, userId)) {
+      setOpen((o) => afterBlocking(o, userId));
       return;
     }
     clientRef.current
@@ -1554,7 +1576,7 @@ export default function ChatApp({ me, initialOpen }) {
       .then((reply) => {
         if (reply.roomId !== openRef.current?.roomId) return;
         setReadStates(reply.readStates || []);
-        setOpen((o) => (o && o.roomId === reply.roomId ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : o));
+        setOpen((o) => withDetails(o, reply));
       })
       .catch(() => {});
   };
@@ -1902,6 +1924,14 @@ export default function ChatApp({ me, initialOpen }) {
     tools.toggleAttribute('data-above', !fits);
   };
 
+  // Not connected, but trying (signed out, it isn't).
+  const waiting = status !== 'ready' && status !== 'unauthorized';
+  // For a while now, not just a blip: the line over the message box.
+  const [offline, setOffline] = useState(false);
+  const [line] = useState(() => offlineLine({ onChange: setOffline }));
+  useEffect(() => line.set(waiting), [line, waiting]);
+  useEffect(() => () => line.stop(), [line]);
+
   if (!configured) {
     return (
       <main className={styles.unavailable}>
@@ -1974,7 +2004,7 @@ export default function ChatApp({ me, initialOpen }) {
             }
           }))}
         />
-        {status !== 'ready' ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</p> : null}
+        {waiting ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Offline. Reconnecting…'}</p> : null}
         {/* After the read receipts note, which comes first (it needs the chat server's `ready`). */}
         <NotificationsBanner userId={me.id} waiting={!chatUser || chatUser.readReceiptsNoteSeen === false} />
 
@@ -2407,6 +2437,10 @@ export default function ChatApp({ me, initialOpen }) {
                   </svg>
                 </button>
               ) : null}
+            </div>
+            {/* Always there, as a screen reader only says what changes in it. */}
+            <div role="status">
+              {waiting && offline ? <p className={styles.reconnecting}>Reconnecting… messages will send when you’re back online.</p> : null}
             </div>
             {open.canPost ? (
               <form className={styles.composer} onSubmit={send}>

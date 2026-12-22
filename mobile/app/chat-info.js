@@ -19,6 +19,7 @@ import { showActions } from '../src/lib/actionSheet';
 import { roomTitle } from '../src/lib/chatNames';
 import { reportHref } from '../src/lib/report';
 import { colors, DISPLAY_MAX_SCALE, space, type, radius } from '../src/theme';
+import { plainError } from '../src/lib/plainError';
 
 const choose = (title, actions) =>
   showActions({ title, items: actions.map((a) => ({ label: a.label, icon: a.icon, destructive: a.destructive, onPress: a.run })) });
@@ -47,7 +48,7 @@ export default function ChatInfo() {
       setName(joined.title || '');
       setMembers((await client.request('group_members', { roomId })).members);
     } catch (e) {
-      Alert.alert('Couldn’t load this chat', e.message);
+      Alert.alert('Couldn’t load this chat', plainError(e));
     }
   }, [client, roomId]);
 
@@ -62,7 +63,7 @@ export default function ChatInfo() {
       await load();
       refreshRooms();
     } catch (e) {
-      Alert.alert('Something went wrong', e.message);
+      Alert.alert('Something went wrong', plainError(e));
     } finally {
       setBusy(null);
     }
@@ -88,7 +89,7 @@ export default function ChatInfo() {
           client
             .request('block', { userId: m.id })
             .then(() => client.emit('block_changed', { userId: m.id, blocked: true }))
-            .catch((e) => Alert.alert('Couldn’t block', e.message))
+            .catch((e) => Alert.alert('Couldn’t block', plainError(e)))
       }
     ]);
 
@@ -143,7 +144,7 @@ export default function ChatInfo() {
             client.emit('removed', { roomId, reason: 'left' });
             router.back();
           } catch (e) {
-            Alert.alert('Couldn’t leave', e.message);
+            Alert.alert('Couldn’t leave', plainError(e));
           }
         }
       }

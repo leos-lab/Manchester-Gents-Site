@@ -1,6 +1,7 @@
 import { ActionSheetIOS, Linking } from 'react-native';
 import { Alert } from './alert';
 import { COMPATIBLE_PHOTOS } from './filePart';
+import { TRY_AGAIN } from './plainError';
 import * as ImagePicker from 'expo-image-picker';
 
 // The camera was turned off for the app in Settings: say so, with a way there
@@ -40,7 +41,7 @@ export async function launchPhotos(source, options) {
     if (result.canceled || !result.assets?.length) return null;
     return result.assets;
   } catch (e) {
-    Alert.alert(source === 'camera' ? 'Couldn’t open the camera' : 'Couldn’t open your photos', e?.message);
+    Alert.alert(source === 'camera' ? 'Couldn’t open the camera' : 'Couldn’t open your photos', TRY_AGAIN);
     return null;
   }
 }

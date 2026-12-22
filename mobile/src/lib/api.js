@@ -258,7 +258,7 @@ export async function uploadToPinstripe(target, { uri, mimeType = 'image/jpeg', 
     });
   } catch (error) {
     console.warn('Pinstripe upload failed', target.url, error);
-    throw new ApiError(`Upload failed (${error?.message || 'network error'}). Check your connection.`, 0);
+    throw new ApiError('The photo didn’t upload. Check your connection, then try again.', 0);
   }
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.success === false) throw new ApiError(json.error || 'Upload failed.', res.status);

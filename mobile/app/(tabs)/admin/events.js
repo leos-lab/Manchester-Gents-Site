@@ -6,6 +6,7 @@ import { markTestNights, testNightIds } from '../../../src/lib/testNights';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { HeaderActions } from '../../../src/components/HeaderActions';
+import { HeaderBack } from '../../../src/components/HeaderBack';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { SplitView } from '../../../src/components/SplitView';
 import { NightRow } from '../../../src/components/admin/AdminUI';
@@ -107,7 +108,8 @@ export default function AdminNights() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Nights', ...listHeaderOptions(split, kept.largeTitle), headerBackTitle: 'Admin' }} />
+      <Stack.Screen options={{ title: 'Nights', ...listHeaderOptions(split, kept.largeTitle) }} />
+      <HeaderBack />
       <SplitView
         split={split}
         scrolls

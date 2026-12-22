@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, ThemeProvider, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
@@ -18,7 +18,7 @@ import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
 import { UrgentUpdates } from '../src/components/UrgentUpdates';
 import { useMaintenanceRecoveries } from '../src/lib/maintenance';
-import { chatScreenOptions, fitSheetOptions, formSheetOptions, stackScreenOptions, sheetOptions } from '../src/navigation';
+import { chatScreenOptions, fitSheetOptions, formSheetOptions, navigationTheme, stackScreenOptions, sheetOptions } from '../src/navigation';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -165,7 +165,10 @@ export default function RootLayout() {
           <AuthProvider>
             <ChatProvider>
               <StatusBar style="light" />
-              <Navigator key={recoveries} />
+              {/* Dark headers, menus and Back buttons, whatever the phone is set to. */}
+              <ThemeProvider value={navigationTheme}>
+                <Navigator key={recoveries} />
+              </ThemeProvider>
               <MaintenanceOverlay />
               {/* Over-the-air updates marked urgent apply on return to the app (docs/ota-updates.md). */}
               {Updates.isEnabled ? <UrgentUpdates /> : null}

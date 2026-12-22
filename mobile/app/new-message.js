@@ -9,6 +9,7 @@ import { colors, radius, space, type } from '../src/theme';
 import { useSheetPadding } from '../src/lib/layout';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
 import { TextInput } from '../src/components/TextInput';
+import { plainError } from '../src/lib/plainError';
 
 // Find any member to message.
 export default function NewMessage() {
@@ -32,7 +33,7 @@ export default function NewMessage() {
       api
         .searchMembers(q)
         .then(({ members }) => ticket === latest.current && (setResults(members), setError(null)))
-        .catch((e) => ticket === latest.current && setError(e.message))
+        .catch((e) => ticket === latest.current && setError(plainError(e)))
         .finally(() => ticket === latest.current && setLoading(false));
     }, 250);
     return () => clearTimeout(timer);

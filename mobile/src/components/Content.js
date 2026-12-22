@@ -12,10 +12,11 @@ import { MAX_CONTENT_WIDTH } from '../theme';
 // `align="leading"` keeps the capped column at the leading edge instead of
 // centring it, so on a wide window it lines up with the screen's title,
 // which iOS draws at the leading edge in the Duo's side-bar layouts (admin).
-export function Content({ style, children, onWidth, align = 'center' }) {
+export function Content({ ref, style, children, onWidth, align = 'center' }) {
   const insets = useSafeAreaInsets();
   return (
     <View
+      ref={ref}
       style={[styles.content, align === 'leading' && styles.leading, withSideInsets(style, insets)]}
       onLayout={onWidth ? (e) => onWidth(Math.floor(e.nativeEvent.layout.width - insets.left - insets.right)) : undefined}
     >

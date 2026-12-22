@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useLargeTitle } from '../../../src/components/LargeTitle';
@@ -20,6 +20,7 @@ import { NotificationToolbar } from '../../../src/components/NotificationBell';
 import { PreviewLink } from '../../../src/components/PreviewLink';
 import { SplitView } from '../../../src/components/SplitView';
 import { ChatRoom } from '../../../src/screens/ChatRoom';
+import { dropPlace } from '../../../src/lib/chatPlace';
 import { chatPane } from '../../../src/lib/duoLayout';
 import { useFoldToStack, useKeptScroll, useSelection, useSplit } from '../../../src/lib/duo';
 import { useChatNights } from '../../../src/lib/chatNights';
@@ -60,7 +61,13 @@ export default function Chats() {
   const chatHref = (s) => ({ pathname: '/chats/chat/[roomId]', params: { ...s, pane: 'chats' } });
   const isSelected = (r) => Boolean(selected) && (selected.userId ? r.other?.id === selected.userId : r.id === selected.roomId);
   useFoldToStack({ split, selected, href: chatHref });
+  // The pane's chat goes because the iPhone was folded: its place goes with it
+  // to the pushed one (src/lib/chatPlace.js). Opened from the list, it starts
+  // at its newest message.
+  const folded = useRef(false);
+  folded.current = !split;
   const openRoom = (roomId) => {
+    dropPlace(roomId);
     select({ roomId });
     if (!split) router.push(chatHref({ roomId }));
   };
@@ -209,7 +216,7 @@ export default function Chats() {
         list={list}
         detail={
           pane === 'chat' ? (
-            <ChatRoom key={selected.userId || selected.roomId} params={selected} embedded onClose={() => select(null)} onOpenRoom={openRoom} />
+            <ChatRoom key={selected.userId || selected.roomId} params={selected} embedded moving={folded} onClose={() => select(null)} onOpenRoom={openRoom} />
           ) : (
             <View style={styles.noChat}>
               {pane === 'choose' ? (

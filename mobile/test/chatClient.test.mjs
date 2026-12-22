@@ -393,7 +393,8 @@ test('chat client: while the website refuses a token, tries get further apart, a
     setTimer: (fn, ms) => {
       delays.push(ms);
       return setTimeout(fn, 0);
-    }
+    },
+    random: () => 0.5
   });
   client.connect();
   await until(() => client.status === 'ready');

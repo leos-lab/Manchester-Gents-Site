@@ -17,6 +17,7 @@ import { BigPortrait, CoverImage, coverOf } from '../../src/components/night';
 import { reportHref } from '../../src/lib/report';
 import { useTabHref } from '../../src/lib/useNightActions';
 import { colors, DISPLAY_MAX_SCALE, fonts, radius, space, type } from '../../src/theme';
+import { plainError } from '../../src/lib/plainError';
 
 // A member's profile: the gent first (portrait, name, bio, Instagram and a
 // message button), then the nights you've been to together and are both
@@ -87,7 +88,7 @@ export default function MemberProfile() {
       } catch (e) {
         Alert.alert(
           blocking ? `Couldn’t block ${firstName}` : `Couldn’t unblock ${firstName}`,
-          e?.code === 'timeout' ? 'The chats aren’t connected right now. Check your connection and try again.' : e?.message
+          plainError(e)
         );
       } finally {
         setBlockBusy(false);

@@ -1,0 +1,141 @@
+import { beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { seenNow, START, unseen } from '../src/lib/chatBelow.js';
+import { lookBelow } from '../src/lib/chatLook.js';
+import { clearPlace, dropPlace, gapFor, holdPlace, placeNow, placing, takePlace, windowAt } from '../src/lib/chatPlace.js';
+import { EMPTY_WINDOW, openAround, openLatest, receive } from '../src/lib/chatWindow.js';
+
+const msg = (n, extra) => ({ id: `m${String(n).padStart(4, '0')}`, createdAt: new Date(Date.UTC(2026, 11, 22, 10, 0, n)).toISOString(), sender: { id: 'b' }, kind: 'TEXT', ...extra });
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => msg(from + i));
+const id = (n) => msg(n).id;
+const w0 = openLatest(EMPTY_WINDOW, { messages: range(1, 50), hasOlder: true });
+const all = seenNow(w0, START, () => true);
+const at = (extra) => ({ w: w0, seen: all, myId: 'me', finding: null, toNewest: false, sticks: false, offset: 900, viewable: new Set([id(20), id(21), id(22)]), noted: { id: id(22), gap: -12 }, ...extra });
+
+beforeEach(clearPlace);
+
+test('the place goes to the other side, once', () => {
+  const place = placeNow(at());
+  holdPlace('r1', false, place);
+  assert.equal(takePlace('r2', true), null);
+  assert.equal(takePlace('r1', false), null);
+  assert.equal(takePlace('r1', true), place);
+  assert.equal(takePlace('r1', true), null);
+});
+
+test('folded and back before the new copy had opened: still kept', () => {
+  const place = placeNow(at());
+  holdPlace('r1', false, place);
+  holdPlace('r1', true, null);
+  assert.equal(takePlace('r1', false), place);
+  holdPlace('r1', true, null);
+  assert.equal(takePlace('r1', false), null);
+});
+
+test('left, opened from the list, or signed out: gone', () => {
+  holdPlace('r1', false, placeNow(at()));
+  dropPlace('r2');
+  dropPlace('r1');
+  assert.equal(takePlace('r1', true), null);
+  holdPlace('r1', false, placeNow(at()));
+  clearPlace();
+  assert.equal(takePlace('r1', true), null);
+});
+
+test('further back: the newest message on screen, and how far it was from the foot', () => {
+  const { id: message, gap, offset } = placeNow(at());
+  assert.deepEqual([message, gap, offset], [id(22), -12, 900]);
+  // Measured for another message (scrolled on since): that isn't used.
+  assert.equal(placeNow(at({ noted: { id: id(30), gap: 5 } })).gap, 0);
+  assert.equal(placeNow(at({ noted: null })).gap, 0);
+  // One still being sent has another id by then.
+  const w = receive(w0, msg(51, { id: 'pending:1', status: 'pending' }));
+  assert.equal(placeNow(at({ w, viewable: new Set([id(50), 'pending:1']) })).id, id(50));
+});
+
+test('at the foot with nothing new, or on the way there: opened as usual', () => {
+  assert.equal(placeNow(at({ sticks: true, offset: 0 })), null);
+  assert.equal(placeNow(at({ toNewest: true })), null);
+  assert.equal(placeNow(at({ seen: null })), null);
+});
+
+test('at the foot with messages it hasn’t shown yet: they’re kept as new', () => {
+  const place = placeNow(at({ w: receive(w0, msg(51)), sticks: true, offset: 0 }));
+  assert.equal(place.id, undefined);
+  assert.equal(place.seen, all);
+});
+
+test('on the way to a message, that’s the place; on the way to a kept place, it’s still that one', () => {
+  assert.equal(placeNow(at({ finding: { id: id(3) } })).jump, id(3));
+  const place = placeNow(at());
+  assert.equal(placeNow(at({ finding: { id: place.id, place }, offset: 0, viewable: new Set([id(50)]) })), place);
+});
+
+test('the new copy: 3 waited below and 2 came during the fold: 5 new, none read until they’re on screen', () => {
+  let w = w0;
+  for (const m of range(51, 53)) w = receive(w, m);
+  const place = placeNow(at({ w }));
+  const next = windowAt(place, { messages: range(6, 55), hasOlder: true });
+  assert.equal(next.messages.length, 55);
+  assert.equal(next.away, false);
+  assert.equal(unseen(next, place.seen, 'me'), 5);
+  const look = { w: next, seen: place.seen, below: 0, myId: 'me', following: true, coming: false, sticks: false };
+  const back = lookBelow({ ...look, offset: place.offset, viewable: new Set([id(20), id(21), id(22)]) });
+  assert.deepEqual([back.shown, back.read], [5, false]);
+  assert.deepEqual(lookBelow({ ...look, ...back, offset: 0, viewable: new Set() }).read, true);
+});
+
+test('more than a page came: the place is kept, as an older part of the chat', () => {
+  const place = placeNow(at());
+  const next = windowAt(place, { messages: range(151, 200), hasOlder: true });
+  assert.equal(next.hasNewer, true);
+  assert.equal(next.newest.id, id(50));
+  assert.ok(next.messages.some((m) => m.id === place.id));
+  // At the foot there's no place to keep: the newest.
+  assert.equal(windowAt({ w: w0, seen: all }, { messages: range(151, 200), hasOlder: true }).messages.at(-1).id, id(200));
+});
+
+test('an older part of the chat, after a jump, stays that', () => {
+  const w = openAround(openLatest(EMPTY_WINDOW, { messages: range(151, 200), hasOlder: true }), { messages: range(20, 60), hasOlder: true, hasNewer: true });
+  const place = placeNow(at({ w, seen: { createdAt: msg(200).createdAt, id: id(200) }, sticks: true, offset: 0, viewable: new Set([id(59), id(60)]), noted: null }));
+  assert.equal(place.id, id(60));
+  const next = windowAt(place, { messages: range(152, 201), hasOlder: true });
+  assert.equal(next.hasNewer, true);
+  assert.equal(next.messages.at(-1).id, id(60));
+});
+
+test('what’s being sent stays, once', () => {
+  const w = receive(w0, msg(51, { id: 'pending:1', clientId: 'c1', status: 'pending', sender: { id: 'me' } }));
+  const next = windowAt(placeNow(at({ w })), { messages: range(1, 50), hasOlder: true });
+  assert.equal(next.messages.at(-1).clientId, 'c1');
+  const sent = windowAt(placeNow(at({ w })), { messages: [...range(2, 50), msg(51, { clientId: 'c1' })], hasOlder: true });
+  assert.deepEqual(sent.messages.filter((m) => m.clientId === 'c1').map((m) => m.id), [id(51)]);
+});
+
+test('put back: scrolled to until it’s where it was, in a list of another shape', () => {
+  const list = { top: 100, height: 600 };
+  const row = (gap, height = 50) => ({ top: 700 - gap - height, height });
+  const step = placing(-12);
+  assert.equal(step({ row: null, list }), 'again'); // not drawn yet
+  assert.equal(step({ row: row(300), list }), 'wait');
+  assert.equal(step({ row: row(300), list }), 'again');
+  assert.equal(step({ row: row(-12), list }), 'wait');
+  assert.equal(step({ row: row(-12), list }), 'there');
+  // Hardly any of it showed, and it's shorter here: some of it still does.
+  assert.equal(gapFor(-300, 200), -160);
+  assert.equal(gapFor(-300, 20), 0);
+  assert.equal(gapFor(24, 50), 24);
+});
+
+test('put back: it ends, wherever it got to', () => {
+  const list = { top: 0, height: 600 };
+  const run = (look) => {
+    const step = placing(0);
+    let looks = 1;
+    while (step(look(looks)) !== 'there') looks += 1;
+    return looks;
+  };
+  assert.ok(run(() => ({ row: { top: 100, height: 50 }, list })) <= 5);
+  assert.ok(run(() => ({ row: null, list })) <= 20);
+  assert.ok(run((n) => ({ row: { top: n * 10, height: 50 }, list })) <= 20);
+});

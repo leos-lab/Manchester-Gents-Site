@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { privateImage } from '../../lib/api';
 import { quoteContent, quoteLabel } from '../../lib/replies';
@@ -31,7 +31,7 @@ export function ReplyQuote({ replyTo, mine, onPress, onLongPress }) {
   const thumb = content.photo ? chatImageSource({ id: replyTo.id, imageUrl: replyTo.imageUrl }) : null;
   return (
     <Pressable
-      onPress={tappable ? onPress : undefined}
+      onPress={tappable ? onPress : () => Keyboard.dismiss()}
       onLongPress={onLongPress}
       delayLongPress={300}
       disabled={!tappable && !onLongPress}

@@ -13,6 +13,7 @@ import { Icon } from '../src/components/Icon';
 import { colors, radius, space, type } from '../src/theme';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
 import { TextInput } from '../src/components/TextInput';
+import { plainError } from '../src/lib/plainError';
 
 // New group chat: a name, optionally the event it's about, and people.
 // With ?roomId= it adds people to that group instead.
@@ -78,7 +79,7 @@ export default function NewGroup() {
         router.push({ pathname: '/chats/chat/[roomId]', params: { roomId: reply.roomId, pane: 'chats' } });
       }
     } catch (e) {
-      Alert.alert(adding ? 'Couldn’t add people' : 'Couldn’t create the group', e.message);
+      Alert.alert(adding ? 'Couldn’t add people' : 'Couldn’t create the group', plainError(e));
       setBusy(false);
     }
   };

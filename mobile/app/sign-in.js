@@ -8,6 +8,7 @@ import { useContent } from '../src/lib/content';
 import { clubCoverFromHero } from '../src/lib/cover';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
+import { HeaderBack } from '../src/components/HeaderBack';
 import { SheetScrollView } from '../src/components/SheetScrollView';
 import { ThemedText } from '../src/components/ThemedText';
 import { CoverImage, NightSentence, NightSub } from '../src/components/night';
@@ -56,6 +57,7 @@ export default function SignIn() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
+      <HeaderBack />
       <View style={[styles.band, side, { paddingTop: headerHeight + space.xxl, minHeight: Math.min(height * 0.42, 380) }]}>
         <CoverImage cover={clubCoverFromHero(content?.hero)} seed="sign-in" tone="band" tall={width < height} />
         <NightSentence size={width >= 600 ? 56 : 44}>Good to see you again.</NightSentence>
