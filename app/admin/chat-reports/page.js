@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import { getDisplayName } from '@/lib/displayName';
 import ChatReportActions from './ChatReportActions';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,7 @@ const PERSON = {
 };
 
 export default async function ChatReportsPage() {
+  await requireAdminPage();
   const [open, banned] = await Promise.all([
     prisma.chatReport.findMany({
       where: { status: 'OPEN' },

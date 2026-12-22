@@ -144,6 +144,14 @@ export async function middleware(req) {
 
   const isAdmin = validToken?.role === 'ADMIN';
 
+  // A first lock on the admin pages; each page checks again (lib/adminPage.js).
+  if (/^\/admin(\/|$)/i.test(pathname) && token?.role !== 'ADMIN' && !comingSoonActive) {
+    const redirectUrl = req.nextUrl.clone();
+    redirectUrl.pathname = '/';
+    redirectUrl.search = '';
+    return NextResponse.redirect(redirectUrl);
+  }
+
   if (comingSoonActive && !isComingSoonPublicPath) {
     const isAdminLoginPath = pathname.startsWith('/login') || pathname.startsWith('/register');
 

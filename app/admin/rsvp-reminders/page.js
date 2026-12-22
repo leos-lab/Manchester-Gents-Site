@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import { getBaseUrl } from '@/lib/appUrl';
 import AdminRsvpRemindersTable from '@/components/AdminRsvpRemindersTable';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 function getFriendlyFirstName(member) {
   const preferred = member.preferredName?.trim();
@@ -65,6 +66,7 @@ export const metadata = {
 };
 
 export default async function AdminRsvpRemindersPage() {
+  await requireAdminPage();
   const event = await getNextEvent();
 
   if (!event) {

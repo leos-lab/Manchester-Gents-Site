@@ -1,12 +1,14 @@
 import AdminEventForm from '@/components/AdminEventForm';
 import Link from 'next/link';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const metadata = {
   title: 'Create Event | Manchester Gents'
 };
 
 export default async function AdminCreateEventPage() {
+  await requireAdminPage();
   return (
     <main className={styles.main}>
       <header className={styles.header}>

@@ -5,12 +5,14 @@ import PhotoNoticeGateCard from '@/components/PhotoNoticeGateCard';
 import { getComingSoonConfig } from '@/lib/comingSoonConfig';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const metadata = {
   title: 'Security | Manchester Gents Admin'
 };
 
 export default async function AdminSecurityPage() {
+  await requireAdminPage();
   const comingSoonConfig = await getComingSoonConfig();
   const photoNoticeConfig = await getPhotoNoticeConfig();
 

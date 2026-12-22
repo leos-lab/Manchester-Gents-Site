@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import prisma from '@/lib/prisma';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 async function getEvents() {
   return prisma.event.findMany({
@@ -14,6 +15,7 @@ export const metadata = {
 };
 
 export default async function AdminEventsPage() {
+  await requireAdminPage();
   const events = await getEvents();
 
   return (

@@ -3,11 +3,13 @@ import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import AdminPhotoCurator from '@/components/admin/AdminPhotoCurator';
 import { galleryEvents } from '@/lib/adminGallery';
 import styles from '../page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Photos | Manchester Gents Admin' };
 
 export default async function AdminPhotosPage() {
+  await requireAdminPage();
   const events = await galleryEvents();
   return (
     <main className={styles.main}>

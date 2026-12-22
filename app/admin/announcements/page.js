@@ -2,11 +2,13 @@ import Link from 'next/link';
 import prisma from '@/lib/prisma';
 import AdminAnnouncements from '@/components/admin/AdminAnnouncements';
 import styles from '../page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Announcements | Manchester Gents Admin' };
 
 export default async function AdminAnnouncementsPage() {
+  await requireAdminPage();
   // Events from the last two weeks onwards, soonest first.
   const events = await prisma.event.findMany({
     where: { startTime: { gte: new Date(Date.now() - 14 * 24 * 3600 * 1000) } },

@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import prisma from '@/lib/prisma';
 import OgPreviewClient from './OgPreviewClient';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const metadata = {
   title: 'OG Preview | Manchester Gents Admin'
@@ -35,6 +36,7 @@ async function getEvents() {
 }
 
 export default async function AdminOgPreviewPage() {
+  await requireAdminPage();
   const events = await getEvents();
 
   return (

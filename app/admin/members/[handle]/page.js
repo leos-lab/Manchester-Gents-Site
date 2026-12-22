@@ -8,6 +8,7 @@ import AdminResetLinkButton from '@/components/AdminResetLinkButton';
 import AdminMemberEventManager from '@/components/AdminMemberEventManager';
 import styles from './member.module.css';
 import { photoSrc } from '@/lib/memberPhotoRef';
+import { requireAdminPage } from '@/lib/adminPage';
 
 async function getMember(identifier) {
   const lower = identifier.toLowerCase();
@@ -77,6 +78,7 @@ export const metadata = {
 };
 
 export default async function MemberDetailPage({ params }) {
+  await requireAdminPage();
   const member = await getMember(params.handle);
   if (!member) {
     notFound();

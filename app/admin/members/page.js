@@ -6,6 +6,7 @@ import prisma from '@/lib/prisma';
 import AdminPlaceholderForm from '@/components/AdminPlaceholderForm';
 import styles from './members.module.css';
 import { photoSrc } from '@/lib/memberPhotoRef';
+import { requireAdminPage } from '@/lib/adminPage';
 
 async function getMembers() {
   return prisma.user.findMany({
@@ -56,6 +57,7 @@ const directionLabels = {
 };
 
 export default async function AdminMembersPage({ searchParams }) {
+  await requireAdminPage();
   const sortParam = typeof searchParams?.sort === 'string' ? searchParams.sort : '';
   const directionParam = typeof searchParams?.direction === 'string' ? searchParams.direction : '';
   const sortField = sortParam === 'events' ? 'events' : 'joined';

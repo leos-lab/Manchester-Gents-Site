@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const metadata = {
   title: 'Admin | Manchester Gents'
 };
 
 export default async function AdminPage() {
+  await requireAdminPage();
   return (
     <main className={styles.main}>
       <header className={styles.header}>
