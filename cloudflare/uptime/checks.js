@@ -7,18 +7,18 @@ export const CHECKS = [
     name: 'Prod website',
     url: 'https://www.manchestergents.com/',
     runbook: {
-      where: 'Vercel project mg-new (branch main)',
-      commands: ['curl -sI https://www.manchestergents.com/ | head -5', 'vercel ls mg-new   # latest deployments'],
-      links: [{ label: 'Vercel mg-new', url: 'https://vercel.com/dashboard' }]
+      where: 'Cloudflare Worker mg-site, deployed from main (DB via Hyperdrive to db.pinstripehq.com)',
+      commands: ['curl -s https://www.manchestergents.com/api/health', 'npx wrangler tail mg-site --format pretty', 'npx wrangler deployments list --env prod'],
+      links: [{ label: 'Workers dashboard', url: 'https://dash.cloudflare.com/?to=/:account/workers-and-pages' }]
     }
   },
   {
     name: 'UAT website',
     url: 'https://uat.manchestergents.com/',
     runbook: {
-      where: 'Vercel project mg-uat (branch uat)',
-      commands: ['curl -sI https://uat.manchestergents.com/ | head -5', 'vercel ls mg-uat'],
-      links: [{ label: 'Vercel mg-uat', url: 'https://vercel.com/dashboard' }]
+      where: 'Cloudflare Worker mg-site-uat, deployed from uat (DB via Hyperdrive to db.pinstripehq.com)',
+      commands: ['curl -s https://uat.manchestergents.com/api/health', 'npx wrangler tail mg-site-uat --format pretty'],
+      links: [{ label: 'Workers dashboard', url: 'https://dash.cloudflare.com/?to=/:account/workers-and-pages' }]
     }
   },
   {
