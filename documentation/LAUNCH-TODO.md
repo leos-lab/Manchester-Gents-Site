@@ -36,7 +36,7 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 - [ ] **Leo:** check PinstripeHQ Ltd pays the ICO's data protection fee (£52 a year for a small company, <https://ico.org.uk/fee-guide>), as it decides how members' information is used.
 - ✅ **ImgBB's old copies:** the club's 270 files (all three stages, profile photos included) were deleted on 2026-12-22, with Leo's yes. Nothing in the club's databases points at ImgBB, production's cover included. Another 1,051 records there belong to London York and London Dapper Society (same photo service); all of those are on R2 too.
 - ✅ **Photo service:** no more ImgBB delete links in public lists, admin pages closed, and only the websites' servers can make a gallery (2026-12-22).
-- [ ] **Close the galleries to people who aren't signed in:** built on 2026-12-22 (gallery passes, see `app-api.md`). To switch on: deploy the photo service, then the websites, then the app update, then set `MEMBERS_ONLY_SITES` on the photo service. Until then, anyone who knows a gallery's address can list its photos and get an upload token.
+- ✅ **Galleries closed to people who aren't signed in** (gallery passes, see `app-api.md`): on for dev, UAT and the live site since 2026-12-22. All 15 live galleries answer 401 without a pass. To step back, empty `MEMBERS_ONLY_SITES` on the photo service first, then roll the website back. Still to try: a live gallery as a signed-in member.
 
 ## Store requirements
 

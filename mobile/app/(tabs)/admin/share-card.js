@@ -49,12 +49,12 @@ export default function ShareCard() {
   const defaults = event
     ? {
         photosOgTitle: event.title,
-        photosOgSubtitle: event.subtitle || 'A quarterly suited social in Manchester', // as app/events/[slug]/opengraph-image.js
-        // As the share image itself writes it when this is left empty.
-        // "Tuesday 1 January 2030", no comma, as the image writes it (date-fns 'EEEE d MMMM yyyy').
+        photosOgSubtitle: event.subtitle || 'A quarterly suited social in Manchester', // as lib/shareCard.js on the website
+        // As the share image itself writes it when this is left empty:
+        // "Tuesday 1 January 2030 | The Lodge", no comma in the date.
         photosOgDetail: `${new Date(event.startTime)
           .toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' })
-          .replace(',', '')}${event.location ? ` at ${event.location}` : ', Manchester'}`
+          .replace(',', '')} | ${event.location || 'Manchester'}`
       }
     : {};
 

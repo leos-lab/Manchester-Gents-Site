@@ -35,6 +35,8 @@ const STANDINS = {
   'next/link': stand('export default ({ children, prefetch, ...props }) => globalThis.__site.createElement("a", props, children);'),
   'next/headers': stand('export const headers = async () => new Headers({ host: "www.manchestergents.com" }); export const cookies = async () => new Map();'),
   'next-auth/react': stand('export const useSession = () => ({ data: globalThis.__site.cookie.session, status: "authenticated", update: async () => {} }); export const getCsrfToken = async () => ""; export const signOut = async () => {}; export const signIn = async () => {};'),
+  // The picture itself isn't drawn: `element` and `options` say what would be.
+  'next/og': stand('export class ImageResponse extends Response { constructor(element, options = {}) { super("png", { headers: options.headers }); Object.assign(this, { element, options }); } }'),
   nodemailer: stand('export default { createTransport: () => ({ sendMail: async (m) => { globalThis.__site.sendMail(m); return { messageId: "1" }; } }) };'),
   '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: {}, ctx: {} });')
 };
