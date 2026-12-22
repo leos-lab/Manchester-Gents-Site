@@ -1,9 +1,13 @@
-// What the privacy policy says about payments (npm run test:unit). The app shows
-// the same words, so none of them may point anyone to paying.
+// What the privacy policy and /delete-account say about payments (npm run
+// test:unit). The app shows the policy's words and the app stores link to
+// /delete-account, so neither may point anyone to paying.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { db, load } from './helpers/site.mjs';
 import { privacyPolicy } from '../lib/consentContent.js';
 
+const POINTS_TO_PAYING = /chip(s|ped|ping)? in|subscri|support(s|ing)? the club|support-the-club|supporter|donat/i;
 const section = (id) => JSON.stringify(privacyPolicy.sections.find((each) => each.id === id).body);
 
 test('says who takes card payments, and where', () => {
@@ -15,7 +19,10 @@ test('says what is kept about payments, who sees it and what deleting an account
   assert.match(section('what-we-keep'), /Payments on the website.*monthly amount.*badge.*email address/);
   assert.match(section('who-can-see-it'), /badge by your name.*unless you turn .* off.*never see how much/);
   assert.match(section('how-long'), /Records of payments made on the website","Six years, for tax\. Card details are never stored by us\./);
-  assert.match(section('how-long'), /monthly payments on the website, they end first, and records of payments stay/);
+  assert.match(section('how-long'), /any monthly payment ends first, and records of your payments stay at Stripe for six years, with your email address/);
+  assert.match(section('how-long'), /only opened the payment window and never paid, your record at Stripe is deleted with your account/);
+  assert.match(section('who-helps'), /only to run the club, apart from Stripe’s own uses/);
+  assert.match(section('who-helps'), /improve and develop its products and services/);
   assert.match(section('cookies'), /payment window on the website.*Stripe’s own cookies.*prevent fraud/);
 });
 
@@ -26,5 +33,15 @@ test('older app builds, which show plain paragraphs, get it too', () => {
 });
 
 test('nothing in the policy points anyone to paying', () => {
-  assert.doesNotMatch(JSON.stringify(privacyPolicy), /chip(s|ped|ping)? in|subscri|support(s|ing)? the club|support-the-club|supporter|donat/i);
+  assert.doesNotMatch(JSON.stringify(privacyPolicy), POINTS_TO_PAYING);
+});
+
+test('/delete-account says what stays at Stripe, and points nobody to paying', async () => {
+  db.event = { findFirst: async () => null, findMany: async () => [] };
+  const DeleteAccount = (await load('app/delete-account/page.js')).default;
+  const page = renderToStaticMarkup(await DeleteAccount());
+  const kept = page.slice(page.indexOf('id="kept"'));
+  assert.match(kept, /Monthly payments made on the website end when you delete your account/);
+  assert.match(kept, /records of payments stay at Stripe, which takes the payments, for six years for tax, with your email address/);
+  assert.doesNotMatch(page, POINTS_TO_PAYING);
 });

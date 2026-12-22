@@ -45,7 +45,9 @@ Each stage needs all four settings. Without any one of them support is off for e
 | `STRIPE_PRODUCT_ID` | var in `wrangler.jsonc` | The product monthly payments are made against (already set) |
 | `STRIPE_PUBLISHABLE_KEY` | var in `wrangler.jsonc`, not secret | The key the payment form uses in the browser (add when support opens) |
 
-On a local copy all four go in `.env`.
+On a local copy all four go in `.env`. If no messages are forwarded to it, `STRIPE_WEBHOOK_SECRET` can be any made-up value.
+
+**Removing a setting doesn't stop payments.** It turns support off on the site, but Stripe carries on taking existing payments, nobody can cancel on the site, and Stripe's messages get a 404. Without the secret key, someone who may be paying can't delete their account either. To stop payments, cancel the subscriptions in Stripe first.
 
 The club has its own Stripe accounts, separate from PinstripeHQ's:
 
@@ -72,7 +74,12 @@ With the wrong kind, support is off and the log says so. It doesn't check that t
 
 Dev and UAT share the sandbox, so each hears about the other's members. Messages carry the stage, and another stage's are ignored.
 
-A local copy counts as dev. Don't pass the sandbox's messages on to it: it would take a dev member it can't find for a deleted account and cancel their payments.
+A local copy counts as dev, so test payments locally with dev's own database. With any other database:
+
+- A subscription made on the local copy carries `stage: 'dev'`, and the sandbox sends messages about it to dev.manchestergents.com. If that member isn't in dev's database, dev takes them for a deleted account, cancels the subscription and logs that they should be refunded.
+- Sandbox messages passed on to the local copy do the same to dev members it can't find.
+
+**Six years, then delete.** The privacy policy says records of payments are kept for six years, and nothing deletes Stripe's records by itself. Once a year, someone goes through the live account in Stripe's dashboard for customers who aren't paying and whose last payment was over six years ago, deletes each one, and redacts their personal data ([Stripe's redaction tool](https://docs.stripe.com/privacy/redaction)). Deleting a customer alone keeps their past payments.
 
 **Before this code is deployed to a stage**, run the migration `20261223090000_supporters` on its database, even with support off: deleting an account reads the `Supporter` table.
 

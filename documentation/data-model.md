@@ -81,7 +81,7 @@ Tracks password reset links issued to members.
 | `createdAt` | `DateTime` | Timestamp when the token was issued. |
 
 ### Supporter
-A member who makes, or has started to make, monthly payments on the website (`lib/support/`). One row per member. Stripe is the record and the row a copy: it's always rewritten from what Stripe says now. No card details. Never sent to the app.
+A member who makes, or has started to make, monthly payments on the website (`lib/support/`). One row per member, kept after their payments stop. Stripe is the record and the row a copy: it's always rewritten from what Stripe says now. No card details. Never sent to the app.
 
 | Field | Type | Notes |
 |-------|------|-------|
