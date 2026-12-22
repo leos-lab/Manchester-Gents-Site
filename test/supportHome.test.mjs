@@ -27,9 +27,9 @@ const SETTINGS = {
   STRIPE_PRODUCT_ID: 'prod_madeup'
 };
 
-// Every other table is empty, apart from the links to the app.
+// Every other table is empty.
 const empty = { findUnique: async () => null, findFirst: async () => null, findMany: async () => [], count: async () => 0 };
-for (const name of ['event', 'eventSignup', 'photoNoticeConfig', 'comingSoonConfig', 'photo', 'notification', 'homeContent']) db[name] ??= empty;
+for (const name of ['event', 'eventSignup', 'photoNoticeConfig', 'comingSoonConfig', 'photo', 'notification']) db[name] ??= empty;
 
 const { default: HomePage } = await load('app/page.js');
 
@@ -59,6 +59,15 @@ test('a member who isn’t a supporter: the invitation, last on the page, with o
   assert.ok(section.includes(ASK));
   assert.ok(section.includes('If you’d rather not, nothing changes.'));
   assert.deepEqual([...section.matchAll(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g)].map((m) => [m[1], m[2]]), [['/support-the-club', 'Support the club']]);
+  assert.match(markup, /<section id="support".*?<\/section><\/main><footer/s);
+});
+
+test('it comes after “Get the app”, whose short buttons keep their full names', async () => {
+  await db.globalSetting.create({ data: { key: 'homeContent', value: JSON.stringify({ iosAppUrl: 'https://apps.apple.com/x', androidAppUrl: 'https://play.google.com/x' }) } });
+  const markup = await home();
+  assert.match(markup, /<a [^>]*aria-label="Get the app for iPhone"[^>]*><span[^>]*>Get the app for\u00a0<\/span>iPhone<\/a>/);
+  assert.match(markup, /<a [^>]*aria-label="Get the app for Android"[^>]*><span[^>]*>Get the app for\u00a0<\/span>Android<\/a>/);
+  assert.ok(markup.indexOf('Get the app for Android') < markup.indexOf('<section id="support"'));
   assert.match(markup, /<section id="support".*?<\/section><\/main><footer/s);
 });
 
