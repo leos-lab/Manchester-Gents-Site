@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { previewMessages } from '../src/lib/chatPreview.js';
+import { previewMessages, previewSize } from '../src/lib/chatPreview.js';
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -30,4 +30,11 @@ test('the chat route draws the preview screen, not the live chat, in a preview',
   // Nothing in the preview's own screen talks to the chat server itself.
   const screen = source('src/screens/ChatPreview.js');
   assert.doesNotMatch(screen, /client\s*\??\.\s*(request|join|raw|send|leave)|setActiveRoom|<ChatRoom/);
+});
+
+test('iOS and the screen are given the same size, so the newest message is in sight', () => {
+  assert.deepEqual(previewSize({ width: 402, height: 874 }), { width: 362, height: 437 });
+  assert.deepEqual(previewSize({ width: 1024, height: 1366 }), { width: 420, height: 480 });
+  assert.match(source('src/screens/ChatPreview.js'), /style=\{\[styles\.screen, size\]\}/);
+  assert.match(source('app/(tabs)/chats/index.js'), /size=\{peek\}/);
 });

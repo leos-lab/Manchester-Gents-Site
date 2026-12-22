@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MessageBubble } from '../components/MessageBubble';
 import { PaneHeader } from '../components/PaneHeader';
 import { useChat } from '../context/ChatContext';
 import { roomTitle } from '../lib/chatNames';
-import { previewMessages } from '../lib/chatPreview';
+import { previewMessages, previewSize } from '../lib/chatPreview';
 import { chatRows } from '../lib/chatRows';
 import { colors, space, type } from '../theme';
 
@@ -13,6 +13,7 @@ import { colors, space, type } from '../theme';
 // typed here, and nothing is marked read (src/lib/chatPreview.js).
 export function ChatPreview({ roomId }) {
   const { client, rooms } = useChat();
+  const size = previewSize(useWindowDimensions());
   const room = rooms.find((r) => r.id === roomId);
   const [messages, setMessages] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -28,7 +29,7 @@ export function ChatPreview({ roomId }) {
   }, [client, roomId]);
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, size]}>
       <PaneHeader title={roomTitle(room)} />
       {messages ? (
         // Newest first and drawn from the foot up, so the latest always show,
@@ -61,7 +62,7 @@ export function ChatPreview({ roomId }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.navy },
+  screen: { backgroundColor: colors.navy, overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   messages: { flex: 1, flexDirection: 'column-reverse', overflow: 'hidden', paddingBottom: space.md },
   message: { flexShrink: 0 },

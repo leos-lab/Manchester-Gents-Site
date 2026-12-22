@@ -2,9 +2,10 @@
 // cancelled, and still there when the chat is opened again.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { ChatClient } from '../src/lib/chatClient.js';
 import { insertMessage } from '../src/lib/chatMerge.js';
-import { createPhotoQueue } from '../src/lib/photoQueue.js';
+import { createPhotoQueue, shownProgress } from '../src/lib/photoQueue.js';
 
 const newClient = () => new ChatClient({ url: 'fake://', getToken: async () => 't', WebSocketImpl: class {} });
 const settle = () => new Promise((r) => setImmediate(r));
@@ -285,4 +286,70 @@ test('signed out while choosing photos: nothing to add, and no crash', () => {
   queue.clear();
   assert.deepEqual(queue.add('r1', [photo('a')]), []);
   assert.equal(queue.busy(), false);
+});
+
+test('the words go to a photo still on its way, not to one that failed', async () => {
+  const { queue, uploads } = setup();
+  const [a, b, c] = queue.add('r1', [photo('a'), photo('b'), photo('c'), photo('d')], { body: 'These' }).slice(0, 3);
+  uploads[0].fail(400);
+  await settle();
+  uploads[1].done('2');
+  await settle();
+  uploads[2].fail(400);
+  await settle();
+  // a and c failed, b is handed over, d (with the words) is uploading.
+  const d = queue.unsent('r1').at(-1);
+  const [e, f] = queue.add('r2', [photo('e'), photo('f'), photo('g')], { body: 'Those' });
+  uploads[3].fail(400);
+  await settle();
+  uploads[4].done('5');
+  await settle();
+  queue.cancel(queue.unsent('r2').at(-1).clientId);
+  assert.deepEqual(queue.unsent('r2').map((m) => [m.clientId, m.body]), [[e.clientId, undefined], [f.clientId, 'Those']]);
+  // Every other one failed: the last of those has them, and says it failed.
+  queue.cancel(d.clientId);
+  assert.deepEqual(queue.unsent('r1').map((m) => [m.clientId, m.body]), [[a.clientId, undefined], [b.clientId, undefined], [c.clientId, 'These']]);
+});
+
+test('failed photos outlast an update, for the member who sent them', async () => {
+  const { queue, client, uploads } = setup();
+  client.user = { id: 'alex', name: 'Alex' };
+  const [a, b] = queue.add('r1', [photo('a'), photo('b')], { body: 'Words' });
+  uploads[0].fail(400);
+  await settle();
+  uploads[1].done('2');
+  await settle();
+  assert.deepEqual(queue.keep().map((k) => k.payload.clientId), [a.clientId], 'only what the member has been left with');
+  queue.refused(b.clientId);
+  const kept = JSON.parse(JSON.stringify(queue.keep()));
+
+  const after = setup({ connected: false });
+  after.queue.restore(kept);
+  after.client.user = { id: 'alex', name: 'Alex' };
+  after.queue.connected(after.client);
+  assert.deepEqual(after.queue.unsent('r1').map((m) => [m.clientId, m.status, m.localUri, m.body]), [
+    [a.clientId, 'failed', 'file:///a.jpg', undefined],
+    [b.clientId, 'failed', 'file:///b.jpg', 'Words']
+  ]);
+  assert.equal(after.queue.busy(), false);
+  after.queue.retry(b.clientId);
+  assert.deepEqual([after.client.outbox.get(b.clientId).imageUrl, after.client.outbox.get(b.clientId).body], ['pinstripe:2', 'Words']);
+  after.queue.retry(a.clientId);
+  assert.equal(after.uploads[0].uri, 'file:///a.jpg');
+
+  const someoneElse = setup({ connected: false });
+  someoneElse.queue.restore(kept);
+  someoneElse.client.user = { id: 'sam', name: 'Sam' };
+  someoneElse.queue.connected(someoneElse.client);
+  assert.deepEqual(someoneElse.queue.unsent('r1'), []);
+});
+
+test('the bar isn’t full until the website has answered', () => {
+  assert.deepEqual([shownProgress(0), shownProgress(1)], [0, 0.9]);
+});
+
+// The default, a background session, killed the app on every photo (iOS).
+test('photos upload in a foreground session', () => {
+  const source = readFileSync(new URL('../src/lib/filePart.js', import.meta.url), 'utf8');
+  assert.match(source, /^\s*sessionType: 'foreground',$/m);
 });

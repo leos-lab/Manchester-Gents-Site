@@ -16,12 +16,15 @@ const together = (a, b) =>
 
 export function chatRows(messages) {
   const out = [];
+  // One of yours keeps its row from sending to sent, when it gets its id: a
+  // new row would draw its photo again (iOS, a flash of gold).
+  const keyOf = (m) => m.clientId || m.id;
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i];
     const prev = messages[i - 1];
-    out.push({ type: 'message', key: m.id, message: m, showSender: !together(prev, m), showTime: !together(m, messages[i + 1]) });
+    out.push({ type: 'message', key: keyOf(m), message: m, showSender: !together(prev, m), showTime: !together(m, messages[i + 1]) });
     const day = dayDivider(m.createdAt);
-    if (!prev || dayDivider(prev.createdAt) !== day) out.push({ type: 'day', key: `day-${m.id}`, label: day });
+    if (!prev || dayDivider(prev.createdAt) !== day) out.push({ type: 'day', key: `day-${keyOf(m)}`, label: day });
   }
   return out;
 }

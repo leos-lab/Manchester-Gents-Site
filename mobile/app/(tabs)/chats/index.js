@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useLargeTitle } from '../../../src/components/LargeTitle';
 import { Image } from 'expo-image';
@@ -11,6 +11,7 @@ import { Icon } from '../../../src/components/Icon';
 import { messageTime } from '../../../src/lib/format';
 import { roomTitle } from '../../../src/lib/chatNames';
 import { lastSaidBy } from '../../../src/lib/chatList';
+import { previewSize } from '../../../src/lib/chatPreview';
 import { isWaiting, roomStates } from '../../../src/lib/mentions';
 import { colors, radius, ripple, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
 import { Gutter } from '../../../src/lib/layout';
@@ -52,6 +53,7 @@ export default function Chats() {
   // the list instead of being pushed. Folding pushes it, unfolding brings it
   // back (src/lib/duo.js).
   const split = useSplit();
+  const peek = previewSize(useWindowDimensions());
   const [selected, select] = useSelection('chats');
   // One opened from New message has the member's id instead ({ roomId: 'new', userId }).
   const chatHref = (s) => ({ pathname: '/chats/chat/[roomId]', params: { ...s, pane: 'chats' } });
@@ -161,6 +163,7 @@ export default function Chats() {
               // One pane: a link; press and hold for a preview and Mute.
               <PreviewLink
                 href={chatHref({ roomId: item.id })}
+                size={peek}
                 menu={[
                   item.muted
                     ? { title: 'Turn notifications on', icon: 'bell', onPress: () => setMuted(item, false) }
@@ -230,14 +233,16 @@ export default function Chats() {
 
 function RoomRow({ room, myId, night, selected, ...press }) {
   const unread = isWaiting(room);
+  // A line break in it isn't one here.
+  const said = room.lastBody?.replace(/\s+/g, ' ').trim();
   const preview =
     room.lastKind === 'ANNOUNCEMENT'
-      ? `📣 ${room.lastBody || ''}`
+      ? `📣 ${said || ''}`
       : room.lastKind === 'LOCATION'
         ? '📍 Location'
-        : room.lastKind === 'IMAGE' && !room.lastBody
+        : room.lastKind === 'IMAGE' && !said
           ? '📷 Photo'
-          : room.lastBody ||
+          : said ||
             (room.kind === 'COMMUNITY'
               ? 'Everyone at Manchester Gents'
               : room.kind === 'EVENT'
