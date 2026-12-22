@@ -5,7 +5,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { canSplit, listFoldStep, shouldCollapseDetail } from './duoLayout';
+import { canSplit, defaultDetailStep, listFoldStep, shouldCollapseDetail } from './duoLayout';
 import { colors } from '../theme';
 
 // Whether this window has room for list and detail side by side. Call it from
@@ -197,14 +197,17 @@ export function useKeptScroll(key, split) {
 // On a list + detail screen with nothing open yet: open `candidate` (a
 // selection value, e.g. { id } or { roomId }) in the detail pane, so half the
 // screen isn't an empty "Choose one" pane. Only while split, and once per
-// list, so closing the pane again is respected.
+// list, so closing the pane again is respected. The rule is
+// defaultDetailStep (src/lib/duoLayout.js).
 const defaulted = new Set();
 
 export function useDefaultSelection({ key, split, selected, select, candidate }) {
+  const focused = useIsFocused();
   const id = candidate ? JSON.stringify(candidate) : null;
   useEffect(() => {
-    if (!split || selected || !id || defaulted.has(key)) return;
-    defaulted.add(key);
-    select(JSON.parse(id));
-  }, [key, split, selected, select, id]);
+    // The store as it is now: `selected` is from the last render.
+    const step = defaultDetailStep({ split, focused, current: selections.get(key), candidate: id, done: defaulted.has(key) });
+    if (step) defaulted.add(key);
+    if (step === 'open') select(JSON.parse(id));
+  }, [key, split, focused, selected, select, id]);
 }

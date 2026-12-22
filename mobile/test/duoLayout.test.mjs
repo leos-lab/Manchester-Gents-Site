@@ -5,7 +5,7 @@
 // ordinary iPhones and iPads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canSplit, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
+import { canSplit, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, defaultDetailStep, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
 
 test('splits only where two phone-sized panes fit', () => {
   // iPhone Duo folded (outer display), portrait and landscape, rail on a side.
@@ -136,4 +136,25 @@ test('the largest text sizes get one column on the open Duo (round 3 F9)', () =>
   assert.equal(canSplit({ ...open, fontScale: 1 }), true);
   assert.equal(canSplit({ ...open, fontScale: 1.3 }), true);
   assert.equal(canSplit({ ...open, fontScale: 3.1 }), false);
+});
+
+test('the pane opens something by itself only when nothing else is there', () => {
+  const list = { split: true, focused: true, current: undefined, candidate: '{"roomId":"b"}', done: false };
+  assert.equal(defaultDetailStep(list), 'open');
+  // One pane, nothing to open yet, or already done once.
+  assert.equal(defaultDetailStep({ ...list, split: false }), null);
+  assert.equal(defaultDetailStep({ ...list, candidate: null }), null);
+  assert.equal(defaultDetailStep({ ...list, done: true }), null);
+});
+
+test('unfolding with a chat open keeps that chat, not the newest unread one', () => {
+  // Folded: chat A was pushed over the list, which never selected it.
+  const unfolded = { split: true, candidate: '{"roomId":"b"}', done: false };
+  // The chat still covers the list: wait.
+  assert.equal(defaultDetailStep({ ...unfolded, focused: false, current: undefined }), null);
+  // It has put itself in the pane: that's the one, and nothing replaces it.
+  assert.equal(defaultDetailStep({ ...unfolded, focused: false, current: { roomId: 'a' } }), 'done');
+  assert.equal(defaultDetailStep({ ...unfolded, focused: true, current: { roomId: 'a' } }), 'done');
+  // Closed later: the pane stays empty.
+  assert.equal(defaultDetailStep({ ...unfolded, focused: true, current: null, done: true }), null);
 });

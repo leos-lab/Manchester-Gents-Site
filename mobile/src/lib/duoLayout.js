@@ -98,3 +98,17 @@ export function listFoldStep({ wasSplit, split, selected, focused, pending }) {
 export function shouldCollapseDetail({ split, focused, fromList, canGoBack }) {
   return Boolean(split && focused && fromList && canGoBack);
 }
+
+// What a list + detail screen opens beside the list by itself: `candidate`,
+// once per list ('open'), and only when nothing is open. `current` is what's
+// open now, read when this is decided, not when the list last rendered: on
+// unfolding, the pushed detail puts its own item in the pane in the same
+// moment, and a stale "nothing" replaced it with another chat, marking that
+// one read. While another screen covers the list (`focused` false) it waits,
+// as that screen may be about to move into the pane. Once something has been
+// open beside the list, closing it leaves the pane empty ('done').
+export function defaultDetailStep({ split, focused, current, candidate, done }) {
+  if (done || !split) return null;
+  if (current) return 'done';
+  return focused && candidate ? 'open' : null;
+}
