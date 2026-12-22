@@ -49,6 +49,7 @@
   },
   "devDependencies": {
     "emoji-picker-element-data": "^1.9.0",
+    "esbuild": "^0.28.2",
     "eslint": "8.56.0",
     "eslint-config-next": "^15.5.29",
     "prisma": "^6.19.3",
