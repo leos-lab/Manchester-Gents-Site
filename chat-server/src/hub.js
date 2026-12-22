@@ -136,8 +136,8 @@ export class ChatHub {
         dm: this.dm,
         leave: this.leave,
         history: this.history,
-        send: this.sendMessage,
-        announce: this.announce,
+        send: (c, r) => this.inTurn(c, () => this.sendMessage(c, r)),
+        announce: (c, r) => this.inTurn(c, () => this.sendMessage(c, r, 'ANNOUNCEMENT')),
         read: this.read,
         typing: this.typing,
         mute: this.mute,
@@ -498,8 +498,18 @@ export class ChatHub {
     const access = await this.store.getAccess(conn.state.user, req.roomId);
     if (!access.canRead || access.room.kind === 'DIRECT') return this.fail(conn, req, 'forbidden', 'Not in this chat.');
     const q = typeof req.q === 'string' ? req.q.slice(0, 64) : '';
-    const people = pickCandidates(await this.store.mentionPeople(access.room.id, conn.state.user.id), q);
+    const people = pickCandidates(await this.store.mentionPeople(access.room.id, conn.state.user.id, q), q);
     this.reply(conn, req, { type: 'mention_candidates', roomId: req.roomId, q, people });
+  }
+
+  // A connection's messages are sent one at a time, in the order they came: a
+  // client that reconnects sends all it has waiting at once, and one with
+  // mentions or a reply to check takes longer than the next. One that fails
+  // doesn't hold up the rest, and other requests don't wait.
+  inTurn(conn, send) {
+    const turn = (conn.state.sending || Promise.resolve()).then(() => (conn.state.dropped ? undefined : send()));
+    conn.state.sending = turn.catch(() => {});
+    return turn;
   }
 
   async sendMessage(conn, req, kind = 'TEXT') {
@@ -582,15 +592,13 @@ export class ChatHub {
     );
   }
 
-  announce(conn, req) {
-    return this.sendMessage(conn, req, 'ANNOUNCEMENT');
-  }
-
   async read(conn, req) {
     const access = await this.store.getAccess(conn.state.user, req.roomId);
     if (!access.canRead) return this.fail(conn, req, 'forbidden', 'Not in this chat.');
-    const { at, counted } = await this.store.markRead(req.roomId, conn.state.user.id);
+    const { at, counted, cleared } = await this.store.markRead(req.roomId, conn.state.user.id);
     this.reply(conn, req, { type: 'read', roomId: req.roomId });
+    // The unread count and the "@" go from their other phones and browsers too.
+    if (cleared) this.forEachConnOf(conn.state.user.id, (c) => c !== conn && c.send({ type: 'rooms_changed' }));
     // Nothing to tell anyone while the reader has receipts off.
     if (counted) this.sendReadState(req.roomId, conn.state.user.id, at, conn.state.blocked);
   }

@@ -184,7 +184,13 @@ chat; not DMs, and no `@everyone`.
 - A new message sends each person it mentions one push, "Alfie mentioned you in …",
   even with the chat muted and in the community chat, unless they have the chat open
   now. They don't get the usual push as well. An edit never pushes.
-- `rooms[].unreadMentions`: unread messages that mention you, deleted ones left out.
+- `rooms[].unreadMentions`: unread messages that mention you, deleted ones left out,
+  none from before you were a member.
+- When a `read` clears unread messages or mentions, your other connections get
+  `rooms_changed`.
+- `send` and `announce` on one connection are handled one at a time, in order, so
+  messages sent together (an outbox after reconnecting) keep their order. Other
+  requests don't wait for them.
 - An `edit` without `mentions` (an old build) keeps those whose words didn't move.
 - `ChatMessage.mentions` (JSON, null for none). Without that column the chat server
   runs as before and mentions are plain text; it looks for it every 30 seconds.

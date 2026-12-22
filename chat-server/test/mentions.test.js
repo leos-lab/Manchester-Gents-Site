@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIRM_EMAILS, pool, setup, sql } from './setup.js';
-import { createStore } from '../src/store.js';
+import { createStore, displayName } from '../src/store.js';
 import { ChatHub } from '../src/hub.js';
 import { MAX_MENTIONS, foldName, keptMentions, pickCandidates, readMentions } from '../src/mentions.js';
 
@@ -309,7 +309,148 @@ test('unreadMentions: not from someone you’ve since blocked; a site admin not 
   assert.equal((await listed(admin, night)).unreadMentions, 0);
 });
 
+test('unreadMentions: nothing from before they were a member', async () => {
+  const { sam, listed, connect } = await group();
+  await sql(`INSERT INTO "ChatRoom" ("id","kind") VALUES ('community','COMMUNITY') ON CONFLICT DO NOTHING;
+    INSERT INTO "ChatRoom" ("id","kind","eventId") VALUES ('night','EVENT','ev1');
+    INSERT INTO "ChatMessage" ("id","roomId","userId","kind","body","mentions","createdAt")
+      SELECT 'old' || r || p, r, 'alex', 'TEXT', '@You', jsonb_build_array(jsonb_build_object('userId', p, 'offset', 0, 'length', 4)), '2020-01-01'
+        FROM unnest(ARRAY['community','night']) r, unnest(ARRAY['sam','admin']) p`);
+  const admin = await connect('admin');
+  assert.equal((await listed(sam, 'community')).unreadMentions, 0);
+  assert.equal((await listed(admin, 'community')).unreadMentions, 0);
+  assert.equal((await listed(admin, 'night')).unreadMentions, 0, 'a site admin who isn’t going');
+});
+
+test('reading a chat on one device clears it on the member’s others, when there was something to clear', async () => {
+  const { alex, olly, say, connect, roomId, send, listed } = await group();
+  const laptop = await connect('outsider');
+  const heard = (c) => c.inbox.filter((m) => m.type === 'rooms_changed').length;
+  const read = async (c = olly, id = roomId) => {
+    const before = [heard(olly), heard(laptop), heard(alex)];
+    await say(c, { type: 'read', roomId: id });
+    return [heard(olly), heard(laptop), heard(alex)].map((n, i) => n - before[i]);
+  };
+  await read();
+  assert.deepEqual(await read(), [0, 0, 0], 'nothing new');
+
+  await send(alex, '@Olly pint?', [{ userId: 'outsider', offset: 0, length: 5 }]);
+  assert.equal((await listed(laptop)).unreadMentions, 1);
+  assert.deepEqual(await read(), [0, 1, 0], 'only their other device');
+  const room = await listed(laptop);
+  assert.deepEqual([room.unread, room.unreadMentions], [0, 0]);
+  assert.deepEqual(await read(), [0, 0, 0], 'read already');
+
+  await send(alex, 'No mention');
+  assert.deepEqual(await read(laptop), [1, 0, 0], 'an unread count clears too, whichever device read it');
+  await send(olly, 'My own');
+  assert.deepEqual(await read(), [0, 0, 0], 'your own messages are never unread');
+  await say(olly, { type: 'block', userId: 'alex' });
+  await send(alex, 'Hello?');
+  assert.deepEqual(await read(), [0, 0, 0], 'nor are those of someone you blocked');
+});
+
+test('a site admin who isn’t going to a night: only a mention there is ever cleared', async () => {
+  const { alex, say, connect } = await group();
+  await say(alex, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  const phone = await connect('admin');
+  const laptop = await connect('admin');
+  const cleared = async () => {
+    laptop.inbox.length = 0;
+    await say(phone, { type: 'read', roomId });
+    return Boolean(laptop.last('rooms_changed'));
+  };
+  await say(alex, { type: 'send', roomId, clientId: 'sa1', body: 'Evening all' });
+  assert.equal(await cleared(), false);
+  await say(alex, { type: 'send', roomId, clientId: 'sa2', body: '@Leo help', mentions: [{ userId: 'admin', offset: 0, length: 4 }] });
+  assert.equal(await cleared(), true);
+});
+
+// Messages sent together
+
+test('messages sent together are saved in the order they were sent, and nothing else waits for them', async () => {
+  const { alex, sam, hub, store, say, roomId } = await group();
+  const errors = [];
+  hub.log = { error: (...a) => errors.push(a) };
+  let release;
+  const checking = new Promise((resolve) => {
+    release = resolve;
+  });
+  const { mentionable, insertMessage } = store;
+  store.mentionable = async (...args) => {
+    await checking;
+    return mentionable.apply(store, args);
+  };
+  store.insertMessage = async (msg) => {
+    if (msg.body === 'this one fails') throw new Error('no database');
+    return insertMessage.call(store, msg);
+  };
+  const first = say(alex, { type: 'send', roomId, clientId: 'q1', body: '@Sam are you coming?', mentions: [{ userId: 'sam', offset: 0, length: 4 }] });
+  const rest = ['this one fails', 'we leave at 8'].map((body, i) => say(alex, { type: 'send', roomId, clientId: `q${i + 2}`, body, ref: `r${i + 2}` }));
+  await say(alex, { type: 'rooms' });
+  assert.ok(alex.last('rooms'), 'other requests are answered meanwhile');
+  await say(sam, { type: 'send', roomId, clientId: 's1', body: 'Someone else' });
+  assert.equal(alex.last('sent'), undefined);
+  release();
+  await Promise.all([first, ...rest]);
+
+  const mine = (list) => list.filter((m) => m.sender?.id === 'alex' && m.kind === 'TEXT').map((m) => m.body);
+  const order = ['@Sam are you coming?', 'we leave at 8'];
+  assert.deepEqual(mine(await store.history(roomId)), order);
+  assert.deepEqual(mine(sam.inbox.filter((m) => m.type === 'message').map((m) => m.message)), order, 'and arrive in it');
+  assert.equal(alex.last('error').ref, 'r2');
+  assert.equal(errors.length, 1);
+});
+
+test('a message still waiting its turn when the connection is dropped isn’t sent', async () => {
+  const { alex, hub, store, say, roomId } = await group();
+  const { mentionable } = store;
+  store.mentionable = async (...args) => {
+    hub.drop(alex);
+    return mentionable.apply(store, args);
+  };
+  await Promise.all([
+    say(alex, { type: 'send', roomId, clientId: 'd1', body: '@Sam', mentions: [{ userId: 'sam', offset: 0, length: 4 }] }),
+    say(alex, { type: 'send', roomId, clientId: 'd2', body: 'Too late' })
+  ]);
+  assert.ok(!(await store.history(roomId)).some((m) => m.body === 'Too late'));
+});
+
 // The picker
+
+test('the picker’s SQL finds who the shared rules find', async () => {
+  const { store } = await group();
+  const people = [
+    // id, first, last, preferred, name, shares their surname, handle
+    ['p01', 'José', 'Álvarez', null, null, true, 'pepe'],
+    ['p02', 'José', 'Hidden', null, null, false, 'jose_h'],
+    ['p03', 'Jean-Luc', ' Picard ', null, null, true, 'noinsta_jean'],
+    ['p04', 'Robert', 'Smith', ' Bertie ', null, true, '@bert'],
+    ['p05', null, null, null, 'Zoë   Ann', true, 'al_z'],
+    ['p06', null, 'Lonely', null, 'Not Shown', false, 'handle_only'],
+    ['p07', ' ', null, '', '  ', true, 'blank'],
+    ['p08', '100%', 'Al_an', null, null, true, 'a%b'],
+    ['p09', "O'Neil", null, null, null, true, 'ØYSTEIN'],
+    ['p10', 'ØYVIND', 'Ångström', null, null, true, 'oy']
+  ];
+  const text = (v) => (v === null ? 'NULL' : typeof v === 'boolean' ? v : `'${v.replaceAll("'", "''")}'`);
+  await sql(`INSERT INTO "User" ("id","firstName","lastName","preferredName","name","shareFirstName","instagramHandle","email","passwordHash","updatedAt") VALUES
+    ${people.map((p) => `(${p.map(text).join(',')},'${p[0]}@x','x',now())`).join(',')}; ${CONFIRM_EMAILS}
+    INSERT INTO "ChatRoom" ("id","kind") VALUES ('community','COMMUNITY') ON CONFLICT DO NOTHING`);
+  const { rows } = await pool.query(`SELECT * FROM "User" WHERE "id" <> 'alex'`);
+  const everyone = rows.map((u) => {
+    const bare = u.instagramHandle.replace(/^@/, '');
+    return { id: u.id, name: displayName(u), handle: bare.startsWith('noinsta_') ? null : bare, photoUrl: null };
+  });
+  const ids = (list) => list.map((p) => p.id).sort();
+  for (const q of ['j', 'JOSE', 'josé al', 'hid', 'jean l', 'jean-luc p', 'pic', 'noinsta', 'jean', 'ber', 'smith', 'rob', '@b', 'zoe a', 'ann', 'al', 'lon', 'handle', 'not', 'blank', '%', '_', '100%', 'a%', 'al_', "o'", 'øy', 'ang', 'xx', '\\', ' ']) {
+    const wanted = pickCandidates(everyone, q, 100);
+    assert.ok(wanted.length <= 8, `“${q}” fits`);
+    assert.deepEqual(ids(await store.mentionPeople('community', 'alex', q)), ids(wanted), `“${q}”`);
+  }
+  assert.equal((await store.mentionPeople('community', 'alex', '')).length, 8);
+});
 
 test('mention_candidates: people who can read the chat, as members see them', async () => {
   const { alex, say, roomId } = await group();

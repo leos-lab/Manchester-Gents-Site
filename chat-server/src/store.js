@@ -2,7 +2,7 @@
 // (and Prisma-created tables) as the Manchester Gents site.
 import { randomBytes } from 'node:crypto';
 import { firstLink, previewImagePath } from './links.js';
-import { shapeMentions } from './mentions.js';
+import { MAX_CANDIDATES, foldName, shapeMentions } from './mentions.js';
 
 export const PAGE_SIZE = 50;
 export const COMMUNITY_ROOM_ID = 'community';
@@ -228,6 +228,18 @@ const shownHandle = (handle) => {
 
 const PERSON_COLUMNS = `u."id", u."firstName", u."lastName", u."preferredName", u."shareFirstName", u."name", u."instagramHandle", u."avatarUrl"`;
 
+// displayName, shownHandle and foldName (mentions.js) in SQL, to find who a
+// member is typing without loading everyone. test/mentions.test.js checks
+// they agree.
+const TRIMMED = (column) => `NULLIF(btrim(${column}, E' \\t\\r\\n'), '')`;
+const SHOWN_NAME = `COALESCE(${TRIMMED('u."preferredName"')}, CASE WHEN u."shareFirstName" IS FALSE
+    THEN COALESCE(${TRIMMED('u."firstName"')}, u."instagramHandle")
+    ELSE COALESCE(${TRIMMED('u."firstName"')} || ' ' || ${TRIMMED('u."lastName"')}, ${TRIMMED('u."firstName"')}, ${TRIMMED('u."name"')}, u."instagramHandle")
+  END)`;
+const SHOWN_HANDLE = `NULLIF(regexp_replace(regexp_replace(u."instagramHandle", '^@', ''), '^noinsta_.*$', ''), '')`;
+const FOLDED = (text) =>
+  `regexp_replace(lower(regexp_replace(normalize(${text}, NFD), '[\\u0300-\\u036F]', '', 'g')), '[\\s-]+', ' ', 'g')`;
+
 const RECEIPTS_FROM_TTL_MS = 60_000;
 // How often to look again for the mentions column while it isn't there.
 const MENTIONS_CHECK_MS = 30_000;
@@ -322,12 +334,27 @@ export function createStore(pool, { log = console } = {}) {
       return new Set(rows.map((r) => r.id));
     },
 
-    // Everyone this member could mention in the chat, as members see them.
-    async mentionPeople(roomId, viewerId) {
+    // The first few people this member could mention in the chat whose name or
+    // handle, as members see them, matches q (matchRank's rules, in SQL). The
+    // names are matched first: whether someone can read the chat costs more.
+    async mentionPeople(roomId, viewerId, q = '') {
       const { rows } = await pool.query(
-        `SELECT ${PERSON_COLUMNS} FROM "User" u JOIN "ChatRoom" r ON r."id" = $1 LEFT JOIN "Event" e ON e."id" = r."eventId"
-          WHERE u."id" <> $2 AND ${CAN_READ} AND ${NOT_BLOCKED_WITH('$2')}`,
-        [roomId, viewerId]
+        `WITH folded AS MATERIALIZED (
+           SELECT u."id", ${FOLDED(SHOWN_NAME)} AS "name", ${FOLDED(SHOWN_HANDLE)} AS "handle"
+             FROM "User" u WHERE u."id" <> $2 AND NOT u."isPlaceholder"
+         ), matched AS MATERIALIZED (
+           SELECT * FROM (
+             SELECT "id", "name", CASE WHEN starts_with("name", $3) THEN 0 WHEN strpos("name", ' ' || $3) > 0 THEN 1
+                                       WHEN starts_with("handle", $3) THEN 2 END AS "rank"
+               FROM folded WHERE "name" <> ''
+           ) ranked WHERE "rank" IS NOT NULL
+         )
+         SELECT ${PERSON_COLUMNS}
+           FROM matched f JOIN "User" u ON u."id" = f."id" JOIN "ChatRoom" r ON r."id" = $1 LEFT JOIN "Event" e ON e."id" = r."eventId"
+          WHERE ${CAN_READ} AND ${NOT_BLOCKED_WITH('$2')}
+          ORDER BY f."rank", f."name" COLLATE "C", u."id" COLLATE "C"
+          LIMIT ${MAX_CANDIDATES}`,
+        [roomId, viewerId, foldName(q)]
       );
       return rows
         .map((u) => ({ id: u.id, name: displayName(u), handle: shownHandle(u.instagramHandle), photoUrl: u.avatarUrl || null }))
@@ -529,8 +556,9 @@ export function createStore(pool, { log = console } = {}) {
       );
       if (!user.isPlaceholder) await this.communityRoom();
       // Unread messages that mention this member (muted or not). Counted from
-      // "mentionSince", so a site admin who can read a night's chat without
-      // going to it (whose "since" is now) still sees theirs.
+      // "mentionSince": the same as "since", except that a site admin who can
+      // read a night's chat without going to it (whose "since" is now) still
+      // sees theirs, from when they became a member.
       const unreadMentions = (await this.hasMentions())
         ? `(SELECT count(*)::int FROM "ChatMessage" m
                   WHERE m."roomId" = v."id" AND m."deletedAt" IS NULL
@@ -540,14 +568,16 @@ export function createStore(pool, { log = console } = {}) {
                     AND m."createdAt" > GREATEST(COALESCE(me."lastReadAt", 'epoch'), COALESCE(v."mentionSince", 'epoch')))`
         : '0';
       const { rows } = await pool.query(
-        `WITH visible AS (
+        `WITH viewer AS (SELECT u."createdAt" FROM "User" u WHERE u."id" = $1),
+         visible AS (
            -- "since": when this member could first see the chat. Unread
            -- counts start there, not at the chat's first message, so a new
            -- member (or a chat never opened) isn't shown 99+.
-           SELECT r.*, (SELECT u."createdAt" FROM "User" u WHERE u."id" = $1) AS "since", NULL::timestamp AS "mentionSince"
-             FROM "ChatRoom" r WHERE r."kind" = 'COMMUNITY' AND NOT $3::boolean
+           SELECT r.*, viewer."createdAt" AS "since", viewer."createdAt" AS "mentionSince"
+             FROM "ChatRoom" r LEFT JOIN viewer ON true WHERE r."kind" = 'COMMUNITY' AND NOT $3::boolean
            UNION ALL
-           SELECT r.*, COALESCE(s."createdAt", ${NOW}) AS "since", s."createdAt" AS "mentionSince" FROM "ChatRoom" r
+           SELECT r.*, COALESCE(s."createdAt", ${NOW}) AS "since",
+                  COALESCE(s."createdAt", (SELECT "createdAt" FROM viewer)) AS "mentionSince" FROM "ChatRoom" r
              JOIN "Event" e ON e."id" = r."eventId"
              LEFT JOIN "EventSignup" s ON s."eventId" = e."id" AND s."userId" = $1
             WHERE r."kind" = 'EVENT' AND e."chatEnabled" AND ($2::boolean OR s."status" = 'CONFIRMED')
@@ -849,21 +879,38 @@ export function createStore(pool, { log = console } = {}) {
       return new Set(rows.map((r) => r.blockedId));
     },
 
-    // Resolves { at, counted }: the new read position (ISO) and whether it
-    // counts for read receipts (see countedRead and IN_RECEIPTS).
+    // Resolves { at, counted, cleared }: the new read position (ISO), whether
+    // it counts for read receipts (see countedRead and IN_RECEIPTS), and
+    // whether anything was unread before (as listRooms counts it).
     async markRead(roomId, userId) {
-      const from = await this.readReceiptsFrom();
+      const [from, hasMentions] = await Promise.all([this.readReceiptsFrom(), this.hasMentions()]);
+      const mentioned = hasMentions ? `msg."mentions" @> jsonb_build_array(jsonb_build_object('userId', $2::text))` : 'false';
+      // The whole statement sees the database as it was, so "before" is their
+      // last read position. A site admin who isn't going to a night has only
+      // mentions to read there.
       const row = await one(
-        `WITH m AS (
+        `WITH before AS (
+           SELECT GREATEST(cm."lastReadAt", CASE r."kind" WHEN 'COMMUNITY' THEN me."createdAt"
+                    WHEN 'EVENT' THEN COALESCE(s."createdAt", me."createdAt") ELSE cm."createdAt" END) AS "from",
+                  r."kind" <> 'EVENT' OR s."id" IS NOT NULL AS "countsAll"
+             FROM "ChatRoom" r JOIN "User" me ON me."id" = $2
+             LEFT JOIN "ChatRoomMember" cm ON cm."roomId" = r."id" AND cm."userId" = $2
+             LEFT JOIN "EventSignup" s ON s."eventId" = r."eventId" AND s."userId" = $2
+            WHERE r."id" = $1
+         ), m AS (
            INSERT INTO "ChatRoomMember" ("roomId", "userId", "lastReadAt", "createdAt") VALUES ($1, $2, ${NOW}, ${NOW})
            ON CONFLICT ("roomId", "userId") DO UPDATE SET "lastReadAt" = ${NOW}
            RETURNING "userId", "lastReadAt"
          )
-         SELECT m."lastReadAt" AS "at", ${countedRead('$3')} AND ${IN_RECEIPTS} AS "counted"
+         SELECT m."lastReadAt" AS "at", ${countedRead('$3')} AND ${IN_RECEIPTS} AS "counted",
+                EXISTS (SELECT 1 FROM before b JOIN "ChatMessage" msg ON msg."roomId" = $1 AND msg."createdAt" > COALESCE(b."from", 'epoch')
+                         WHERE msg."deletedAt" IS NULL AND (msg."userId" IS NULL OR msg."userId" <> $2)
+                           AND ((b."countsAll" AND msg."kind" <> 'SYSTEM') OR ${mentioned})
+                           AND NOT EXISTS (SELECT 1 FROM "UserBlock" x WHERE x."blockerId" = $2 AND x."blockedId" = msg."userId")) AS "cleared"
            FROM m JOIN "User" u ON u."id" = m."userId" JOIN "ChatRoom" r ON r."id" = $1`,
         [roomId, userId, from]
       );
-      return { at: new Date(row.at).toISOString(), counted: Boolean(row.counted) };
+      return { at: new Date(row.at).toISOString(), counted: Boolean(row.counted), cleared: Boolean(row.cleared) };
     },
 
     // When read receipts launched for the club (GlobalSetting readReceiptsFrom,
