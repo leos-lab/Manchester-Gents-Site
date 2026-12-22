@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import FormMessage from '@/components/ui/FormMessage';
 import SettingRow from '@/components/ui/SettingRow';
@@ -49,26 +48,18 @@ const WAITING = { portal: 'Opening Stripe…', resume: 'One moment…' };
 
 // A supporter's own panel, on /support-the-club and their profile: what they
 // give and when, changing or stopping it, and whether it shows.
-//   support     getSupport()'s answer
+//   support     what we know of it now (supportView)
 //   name, avatarUrl   as other members see them
 //   justJoined  back from paying
 //   inSection   under a section's own heading, in one column (the profile)
+//   refreshing  a fresh page is on its way
+//   onChanged   told what a change made of their support
+//   onOutdated  this isn't their support as it is now: get a fresh page, and
+//               call this with it
 //   onOver      told what to say once they're not a supporter: this panel goes
-export default function SupporterPanel({ support, name, avatarUrl, justJoined = false, inSection = false, onOver }) {
+export default function SupporterPanel({ support, name, avatarUrl, justJoined = false, inSection = false, refreshing, onChanged, onOutdated, onOver }) {
   const Heading = inSection ? 'h3' : 'h2';
-  const router = useRouter();
-  // Our API's last answer. Until there is one, or once it may be out of date,
-  // the page's own.
-  const [answer, setAnswer] = useState(null);
-  const view = answer || support;
-  const { state } = view;
-  // True until the fresh page is here. What `along` sets appears with it, not before.
-  const [refreshing, startRefresh] = useTransition();
-  const refresh = (along) =>
-    startRefresh(() => {
-      along?.();
-      router.refresh();
-    });
+  const { state } = support;
   const [busy, setBusy] = useState(null); // 'amount', 'shown', 'resume', 'cancel' or 'portal'
   const [problem, setProblem] = useState(null); // { at: one of those, words }
   const [opened, setOpened] = useState(null); // 'amount' or 'cancel', never both
@@ -80,32 +71,21 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
   const firstButton = useRef(null);
   const cancelLink = useRef(null);
 
-  // Back from Stripe's page with the Back button: this page can be just as it
-  // was left, and they may have changed something there.
+  // Back from Stripe's page with the Back button: the button can be just as it
+  // was left.
   useEffect(() => {
-    const onShow = (event) => {
-      setBusy((was) => (was === 'portal' ? null : was));
-      if (!event.persisted) return;
-      startRefresh(() => {
-        setAnswer(null);
-        router.refresh();
-      });
-    };
+    const onShow = () => setBusy((was) => (was === 'portal' ? null : was));
     window.addEventListener('pageshow', onShow);
     return () => window.removeEventListener('pageshow', onShow);
-  }, [router]);
+  }, []);
 
-  // Their support is ending, so there's nothing left to cancel.
+  // What they had open makes no sense any more. It goes for good, and the
+  // keyboard, if it was in there, moves on.
   useEffect(() => {
-    if (state !== 'ending' || opened !== 'cancel') return;
+    if (!opened || state === 'active' || (state === 'failed' && opened === 'cancel')) return;
     setOpened(null);
-    firstButton.current.focus();
+    if (document.activeElement === document.body) firstButton.current.focus();
   }, [state, opened]);
-
-  const over = (words) => {
-    onOver(words);
-    refresh();
-  };
 
   // One thing at a time. What they see next is what our API answered, never what
   // was asked for.
@@ -119,7 +99,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
     } catch (error) {
       setBusy(null);
       if (error.code === 'not_supporter') {
-        over(NOT_NOW);
+        onOver(NOT_NOW);
         return;
       }
       // Not a failure: nothing has been done, and they're asked again.
@@ -132,8 +112,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
         setOpened(null);
         firstButton.current.focus();
       }
-      refresh(() => {
-        setAnswer(null);
+      onOutdated(() => {
         if (again) setTold(({ round }) => ({ code: error.code === 'ends_later' ? null : error.code, round: round + 1 }));
       });
     }
@@ -143,17 +122,15 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
       const reply = await askSupport('PATCH', '', body);
       setBusy(null);
       if (!reply.support) {
-        over(what === 'cancel' ? endedWords(reply.payment) : NOT_NOW);
+        onOver(what === 'cancel' ? endedWords(reply.payment) : NOT_NOW);
         return;
       }
-      setAnswer(reply.support);
+      onChanged(reply.support);
       setResumed(what === 'resume');
       if (what === 'amount') {
         setOpened(null);
         firstButton.current.focus();
       }
-      // The wall, the count and the total are the server's.
-      refresh();
     });
   // Stays busy: the page is on its way out.
   const openPortal = () =>
@@ -163,8 +140,8 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
     });
 
   const open = (what) => {
-    if (busy === 'cancel') return;
-    setAmount(view.amountPence);
+    if (busy === 'cancel' || busy === 'amount') return;
+    setAmount(support.amountPence);
     setTold({ code: null, round: 0 });
     setProblem(null);
     setResumed(false);
@@ -184,7 +161,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
     event.currentTarget.elements.own.focus();
   };
 
-  const [heading, line] = SAYS[state](view, justJoined);
+  const [heading, line] = SAYS[state](support, justJoined);
   const trouble = (...places) => (places.includes(problem?.at) ? problem.words : null);
   // The first button: the same one in every state, so the keyboard keeps its
   // place when what it does changes.
@@ -224,7 +201,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
         {state === 'active' && opened === 'amount' ? (
           <form className={styles.change} onSubmit={saveAmount} noValidate>
             <AmountPicker
-              start={view.amountPence}
+              start={support.amountPence}
               onChange={(pence) => {
                 setAmount(pence);
                 setProblem(null);
@@ -234,16 +211,16 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
             <Button type="submit" block aria-disabled={busy === 'amount' || undefined}>
               {busy === 'amount' ? 'Saving…' : amount ? `Change to ${cash(amount)} a month` : 'Change each month'}
             </Button>
-            <p className={styles.after}>Starts with your next payment on {dayOf(view.nextPayment)}.</p>
+            <p className={styles.after}>Starts with your next payment on {dayOf(support.nextPayment)}.</p>
           </form>
         ) : null}
         {state === 'ending' ? null : opened === 'cancel' ? (
           <CancelStep
-            line={WOULD[would](dayOf(view.nextPayment))}
+            line={WOULD[would](dayOf(support.nextPayment))}
             round={told.round}
             heading={inSection ? 'h4' : 'h3'}
             sending={busy === 'cancel'}
-            waiting={refreshing}
+            waiting={refreshing || Boolean(busy)}
             problem={trouble('cancel')}
             onCancel={() => change('cancel', { ending: true, now: would !== 'ends_later' })}
             onKeep={keepGoing}
@@ -256,13 +233,13 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
         <FormMessage className={styles.said}>{resumed ? 'Your support carries on. Thank you.' : null}</FormMessage>
       </div>
       <div>
-        <BadgePreview name={name} avatarUrl={avatarUrl} badge={view.shown}>
+        <BadgePreview name={name} avatarUrl={avatarUrl} badge={support.shown}>
           How members see you
         </BadgePreview>
         <SettingRow
           title="Show that I’m a supporter"
           className={styles.setting}
-          control={<Switch checked={view.shown} onChange={(shown) => change('shown', { shown })} label="Show that I’m a supporter" />}
+          control={<Switch checked={support.shown} onChange={(shown) => change('shown', { shown })} label="Show that I’m a supporter" />}
         >
           Your badge on the website, and your name on the thank-you list.
         </SettingRow>

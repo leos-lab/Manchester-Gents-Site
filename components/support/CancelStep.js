@@ -30,7 +30,7 @@ export const endedWords = (payment) => `${ENDED[payment || 'none']} Thank you fo
 //   round     goes up each time they're asked again
 //   heading   its heading's tag
 //   sending   they've agreed, and there's no answer yet
-//   waiting   the line may not be true any more
+//   waiting   the line may not be true any more, or something else is on its way
 export default function CancelStep({ line, round, heading: Heading, sending, waiting, problem, onCancel, onKeep }) {
   const lineId = useId();
   const held = sending || waiting;

@@ -82,7 +82,7 @@ document.ownerDocument = null;
 document.documentElement = document.appendChild(new PageElement('html'));
 document.body = document.documentElement.appendChild(new PageElement('body'));
 document.activeElement = document.body;
-let pageListeners; // the window's own, such as "pageshow"
+let pageListeners = []; // the window's own, such as "pageshow"
 globalThis.addEventListener = (type, run) => pageListeners.push({ type, run });
 globalThis.removeEventListener = (type, run) => { pageListeners = pageListeners.filter((each) => each.type !== type || each.run !== run); };
 globalThis.location = { assign: (url) => { went = url; } };
@@ -120,12 +120,9 @@ let refreshes; // the refreshed pages on their way: call one with what the serve
 let root;
 
 beforeEach(async () => {
-  if (root) await act(async () => root.unmount());
   asked = [];
   refreshes = [];
-  pageListeners = [];
   went = null;
-  root = null;
 });
 
 // As Next's router does it: the old page stays until the new one is here.
@@ -140,6 +137,7 @@ function Site({ place, start }) {
   return PLACES[place](typeof support?.then === 'function' ? use(support) : support);
 }
 async function open(support, place = 'the page') {
+  if (root) await act(async () => root.unmount());
   document.body.textContent = '';
   document.activeElement = document.body;
   const container = document.body.appendChild(new PageElement('div'));
@@ -147,6 +145,17 @@ async function open(support, place = 'the page') {
   await act(async () => root.render(createElement(Site, { place, start: support })));
 }
 const arrive = (support) => act(async () => refreshes.pop()(support));
+// Something else on the page asks for a fresh one, as saving your profile does.
+const refreshElsewhere = () => act(async () => globalThis.__refresh());
+// The browser brings the page back as it was. Next's own listener runs after ours,
+// and throws away any refresh asked for by then.
+const comesBack = () =>
+  act(async () => {
+    const before = refreshes.length;
+    pageListeners.forEach(({ type, run }) => type === 'pageshow' && run({ persisted: true }));
+    refreshes.length = before;
+    await new Promise((done) => setTimeout(done, 5));
+  });
 
 const all = (node = document.body) => [node, ...node.childNodes.flatMap(all)];
 const elements = () => all().filter((node) => node.nodeType === 1);
@@ -155,7 +164,7 @@ const saying = (words) => elements().find((el) => el.textContent === words && el
 const shows = (...lines) => lines.forEach((line) => assert.ok(text().includes(line), `shows “${line}”`));
 const hides = (...lines) => lines.forEach((line) => assert.ok(!text().includes(line), `doesn’t show “${line}”`));
 const focus = () => document.activeElement.textContent;
-const button = (label) => elements().find((el) => el.tagName === 'BUTTON' && el.textContent === label);
+const button = (label) => elements().find((el) => el.tagName === 'BUTTON' && [el.textContent, el.getAttribute('aria-label')].includes(label));
 
 function fire(target, type, extra) {
   const event = { type, target, bubbles: true, cancelable: true, timeStamp: Date.now(), preventDefault() {}, stopPropagation() {}, ...extra };
@@ -384,7 +393,7 @@ test('from “ends today” back to “ends on…”: the old line never has a b
   await arrive({ ...active, nextPayment: MARCH });
   asks('It’ll end on 14 March, and your badge stays until then. You won’t be charged again.');
   // Then the payment fails: there's no date to give any more.
-  await act(async () => globalThis.__refresh());
+  await refreshElsewhere();
   await arrive(failed);
   shows(FAILED);
   hides('It’ll end on');
@@ -418,13 +427,135 @@ test('back with the Back button: the step’s button waits for the fresh page', 
   await open(active);
   await press('Cancel my support');
   api({ support: ending, payment: null });
-  await act(async () => pageListeners.forEach(({ type, run }) => type === 'pageshow' && run({ persisted: true })));
+  await comesBack();
   await press('One moment…');
   assert.equal(asked.length, 0);
   await arrive({ ...active, nextPayment: MARCH });
   shows('It’ll end on 14 March');
   await press('Cancel my support');
   assert.equal(asked.length, 1);
+});
+
+// ---------- Our API's answer, and the page's own ----------
+
+const SWITCH = 'Show that I’m a supporter';
+const isShown = () => button(SWITCH).getAttribute('aria-checked');
+
+test('after a change, a later page is the newer one: its date, and that it’s ending or over', async () => {
+  const later = {
+    'another date': [{ ...active, nextPayment: MARCH }, async () => {
+      shows('is on 14 March.', 'It’ll end on 14 March, and your badge stays until then. You won’t be charged again.');
+      hides('14 February');
+    }],
+    'ending': [{ ...ending, endsAt: MARCH }, async () => {
+      shows('Your support is ending.', 'It ends on 14 March');
+      hides(STEP);
+      assert.equal(focus(), 'Change your mind');
+    }],
+    'over': [null, async () => {
+      shows('Chip in £4.99 a month');
+      hides('You’re a supporter.', STEP);
+    }]
+  };
+  for (const [what, [support, check]] of Object.entries(later)) {
+    // Its own refresh may bring the same again, in a new object.
+    for (const own of [{ ...active, shown: false }, { ...active }]) {
+      await open(active);
+      api({ support: { ...active, shown: false } });
+      await press(SWITCH);
+      await arrive(own);
+      assert.equal(isShown(), 'false', `${what}: the page may be behind when it’s our own refresh`);
+      await press('Cancel my support');
+      await refreshElsewhere();
+      await arrive(support);
+      await check();
+    }
+  }
+});
+
+test('its own refresh says it’s over: that’s believed, and an old answer doesn’t come back if they join again', async () => {
+  await open(active);
+  api({ support: { ...active, shown: false } });
+  await press(SWITCH);
+  await arrive(null);
+  shows('Chip in £4.99 a month');
+  await refreshElsewhere();
+  await arrive({ ...active, since: MARCH, nextPayment: MARCH });
+  shows('Since March 2027.', 'is on 14 March.');
+  assert.equal(isShown(), 'true');
+});
+
+test('two quick changes: the last answer stays, whichever page arrives first', async () => {
+  const hidden = { ...active, shown: false };
+  for (const order of [[0, 1], [1, 0]]) {
+    await open(active);
+    refreshes = [];
+    api({ support: hidden });
+    await press(SWITCH);
+    api({ support: { ...hidden, amountPence: 1000 } });
+    await press('Change amount');
+    await press('Change to £4.99 a month');
+    assert.equal(refreshes.length, 2);
+    // Both made before the second change was.
+    for (const i of order) {
+      await act(async () => refreshes[i]({ ...hidden }));
+      shows('Your next payment of £10 is');
+      assert.equal(isShown(), 'false');
+    }
+    await refreshElsewhere();
+    await arrive({ ...hidden, amountPence: 750 });
+    shows('Your next payment of £7.50 is');
+  }
+});
+
+test('a page asked for before the change doesn’t undo it', async () => {
+  await open(active);
+  await refreshElsewhere();
+  const [before] = refreshes.splice(0);
+  api({ support: { ...active, shown: false } });
+  await press(SWITCH);
+  await act(async () => before({ ...active }));
+  assert.equal(isShown(), 'false');
+  await arrive({ ...active, shown: false });
+  assert.equal(isShown(), 'false');
+});
+
+test('a later page says it’s ending while the amounts are open: they go for good, and the keyboard isn’t taken from elsewhere', async () => {
+  await open(active);
+  await press('Change amount');
+  button(SWITCH).focus();
+  await refreshElsewhere();
+  await arrive(ending);
+  hides('Choose what feels right');
+  assert.ok(document.activeElement === button(SWITCH));
+  api({ support: active });
+  await press('Change your mind');
+  hides('Choose what feels right');
+});
+
+test('while something else is on its way: the step doesn’t open over an amount being saved, and its button looks as busy as it is', async () => {
+  await open(active);
+  api.hold = true;
+  let answer = api({ error: 'Couldn’t reach Stripe just now. Please try again.' }, 503);
+  await press('Change amount');
+  await press('Change to £4.99 a month');
+  await press('Cancel my support');
+  hides(STEP);
+  await answer();
+  shows('Couldn’t reach Stripe just now. Please try again.');
+
+  await press('Cancel my support');
+  for (const [other, reply] of [[SWITCH, { support: active }], ['Card and payments', { url: 'https://billing.stripe.test/me' }]]) {
+    api.hold = true;
+    answer = api(reply);
+    await press(other);
+    asked = [];
+    assert.equal(button('One moment…')?.getAttribute('aria-disabled'), 'true', other);
+    await press('One moment…');
+    assert.deepEqual(asked, []);
+    await answer();
+    if (other === SWITCH) await arrive(active);
+  }
 });
 
 // ---------- Afterwards ----------
@@ -479,12 +610,12 @@ test('it ended at once: what became of the payment, above what non-supporters se
       const order = elements();
       assert.ok(order.indexOf(line) < order.indexOf(saying(offer)));
       hides('You’re a supporter.', STEP);
-      assert.equal(document.activeElement, line);
+      assert.ok(document.activeElement === line);
 
       await arrive(null);
-      assert.equal(saying(thanks(words)), line, 'the same line, not a new one');
+      assert.ok(saying(thanks(words)) === line, 'the same line, not a new one');
       assert.ok(saying(offer));
-      assert.deepEqual([document.activeElement, line.focused], [line, 1], 'it takes the keyboard once');
+      assert.deepEqual([document.activeElement === line, line.focused], [true, 1], 'it takes the keyboard once');
       assert.equal(line.getAttribute('role'), null, 'so it isn’t announced twice');
     }
   }
@@ -508,14 +639,31 @@ test('joining again clears it, for good', async () => {
     api({ support: null, payment: null });
     await press('Cancel my support');
     await arrive(between);
-    await act(async () => globalThis.__refresh());
+    await refreshElsewhere();
     await arrive(again);
     shows('You’re a supporter.', 'Since March 2027.');
     hides('Your support has ended', 'Chip in £4.99 a month');
     // It ends some other way, later on.
-    await act(async () => globalThis.__refresh());
+    await refreshElsewhere();
     await arrive(null);
     shows('Chip in £4.99 a month');
+    hides('Your support has ended');
+  }
+});
+
+test('joined again elsewhere, and the browser brings this page back as it was: it asks for a fresh one', async () => {
+  for (const place of Object.keys(PLACES)) {
+    await open(failed, place);
+    await press('Cancel my support');
+    api({ support: null, payment: null });
+    await press('Cancel my support');
+    await arrive(null);
+    refreshes = [];
+    await comesBack();
+    assert.equal(refreshes.length, 1);
+    shows('Your support has ended');
+    await arrive({ ...active, since: MARCH });
+    shows('You’re a supporter.');
     hides('Your support has ended');
   }
 });
@@ -539,8 +687,8 @@ test('it turns out they’re not a supporter: one line says so and stays, with t
       assert.ok(line, `${place}, ${way}`);
       hides('Your support has ended', 'You’re a supporter.');
       await arrive(null);
-      assert.equal(saying(NOT_NOW), line, 'the refreshed page doesn’t take it away');
-      assert.deepEqual([document.activeElement, line.focused], [line, 1]);
+      assert.ok(saying(NOT_NOW) === line, 'the refreshed page doesn’t take it away');
+      assert.deepEqual([document.activeElement === line, line.focused], [true, 1]);
     }
   }
 });
