@@ -829,13 +829,18 @@ test('ending, and removing the row: only once everything has ended, and never on
   await endSupport('cal', { removeRow: true });
   assert.deepEqual([saved(), stripe.subscriptions.rows[0].status, stripe.deleted.size], [null, 'canceled', 0]);
 
-  // They join again while it's under way, and Stripe's message about it comes first.
-  reset();
-  await member();
-  stripe.failOn['invoices.list'] = () => { Object.assign(db.supporter.rows[0], LIVE); };
-  paidAtStripe();
-  await assert.rejects(endSupport('cal', { removeRow: true }));
-  assert.deepEqual(saved(), row(LIVE));
+  // While it's under way they open the payment window, get a new customer, or
+  // Stripe's message says they've paid.
+  for (const before of [{}, { checkoutAt: LONG_AGO }, LIVE]) {
+    for (const change of [{ checkoutAt: new Date() }, { stripeCustomerId: 'cus_new' }, { subscriptionId: 'sub_new', status: 'active' }]) {
+      reset();
+      await member(before);
+      paidAtStripe();
+      stripe.failOn['invoices.list'] = () => { Object.assign(db.supporter.rows[0], change); };
+      await assert.rejects(endSupport('cal', { removeRow: true }), JSON.stringify(change));
+      assert.deepEqual(saved(), row({ ...before, ...NOTHING, ...change }));
+    }
+  }
 });
 
 test('ending, and removing the row: any customer Stripe can’t be asked about stops it', async (t) => {
@@ -1073,11 +1078,13 @@ const LEFT_PAYING = {
   path: '/admin/members'
 };
 // A cancel got no answer. It may have worked, and then no later message finds it.
-const MAY_HAVE_LEFT_PAYING = {
+// Sent once per customer, so each test that expects it has its own.
+const mayHaveLeftPaying = (customer) => ({
   title: 'Payments may have ended after someone left',
-  body: 'A former member still had a monthly payment, which may have ended. Please check in Stripe that it has, and if customer cus_cal is owed a refund.',
+  body: `A former member still had a monthly payment, which may have ended. Please check in Stripe that it has, and if customer ${customer} is owed a refund.`,
   path: '/admin/members'
-};
+});
+const leftPaying = (customer) => ({ ...LEFT_PAYING, body: LEFT_PAYING.body.replace('cus_cal', customer) });
 
 test('our member, but their account is gone: all that could still charge them is cancelled at once, and logged', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
@@ -1115,15 +1122,16 @@ test('their account is gone and one couldn’t be cancelled: throws, but the one
 
 test('their account is gone and Stripe’s answer to the cancel is lost: the admins hear that it may have ended, as the next message finds nothing', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
-  atStripe(sub());
+  const customer = 'cus_lost';
+  atStripe(sub({ customer }));
   stripe.failOn['subscriptions.cancel'] = () => {
     stripe.subscriptions.rows[0].status = 'canceled';
     return DOWN;
   };
-  await assert.rejects(handleEvent(subMessage()), (error) => error === DOWN);
-  assert.deepEqual(alerts, [MAY_HAVE_LEFT_PAYING]);
+  await assert.rejects(handleEvent(subMessage({ customer })), (error) => error === DOWN);
+  assert.deepEqual(alerts, [mayHaveLeftPaying(customer)]);
   assert.equal(errors.mock.callCount(), 0, 'nothing is said to be cancelled');
-  assert.equal(await handleEvent(subMessage()), 'ignored');
+  assert.equal(await handleEvent(subMessage({ customer })), 'ignored');
   assert.equal(alerts.length, 1);
 
   // Only a cancel says that.
@@ -1132,6 +1140,27 @@ test('their account is gone and Stripe’s answer to the cancel is lost: the adm
   stripe.failOn['subscriptions.list'] = DOWN;
   await assert.rejects(handleEvent(subMessage()), (error) => error === DOWN);
   assert.deepEqual(alerts, []);
+});
+
+test('a cancel that keeps failing: the admins hear once per customer that it may have ended, and always when it has', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const customers = ['cus_stuck', 'cus_stuck_too'];
+  const fails = async (customer) => {
+    stripe.failOn['subscriptions.cancel'] = DOWN;
+    await assert.rejects(handleEvent(subMessage({ customer })), (error) => error === DOWN);
+  };
+  customers.forEach((customer, i) => atStripe(sub({ id: `sub_${i}`, customer })));
+  for (const customer of [...customers, ...customers]) await fails(customer);
+  assert.deepEqual(alerts, customers.map(mayHaveLeftPaying));
+
+  stripe.failOn = {};
+  assert.equal(await handleEvent(subMessage({ customer: 'cus_stuck' })), 'ended');
+  assert.deepEqual(alerts.slice(2), [leftPaying('cus_stuck')]);
+
+  // That's over, so another payment of theirs is news again.
+  atStripe(sub({ id: 'sub_later', customer: 'cus_stuck' }));
+  await fails('cus_stuck');
+  assert.deepEqual(alerts.slice(3), [mayHaveLeftPaying('cus_stuck')]);
 });
 
 test('our member, still here, with no row: this customer becomes theirs', async () => {
@@ -1195,16 +1224,17 @@ test('a placeholder, found by the message’s metadata: ended, and never made th
 
 test('a placeholder, and it can’t be ended: throws, so Stripe sends it again, and the row never says they support us', async (t) => {
   t.mock.method(console, 'error', () => {});
+  const customer = 'cus_ghost';
   await placeholder();
-  await member();
-  atStripe(sub());
+  await member({ stripeCustomerId: customer });
+  atStripe(sub({ customer }));
   stripe.failOn['subscriptions.cancel'] = DOWN;
-  await assert.rejects(handleEvent(subMessage()), (error) => error === DOWN);
-  assert.deepEqual([saved(), alerts], [row(), [MAY_HAVE_LEFT_PAYING]]);
+  await assert.rejects(handleEvent(subMessage({ customer })), (error) => error === DOWN);
+  assert.deepEqual([saved(), alerts], [row({ stripeCustomerId: customer }), [mayHaveLeftPaying(customer)]]);
   stripe.failOn = {};
-  assert.equal(await handleEvent(subMessage()), 'ended');
+  assert.equal(await handleEvent(subMessage({ customer })), 'ended');
   assert.equal(saved().status, 'canceled');
-  assert.deepEqual(alerts, [MAY_HAVE_LEFT_PAYING, LEFT_PAYING]);
+  assert.deepEqual(alerts, [mayHaveLeftPaying(customer), leftPaying(customer)]);
 });
 
 test('a customer from before the account was theirs is the earlier person’s: ended, never passed on', async (t) => {

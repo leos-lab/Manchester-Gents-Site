@@ -61,7 +61,7 @@ A wins because the badge has to follow the payments without anyone looking after
 
 ### `/support-the-club` (signed-in members with a confirmed email)
 
-**Mock-up: `documentation/mockups/support-the-club.html`** (its buttons switch between the states). It has the wording and layout; where it differs from this document, the mock-up wins. From top to bottom:
+**Mock-up: `documentation/mockups/support-the-club.html`** (its buttons switch between the states). It has the wording and layout; where it differs from this document, the mock-up wins. One exception (Leo, 2026-12-22): the page's rounded total and bar, and "we never show what each person gives", replace the exact figures and "we never show amounts" in all the mock-ups. From top to bottom:
 
 - **The tone** (Leo, 2026-12-22): "less like we are thirsty for money", support given "from their heart". People before pounds, no targets to chase, no "you'd take us to", no "be the first". Not paying is plainly fine.
 - **Headline and note:** "If the club means something to you, you can help look after it." Then a short note about the few costs, ending "If you can't, or you'd rather not, nothing changes. You're just as much a part of it." Supporters see a thank-you there instead, never the ask.

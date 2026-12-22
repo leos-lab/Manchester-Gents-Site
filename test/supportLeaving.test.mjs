@@ -206,6 +206,22 @@ test('made a placeholder, but the row can’t be removed: the same 503, still a 
   assert.equal(at('subscriptions.cancel').length, 1);
 });
 
+test('made a placeholder just as they open the payment window again: 503, and saving again closes that page', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const user = await supporter();
+  const { list } = stripe.invoices;
+  t.mock.method(stripe.invoices, 'list', async (...args) => {
+    await startSupport(user, 499);
+    return list(...args);
+  }, { times: 1 });
+  assert.equal((await patch({ isPlaceholder: true })).status, 503);
+  const [page] = stripe.checkout.sessions.rows;
+  assert.deepEqual([found().isPlaceholder, db.supporter.rows.length, page.status], [false, 1, 'open']);
+
+  assert.equal((await patch({ isPlaceholder: true })).status, 200);
+  assert.deepEqual([found().isPlaceholder, db.supporter.rows, page.status], [true, [], 'expired']);
+});
+
 test('made a placeholder, but saving that fails: nothing goes on being charged, and saving again finishes it', async (t) => {
   t.mock.method(console, 'error', () => {});
   await supporter();

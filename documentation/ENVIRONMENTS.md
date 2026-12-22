@@ -47,7 +47,7 @@ Each stage needs all four settings. Without any one of them support is off for e
 
 On a local copy all four go in `.env`. If no messages are forwarded to it, `STRIPE_WEBHOOK_SECRET` can be any made-up value.
 
-**Removing a setting doesn't stop payments.** It turns support off on the site, but Stripe carries on taking existing payments, nobody can cancel on the site, and Stripe's messages get a 404. Without the secret key, or with another account's, someone who may be paying can't delete their account or be removed, and nobody who has ever opened the payment window can be made a placeholder. Anyone else can still leave, and the log gives their Stripe customer id to look up by hand. To stop payments, cancel the subscriptions in Stripe first.
+**Removing a setting doesn't stop payments.** It turns support off on the site, but Stripe carries on taking existing payments, nobody can cancel on the site, and Stripe's messages get a 404. Without the secret key, or with another account's, someone who may be paying can't delete their account or be removed, and nobody who has ever opened the payment window can be made a placeholder. A placeholder with a support row left over can't be saved either, until the right key is back or the row is deleted. Anyone else can still leave, and the log gives their Stripe customer id to look up by hand. To stop payments, cancel the subscriptions in Stripe first.
 
 **After support has been off for more than about three days**, Stripe has given up on some messages. Before trusting the badges and the total, resend the missed ones from the webhook's page in Stripe's dashboard.
 
@@ -94,9 +94,9 @@ A local copy counts as dev, so test payments locally with dev's own database. Wi
 **Alerts to admins' phones**, each with the Stripe customer or invoice id to look up:
 
 - a refund didn't go through
-- payments ended, or may have ended, after someone had already left, been made a placeholder, or had their old account claimed (they may be owed a refund). "May have" means Stripe didn't confirm the cancel: check that nothing is still live
+- payments ended, or may have ended, after someone had already left, been made a placeholder, or had their old account claimed (they may be owed a refund). "May have" means Stripe didn't confirm the cancel: check that nothing is still live. Each running copy of the site says it once per customer
 - a member is paying on two Stripe customers (neither is cancelled; it can come again later, as each running copy of the site only remembers its own)
 
-**Before this code is deployed to a stage**, run the migration `20261223090000_supporters` on its database, even with support off. Without the `Supporter` table, deleting an account, removing a member, making one a placeholder and claiming a placeholder all fail. Running the migration before the deploy is harmless: the old code doesn't use the table.
+**Before this code is deployed to a stage**, run the migration `20261223090000_supporters` on its database, even with support off. Without the `Supporter` table, deleting an account, removing a member, making one a placeholder, saving an existing placeholder and claiming one all fail. Running the migration before the deploy is harmless: the old code doesn't use the table.
 
 **Copying live data:** empty the `Supporter` table in the copy (`DELETE FROM "Supporter";`). Its rows point at real people's Stripe customers, which dev or UAT must never act on.

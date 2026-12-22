@@ -69,7 +69,8 @@ test('the bar: our share so far, then the costs’ share of what’s given, to t
     [[...Array(9).fill(499), 478], false, 0.9],
     [Array(10).fill(499), true, 1],
     [TWELVE, true, 0.8],
-    [Array(20).fill(499), true, 0.5]
+    [Array(20).fill(499), true, 0.5],
+    [Array(20).fill(10000), true, 0.1] // the costs always show
   ]) {
     const s = sum(paying);
     assert.deepEqual([s.covered, s.fraction], [covered, fraction], String(paying));
