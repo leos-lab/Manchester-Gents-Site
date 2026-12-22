@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { TextInput } from '../components/TextInput';
 import { Alert } from '../lib/alert';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router';

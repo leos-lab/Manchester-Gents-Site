@@ -13,6 +13,7 @@ import { roomTitle } from '../../../src/lib/chatNames';
 import { lastSaidBy } from '../../../src/lib/chatList';
 import { previewSize } from '../../../src/lib/chatPreview';
 import { isWaiting, roomStates } from '../../../src/lib/mentions';
+import { listHeaderOptions } from '../../../src/navigation';
 import { colors, radius, ripple, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
 import { Gutter } from '../../../src/lib/layout';
 import { NotificationToolbar } from '../../../src/components/NotificationBell';
@@ -63,7 +64,7 @@ export default function Chats() {
     select({ roomId });
     if (!split) router.push(chatHref({ roomId }));
   };
-  const kept = useKeptScroll('chats', split);
+  const kept = useKeptScroll('chats', split, { solid: true });
   const large = useLargeTitle('Chats', !split, LARGE_TITLE_INSET);
   // Two panes: never a chat the member didn't choose, as one that's open
   // counts as read (events, which don't, open the next night).
@@ -75,7 +76,6 @@ export default function Chats() {
     <Gutter>
       {(gutter) => (
         <FlatList
-          key={kept.listKey}
           ref={kept.ref}
           {...kept.scrollProps}
           onScroll={(e) => {
@@ -200,9 +200,7 @@ export default function Chats() {
 
   return (
     <>
-      {/* A large title would change the header's height as the list scrolls,
-          moving the pane beside it. */}
-      <Stack.Screen options={{ headerLargeTitle: !split, ...large.options }} />
+      <Stack.Screen options={{ ...listHeaderOptions(split), ...large.options }} />
       <NotificationToolbar />
       {/* Once per member: the note about read receipts, with the switch. */}
       <ReadReceiptsNote />

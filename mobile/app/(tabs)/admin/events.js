@@ -12,7 +12,8 @@ import { NightRow } from '../../../src/components/admin/AdminUI';
 import { countWords, nightOver, nightRowLines } from '../../../src/components/admin/overview';
 import { AdminNight } from '../../../src/screens/AdminNight';
 import { useCoverResolver } from '../../../src/lib/useCovers';
-import { useDefaultSelection, useFoldToStack, useSelection, useSplit } from '../../../src/lib/duo';
+import { useDefaultSelection, useFoldToStack, useKeptScroll, useSelection, useSplit } from '../../../src/lib/duo';
+import { listHeaderOptions } from '../../../src/navigation';
 import { colors, space, type } from '../../../src/theme';
 
 // Every night by its cover, as the website's Nights page: coming up, drafts,
@@ -28,6 +29,7 @@ export default function AdminNights() {
     params: { id: n.id, pane: 'nights' }
   });
   useFoldToStack({ split, selected, href: nightHref });
+  const kept = useKeptScroll('nights', split, { solid: true, largeTitle: false });
   // Test nights flagged (src/lib/testNights.js), so they never lead or nag.
   const { data, refreshing, refresh, reload } = useLoader(async () => {
     const [{ events: list }, testIds] = await Promise.all([
@@ -80,6 +82,9 @@ export default function AdminNights() {
 
   const list = (
     <ScrollView
+      ref={kept.ref}
+      {...kept.scrollProps}
+      scrollEventThrottle={32}
       style={styles.screen}
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
@@ -102,7 +107,7 @@ export default function AdminNights() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Nights' }} />
+      <Stack.Screen options={{ title: 'Nights', ...listHeaderOptions(split), headerLargeTitle: false }} />
       <SplitView
         split={split}
         list={list}

@@ -1,12 +1,10 @@
 import { useRef } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { chatScreenOptions } from '../navigation';
 import { useGutter } from '../lib/layout';
 import { colors, MAX_CONTENT_WIDTH, radius, space, type } from '../theme';
 import { Icon } from './Icon';
-
-// Gold, not Android's teal. iOS takes the one colour for all three.
-const TINT = process.env.EXPO_OS === 'android' ? { cursorColor: colors.gold, selectionHandleColor: colors.gold } : { selectionColor: colors.gold };
+import { TextInput } from './TextInput';
 
 // A search field at the top of a page, over its list, for screens pushed over
 // the tabs (chat search, Members). Never `headerSearchBarOptions` there: iOS
@@ -36,7 +34,6 @@ export function SearchField({ label, inputRef, value, onChangeText, maxWidth = M
           autoCorrect={false}
           returnKeyType="search"
           accessibilityLabel={label}
-          {...TINT}
           {...props}
         />
         {value ? (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TextInput } from '../src/components/TextInput';
 import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import Animated from 'react-native-reanimated';

@@ -142,13 +142,14 @@ export function CollapsingPlaceholder() {
 //
 // `solid`: the header is solid while split (listHeaderOptions in
 // navigation.js), so the list starts below it and rests at 0.
+// `largeTitle: false`: the list has a small title in one pane too (Admin's).
 //   const kept = useKeptScroll('events', split, { solid: true });
 //   <ScrollView ref={kept.ref} {...kept.scrollProps} scrollEventThrottle={32} …/>
 const keptScroll = new Map();
 const LARGE_TITLE_BAND = 52;
 const restingInsets = new Map(); // `${key}:${split}` -> the inset seen at rest
 
-export function useKeptScroll(key, split, { solid = false } = {}) {
+export function useKeptScroll(key, split, { solid = false, largeTitle = true } = {}) {
   const headerHeight = useHeaderHeight();
   const header = useRef(headerHeight);
   header.current = headerHeight;
@@ -167,12 +168,13 @@ export function useKeptScroll(key, split, { solid = false } = {}) {
   const changed = useRef(false);
   const solidRef = useRef(false);
   solidRef.current = solid && split;
+  const band = largeTitle ? LARGE_TITLE_BAND : 0;
 
   // Not seen yet: the header, plus the large title's band in one pane (the
   // lists using this show a large title only when not split), which
   // useHeaderHeight() leaves out (round 3 M1: "Coming up" landed under it).
   const inset = () =>
-    solidRef.current ? 0 : (restingInsets.get(layoutRef.current) ?? header.current + (layoutRef.current.endsWith(':single') ? LARGE_TITLE_BAND : 0));
+    solidRef.current ? 0 : (restingInsets.get(layoutRef.current) ?? header.current + (layoutRef.current.endsWith(':single') ? band : 0));
 
   const onScroll = useCallback(
     (event) => {
@@ -197,7 +199,7 @@ export function useKeptScroll(key, split, { solid = false } = {}) {
       }
       keptScroll.set(key, keptDistance({ y, inset: inset(), scrolling: scrolling.current, kept: keptScroll.get(key) }));
     },
-    // inset() reads refs only.
+    // inset() reads refs, and `largeTitle`, which doesn't change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key]
   );
