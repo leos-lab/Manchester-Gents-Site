@@ -225,6 +225,20 @@
   text-overflow: ellipsis;
 }
 
+/* Signed out: the page ends on a band the width of the window. */
+.visitor {
+  padding-bottom: 0;
+}
+
+.hello {
+  padding: 60px 0 64px;
+  text-align: center;
+}
+
+.hello > a {
+  margin-top: 22px;
+}
+
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);

@@ -55,7 +55,7 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
   6. The app. Store buttons only once an admin has set the store links; until then it says the app is on its way
   7. "Use this as your profile photo?" shows the member their own reference photo, large, in the circle they cropped (Leo, 2026-12-22). "Use this photo", "Choose another", or "Not now, show my initial" with the initial members would see: the first letter of `getDisplayName`, so the preferred name when there is one. Without a reference photo (1 of 135 on live): "Now add your photo", their initial, and "Choose a photo". Waits for an answer, then goes on to support, or ends the story if there is no support slide. Only for members without a public photo; it sets `avatarPromptDoneAt` too
      - **The crop has see-through corners.** `ProfilePhotoUploader` saves a 400 × 400 circle as a PNG, and Pinstripe makes avatars JPEGs, so a reused crop gets solid black corners in the 4:5 frames (members wall, profiles). Sign-up's "use my reference photo" and the profile page do the same. All 134 live crops are 400 × 400 PNGs, and all 134 full originals are kept.
-     - **Fix, in `avatarFromPhoto`:** cut the same square from the original, with real corners. The crop's position wasn't saved, but the circle can be matched against the original (within 1.1% on six made-up pictures, about 0.7 s each on the Mac; to be tried on dev photos first). If nothing matches well, crop the original round the middle of the interest, as Pinstripe already does. From now on, the uploader saves a square.
+     - **Fix:** the uploader saves a square from now on. For the 134 already there, a script finds the same square in each original (the circle can be matched to it, within 1.1% on six made-up pictures) and saves that instead: once, from the Mac, as the website's servers can't process images. Until it has run, or where nothing matches well, `avatarFromPhoto` uses the original, which Pinstripe crops round the middle of the interest
   8. Support the club. Only when support is open (`isSupportOpen()`) and only for members who don't already support it. Otherwise the photo slide is last, or the app slide (with "See your evenings") for members who already have a photo
 - Navy, gold and Thelorin. No tailoring motifs. Nothing that says the club is only for men beyond the club's own name for its members.
 - **In the app** the first five slides are the same, then:
@@ -66,11 +66,11 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
   - Someone who saw it in the app first doesn't get it again on the website, so they never see the support slide. The invitation at the foot of the home page is theirs *(call)*.
 - **Leo sees a clickable mock-up before any of this is built.**
 
-## The confirm link and the app (proposed, waiting for Leo)
+## The confirm link and the app (Leo approved it on 2026-12-22)
 
 Today the link always opens the website, which confirms the address by itself and offers "Open the app". The app claims `manchestergents.com` links only, our emails use `www.`, and no site serves the files Apple and Google check, so no link opens the app directly.
 
-Proposed: on a phone with the app, the link opens the app, which confirms and carries on to the story. Without the app, the website as now.
+On a phone with the app, the link opens the app, which confirms and carries on to the story. Without the app, the website as now.
 - Website: `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` for each stage's own app, also while "coming soon" is on.
 - App: each stage claims its own web address, for `/verify-email` only; Android needs a verified intent filter.
 - It needs a new app build, not an over-the-air update, so it must be in before the store submission (29 December).

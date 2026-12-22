@@ -6,8 +6,10 @@ import BadgePreview from '@/components/support/BadgePreview';
 import SupportEmblem from '@/components/support/SupportEmblem';
 import SupportOffer from '@/components/support/SupportOffer';
 import SupporterBadge from '@/components/support/SupporterBadge';
+import VisitorOffer from '@/components/support/VisitorOffer';
 import YourSupport from '@/components/support/YourSupport';
 import Avatar from '@/components/ui/Avatar';
+import Button from '@/components/ui/Button';
 import PageShell from '@/components/ui/PageShell';
 import { USUAL, cash, netPence } from '@/lib/support/money';
 import styles from './page.module.css';
@@ -26,7 +28,9 @@ const helpers = (count) => ({ 1: 'you', 2: 'you and one other member' })[count] 
 //   support   this member's own, or null
 //   me        { name, avatarUrl }, as other members see them
 //   thanks    they're back from paying
-export default function SupportPage({ board, support, me, publishableKey, thanks = false }) {
+//   visitor   signed out (documentation/mockups/support-signed-out.html): only
+//             `board`, with nobody named in it
+export default function SupportPage({ board, support = null, me = null, publishableKey, thanks = false, visitor = false }) {
   const { count, named, quiet, summary, costs } = board;
   const justJoined = thanks && support?.state === 'active';
   const headline = justJoined ? JOINED : support ? THANK : ASK;
@@ -35,7 +39,7 @@ export default function SupportPage({ board, support, me, publishableKey, thanks
     <PageShell className={styles.stage}>
       <NavBar />
       <div className={`${bokeh.c3} ${styles.lights}`} aria-hidden="true" />
-      <main className={styles.page}>
+      <main className={visitor ? `${styles.page} ${styles.visitor}` : styles.page}>
         <div className={styles.hero}>
           <div>
             <h1>
@@ -58,7 +62,14 @@ export default function SupportPage({ board, support, me, publishableKey, thanks
                   <p>
                     Manchester Gents is run by people who love a good night in good company. Keeping it going has a few costs: the website, the app and the chat.
                   </p>
-                  <p>If you’d like to help with those, thank you. If you can’t, or you’d rather not, nothing changes. You’re just as much a part of it.</p>
+                  {visitor ? (
+                    <p>
+                      Some of our members chip in each month to help with those. Nobody has to, and nobody’s treated differently. You’re just as much a part of it
+                      either way.
+                    </p>
+                  ) : (
+                    <p>If you’d like to help with those, thank you. If you can’t, or you’d rather not, nothing changes. You’re just as much a part of it.</p>
+                  )}
                 </>
               )}
             </div>
@@ -75,9 +86,13 @@ export default function SupportPage({ board, support, me, publishableKey, thanks
             </div>
           ) : null}
           <p className={styles.under}>{summary.line}</p>
-          <YourSupport support={support} name={me.name} avatarUrl={me.avatarUrl} justJoined={justJoined}>
-            <SupportOffer publishableKey={publishableKey} />
-          </YourSupport>
+          {visitor ? (
+            <VisitorOffer />
+          ) : (
+            <YourSupport support={support} name={me.name} avatarUrl={me.avatarUrl} justJoined={justJoined}>
+              <SupportOffer publishableKey={publishableKey} />
+            </YourSupport>
+          )}
         </section>
 
         {named.length ? (
@@ -117,15 +132,29 @@ export default function SupportPage({ board, support, me, publishableKey, thanks
               <a href="mailto:hello@manchestergents.com">Tell us</a>.
             </p>
             <h3>A small thank you</h3>
-            <p>
-              A badge on your website profile and your name in the thank-you list, or neither if you’d rather keep it quiet. The badge is the same whatever you
-              give, and we never show what each person gives. Everyone gets the same nights, places and chat, whether they chip in or not.
-            </p>
-            <div className={styles.sample}>
-              <BadgePreview name={me.name} avatarUrl={me.avatarUrl}>
-                How your badge will look
-              </BadgePreview>
-            </div>
+            {visitor ? (
+              <>
+                <p>
+                  Supporters get a badge on their website profile and their name in a thank-you list, which only members can see. They can turn both off. The
+                  badge is the same whatever they give, and we never show what each person gives.
+                </p>
+                <div className={styles.sample}>
+                  <SupporterBadge withWord />
+                </div>
+              </>
+            ) : (
+              <>
+                <p>
+                  A badge on your website profile and your name in the thank-you list, or neither if you’d rather keep it quiet. The badge is the same whatever
+                  you give, and we never show what each person gives. Everyone gets the same nights, places and chat, whether they chip in or not.
+                </p>
+                <div className={styles.sample}>
+                  <BadgePreview name={me.name} avatarUrl={me.avatarUrl}>
+                    How your badge will look
+                  </BadgePreview>
+                </div>
+              </>
+            )}
           </section>
 
           <section className={styles.costs} aria-labelledby="costs">
@@ -154,6 +183,16 @@ export default function SupportPage({ board, support, me, publishableKey, thanks
             </p>
           </section>
         </div>
+
+        {visitor ? (
+          <section className={`${styles.thanks} ${styles.hello}`} aria-labelledby="hello">
+            <h2 id="hello">New here?</h2>
+            <p>Come to a night first. You don’t need to chip in to be part of it.</p>
+            <Button href="/events" variant="line">
+              See what’s on
+            </Button>
+          </section>
+        ) : null}
       </main>
       <Footer />
     </PageShell>

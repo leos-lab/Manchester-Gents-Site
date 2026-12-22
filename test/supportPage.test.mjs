@@ -50,15 +50,15 @@ const words = (markup) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const has = (markup, ...texts) => texts.forEach((text) => assert.ok(words(markup).includes(text), `shows “${text}”`));
 const hasNot = (markup, ...texts) => texts.forEach((text) => assert.ok(!words(markup).includes(text), `doesn’t show “${text}”`));
 
-test('support off: not found. Signed out: sent to sign in and back. Unconfirmed: sent to confirm, unless already a supporter', async () => {
+test('support off: not found. Signed out on the way back from paying: sent to sign in and back. Unconfirmed: sent to confirm, unless already a supporter', async () => {
   delete process.env.STRIPE_PRODUCT_ID;
   await assert.rejects(page(), /not found/);
   process.env.STRIPE_PRODUCT_ID = SETTINGS.STRIPE_PRODUCT_ID;
 
   cookie.session = null;
-  await assert.rejects(page(), { redirect: '/login?redirect=%2Fsupport-the-club' });
   // Back from a bank's page in another browser: they still get their thank-you.
   await assert.rejects(page({ thanks: '1' }), { redirect: '/login?redirect=%2Fsupport-the-club%3Fthanks%3D1' });
+  await assert.rejects(page({ back: '1' }), { redirect: '/login?redirect=%2Fsupport-the-club%3Fback%3D1' });
 
   signIn(false);
   await assert.rejects(page(), { redirect: '/verify-email?next=%2Fsupport-the-club' });
@@ -67,6 +67,33 @@ test('support off: not found. Signed out: sent to sign in and back. Unconfirmed:
   // The browser's own gate leaves it to the page.
   assert.equal(isOpenBeforeEmailCheck('/support-the-club'), true);
   assert.equal(metadata.title, 'Support the club | Manchester Gents');
+});
+
+test('signed out: the page, with a way in, and nothing about any member', async () => {
+  await chippers(4);
+  await db.supporter.update({ where: { userId: 'm4' }, data: { shown: false } });
+  await db.user.update({ where: { id: 'm1' }, data: { avatarUrl: 'https://cdn.example/m1.jpg' } });
+  cookie.session = null;
+  const markup = await html();
+  has(
+    markup,
+    'If the club means something to you, you can help look after it.',
+    '4 members support the club',
+    'Some of our members chip in each month to help with those.',
+    'Not a member yet? Join the club',
+    'New here? Come to a night first. You don’t need to chip in to be part of it.',
+    'What it costs to run'
+  );
+  assert.match(markup, /<a [^>]*href="\/login\?redirect=%2Fsupport-the-club"[^>]*>Sign in to support the club<\/a>/);
+  hasNot(markup, 'Chip in £4.99 a month', 'Or choose another amount', 'Thank you To the members', 'rather not be named', 'How your badge will look');
+  // Nor in what's sent to the browser with it: the page's own properties.
+  const sent = JSON.stringify((await page()).props);
+  for (const text of [markup, sent]) assert.doesNotMatch(text, /Member\d|\bm\d\b|cdn\.example|pk_test|cus_|"quiet":[1-9]/);
+  assert.equal(stripe.calls.length, 0);
+});
+
+test('kept out of search engines', () => {
+  assert.equal(metadata.robots.index, false);
 });
 
 test('not a supporter: the ask, the £4.99 button, the other amounts closed', async () => {

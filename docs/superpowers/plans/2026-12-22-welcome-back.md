@@ -54,6 +54,61 @@
 - [x] Tests: refuses `manchester_gents_uat`; a dry run writes nothing; `--yes` and `--undo` run the right statement in a transaction.
 - [x] See them fail, implement, see them pass. Try the SQL on real Postgres. Commit.
 
-### Task 4: The story, on the website and in the app
+Leo approved all of these on 2026-12-22 ("Yes, build it all"). Local only: nothing is pushed, deployed or migrated on a shared database.
 
-Starts when Leo approves `documentation/mockups/whats-new-story.html`. Its steps are added here then, from the approved mock-up.
+### Task 4: Support the club, for signed-out visitors
+
+**Files:** `app/support-the-club/page.js`, `SupportPage.js`, `page.module.css`, `test/supportPage.test.mjs`. Mock-up: `documentation/mockups/support-signed-out.html`.
+
+- [ ] Test: signed out gets the page (no redirect), with "Sign in to support the club" to `/login?redirect=%2Fsupport-the-club`, "Join the club", and no member's name, photo, id, `quiet` count or Stripe key anywhere in it. `?thanks=1` and `?back=1` still go to sign in. `metadata.robots.index` is false.
+- [ ] `SupportPage` takes `visitor`. `page.js` gives it only `count`, `summary` and `costs`.
+
+### Task 5: No black corners
+
+**Files:** `lib/cropImage.js`, `components/ProfilePhotoUploader.js`, `lib/memberAvatar.js`, `app/api/v1/me/avatar/from-reference/route.js`, `app/api/register/route.js`, `lib/findCrop.mjs`, `scripts/square-reference-photos.mjs`, tests.
+
+Workers can't process images, so the matching can't run in the site itself.
+
+- [ ] The uploader saves a square JPEG. (Every place that shows a crop takes a square: round ones are rounded by CSS, and admin's frames lose their empty corners.)
+- [ ] `avatarFromPhoto(userId, photoId, { originalId })`: when Pinstripe says the crop is a PNG and there is another original, use the original, which Pinstripe crops round the middle of interest. Never black corners, whatever has or hasn't been run.
+- [ ] `findCrop(original, crop)` returns `{ left, top, size, error }` or null; `scripts/square-reference-photos.mjs` replaces each old circle with the matching square from the original. Dry run unless `--yes`; keeps the old crop's id in a file so `--undo` can put it back; prints counts, never names.
+
+### Task 6: What the story needs from the server
+
+**Files:** `prisma/schema.prisma` + migration `20261223110000_whats_new_seen`, `lib/sessionVersion.js`, `lib/auth.js`, `lib/whatsNew.js`, `app/api/v1/me/route.js`, `app/api/v1/me/whats-new/route.js`, `app/api/register/route.js`, tests.
+
+- `User.whatsNewSeenAt DateTime?`. `session.whatsNew` is true for a confirmed member who hasn't seen it. `me.whatsNewSeenAt`; `PATCH { whatsNewSeen: true }`. Set at sign-up.
+- `whatsNewStory(userId)` returns `{ firstName, initial, night, met, photos }`; the API gives the app the same. Never anything about support.
+- `night` is the real next night's sentence, or null: the story then says "your next night" rather than naming one that isn't there.
+
+### Task 7: The story on the website
+
+**Files:** `components/story/{WhatsNew,Story,Lights}.js`, `story.module.css`, `scenes.js` (shared with the app by copy), `lib/avatarUpload.js` (from `ProfileHeader`), `app/layout.js`, tests.
+
+- `WhatsNew` (server, in a Suspense, only when `session.whatsNew`) loads it; `Story` (client) shows it except on the pages open before the email check and in admin.
+- `storySlides({ needsPhoto, support, stores, ... })` is a plain function, tested for order and words.
+
+### Task 8: The story in the app
+
+**Files:** `mobile/app/whats-new.js`, `mobile/src/components/story/*`, `mobile/src/lib/{story,scenes}.js`, `mobile/app/_layout.js`, `ReadReceiptsNote.js`, tests.
+
+- `whatsNewStep(me)`: `'story'` when `whatsNewSeenAt` is null, else `'photo'` when there is no avatar and `avatarPromptDoneAt` is null, else null. An older server (no such field) never gets the story.
+
+### Task 9: The confirm link opens the app
+
+**Files:** `lib/appLinks.js`, `app/.well-known/{apple-app-site-association,assetlinks.json}/route.js`, `middleware.js`, `mobile/app.config.js`, `mobile/app/verify-email.js`, tests.
+
+- Both files answer on every host with no redirect (Apple doesn't follow them), "coming soon" or not. Only `/verify-email` with a `token`: without one, that page is the website's own.
+- Each build claims its own host. The app's screen posts the token, then carries on to Home and the story if signed in, or to Sign in.
+
+### Task 10: Check it all, then the docs
+
+- [ ] Every unit test, lint, a production build, the local stack in Chromium and WebKit, the iPhone and Android simulators. A fresh reviewer reads the whole diff. Then the docs and KB.
+
+## Review Focus
+
+- A member closes the tab halfway: they see the story again next time, never a half-finished state.
+- Saving "seen" fails: the story still closes.
+- The photo can't be copied or uploaded: it says so on the slide, and "Not now" still works.
+- Someone who has met nobody, or whose last night has no photos: the lights still look right.
+- The confirm link is opened by someone signed in as another member, or signed out, or twice.

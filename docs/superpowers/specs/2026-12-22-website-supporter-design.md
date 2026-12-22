@@ -85,7 +85,7 @@ How the count works *(call)*:
 - **The total and the extra are shown to the nearest £5, and the bar to the nearest tenth** (Leo, 2026-12-22). Next to the list of names, an exact total would let members work out what the last person to join gives. The bar comes from the rounded figures, so nothing finer reaches the browser. The real sum still decides whether the costs are covered; until they are, the page never shows the full £47 as reached, or a full bar. Costs are shown to the nearest pound.
 - **The costs are one list in one file,** in pounds a year with the date they were worked out. The table, its gold lines, the £47, the £30 and the sentence about them all come from that list, so a cost is changed in one place. The admin line has an end date and drops out by itself.
 
-- **Proposed, waiting for Leo (2026-12-22): a public version for signed-out visitors,** in place of going to sign in. Mock-up: `documentation/mockups/support-signed-out.html`.
+- **Leo approved this on 2026-12-22: a public version for signed-out visitors,** in place of going to sign in. Mock-up: `documentation/mockups/support-signed-out.html`.
   - Same headline, count, bar, costs and "Where it goes". The second paragraph and the badge text speak about members instead of to them.
   - No names or photos: supporters agreed to be thanked on a members' page. The names must not reach the browser either, so the page leaves `named` and `quiet` out for visitors.
   - "Sign in to support the club" comes back to this page; "Join the club" for everyone else. No payment form or Stripe key is loaded until they sign in.
