@@ -201,6 +201,16 @@ export default function ChatInfo() {
           />
         ) : null}
 
+        {client?.canSearch ? (
+          <ListGroup>
+            <ListRow
+              symbol="magnifyingglass"
+              title="Search"
+              onPress={() => router.push({ pathname: '/chat-search', params: { roomId, kind: room.kind, from: 'info' } })}
+            />
+          </ListGroup>
+        ) : null}
+
         <ListGroup
           title={`${members.length} ${room.kind === 'EVENT' ? 'going' : 'members'}`}
           footer={

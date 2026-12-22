@@ -20,6 +20,7 @@ const UPGRADES = [
   { symbol: 'arrowshape.turn.up.left', text: 'Reply to one message, so everyone knows which you mean.' },
   { symbol: 'pencil', text: 'Edit a message after you’ve sent it.' },
   { symbol: 'at', text: 'Type @ and a name to mention someone in a group.' },
+  { symbol: 'magnifyingglass', text: 'Search a chat for a message, from its menu.' },
   { symbol: 'eye', text: 'See who’s read your messages. You can turn this off in Profile.' },
   { symbol: 'link', text: 'Links show a preview of the page.' },
   { symbol: 'bell.slash', text: 'Mute a chat you don’t want notifications from.' },
