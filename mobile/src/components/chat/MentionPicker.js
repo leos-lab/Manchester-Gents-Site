@@ -15,12 +15,12 @@ import { Glass } from '../Glass';
 export function MentionPicker({ people, onPick }) {
   const { height } = useWindowDimensions();
   // Typing goes on in the field, so VoiceOver and TalkBack are told that the
-  // list opened, and how many are left as it narrows.
-  const count = people.length;
+  // list opened, and who's in it as that changes.
+  const says = pickerSays(people);
   useEffect(() => {
-    if (count) AccessibilityInfo.announceForAccessibilityWithOptions(pickerSays(count), { queue: true });
-  }, [count]);
-  if (!count) return null;
+    if (says) AccessibilityInfo.announceForAccessibilityWithOptions(says, { queue: true });
+  }, [says]);
+  if (!people.length) return null;
   return (
     <Glass style={styles.panel}>
       <ScrollView style={{ maxHeight: Math.round(height * 0.3) }} keyboardShouldPersistTaps="always">

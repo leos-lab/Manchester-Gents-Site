@@ -137,6 +137,30 @@ test('two people with the same name: the caret says which one was deleted', () =
   assert.equal(guess({ start: 11, end: 22 }), 'sam');
 });
 
+test('the text field may say where the cursor went before or after what was typed (Android, iOS)', () => {
+  const text = 'hi @Sam ok';
+  const mentions = [{ userId: 'sam', offset: 3, length: 4 }];
+  const change = (next, end) => changeDraft({ text, mentions }, next, caretGuesses({ start: end, end }, text, next));
+  // [what it became, the cursor before, the cursor after, where the mention is now]
+  for (const [next, before, after, offset] of [
+    ['hi X@Sam ok', 3, 4, 4],
+    ['hi @SamX ok', 7, 8, 3],
+    ['Xhi @Sam ok', 0, 1, 4],
+    ['hi @Sam okX', 10, 11, 3],
+    ['hi yes @Sam ok', 3, 7, 7],
+    ['hi@Sam ok', 3, 2, 2],
+    ['hi @Samok', 8, 7, 3]
+  ]) {
+    for (const end of [before, after]) {
+      const draft = change(next, end);
+      assert.deepEqual(draft.mentions, [{ userId: 'sam', offset, length: 4 }], `“${next}”, told ${end}`);
+      assert.equal(draft.text, next);
+    }
+  }
+  for (const end of [7, 6]) assert.deepEqual(change('hi @Sa ok', end), { text: 'hi  ok', mentions: [], caret: 3, adjusted: true }, `backspace, told ${end}`);
+  for (const end of [5, 6]) assert.deepEqual(change('hi @SXam ok', end).mentions, [], `typed inside, told ${end}`);
+});
+
 test('any run of edits keeps every mention on its own words', () => {
   let seed = 7;
   const random = (n) => {
@@ -206,8 +230,9 @@ test('answers already here are narrowed without asking again', () => {
   full.set('s', []);
   assert.deepEqual(knownAnswer(full, 'sa'), []);
   assert.deepEqual(matching([SAM, OLLY], 'samj'), [SAM], 'by handle');
-  assert.equal(pickerSays(1), '1 person to mention');
-  assert.equal(pickerSays(3), '3 people to mention');
+  assert.equal(pickerSays([]), '');
+  assert.equal(pickerSays([OLLY]), '1 person to mention: Olly');
+  assert.equal(pickerSays([SAM, OLLY]), '2 people to mention: Sam Jones, Olly');
 });
 
 test('the chat list: muted chats wait for you only when you’re mentioned', () => {

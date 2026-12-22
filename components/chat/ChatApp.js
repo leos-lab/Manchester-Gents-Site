@@ -15,7 +15,7 @@ import {
   insertMessage,
   optimisticReaction
 } from '@/lib/chatMerge';
-import { createDraftStore } from '@/lib/chatDraft';
+import { createDraftStore, putBack } from '@/lib/chatDraft';
 import { EMPTY_DRAFT, applyMuted, canMention, draftOf, isWaiting, sameMentions, trimDraft } from '@/lib/chatMentions';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
@@ -331,6 +331,7 @@ export default function ChatApp({ me, initialOpen }) {
   const modeRef = useRef(null);
   const draftBeforeEdit = useRef(null);
   const draftRoom = useRef(null); // the chat the draft's mentions are for
+  const unsentCaptions = useRef(new Map()); // roomId -> words of a photo that failed while another chat was open
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const changeMode = useCallback((next) => {
@@ -721,6 +722,11 @@ export default function ChatApp({ me, initialOpen }) {
       const { text, mentions } = draftStore.get();
       if (mentions.length) draftStore.set({ text, mentions: [] });
     }
+    const unsent = open?.roomId && unsentCaptions.current.get(open.roomId);
+    if (unsent) {
+      unsentCaptions.current.delete(open.roomId);
+      draftStore.set(putBack(unsent, draftStore.get()));
+    }
   }, [open?.roomId, changeMode, setPanel, draftStore]);
 
   // Keep the newest message in view.
@@ -911,11 +917,11 @@ export default function ChatApp({ me, initialOpen }) {
 
   // What's been typed as a message: the box, or while an edit is open in the
   // box, what was put aside for it (never the edit's words, which belong to
-  // another message). clearDraft empties whichever it is.
+  // another message). setDraft changes whichever it is.
   const draft = () => (modeRef.current?.kind === 'edit' ? draftBeforeEdit.current || EMPTY_DRAFT : draftStore.get());
-  const clearDraft = () => {
-    if (modeRef.current?.kind === 'edit') draftBeforeEdit.current = EMPTY_DRAFT;
-    else draftStore.set(EMPTY_DRAFT);
+  const setDraft = (next) => {
+    if (modeRef.current?.kind === 'edit') draftBeforeEdit.current = next;
+    else draftStore.set(next);
   };
 
   // Photos go up through the website first (stored privately), then send.
@@ -927,6 +933,12 @@ export default function ChatApp({ me, initialOpen }) {
     // doesn't change it.
     const replyToMessage = replyingTo();
     const epoch = roomEpoch.current;
+    // Whatever's been typed goes with the photo, as its caption. It's taken
+    // now: by the time the photo is up, the box may hold the next message, or
+    // words for another chat.
+    const caption = draft();
+    const { body, mentions } = trimDraft(caption);
+    setDraft(EMPTY_DRAFT);
     setAttaching(true);
     try {
       const form = new FormData();
@@ -934,16 +946,17 @@ export default function ChatApp({ me, initialOpen }) {
       const res = await fetch('/api/v1/chat/images', { method: 'POST', body: form });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || 'Couldn’t send the photo.');
-      // Whatever's been typed goes with the photo, as its caption.
-      const { body, mentions } = trimDraft(draft());
       const optimistic = client.send(roomId, { body: body || undefined, mentions, imageUrl: json.imageUrl, replyToMessage });
       if (onScreen(epoch)) {
         setMessages((list) => [...list, { ...optimistic, localUri: URL.createObjectURL(file) }]);
-        clearDraft();
         endReply(replyToMessage);
       }
     } catch (err) {
       setError(friendlyError(err));
+      // Its words go back in the box, or wait for this chat to be opened
+      // again: they were never meant for another one.
+      if (openRef.current?.roomId === roomId && draftRoom.current === roomId) setDraft(putBack(caption, draft()));
+      else unsentCaptions.current.set(roomId, putBack(unsentCaptions.current.get(roomId) || EMPTY_DRAFT, caption));
     } finally {
       setAttaching(false);
       if (fileRef.current) fileRef.current.value = '';

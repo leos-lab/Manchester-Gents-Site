@@ -86,7 +86,9 @@ function MessageBubbleBase({
   const onPressLink = card && pressLink ? () => pressLink(message) : undefined;
   const quoteOpens = Boolean(onPressQuote) && !message.deleted && !message.replyTo?.blocked;
   const parts = message.deleted ? [] : mentionParts(message.body, message.mentions);
-  const others = pressMention ? parts.filter((p, i) => p.userId && p.userId !== myId && parts.findIndex((q) => q.userId === p.userId) === i) : [];
+  // Not sent yet: a tap anywhere in it tries again, or does nothing.
+  const openMention = message.status ? undefined : pressMention;
+  const others = openMention ? parts.filter((p, i) => p.userId && p.userId !== myId && parts.findIndex((q) => q.userId === p.userId) === i) : [];
   const forMe = mentionsMember(message, myId);
   const a11yActions = [
     replyable && { name: 'reply', label: 'Reply' },
@@ -101,7 +103,7 @@ function MessageBubbleBase({
           if (event.nativeEvent.actionName === 'reply') onReply?.();
           if (event.nativeEvent.actionName === 'quote') onPressQuote?.();
           if (event.nativeEvent.actionName === 'link') onPressLink?.();
-          if (event.nativeEvent.actionName.startsWith('mention:')) pressMention(event.nativeEvent.actionName.slice('mention:'.length));
+          if (event.nativeEvent.actionName.startsWith('mention:')) openMention?.(event.nativeEvent.actionName.slice('mention:'.length));
         }
       }
     : null;
@@ -131,7 +133,7 @@ function MessageBubbleBase({
           </View>
           {message.replyTo && !message.deleted ? <ReplyQuote replyTo={message.replyTo} mine onPress={onPressQuote} onLongPress={onLongPress} /> : null}
           <Text style={styles.announcementBody}>
-            <Words parts={parts} myId={myId} onGold onPressMention={pressMention} links={false} />
+            <Words parts={parts} myId={myId} onGold onPressMention={openMention} links={false} />
           </Text>
           <Text style={styles.announcementTime}>{edited ? `Edited · ${clockTime(message.createdAt)}` : clockTime(message.createdAt)}</Text>
         </Pressable>
@@ -183,7 +185,7 @@ function MessageBubbleBase({
       ) : null}
       {message.deleted || message.body ? (
         <Text style={[styles.body, mine && styles.bodyMine, message.deleted && styles.deleted]}>
-          {message.deleted ? 'Message deleted' : <Words parts={parts} myId={myId} onGold={mine} onPressMention={pressMention} />}
+          {message.deleted ? 'Message deleted' : <Words parts={parts} myId={myId} onGold={mine} onPressMention={openMention} />}
         </Text>
       ) : null}
       {card ? <LinkPreviewCard preview={card} mine={mine} onPress={onPressLink} onLongPress={nativeMenu ? undefined : onLongPress} /> : null}
@@ -285,7 +287,7 @@ function Words({ parts, myId, onGold, onPressMention, links = true }) {
         key={i}
         style={[styles.mention, onGold && styles.mentionOnGold, part.userId === myId && (onGold ? styles.mentionMeOnGold : styles.mentionMe)]}
         onPress={onPressMention ? () => onPressMention(part.userId) : undefined}
-        accessibilityRole="link"
+        accessibilityRole={onPressMention ? 'link' : undefined}
       >
         {part.text}
       </Text>

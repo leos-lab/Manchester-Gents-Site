@@ -124,7 +124,7 @@ export default function MessageBox({ store, client, mentionsIn, inputRef, placeh
         </ul>
       ) : null}
       <span className={styles.srOnly} role="status">
-        {pickerSays(count)}
+        {pickerSays(people)}
       </span>
       <textarea
         ref={inputRef}
