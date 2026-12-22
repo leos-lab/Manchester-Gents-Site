@@ -442,7 +442,7 @@ export class ChatHub {
     if (!access.canRead) return this.fail(conn, req, 'forbidden', 'Not in this chat.');
     const q = readQuery(req.q);
     if (!q) return this.fail(conn, req, 'too_short', `Type at least ${MIN_QUERY} characters.`);
-    const found = await this.store.searchMessages(access.room.id, conn.state.user.id, q, {
+    const found = await this.store.searchMessages(access.room.id, q, {
       before: typeof req.before === 'string' && req.before ? req.before : null,
       blocked: [...conn.state.blocked]
     });

@@ -1637,6 +1637,10 @@ button.quoteMine:focus-visible {
   color: var(--night-mute);
 }
 
+.readOnly:focus {
+  outline: none;
+}
+
 .placeholder {
   flex: 1;
   display: grid;

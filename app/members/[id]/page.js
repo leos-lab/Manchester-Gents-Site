@@ -6,6 +6,7 @@ import Footer from '@/components/Footer';
 import Avatar from '@/components/ui/Avatar';
 import { Cover, CoverShelf } from '@/components/night';
 import prisma from '@/lib/prisma';
+import { NO_BLOCKS, blocksBetween } from '@/lib/memberBlocks';
 import { coversForEvents } from '@/lib/covers';
 import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib/publicProfile';
 import { londonParts, nightName, nightShortDate, numberWords, venueShortName } from '@/lib/tonight';
@@ -15,6 +16,7 @@ import TextLink from '@/components/ui/TextLink';
 import SectionHeading from '@/components/ui/SectionHeading';
 import PageShell from '@/components/ui/PageShell';
 import ReportButton from '@/components/ui/ReportButton';
+import BlockMember from '@/components/BlockMember';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,19 +74,9 @@ export default async function MemberPage(props) {
     { attendees: { some: { userId: me, status: 'CONFIRMED' } } }
   ];
 
-  const [eventsAttended, block, sharedCount, shared, upcoming] = await Promise.all([
+  const [eventsAttended, blocks, sharedCount, shared, upcoming] = await Promise.all([
     prisma.eventSignup.count({ where: eventsAttendedWhere(user.id) }),
-    isMe
-      ? null
-      : prisma.userBlock.findFirst({
-          where: {
-            OR: [
-              { blockerId: me, blockedId: user.id },
-              { blockerId: user.id, blockedId: me }
-            ]
-          },
-          select: { blockerId: true }
-        }),
+    isMe ? NO_BLOCKS : blocksBetween(prisma, me, user.id),
     isMe ? 0 : prisma.event.count({ where: { published: true, startTime: { lt: now }, AND: both } }),
     // Nights you've both been to, newest first.
     isMe
@@ -167,16 +159,19 @@ export default async function MemberPage(props) {
 
           {isMe ? (
             <Button href="/profile">Edit your profile</Button>
-          ) : !block ? (
+          ) : !blocks.any ? (
             <Button href={`/chat?dm=${encodeURIComponent(member.id)}`} className={styles.message}>
               Message {member.name}
             </Button>
           ) : null}
-          {block?.blockerId === me ? <p className={styles.blocked}>You’ve blocked {member.name}. You can unblock them in the app.</p> : null}
+          {/* Not when they've blocked you: that's never said. Always there, as
+              a screen reader only says what changes in it. */}
+          <div role="status">{blocks.byMe ? <p className={styles.blocked}>You’ve blocked {member.name}.</p> : null}</div>
           {!isMe ? (
-            <p className={styles.report}>
+            <div className={styles.report}>
               <ReportButton kind="member" targetId={member.id} what={member.name} />
-            </p>
+              <BlockMember me={me} userId={member.id} name={member.name} blocked={blocks.byMe} />
+            </div>
           ) : null}
 
           {!isMe ? (

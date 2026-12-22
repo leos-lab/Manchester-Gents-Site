@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { getDisplayName } from '@/lib/displayName';
 import { getPinstripeAssetsSlug, getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
+import { ensureGallery } from '@/lib/pinstripeMedia';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -25,13 +26,16 @@ export const GET = v1(async ({ request, params, user }) => {
     })
   ]);
   if (!event) throw new ApiError('Event not found.', 404);
+  const eventSlug = assets ? getPinstripeAssetsSlug(event) : getPinstripeEventSlug(event);
+  const eventTitle = assets ? `${event.title} promo photos` : event.title;
+  await ensureGallery(eventSlug, { title: eventTitle, date: event.startTime });
   const handle = me?.instagramHandle ? ` @${me.instagramHandle}` : '';
   return {
     gallery: {
       apiBase,
       siteSlug: PINSTRIPE_SITE_SLUG,
-      eventSlug: assets ? getPinstripeAssetsSlug(event) : getPinstripeEventSlug(event),
-      eventTitle: assets ? `${event.title} promo photos` : event.title,
+      eventSlug,
+      eventTitle,
       assets,
       eventDate: event.startTime.toISOString().slice(0, 10),
       // Pre-filled in the app instead of asking "who is uploading?" each time.

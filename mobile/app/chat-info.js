@@ -209,7 +209,7 @@ export default function ChatInfo() {
             <ListRow
               symbol="magnifyingglass"
               title="Search"
-              onPress={() => router.push({ pathname: '/chat-search', params: { roomId, kind: room.kind, from: 'info' } })}
+              onPress={() => router.push({ pathname: '/chat-search', params: { roomId, from: 'info' } })}
             />
           </ListGroup>
         ) : null}

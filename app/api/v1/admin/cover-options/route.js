@@ -3,6 +3,7 @@ import { v1 } from '@/lib/apiV1';
 import { normaliseLocation } from '@/lib/covers';
 import { venueShortName } from '@/lib/tonight';
 import { getPinstripeEventSlug, getPinstripeAssetsSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
+import { ensureGallery } from '@/lib/pinstripeMedia';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -51,6 +52,8 @@ export const GET = v1(
           gallerySlug: getPinstripeEventSlug(c)
         }));
     }
+    // Cover photos are uploaded to the promo gallery.
+    if (event) await ensureGallery(getPinstripeAssetsSlug(event), { title: `${event.title} promo photos`, date: event.startTime });
     return {
       // Where to load the galleries from (drafts have no public gallery route yet).
       apiBase: (process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '') || null,

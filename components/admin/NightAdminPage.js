@@ -11,6 +11,7 @@ import { coverForEvent } from '@/lib/covers';
 import { loadNight, serialiseNight, addableMembers } from '@/lib/adminNight';
 import { photoNights } from '@/lib/adminPhotos';
 import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
+import { ensureGallery } from '@/lib/pinstripeMedia';
 import { londonDateLabel } from '@/lib/adminTime';
 
 const apiBase = () => (process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '');
@@ -28,6 +29,7 @@ export default async function NightAdminPage({ slug, tab = 'guests', show, sessi
   if (tab === 'details') {
     body = <NightEditor event={serialiseNight(event)} going={counts.going} apiBase={apiBase()} siteSlug={PINSTRIPE_SITE_SLUG} />;
   } else if (tab === 'sharing') {
+    await ensureGallery(night.assetsSlug, { title: `${event.title} promo photos`, date: event.startTime });
     body = (
       <SharingPanel
         event={serialiseNight(event)}

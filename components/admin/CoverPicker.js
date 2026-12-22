@@ -87,7 +87,7 @@ export default function CoverPicker({ eventId, title, location, startTime, cover
         })
       ).then((lists) => lists.flat()),
       night
-        ? fetchGallery(apiBase, siteSlug, night.assetsSlug, { create: { title: `${title || night.title} promo photos`, date: startTime } }).catch(() => [])
+        ? fetchGallery(apiBase, siteSlug, night.assetsSlug).catch(() => [])
         : []
     ]).then(([nightPhotos, venuePhotos, promoPhotos]) => {
       if (cancelled) return;
@@ -105,7 +105,7 @@ export default function CoverPicker({ eventId, title, location, startTime, cover
     };
     // onVenueCover is a setter from the parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, apiBase, siteSlug, title, location, startTime]);
+  }, [options, apiBase, siteSlug, title, location]);
 
   const list = (tab && photos[tab]) || [];
   const shown = showAll ? list : list.slice(0, 16);

@@ -472,20 +472,15 @@ export default function EventPhotosClient({
         const params = new URLSearchParams({
           status: 'uploaded',
           page: String(nextPage),
-          limit: String(PAGE_LIMIT),
-          createIfMissing: 'true',
-          eventTitle
+          limit: String(PAGE_LIMIT)
         });
-        if (eventDate) {
-          params.set('eventDate', eventDate);
-        }
         const data = await fetch(
           buildApiUrl(
             apiBase,
             `/api/sites/${encodedSiteSlug}/events/${encodedEventSlug}/photos?${params.toString()}`
           ),
           { cache: 'no-store' }
-        ).then(parseApiJson);
+        ).then((res) => (res.status === 404 ? { photos: [], total: 0 } : parseApiJson(res))); // not made yet: empty
         const nextPhotos = (data.photos || [])
           .map(normalisePhoto)
           .filter((photo) => photo.thumbUrl && photo.fullUrl);
@@ -530,7 +525,7 @@ export default function EventPhotosClient({
         if (!quiet) setLoading(false);
       }
     },
-    [apiBase, encodedEventSlug, encodedSiteSlug, eventDate, eventTitle]
+    [apiBase, encodedEventSlug, encodedSiteSlug]
   );
 
   useEffect(() => {
@@ -578,12 +573,17 @@ export default function EventPhotosClient({
     window.setTimeout(() => setFeedback(null), 3500);
   }
 
-  async function getUploadToken() {
+  async function getUploadToken(retry = true) {
     const res = await fetch(buildApiUrl(apiBase, '/api/public/upload-token'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ siteSlug, eventSlug })
     });
+    // No gallery: the photo service was away when this page opened. Our server makes it.
+    if (res.status === 404 && retry) {
+      await fetch(`/api/v1/events/${encodeURIComponent(eventId)}/gallery`, { cache: 'no-store' });
+      return getUploadToken(false);
+    }
     const data = await parseApiJson(res);
     if (!data?.token) {
       throw new Error('Photo uploads are not enabled for this gallery yet.');

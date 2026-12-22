@@ -228,12 +228,6 @@ const NOT_BLOCKED_WITH = (n) => `NOT EXISTS (SELECT 1 FROM "UserBlock" b
 const VISIBLE_FROM = `CASE r."kind" WHEN 'COMMUNITY' THEN me."createdAt"
     WHEN 'EVENT' THEN COALESCE(s."createdAt", me."createdAt") ELSE cm."createdAt" END`;
 
-// The same, looked up for the member $user and the chat $room.
-const VISIBLE_SINCE = (user, room) => `(SELECT COALESCE(${VISIBLE_FROM}, 'epoch') FROM "ChatRoom" r JOIN "User" me ON me."id" = ${user}
-    LEFT JOIN "ChatRoomMember" cm ON cm."roomId" = r."id" AND cm."userId" = me."id"
-    LEFT JOIN "EventSignup" s ON s."eventId" = r."eventId" AND s."userId" = me."id"
-   WHERE r."id" = ${room})`;
-
 // Not from anyone in $n, the people the viewer has blocked.
 const NOT_FROM = (n) => `(m."userId" IS NULL OR NOT (m."userId" = ANY(${n}::text[])))`;
 
@@ -717,18 +711,19 @@ export function createStore(pool, { log = console } = {}) {
     // Messages in a chat with q (readQuery's) in their words, newest first,
     // and whether there are more. Only what's there to read now: not deleted
     // messages, "X joined"-style lines or earlier versions of edited ones,
-    // nobody's in `blocked`, and nothing from before the member could first
-    // see the chat. `before`: the last message of the page above. Resolves
-    // null when that isn't one they could have been given (another chat's, too
-    // old, from someone in `blocked`), as what comes before it would say when
-    // it was sent. Deleted since is fine: the pages go on. Reads one chat
-    // through its (roomId, createdAt) index, stopping at a full page.
-    async searchMessages(roomId, userId, q, { before = null, blocked = [], limit = SEARCH_PAGE } = {}) {
+    // and nobody's in `blocked`. The whole chat, like scrolling back: messages
+    // from before the member joined it too (Leo, 2026-12-22). `before`: the
+    // last message of the page above. Resolves null when that isn't one they
+    // could have been given (another chat's, from someone in `blocked`), as
+    // what comes before it would say when it was sent. Deleted since is fine:
+    // the pages go on. Reads one chat through its (roomId, createdAt) index,
+    // stopping at a full page.
+    async searchMessages(roomId, q, { before = null, blocked = [], limit = SEARCH_PAGE } = {}) {
       if (before) {
         const given = await one(
           `SELECT 1 AS x FROM "ChatMessage" m
-            WHERE m."id" = $1 AND m."roomId" = $2 AND m."kind" <> 'SYSTEM' AND ${NOT_FROM('$4')} AND m."createdAt" >= ${VISIBLE_SINCE('$3', '$2')}`,
-          [before, roomId, userId, blocked]
+            WHERE m."id" = $1 AND m."roomId" = $2 AND m."kind" <> 'SYSTEM' AND ${NOT_FROM('$3')}`,
+          [before, roomId, blocked]
         );
         if (!given) return null;
       }
@@ -736,13 +731,12 @@ export function createStore(pool, { log = console } = {}) {
         `SELECT m."id", m."kind", m."body", m."createdAt", m."imageUrl" IS NOT NULL AS "photo", ${SENDER_COLUMNS}
            FROM "ChatMessage" m
            LEFT JOIN "User" u ON u."id" = m."userId"
-          WHERE m."roomId" = $1 AND m."deletedAt" IS NULL AND m."kind" <> 'SYSTEM' AND ${NOT_FROM('$3')}
-            AND m."createdAt" >= ${VISIBLE_SINCE('$2', '$1')}
-            ${before ? `AND (m."createdAt", m."id" COLLATE "C") < ((SELECT b."createdAt" FROM "ChatMessage" b WHERE b."id" = $6), $6::text)` : ''}
-            AND m."body" ILIKE ANY($4::text[])
+          WHERE m."roomId" = $1 AND m."deletedAt" IS NULL AND m."kind" <> 'SYSTEM' AND ${NOT_FROM('$2')}
+            ${before ? `AND (m."createdAt", m."id" COLLATE "C") < ((SELECT b."createdAt" FROM "ChatMessage" b WHERE b."id" = $5), $5::text)` : ''}
+            AND m."body" ILIKE ANY($3::text[])
           ORDER BY m."createdAt" DESC, m."id" COLLATE "C" DESC
-          LIMIT $5`,
-        [roomId, userId, blocked, likePatterns(q), limit + 1, ...(before ? [before] : [])]
+          LIMIT $4`,
+        [roomId, blocked, likePatterns(q), limit + 1, ...(before ? [before] : [])]
       );
       const results = rows.slice(0, limit).map((row) => ({
         id: row.id,

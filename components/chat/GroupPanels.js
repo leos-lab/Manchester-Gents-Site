@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { buttonClass } from '@/components/ui/Button';
+import Button, { buttonClass } from '@/components/ui/Button';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import styles from './ChatApp.module.css';
 import { friendlyError } from '@/lib/friendlyError';
@@ -178,6 +178,45 @@ export function NewGroupPanel({ client, onCreated, onClose, full = false }) {
         {busy ? 'Creating…' : 'Create group'}
       </button>
     </form>
+  );
+}
+
+// The details of a chat with one member: who it's with, their profile, and
+// blocking them (the app has these in the chat's More menu).
+//   member    { id, name }, thumb their picture
+//   blocked   whether you've blocked them
+//   busy      being blocked or unblocked now
+//   onBlock   (blocked) blocks or unblocks; asks first when blocking
+export function DirectInfoPanel({ member, thumb, blocked, busy, onBlock, onClose }) {
+  const headingRef = useRef(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+  return (
+    <aside className={`${styles.panel} ${styles.infoPanel}`} aria-labelledby="chat-info-title">
+      <header className={styles.panelHead}>
+        <h2 id="chat-info-title" ref={headingRef} tabIndex={-1}>
+          Chat info
+        </h2>
+        <button type="button" onClick={onClose}>
+          <span className={styles.infoWide}>Close</span>
+          <span className={styles.infoNarrow}>Back to the chat</span>
+        </button>
+      </header>
+      <div className={styles.infoPhoto}>
+        <div className={styles.infoThumb}>{thumb}</div>
+      </div>
+      <h3 className={styles.infoTitle}>{member.name}</h3>
+      {/* Always there, as a screen reader only says what changes in it. */}
+      <div role="status">{blocked ? <p className={styles.regardingRow}>You’ve blocked {member.name}.</p> : null}</div>
+      <Button href={`/members/${member.id}`} variant="line" size="sm">
+        See {member.name}’s profile
+      </Button>
+      {/* Not `disabled` while busy: the keyboard would lose its place. */}
+      <Button variant="line" size="sm" onClick={() => !busy && onBlock(!blocked)} aria-haspopup={blocked ? undefined : 'dialog'} aria-disabled={busy || undefined}>
+        {busy ? (blocked ? 'Unblocking…' : 'Blocking…') : `${blocked ? 'Unblock' : 'Block'} ${member.name}`}
+      </Button>
+    </aside>
   );
 }
 

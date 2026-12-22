@@ -116,7 +116,7 @@ test('search leaves out people you’ve blocked, live, and no counts or pages hi
   assert.equal((await found(alex, 'pint'))[0], 'pint again');
 });
 
-test('search starts where the member could first see the chat', async () => {
+test('search covers the whole chat, from before the member joined too', async () => {
   const { hub, alex, say, connect, search, roomId } = await group();
   const at = (table, id, when) => sql(`UPDATE "${table}" SET "createdAt" = '${when}' WHERE ${id}`);
   const put = (id, room, when) => sql(`INSERT INTO "ChatMessage" ("id","roomId","userId","body","createdAt") VALUES ('${id}','${room}','outsider','pint ${id}','${when}')`);
@@ -126,7 +126,7 @@ test('search starts where the member could first see the chat', async () => {
   await put('g-before', roomId, '2026-05-31');
   await put('g-after', roomId, '2026-06-01');
   const sam = await connect('sam');
-  assert.deepEqual(await ids(sam, roomId), ['g-after'], 'a group: since they were added');
+  assert.deepEqual(await ids(sam, roomId), ['g-after', 'g-before'], 'a group');
 
   await say(alex, { type: 'join', eventId: 'ev1' });
   const night = alex.last('joined').roomId;
@@ -135,14 +135,14 @@ test('search starts where the member could first see the chat', async () => {
   await put('n-early', night, '2026-03-01');
   await put('n-before', night, '2026-06-30');
   await put('n-after', night, '2026-07-02');
-  assert.deepEqual(await ids(sam, night), ['n-after'], 'a night: since they said they’re coming');
+  assert.deepEqual(await ids(sam, night), ['n-after', 'n-before', 'n-early'], 'a night');
   const admin = await connect('admin');
-  assert.deepEqual(await ids(admin, night), ['n-after', 'n-before'], 'a site admin who isn’t going: since they joined the club');
+  assert.deepEqual(await ids(admin, night), ['n-after', 'n-before', 'n-early'], 'a site admin who isn’t going');
 
   await say(sam, { type: 'join', roomId: 'community' });
   await put('c-before', 'community', '2026-03-31');
   await put('c-after', 'community', '2026-04-02');
-  assert.deepEqual(await ids(sam, 'community'), ['c-after'], 'the community chat: since they joined the club');
+  assert.deepEqual(await ids(sam, 'community'), ['c-after', 'c-before'], 'the community chat');
   assert.ok(hub);
 });
 
@@ -190,10 +190,10 @@ test('a cursor the member couldn’t have been given is refused, as one that doe
   assert.equal(await code(hidden.id), undefined);
   await say(alex, { type: 'block', userId: 'sam' });
   assert.equal(await code(hidden.id), 'not_found', 'from someone blocked');
-  assert.equal(await code('long-ago'), 'not_found', 'from before they could see the chat');
-  assert.deepEqual((await search(sam, 'pint', { before: hidden.id })).results.map((m) => m.id), [first.id]);
+  assert.equal(await code('long-ago'), undefined, 'from before they joined: fine');
+  assert.deepEqual((await search(sam, 'pint', { before: hidden.id })).results.map((m) => m.id), [first.id, 'long-ago']);
   await say(olly, { type: 'delete', messageId: last.id });
-  assert.deepEqual((await search(alex, 'pint', { before: last.id })).results.map((m) => m.id), [first.id], 'deleted since the page above');
+  assert.deepEqual((await search(alex, 'pint', { before: last.id })).results.map((m) => m.id), [first.id, 'long-ago'], 'deleted since the page above');
 });
 
 test('history around has a limit of its own; scrolling and searching go on', async () => {
@@ -258,7 +258,7 @@ test('a connection’s searches run in turn; the server says it can search', asy
     running += 1;
     most = Math.max(most, running);
     try {
-      if (args[2] === 'broken') throw new Error('no');
+      if (args[1] === 'broken') throw new Error('no');
       return await real.apply(store, args);
     } finally {
       running -= 1;
