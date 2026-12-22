@@ -159,6 +159,16 @@ test('two subscriptions: the oldest live one; none live: the newest', () => {
   assert.equal(pickSubscription([]), null);
 });
 
+test('the subscription that counts: one that will charge them again before one that’s ending', () => {
+  const renewing = sub({ id: 'renewing', start_date: FEB14 });
+  for (const ending of [{ cancel_at_period_end: true, cancel_at: FEB14 }, { cancel_at_period_end: true }, { cancel_at: FEB14 }]) {
+    const older = sub({ id: 'older', ...ending });
+    const newer = sub({ id: 'newer', start_date: FEB14 + 100, ...ending });
+    for (const subs of [[older, renewing, newer], [newer, renewing, older]]) assert.equal(pickSubscription(subs).id, 'renewing');
+    for (const subs of [[older, newer], [newer, older]]) assert.equal(pickSubscription(subs).id, 'older');
+  }
+});
+
 test('what they see', () => {
   const since = '2027-01-14T00:00:00.000Z';
   const next = '2027-02-14T00:00:00.000Z';

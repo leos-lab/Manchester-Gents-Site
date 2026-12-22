@@ -305,12 +305,12 @@ test('changing the amount: same subscription item, new price, no proration, row 
 });
 
 test('changing the amount: what’s saved is what Stripe replied, not what was asked for', async (t) => {
+  t.mock.method(console, 'error', () => {});
   await member(LIVE);
   atStripe(sub());
-  t.mock.method(stripe.subscriptions, 'update', async () => {
-    stripe.subscriptions.rows[0].items.data[0].price.unit_amount = 900;
-    return sub({ amount: 900 });
-  });
+  t.mock.method(stripe.subscriptions, 'update', async () => sub({ amount: 900 }));
+  // Asking again would put a wrong save right, so here it fails.
+  stripe.failOn['subscriptions.list'] = () => stripe.calls.length > 1 && DOWN;
   assert.equal((await changeAmount('cal', 1000)).amountPence, 900);
   assert.deepEqual(saved(), row({ ...LIVE, amountPence: 900 }));
 });
@@ -391,7 +391,7 @@ test('cancelling also ends anything else that could still charge them', async ()
   await member(LIVE);
   atStripe(sub(), sub({ id: 'sub_2', status: 'past_due' }), sub({ id: 'sub_3', status: 'unpaid' }), sub({ id: 'sub_4', status: 'incomplete' }));
   assert.deepEqual(await cancelSupport('cal'), ENDING);
-  assert.deepEqual(stripe.calls, [LIST_SUBS, updated('sub_1', { cancel_at_period_end: true }), cancelled('sub_2'), cancelled('sub_3'), cancelled('sub_4'), LIST_SUBS]);
+  assert.deepEqual(stripe.calls, [LIST_SUBS, cancelled('sub_3'), cancelled('sub_4'), cancelled('sub_2'), updated('sub_1', { cancel_at_period_end: true }), LIST_SUBS]);
 });
 
 test('cancelling twice: nothing more is sent, same answer', async () => {
@@ -439,6 +439,54 @@ test('cancelling: one of two couldn’t be → throws, row unchanged; trying aga
   stripe.calls.length = 0;
   assert.deepEqual(await cancelSupport('cal'), ENDING);
   assert.deepEqual(argsOf('subscriptions.update').map(([id]) => id), ['sub_2']);
+});
+
+test('cancelling a failed payment and another that could still charge, and one can’t be: trying again finishes the job', async () => {
+  for (const status of ['unpaid', 'incomplete']) {
+    for (const flip of [false, true]) {
+      for (const fails of ['the other one', 'the second call']) {
+        reset();
+        await member({ ...LIVE, status: 'past_due' });
+        const subs = [sub({ status: 'past_due' }), sub({ id: 'sub_2', status })];
+        atStripe(...(flip ? subs.reverse() : subs));
+        stripe.failOn['subscriptions.cancel'] = (id) => (fails === 'the other one' ? id === 'sub_2' : argsOf('subscriptions.cancel').length > 1) && DOWN;
+        await assert.rejects(cancelSupport('cal'), (error) => error === DOWN);
+        // Still a supporter, even after a message in between, so the page still lets them cancel.
+        assert.equal((await syncMember('cal')).status, 'past_due');
+
+        stripe.failOn = {};
+        assert.equal(await cancelSupport('cal'), null, `${status}, ${fails} failed`);
+        assert.deepEqual(stripe.subscriptions.rows.map((s) => s.status), ['canceled', 'canceled']);
+      }
+    }
+  }
+});
+
+test('one ending and one renewing: they see the one that renews, changing their mind sends nothing, and cancelling ends it too', async (t) => {
+  t.mock.method(console, 'error', () => {}); // two live ones are logged
+  for (const flip of [false, true]) {
+    reset();
+    await member({ ...LIVE, endsAt: ENDS });
+    const renewing = sub({ id: 'sub_2', start_date: FEB14, amount: 300 });
+    const subs = [sub(AT_PERIOD_END), renewing];
+    atStripe(...(flip ? subs.reverse() : subs));
+    const theirs = { ...LIVE, subscriptionId: 'sub_2', amountPence: 300, since: ENDS };
+    const view = { ...VIEW, amountPence: 300, since: '2027-02-14T00:00:00.000Z' };
+
+    await syncMember('cal');
+    assert.deepEqual(saved(), row(theirs));
+    assert.deepEqual(await resumeSupport('cal'), view);
+    assert.deepEqual(argsOf('subscriptions.update'), []);
+    assert.deepEqual(saved(), row(theirs));
+
+    assert.deepEqual(await cancelSupport('cal'), ENDING);
+    assert.deepEqual(argsOf('subscriptions.update'), [['sub_2', { cancel_at_period_end: true }]]);
+    assert.deepEqual(saved(), row({ ...LIVE, endsAt: ENDS }));
+
+    // Both are ending now: only one starts again.
+    assert.deepEqual(await resumeSupport('cal'), VIEW);
+    assert.deepEqual(stripe.subscriptions.rows.filter((s) => !s.cancel_at_period_end).map((s) => s.id), ['sub_1']);
+  }
 });
 
 test('changing their mind clears whichever way Stripe recorded it', async () => {
@@ -570,9 +618,9 @@ test('ending: closes open Stripe pages first, then cancels every live subscripti
     LIST_PAGES,
     ['checkout.sessions.expire', 'cs_open'],
     LIST_SUBS,
-    cancelled('sub_1'),
+    cancelled('sub_3'),
     cancelled('sub_2'),
-    cancelled('sub_3')
+    cancelled('sub_1')
   ]);
   assert.deepEqual(saved(), row({ ...LIVE, subscriptionId: 'sub_2', status: 'canceled', since: new Date(FEB14 * 1000) }));
 });
