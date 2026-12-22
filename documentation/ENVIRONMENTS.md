@@ -5,7 +5,7 @@ Three environments, each with its own database, chat server, photo site and app 
 | | Dev | UAT | Prod |
 |---|---|---|---|
 | Git branch | `dev` | `uat` | `main` |
-| Website | **Cloudflare Worker `mg-site-dev`** → dev.manchestergents.com (since 2026-11-30; and `next dev` on your Mac) | Vercel `mg-uat` → uat.manchestergents.com (Worker `mg-site-uat` ready at mg-site-uat.leoleung.workers.dev) | Vercel `mg-new` → manchestergents.com |
+| Website | **Cloudflare Worker `mg-site-dev`** → dev.manchestergents.com (since 2026-11-30; and `next dev` on your Mac) | **Cloudflare Worker `mg-site-uat`** → uat.manchestergents.com (since 2026-12-22) | **Cloudflare Worker `mg-site`** → www.manchestergents.com, and the bare domain redirects there (since 2026-12-22) |
 | Database (PinstripeHQ DB on the N100) | `manchester_gents_dev` | `manchester_gents_uat` | `manchester_gents_prod` |
 | Chat server (N100, `mg-chat`) | `chat-dev` service + `tunnel-dev`, chat-dev.manchestergents.com | `chat-uat` service + `tunnel-uat`, chat-uat.manchestergents.com | not set up yet (chat.manchestergents.com is kept for it) |
 | Pinstripe site | `manchestergents-dev` (parent: live) | `manchestergents-uat` (parent: live) | `manchestergents` |
@@ -16,12 +16,13 @@ All apps are called MCR Gents and install side by side.
 
 ## Rules
 
-- Changes move `dev` → `uat` → `main`. Work on `dev`. To promote, merge `dev` into `uat` and deploy `mg-uat`, then merge `uat` into `main` for prod.
+- Changes move `dev` → `uat` → `main`. Work on `dev`. To promote, merge `dev` into `uat` and run `npm run cf:deploy:uat`, then merge `uat` into `main` and deploy prod from it (below). Pushing a branch deploys nothing by itself.
+- **Prod deploys to Cloudflare from `main`, with Leo's go-ahead each time:** `CF_PROD_GO_LIVE=www.manchestergents.com npm run cf:deploy:prod`. It doesn't launch the site: "coming soon" is a switch in the database (Admin, Security). Deploy from a clean clone with the tested `package-lock.json` copied in, as it isn't in git.
 
 - Never run migrations against `production`. Migrate dev, then UAT, over the direct (non-pooler) URL. Before each one, check the host.
 - Dev and UAT hold real member emails, and since 2026-11-01 they email members for real (`EMAIL_FROM` says which site sent it). All three send through heracles.mxrouting.net as leoleung@manchestergents.com. To send every email to one test inbox instead, set `EMAIL_REDIRECT_TO`.
 - **Dev deploys to Cloudflare:** `npm run cf:deploy:dev`. It builds committed code only and needs `npx wrangler login` once on the Mac. Worker settings are in `wrangler.jsonc`, public build settings in `cloudflare/<env>.build.env`, and secrets are Worker secrets. The database is reached through Hyperdrive (`mg-dev`, `mg-uat`). See `documentation/HOSTING-PLAN.md`. Vercel `mg-dev` is no longer on the dev domain and is kept only to roll back.
-- The repo folder is linked to `mg-uat`, so UAT deploys with `vercel deploy --prod` from the `uat` branch. Dev deploys the same way with `VERCEL_ORG_ID=team_gzMFZFoU3wYdvn9FFFcnRaH5 VERCEL_PROJECT_ID=prj_JSwwfxdCcf73ANy3PzLLI1eWXw2g` set. `.vercelignore` keeps the app and chat server out of the upload.
+- The old Vercel projects (`mg-new`, `mg-uat`, `mg-dev`) are not used for deploys. `mg-new` was disconnected from GitHub on 2026-12-22. It still answers mcr.gent, so sort that out before pausing it.
 - Dev and UAT Pinstripe sites have the live site as their parent. They show all live events and photos, which are marked `inherited`, and their databases keep the live photo ids. Uploads go to their own site and folder. Uploading to a live event creates the site's own event of the same name, so those photos never land in the live event.
 - Deletes and photo changes always pass `?site=<own slug>`. Pinstripe refuses them for a photo from another site, so dev and UAT can never change live photos. Keep that query parameter on any new Pinstripe change call.
 - The UAT chat server reads `chat-server/.env.uat` on the N100. It runs because `COMPOSE_PROFILES=uat` is set in `chat-server/.env`.
