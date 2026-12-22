@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../lib/alert';
-import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -65,6 +65,7 @@ import { NATIVE_MESSAGE_MENU } from '../components/MessageMenu';
 import { EmptyState } from '../components/EmptyState';
 import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
+import { KeyboardRoom } from '../components/KeyboardRoom';
 import { HEADER_MAX_SCALE, PaneHeader } from '../components/PaneHeader';
 import { PaneMenu } from '../components/PaneMenu';
 import { colors, DISPLAY_MAX_SCALE, radius, shadows, space, type, MAX_CONTENT_WIDTH } from '../theme';
@@ -1010,6 +1011,10 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           )
         : undefined;
     if (items.length || header) {
+      // Android gives a field that still has the cursor its keyboard back
+      // when the sheet closes, over whatever was picked (F10). Reply and Edit
+      // put the cursor back themselves.
+      if (process.env.EXPO_OS === 'android') composerRef.current?.blur();
       showActions({ title: mine ? 'Your message' : message.sender?.name ? `Message from ${message.sender.name}` : 'Message', items, header });
     }
   };
@@ -1369,9 +1374,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           ) : null}
         </>
       )}
-      {/* automaticOffset measures where this view sits in the window (under
-          the header, or in a Duo pane), so the keyboard overlap comes out right. */}
-      <KeyboardAvoidingView style={styles.screen} behavior="padding" automaticOffset>
+      <KeyboardRoom style={styles.screen}>
         {error ? (
           <EmptyState symbol="lock" title="Can’t open this chat" message={error} />
         ) : !room ? (
@@ -1537,7 +1540,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
             )}
           </Animated.View>
         ) : null}
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </View>
   );
 }
