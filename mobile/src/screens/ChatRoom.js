@@ -48,8 +48,9 @@ import {
 import { START, countText, latestLabel, seenNow, unseen } from '../lib/chatBelow';
 import { lookBelow } from '../lib/chatLook';
 import { afterBlocking, isWith, withDetails } from '../lib/chatDetails';
-import { createFollow, grewBelow, keepPlace, newestKey } from '../lib/chatFollow';
-import { LANDING_MS, jumpDone, landing, pendingJump } from '../lib/chatJump';
+import { dropPlace, gapFor, holdPlace, placeNow, placing as placingStep, takePlace, windowAt } from '../lib/chatPlace';
+import { AT_END, createFollow, grewBelow, keepPlace, newestKey } from '../lib/chatFollow';
+import { askJump, LANDING_MS, jumpDone, landing, pendingJump } from '../lib/chatJump';
 import { chatRows } from '../lib/chatRows';
 import { useFootPadding } from '../lib/footPadding';
 import { askPhotos } from '../lib/photoPreview';
@@ -121,7 +122,9 @@ const draftKey = (params) => (params.roomId && params.roomId !== 'new' ? params.
 // event's chat, or /chat/new?userId=<id> for a DM (app/chat/[roomId].js), or
 // `embedded` in the Chats tab's detail pane when the iPhone Duo is unfolded;
 // there `onClose` replaces going back and `onOpenRoom(id)` opening another chat.
-export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
+// `moving` (a ref) is true when it goes because the iPhone is being folded or
+// unfolded: its place is left for the copy on the other side (chatPlace.js).
+export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom }) {
   const router = useRouter();
   // Profiles and other chats open inside the tab this chat is in (N10).
   const href = useTabHref();
@@ -193,6 +196,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // gold for a moment): { id, n }, n counting jumps so the same one twice washes twice.
   const [highlight, setHighlight] = useState(null);
   const [jump, setJump] = useState(null); // { id } to scroll to once it's a row
+  // Coming to a kept place: how many rows to draw at once, to reach it.
+  const [firstRows, setFirstRows] = useState(0);
   const reduceMotion = useReducedMotion();
   // Leave this chat: back on the pushed screen, empty the pane when embedded.
   // Through a ref, because the live-update listeners below outlive renders.
@@ -268,12 +273,49 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const roomEpoch = useRef(0);
   const mounted = useRef(false);
   const onScreen = (epoch) => mounted.current && roomEpoch.current === epoch;
+  // Its place when the iPhone is folded or unfolded; left any other way,
+  // there's none to come back to.
+  const leavePlace = () => {
+    const id = roomRef.current?.roomId;
+    if (!moving?.current) return dropPlace(id || params.roomId);
+    const place =
+      id &&
+      placeNow({
+        w: winRef.current,
+        seen: seen.current,
+        myId,
+        finding: finding.current,
+        toNewest: toNewest.current,
+        sticks: follow.sticks,
+        offset: scrolled.current.offset,
+        viewable: viewable.current,
+        noted: noted.current
+      });
+    return holdPlace(id || params.roomId, embedded, place || null);
+  };
+  const leavePlaceRef = useRef(null);
+  leavePlaceRef.current = leavePlace;
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      leavePlaceRef.current();
     };
   }, []);
+  // Where the newest message on screen is, measured once the list is still:
+  // there's no time to as it goes.
+  const noted = useRef(null);
+  const noteTimer = useRef(null);
+  useEffect(() => () => clearTimeout(noteTimer.current), []);
+  const notePlace = () => {
+    clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(async () => {
+      const id = messagesRef.current.findLast((m) => !m.status && viewable.current.has(m.id))?.id;
+      if (!id || finding.current) return;
+      const [row, list] = await Promise.all([placeInWindow(rowViews.current.get(id)), placeInWindow(listBox.current)]);
+      if (mounted.current && row?.height > 0 && list?.height > 0) noted.current = { id, gap: list.top + list.height - row.top - row.height };
+    }, 100);
+  };
   const [other, setOther] = useState(null); // the other member in a DM
   const [attaching, setAttaching] = useState(false);
   const typingTimer = useRef(null);
@@ -326,6 +368,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     belowRef.current = { below: 0, shown: 0 };
     setBelow(0);
     setJump(null);
+    setFirstRows(0);
     clearTimeout(landingTimer.current);
     const target =
       params.roomId && params.roomId !== 'new' ? { roomId: params.roomId } : params.userId ? { userId: params.userId } : { eventId: params.eventId };
@@ -334,10 +377,14 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       .then((reply) => {
         // Another chat by now: this one isn't open here after all.
         if (cancelled) return client.leave(reply.roomId);
+        // Folded or unfolded: where the other copy was, if not at its foot.
+        const place = takePlace(reply.roomId, embedded);
         // With its photos that are still on their way (src/lib/photoQueue.js).
-        updateWindow(() => photoSends.unsent(reply.roomId).reduce(receive, openLatest(EMPTY_WINDOW, reply)));
-        // It opens at its newest end.
-        seen.current = seenNow(winRef.current, START, () => true);
+        updateWindow(() => photoSends.unsent(reply.roomId).reduce(receive, place ? windowAt(place, reply) : openLatest(EMPTY_WINDOW, reply)));
+        // It opens at its newest end. After a fold, only what the other copy
+        // had shown has been seen.
+        seen.current = place ? place.seen : seenNow(winRef.current, START, () => true);
+        if (place) goToPlaceRef.current(place, reply);
         // Out of sight before it opened (another screen pushed on top).
         if (!focusedRef.current) {
           hiddenRooms.current.add(reply.roomId);
@@ -354,7 +401,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     return () => {
       cancelled = true;
     };
-  }, [client, shownOnce, params.roomId, params.eventId, params.userId, updateWindow]);
+  }, [client, shownOnce, params.roomId, params.eventId, params.userId, updateWindow, embedded]);
 
   // DMs: load the other member for the header.
   useEffect(() => {
@@ -486,16 +533,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           const next = rejoinWindow(w, reply);
           return toNewest.current && next.hasNewer ? openLatest(next, reply) : next;
         });
-        // What's loaded further back may have been edited or deleted.
-        const around = client.canSearch ? refreshAround(winRef.current, reply, inView.current) : null;
-        if (around) {
-          const epoch = roomEpoch.current;
-          const asked = winRef.current.messages;
-          client
-            .request('history', { roomId, around })
-            .then((page) => onScreen(epoch) && updateWindow((w) => refresh(w, page, asked)))
-            .catch(() => {});
-        }
+        refreshLoadedRef.current(reply, inView.current);
         // Back in sight or back online: anything missed is read now.
         markReadRef.current();
         checkNewerRef.current();
@@ -632,6 +670,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     follow.scrolled(contentOffset.y, { live: isLive() });
     setScrolledUp(contentOffset.y > layoutMeasurement.height * 1.5);
     look();
+    notePlace();
     checkNewer();
   };
   // At the newest end, a new message scrolls in when you're there. Further
@@ -1082,6 +1121,35 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   };
   const openMessageRef = useRef(openMessage);
   openMessageRef.current = openMessage;
+  // Joined again: what's loaded further back may have been edited or deleted
+  // meanwhile. `near` is the message to look around.
+  const refreshLoaded = (reply, near) => {
+    const around = client.canSearch ? refreshAround(winRef.current, reply, near) : null;
+    if (!around) return;
+    const epoch = roomEpoch.current;
+    const asked = winRef.current.messages;
+    client
+      .request('history', { roomId: reply.roomId, around })
+      .then((page) => onScreen(epoch) && updateWindow((w) => refresh(w, page, asked)))
+      .catch(() => {});
+  };
+  const refreshLoadedRef = useRef(refreshLoaded);
+  refreshLoadedRef.current = refreshLoaded;
+  // Just opened by a fold: back to where the other copy was, out of sight
+  // until it's there. As on the way to any message, nothing's read meanwhile.
+  const goToPlace = (place, reply) => {
+    // It was on its way to a message: so is this one, once it's in front.
+    if (place.jump) askJump({ roomId: reply.roomId, messageId: place.jump });
+    refreshLoaded(reply, place.id);
+    const index = place.id ? winRef.current.messages.findIndex((m) => m.id === place.id) : -1;
+    if (index === -1) return;
+    finding.current = { id: place.id, place };
+    setFirstRows(Math.min(winRef.current.messages.length - index + 10, 60));
+    setPlacing('placing');
+    setJump({ id: place.id, straight: true, place });
+  };
+  const goToPlaceRef = useRef(goToPlace);
+  goToPlaceRef.current = goToPlace;
   // Got there, or can't.
   const endJump = (id) => {
     finding.current = null;
@@ -1316,20 +1384,27 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   };
   // Until it's there, or can't be (landing, src/lib/chatJump.js). Its place is
   // looked up again each time, as messages may have come in meanwhile.
-  const goToMessage = (target, { animated }) => {
+  // `place`: back to where it was after a fold (chatPlace.js), not a jump.
+  const goToMessage = (target, { animated, place }) => {
     const mine = finding.current;
-    const step = landing();
+    const step = place ? placingStep(place.gap) : landing();
+    let height = Infinity; // the row's, once it's known
     const scroll = (smoothly) => {
       const index = rowOf(target);
-      if (index !== -1) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: smoothly });
-      return index !== -1;
+      if (index === -1) return false;
+      // The list is upside down: its start is the foot of the screen.
+      const to = place ? { viewPosition: 0, viewOffset: height === Infinity ? place.gap : gapFor(place.gap, height) } : { viewPosition: 0.5 };
+      listRef.current?.scrollToIndex({ index, ...to, animated: smoothly });
+      return true;
     };
     const lookAgain = () => {
       landingTimer.current = setTimeout(async () => {
         const [row, list] = await Promise.all([placeInWindow(rowViews.current.get(target.id)), placeInWindow(listBox.current)]);
         if (!mounted.current || finding.current !== mine) return;
         const now = step({ row, list, shows: viewable.current.has(target.id) });
-        if (now === 'there') arrived(target);
+        if (row?.height > 0) ({ height } = row);
+        if (now === 'there' && place) placed(place);
+        else if (now === 'there') arrived(target);
         else if (now === 'lost' || (now === 'again' && !scroll(false))) lostJump(target.id);
         else lookAgain();
       }, LANDING_MS);
@@ -1337,8 +1412,23 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     if (scroll(animated)) lookAgain();
     else lostJump(target.id);
   };
+  // Back where it was. What it said on the way there may be all it has said
+  // (Android drops some scroll events), and the foot would count as read.
+  const placed = (place) => {
+    const { offset } = scrolled.current;
+    if (offset <= AT_END) scrolled.current = { ...scrolled.current, offset: place.offset };
+    const from = messagesRef.current.findIndex((m) => m.id === place.id);
+    const below = new Set(messagesRef.current.slice(from + 1).map((m) => m.id));
+    viewable.current = new Set([...viewable.current].filter((id) => !below.has(id)));
+    noted.current = { id: place.id, gap: place.gap };
+    endJump(place.id);
+    clearTimeout(newerTimer.current);
+    newerTimer.current = setTimeout(() => checkNewerRef.current(), 600);
+  };
   const lostJump = (id) => {
+    const quiet = Boolean(finding.current?.place);
     endJump(id);
+    if (quiet) return;
     // Not over another screen opened meanwhile.
     if (focusedRef.current) Alert.alert('Couldn’t open that message', 'Try again in a moment.');
   };
@@ -1375,7 +1465,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       return;
     }
     clearTimeout(landingTimer.current);
-    goToMessage(target, { animated: !reduceMotion && !jump.straight });
+    goToMessage(target, { animated: !reduceMotion && !jump.straight, place: jump.place });
     // only for a new jump: it reads the latest rows itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jump]);
@@ -1576,9 +1666,12 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                 extraData={listExtra}
                 onScrollToIndexFailed={onScrollToIndexFailed}
                 // All of a jump's messages at once, so it can scroll to any of them.
-                initialNumToRender={win.hasNewer ? 60 : 10}
+                initialNumToRender={Math.max(win.hasNewer ? 60 : 10, firstRows)}
                 style={[styles.list, placing === 'placing' && styles.placing]}
-                onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
+                onLayout={(e) => {
+                  setListWidth(e.nativeEvent.layout.width);
+                  notePlace();
+                }}
                 contentContainerStyle={[styles.listContent, { paddingLeft: insets.left, paddingRight: insets.right }]}
                 data={rows}
                 keyExtractor={(r) => r.key}

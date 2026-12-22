@@ -5,6 +5,7 @@ import { clearSession, loadSession, saveChatUrl, saveSession, saveUser } from '.
 import { unregisterPush } from '../lib/push';
 import { clearSelections } from '../lib/duo';
 import { clearDrafts } from '../lib/drafts';
+import { clearPlace } from '../lib/chatPlace';
 import { photoSends } from '../lib/photoSends';
 import { clearChatPhotos } from '../lib/chatPhotoFiles';
 import { forgetEvenings } from '../lib/evenings';
@@ -25,6 +26,7 @@ export function AuthProvider({ children }) {
       setAuthToken(null);
       clearSelections();
       clearDrafts();
+      clearPlace();
       photoSends.clear();
       forgetEvenings();
       clearChatPhotos();

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useIsPreview, useLocalSearchParams } from 'expo-router';
 import { ChatRoom } from '../../src/screens/ChatRoom';
 import { ChatPreview } from '../../src/screens/ChatPreview';
@@ -25,11 +26,14 @@ function OpenChat({ params }) {
   // A new chat with someone is known by them until it's listed.
   const selection = params.userId ? { roomId: params.roomId, userId: params.userId } : { roomId: params.roomId };
   const collapsing = useCollapseIntoSplit({ pane: params.pane, selection, forget: true });
+  // Its place goes with it (src/lib/chatPlace.js).
+  const moving = useRef(false);
+  moving.current = collapsing;
   // Unfolding: it's moving into the pane beside the list, so draw nothing here.
   if (collapsing) return <CollapsingPlaceholder />;
   return (
     <ScreenInsets>
-      <ChatRoom params={params} />
+      <ChatRoom params={params} moving={moving} />
     </ScreenInsets>
   );
 }
