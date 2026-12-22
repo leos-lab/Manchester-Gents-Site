@@ -79,8 +79,10 @@ export default function Register() {
 
   // Each red error goes as soon as its field is right (not only on Continue).
   const set = (key) => (value) => {
+    // Autofill can fill several boxes before the next render: add to what's
+    // there by then. `next` only clears errors and closes the keyboard.
+    setForm((f) => ({ ...f, [key]: value }));
     const next = { ...form, [key]: value };
-    setForm(next);
     // A switch that puts a box away takes the keyboard from it.
     const showing = joinFields(step, next);
     for (const gone of joinFields(step, form)) if (!showing.includes(gone)) box(gone).input.current?.blur();
@@ -508,10 +510,13 @@ export default function Register() {
   );
 }
 
-// Part of the form that stays mounted when it isn't showing.
+// Part of the form that stays mounted when it isn't showing. Never collapsed:
+// React Native leaves out a view that only has a gap, and making it as it
+// hides would take the boxes off the screen and back.
 function Offstage({ shown, children }) {
   return (
     <View
+      collapsable={false}
       style={shown ? styles.onstage : styles.offstage}
       pointerEvents={shown ? 'auto' : 'none'}
       accessibilityElementsHidden={!shown}
