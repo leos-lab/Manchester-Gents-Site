@@ -58,10 +58,15 @@ export const clearPlace = () => {
 //   viewable   the ids on screen (a Set)
 //   noted      { id, gap }: how far the newest message on screen was from the
 //              foot of the list, when that was last measured
+//   held       { id, gap }: where a fold has put it, or is still putting it,
+//              and the member hasn't moved it since (chatHold.js). What it
+//              says is on screen may not be, and a second fold would be off
+//              by a little more.
 // Gives { w, seen, id, gap, offset } or, on its way to a message, { …, jump }.
-export function placeNow({ w, seen, myId, finding, toNewest, sticks, offset, viewable, noted }) {
+export function placeNow({ w, seen, myId, finding, toNewest, sticks, offset, viewable, noted, held }) {
   if (!seen || toNewest) return null;
   if (finding) return finding.place || { w, seen, jump: finding.id };
+  if (held) return { w, seen, id: held.id, gap: held.gap, offset };
   if (!w.hasNewer && sticks) return unseen(w, seen, myId) ? { w, seen } : null;
   const id = w.messages.findLast((m) => !m.status && viewable.has(m.id))?.id;
   return { w, seen, id, gap: noted && noted.id === id ? noted.gap : 0, offset };
@@ -84,26 +89,31 @@ const SHOWS = 40;
 export const gapFor = (gap, height) => Math.max(gap, Math.min(0, SHOWS - height));
 
 // Whether the new copy's list has got to its place, looked at as a jump's
-// landing is (chatJump.js; `row`, `list` as there). Gives 'there', 'wait'
-// (still moving), or 'again' (scroll to it again). After a while it's there
-// wherever it is: it's never worth a message to the member.
+// landing is (chatJump.js; `row`, `list` as there, `newest` and `oldest` the
+// rows at its ends, null when not drawn). Gives 'there', 'wait' (still
+// moving), 'again' (scroll to it again), or 'lost' when it never got there.
+//
+// While the iPhone unfolds, the screen can be busy for well over a second: the
+// list is asked to scroll and doesn't, then does all of it at once. So a few
+// tries that did nothing say nothing: it's only as near as it gets when the
+// list is at its end.
 const NEAR = 2;
-const MOST_LOOKS = 20;
-const MOST_TRIES = 4;
+const MOST_LOOKS = 80;
+const footOf = (row, list) => list.top + list.height - row.top - row.height;
 export function placing(gap) {
   let looks = 0;
-  let tries = 0;
   let last = null;
-  return ({ row, list }) => {
+  return ({ row, list, newest, oldest }) => {
     looks += 1;
-    if (looks >= MOST_LOOKS) return 'there';
+    if (looks >= MOST_LOOKS) return 'lost';
     if (!(row?.height > 0 && list?.height > 0)) return 'again';
-    const now = list.top + list.height - row.top - row.height;
+    const now = footOf(row, list);
     const moving = last === null || Math.abs(now - last) > 1;
     last = now;
     if (moving) return 'wait';
-    if (Math.abs(now - gapFor(gap, row.height)) <= NEAR) return 'there';
-    tries += 1;
-    return tries >= MOST_TRIES ? 'there' : 'again';
+    const off = now - gapFor(gap, row.height);
+    if (Math.abs(off) <= NEAR) return 'there';
+    const atEnd = off > 0 ? oldest?.height > 0 && oldest.top >= list.top : newest?.height > 0 && footOf(newest, list) >= 0;
+    return atEnd ? 'there' : 'again';
   };
 }

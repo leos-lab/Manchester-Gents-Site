@@ -30,16 +30,23 @@ export function jumpDone(messageId) {
 //   shows      whether the list itself counts the message as on screen
 // Gives 'there', 'wait' (still moving), 'again' (scroll to it again) or 'lost'
 // (it never got there).
+//
+// `folded`: the iPhone Duo was folded or unfolded a moment ago. The list may
+// not move for over a second then, and what it says is on screen may be from
+// before (chatPlace.js, placing), so it's given longer, and only measuring counts.
 export const LANDING_MS = 100;
 const MOST_LOOKS = 20;
+const MOST_LOOKS_FOLDED = 80;
 const IN_VIEW = 0.9; // of the message, or of the list if that's shorter
 const LOOKS_SHOWN = 4; // long enough to believe the list over the measuring
 
-export function landing() {
+export function landing({ folded = false } = {}) {
+  const most = folded ? MOST_LOOKS_FOLDED : MOST_LOOKS;
   let looks = 0;
   let shown = 0;
   let last = null;
-  return ({ row, list, shows }) => {
+  return ({ row, list, shows: said }) => {
+    const shows = said && !folded;
     looks += 1;
     const measured = row?.height > 0 && list?.height > 0;
     const top = measured ? row.top - list.top : null;
@@ -51,7 +58,7 @@ export function landing() {
       shown = shows ? shown + 1 : 0;
       if (shown >= LOOKS_SHOWN) return 'there';
     }
-    if (looks >= MOST_LOOKS) return inView > 0 || shows ? 'there' : 'lost';
+    if (looks >= most) return inView > 0 || shows ? 'there' : 'lost';
     return moving ? 'wait' : 'again';
   };
 }
