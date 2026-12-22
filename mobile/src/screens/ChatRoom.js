@@ -47,6 +47,7 @@ import {
 } from '../lib/chatWindow';
 import { START, countText, latestLabel, seenNow, unseen } from '../lib/chatBelow';
 import { lookBelow } from '../lib/chatLook';
+import { afterBlocking, isWith, withDetails } from '../lib/chatDetails';
 import { createFollow, grewBelow, keepPlace, newestKey } from '../lib/chatFollow';
 import { LANDING_MS, jumpDone, landing, pendingJump } from '../lib/chatJump';
 import { chatRows } from '../lib/chatRows';
@@ -459,12 +460,13 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       client.on('me', ({ user: settings }) => settings?.readReceipts === false && setReadStates([])),
       // You blocked or unblocked someone (here, chat info or their profile):
       // their read goes at once, and the server's own count of who could
-      // read your message (it leaves out anyone blocked) is fetched again.
+      // read your message (it leaves out anyone blocked) is fetched again,
+      // with whether you can post.
       client.on('block_changed', ({ userId, blocked }) => {
         if (blocked) setReadStates((list) => dropReadState(list, userId));
-        // A DM with them: no receipts either way now (and the chat closes).
-        if (blocked && roomRef.current?.kind === 'DIRECT' && roomRef.current.otherUserId === userId) {
-          setRoom((r) => (r ? { ...r, audience: 0 } : r));
+        // A DM with them: no message box or receipts now.
+        if (blocked && isWith(roomRef.current, userId)) {
+          setRoom((r) => afterBlocking(r, userId));
           return;
         }
         client
@@ -472,7 +474,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           .then((reply) => {
             if (reply.roomId !== roomId) return;
             setReadStates(reply.readStates || []);
-            setRoom((r) => (r && r.roomId === reply.roomId ? { ...r, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : r));
+            setRoom((r) => withDetails(r, reply));
           })
           .catch(() => {});
       }),
@@ -498,7 +500,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         markReadRef.current();
         checkNewerRef.current();
         setReadStates(reply.readStates || []);
-        setRoom((r) => (r ? { ...r, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom, muted: reply.muted ?? r.muted } : r));
+        // Renamed, blocked or unblocked, closed: missed while out of sight.
+        setRoom((r) => withDetails(r, reply));
       })
     ];
     // The app comes back to the front with this chat on screen.
