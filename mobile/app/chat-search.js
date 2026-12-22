@@ -15,11 +15,11 @@ import { SearchField, searchPageOptions } from '../src/components/SearchField';
 import { colors, MAX_CONTENT_WIDTH, ripple, space, type } from '../src/theme';
 
 // Search inside one chat, from its menu or chat info (`from=info`). Opened as
-// /chat-search?roomId=…&kind=…, over the chat, which is out of sight
+// /chat-search?roomId=…, over the chat, which is out of sight
 // meanwhile, so nothing is marked read. Picking a result goes back to the
 // chat at that message (src/lib/chatJump.js).
 export default function ChatSearchScreen() {
-  const { roomId, kind, from } = useLocalSearchParams();
+  const { roomId, from } = useLocalSearchParams();
   const router = useRouter();
   const navigation = useNavigation();
   const gutter = useGutter(space.lg);

@@ -1599,7 +1599,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   // Until it's joined, the name the list has for it.
   const listed = room ? null : rooms?.find((r) => r.id === params.roomId);
   const title = isDm ? other?.name || 'Message' : room || listed ? roomTitle(room || listed) : 'Chat';
-  const openSearch = () => router.push({ pathname: '/chat-search', params: { roomId, kind: room.kind } });
+  const openSearch = () => router.push({ pathname: '/chat-search', params: { roomId } });
 
   if (!configured) {
     return (
