@@ -230,6 +230,77 @@ test('the reply to the cancel itself was lost: the message still does the refund
   assert.equal(db.supporter.rows[0].status, 'canceled');
 });
 
+test('our row can’t be saved after the cancel: still refunded, and the reply says what Stripe did', async (t) => {
+  const errors = quiet(t);
+  const { update } = db.supporter;
+  t.after(() => { db.supporter.update = update; });
+  for (const [why, breakIt, code] of [
+    ['database down', () => { db.supporter.update = async () => { throw Object.assign(new Error('Can’t reach cal@example.com'), { code: 'P1001' }); }; }, 'P1001'],
+    ['row deleted', () => { db.supporter.rows.length = 0; }, 'P2025']
+  ]) {
+    for (const renewal of ['open', 'paid']) {
+      reset();
+      db.supporter.update = update;
+      errors.mock.resetCalls();
+      await supporter(renewal);
+      db.supporter.rows[0].shown = false;
+      const today = renewal === 'open';
+      stripe.failOn[today ? 'subscriptions.cancel' : 'subscriptions.update'] = () => {
+        pay('in_2');
+        breakIt();
+      };
+      const { support, payment } = await cancel(today);
+      if (today) assert.deepEqual([support, payment, stripe.refunds.rows.length], [null, 'refunded', 1], why);
+      else assert.deepEqual([support.state, support.endsAt, support.amountPence, support.shown, payment], ['ending', '2027-03-14T00:00:00.000Z', 750, false, null], why);
+      assert.equal(errors.mock.callCount(), 1);
+      assert.match(lines(errors), new RegExp(`member cal: ${code}`));
+      loggedSafely(errors);
+
+      // Stripe's message puts the row right, once it can be.
+      db.supporter.update = update;
+      if (today && why === 'database down') {
+        await endedMessage();
+        assert.equal(db.supporter.rows[0].status, 'canceled');
+        assert.equal(stripe.refunds.rows.length, 1);
+      }
+    }
+  }
+});
+
+test('cancelling twice at once: refunded once, and both are told so', async () => {
+  await supporter('open');
+  paidMeanwhile();
+  const refunded = { support: null, payment: 'refunded' };
+  assert.deepEqual(await Promise.all([cancel(), cancel()]), [refunded, refunded]);
+  assert.equal(argsOf('subscriptions.cancel').length, 2, 'both got as far as cancelling');
+  assert.equal(stripe.refunds.rows.length, 1);
+});
+
+test('a message handled while the cancel is still running: refunded once, and both say so', async () => {
+  for (const send of [endedMessage, paidMessage]) {
+    for (const [group, name] of [['subscriptions', 'retrieve'], ['refunds', 'create']]) {
+      for (const when of ['before', 'after']) {
+        reset();
+        await supporter('open');
+        paidMeanwhile();
+        const real = stripe[group][name];
+        let said;
+        stripe[group][name] = async (...args) => {
+          stripe[group][name] = real; // only the cancel's own call is held up
+          if (when === 'before') said = await send();
+          const answer = await real(...args);
+          if (when === 'after') said = await send();
+          return answer;
+        };
+        const why = `${send.name} ${when} ${name}`;
+        assert.deepEqual(await cancel(), { support: null, payment: 'refunded' }, why);
+        assert.equal(said, 'refunded', why);
+        assert.equal(stripe.refunds.rows.length, 1, why);
+      }
+    }
+  }
+});
+
 test('refunded even when their row, or their account, has gone', async () => {
   for (const accountToo of [false, true]) {
     reset();
@@ -275,6 +346,19 @@ test('Stripe refuses the refund: “refund_failed”, a line in the log, and the
     assert.equal(await endedMessage(), 'refund_failed'); // sending it again wouldn't help
     assert.deepEqual(alerts, [TOLD]);
   }
+});
+
+test('a late message about an earlier month: the alert and the log name the payment that wasn’t refunded', async (t) => {
+  const errors = quiet(t);
+  await supporter('open');
+  paidMeanwhile();
+  stripe.failOn['refunds.create'] = DISPUTED;
+  await cancel();
+  errors.mock.resetCalls();
+  assert.equal(await paidMessage('in_1'), 'refund_failed');
+  assert.deepEqual(alerts, [TOLD]); // in_2
+  assert.match(lines(errors), /in_2/);
+  assert.doesNotMatch(lines(errors), /in_1/);
 });
 
 test('a refund that comes back failed or cancelled, or a payment that can’t be found: “refund_failed”', async (t) => {
