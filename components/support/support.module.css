@@ -464,7 +464,8 @@ html:has(.pay[open]) {
 }
 
 .payBody {
-  flex: 1;
+  /* Not `flex: 1`: Safari then gives it no height, as the window has none set. */
+  flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 24px 26px 26px;
