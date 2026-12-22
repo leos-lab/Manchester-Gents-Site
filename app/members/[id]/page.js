@@ -4,10 +4,12 @@ import { notFound, redirect } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import Avatar from '@/components/ui/Avatar';
+import SupporterBadge from '@/components/support/SupporterBadge';
 import { Cover, CoverShelf } from '@/components/night';
 import prisma from '@/lib/prisma';
 import { NO_BLOCKS, blocksBetween } from '@/lib/memberBlocks';
 import { coversForEvents } from '@/lib/covers';
+import { shownSupporterIds } from '@/lib/support/members';
 import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib/publicProfile';
 import { londonParts, nightName, nightShortDate, numberWords, venueShortName } from '@/lib/tonight';
 import styles from '../members.module.css';
@@ -74,7 +76,7 @@ export default async function MemberPage(props) {
     { attendees: { some: { userId: me, status: 'CONFIRMED' } } }
   ];
 
-  const [eventsAttended, blocks, sharedCount, shared, upcoming] = await Promise.all([
+  const [eventsAttended, blocks, sharedCount, shared, upcoming, supporters] = await Promise.all([
     prisma.eventSignup.count({ where: eventsAttendedWhere(user.id) }),
     isMe ? NO_BLOCKS : blocksBetween(prisma, me, user.id),
     isMe ? 0 : prisma.event.count({ where: { published: true, startTime: { lt: now }, AND: both } }),
@@ -95,7 +97,8 @@ export default async function MemberPage(props) {
           orderBy: { startTime: 'asc' },
           take: 3,
           select: NIGHT_SELECT
-        })
+        }),
+    shownSupporterIds([user.id])
   ]);
 
   const covers = await coversForEvents([...upcoming, ...shared]);
@@ -145,7 +148,10 @@ export default async function MemberPage(props) {
           <Avatar shape="portrait" src={member.avatarUrl} name={member.name} alt={`${member.name}’s photo`} priority />
         </div>
         <div className={styles.details}>
-          <h1 className={styles.name}>{member.name}</h1>
+          <div className={styles.nameLine}>
+            <h1 className={styles.name}>{member.name}</h1>
+            {supporters.has(member.id) ? <SupporterBadge withWord /> : null}
+          </div>
           <p className={styles.meta}>{meta}</p>
           {member.bio ? <p className={styles.bio}>{member.bio}</p> : null}
           {member.instagram ? (
