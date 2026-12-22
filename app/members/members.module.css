@@ -82,25 +82,34 @@
   box-shadow: 0 0 0 1.5px var(--night-gold);
 }
 
-/* The name and, for a supporter, their mark: the name gives way, never the mark. */
-.nameRow {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
+/* The name and, for a supporter, their mark, which follows the name like
+   another word: beside it, the mark would squeeze a long name into breaking. */
 .memberName {
   display: block;
-  min-width: 0;
   font-size: 16px;
-  font-weight: 600;
   line-height: 1.35;
   /* Names wrap between words; only a word wider than the tile breaks. */
   overflow-wrap: break-word;
 }
 
+.memberName b {
+  font-weight: 600;
+}
+
+.memberName svg {
+  margin-left: 3px;
+  vertical-align: -4px;
+}
+
 /* A handle is one word: it stays on one line and trails off if it's long. */
 .memberHandle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.memberHandle b {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

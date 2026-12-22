@@ -81,3 +81,14 @@ test('photography notice: the link isn’t interrupted; elsewhere the way back k
   signedIn({ betaApprovedAt: NOTICE_AT, photoNoticeAgreedAt: NOTICE_AT });
   assert.equal((await visit('/chat?room=r1', { host })).passed, true);
 });
+
+test('every page lets Stripe’s form in once its key is set, and no page before', async () => {
+  const host = here();
+  assert.doesNotMatch((await visit('/events', { host })).csp, /stripe\.com/);
+  process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_x';
+  try {
+    assert.match((await visit('/events', { host })).csp, /frame-src [^;]*https:\/\/js\.stripe\.com/);
+  } finally {
+    delete process.env.STRIPE_PUBLISHABLE_KEY;
+  }
+});

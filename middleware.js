@@ -212,6 +212,7 @@ const stageHeaders = () =>
     chatServerUrl: process.env.CHAT_SERVER_URL,
     pinstripeApiUrl: process.env.NEXT_PUBLIC_PINSTRIPE_API_URL,
     pinstripeCdnUrl: process.env.NEXT_PUBLIC_PINSTRIPE_CDN_URL,
+    stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
     reportOnly: ['1', 'true', 'on'].includes(String(process.env.CSP_REPORT_ONLY || '').toLowerCase()),
     dev: process.env.NODE_ENV === 'development'
   });

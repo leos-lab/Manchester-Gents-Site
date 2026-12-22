@@ -132,11 +132,8 @@ export default async function MembersPage(props) {
                 <li key={member.id}>
                   <Link href={`/members/${member.id}`} className={styles.member}>
                     <Avatar shape="portrait" src={member.avatarUrl} name={name} className={styles.memberPortrait} />
-                    <span className={styles.nameRow}>
-                      <b className={name.startsWith('@') ? `${styles.memberName} ${styles.memberHandle}` : styles.memberName} title={name}>
-                        {name}
-                      </b>
-                      {supporters.has(member.id) ? <SupporterBadge /> : null}
+                    <span className={name.startsWith('@') ? `${styles.memberName} ${styles.memberHandle}` : styles.memberName}>
+                      <b title={name}>{name}</b> {supporters.has(member.id) ? <SupporterBadge /> : null}
                     </span>
                     <span className={shared ? `${styles.memberNote} ${styles.metNote}` : styles.memberNote}>
                       {shared ? `${plural(shared, 'night', 'nights')} together` : wallNote(member, nights.get(member.id) || 0, now)}
