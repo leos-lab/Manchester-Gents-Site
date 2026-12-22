@@ -181,6 +181,9 @@ export const api = {
   register: (details) => request('/api/register', { method: 'POST', body: details, token: null }),
   // The email check at sign-up. Resend: at most once a minute (429).
   resendConfirmation: () => request('/api/email/resend', { method: 'POST' }),
+  // The link in the "Confirm your email" email (app/verify-email.js). Sent
+  // without the sign-in token: the link may be for somebody else's address.
+  verifyEmail: (token) => request('/api/email/verify', { method: 'POST', body: { token }, token: null }),
   changeEmail: (email, password) => request('/api/email/change', { method: 'POST', body: { email, password } }),
   forgotPassword: (identifier) => request('/api/auth/forgot-password', { method: 'POST', body: { identifier }, token: null }),
 

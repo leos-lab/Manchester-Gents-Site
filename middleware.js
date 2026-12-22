@@ -173,6 +173,11 @@ const INTERNAL_STATUS_PATH = /^\/api\/(auth|gate|beta-access|health)(\/|$)/;
 // the middleware runs).
 const OFFLINE_PATH = /^\/offline\/?$/;
 
+// What phones read to let the confirm link open the app (lib/appLinks.js): on
+// every address, whatever the gates say, and never a redirect, which Apple
+// doesn't follow.
+const APP_LINK_FILE = /^\/\.well-known\/(apple-app-site-association|assetlinks\.json)$/;
+
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
 const BETA_PUBLIC_PATH = /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|verify-email|coming-soon|photo-notice)/;
@@ -227,6 +232,8 @@ async function gateRequest(req) {
   if (pathname.startsWith('/api/') && isCrossSiteWrite(req)) {
     return NextResponse.json({ error: 'This request came from another site.' }, { status: 403 });
   }
+
+  if (APP_LINK_FILE.test(pathname)) return NextResponse.next();
 
   const isApi = pathname.startsWith('/api/');
 

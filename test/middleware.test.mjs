@@ -92,3 +92,16 @@ test('every page lets Stripe’s form in once its key is set, and no page before
     delete process.env.STRIPE_PUBLISHABLE_KEY;
   }
 });
+
+test('the files that let the confirm link open the app: on every address, never a redirect', async () => {
+  gate.comingSoon = { enabled: true };
+  process.env.MAINTENANCE_MODE = '1';
+  try {
+    for (const host of ['manchestergents.com', 'www.manchestergents.com', here()]) {
+      for (const file of ['apple-app-site-association', 'assetlinks.json']) assert.equal((await visit(`/.well-known/${file}`, { host })).passed, true, `${host} ${file}`);
+    }
+    assert.equal((await visit('/.well-known/other', { host: 'manchestergents.com' })).status, 308);
+  } finally {
+    delete process.env.MAINTENANCE_MODE;
+  }
+});

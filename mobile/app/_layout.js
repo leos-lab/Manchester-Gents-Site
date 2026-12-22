@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Stack, ThemeProvider, useRouter } from 'expo-router';
+import { Stack, ThemeProvider, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
@@ -29,6 +29,8 @@ function Navigator() {
   const ready = signedIn && !emailPending;
   const router = useRouter();
   const offeredWhatsNew = useRef(false);
+  // The link in the "Confirm your email" email goes first, then the story.
+  const confirming = usePathname() === '/verify-email';
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync().catch(() => {});
@@ -61,14 +63,14 @@ function Navigator() {
       offeredWhatsNew.current = false;
       return;
     }
-    if (offeredWhatsNew.current) return;
+    if (confirming || offeredWhatsNew.current) return;
     offeredWhatsNew.current = true;
     refreshMe()
       .then((me) => {
         if (!needsEmailCheck(me) && whatsNewStep(me)) setTimeout(() => router.push('/whats-new'), 600);
       })
       .catch(() => {});
-  }, [ready, refreshMe, router]);
+  }, [ready, confirming, refreshMe, router]);
 
   if (loading) return null;
 
@@ -140,6 +142,8 @@ function Navigator() {
       </Stack.Protected>
       {/* Open signed in too: Change password links here ("Forgotten it?"). */}
       <Stack.Screen name="forgot-password" options={{ ...sheetOptions, title: 'Reset password' }} />
+      {/* The "Confirm your email" link, signed in or not. */}
+      <Stack.Screen name="verify-email" options={{ headerShown: false, gestureEnabled: false }} />
       {/* Guidelines, privacy and the photography notice: open to everyone. */}
       <Stack.Screen name="info/[page]" options={{ ...sheetOptions, title: '' }} />
       {/* Development builds: sign in from a link (scripts/sim-sign-in.sh). Elsewhere it redirects home. */}

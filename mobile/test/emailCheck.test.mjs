@@ -115,3 +115,17 @@ test('a chat photo’s upload: its answer, and its errors, are read as any other
   answer = new Error('offline');
   await assert.rejects(api.uploadChatImage(photo), (e) => e.status === 0, 'no connection: the queue tries it again by itself');
 });
+
+test('the confirm link: on into the app when signed in, else it says it’s confirmed', async () => {
+  const { afterConfirming, confirmProblem } = await import('../src/lib/emailCheck.js');
+  let looked = 0;
+  const refreshMe = async () => { looked += 1; };
+  assert.equal(await afterConfirming({ signedIn: true, refreshMe }), 'in');
+  assert.equal(await afterConfirming({ signedIn: false, refreshMe }), 'stay');
+  assert.equal(looked, 1);
+  assert.equal(await afterConfirming({ signedIn: true, refreshMe: async () => { throw new Error('offline'); } }), 'stay');
+  assert.deepEqual(confirmProblem({ message: 'Run out.', code: 'expired' }), { text: 'Run out.', retry: false });
+  assert.deepEqual(confirmProblem({ message: 'No signal.' }), { text: 'No signal.', retry: true });
+  // A server that's struggling can send a code too; that's still worth a retry.
+  assert.equal(confirmProblem({ message: 'Busy.', code: 'rate_limited' }).retry, true);
+});
