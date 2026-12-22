@@ -89,8 +89,10 @@ export default function CountMeIn() {
     const going = done === 'CONFIRMED';
     return (
       <SheetScrollView style={formSheet} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never">
-        {/* The big sentence says it; the header doesn't repeat it (L9). */}
-        <Stack.Screen options={{ title: '' }} />
+        {/* The big sentence says it; the header doesn't repeat it (L9). Nor
+            is there anything to cancel now: options left out keep their last
+            value, so Android's Cancel is cleared, and no arrow takes its place. */}
+        <Stack.Screen options={{ title: '', headerLeft: undefined, headerBackVisible: false }} />
         <View style={styles.done}>
           <Icon name={going ? 'checkmark.seal.fill' : 'clock'} size={44} color={colors.gold} />
           <ThemedText variant="displayM" tone="gold" style={styles.center}>
