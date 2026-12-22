@@ -73,6 +73,7 @@ import {
 } from '../lib/replies';
 import { canMention, caretGuesses, changeDraft, draftOf, EMPTY_DRAFT, insertMention, mentionQuery, sameMentions, trimDraft } from '../lib/mentions';
 import { useMentionPeople } from '../lib/useMentionPeople';
+import { hideBlocked } from '../lib/hideBlocked';
 import { MentionPicker } from '../components/chat/MentionPicker';
 import { NATIVE_MESSAGE_MENU } from '../components/MessageMenu';
 import { EmptyState } from '../components/EmptyState';
@@ -525,7 +526,10 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
       // read your message (it leaves out anyone blocked) is fetched again,
       // with whether you can post.
       client.on('block_changed', ({ userId, blocked }) => {
-        if (blocked) setReadStates((list) => dropReadState(list, userId));
+        if (blocked) {
+          setReadStates((list) => dropReadState(list, userId));
+          setMessages((list) => hideBlocked(list, userId));
+        }
         setOther((o) => (o?.id === userId ? { ...o, blockedByMe: blocked } : o));
         // A DM with them: no message box or receipts now.
         if (blocked && isWith(roomRef.current, userId)) {
@@ -1279,7 +1283,6 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
             .then(() => {
               client.emit('block_changed', { userId: sender.id, blocked: true });
               if (isDm) close();
-              else setMessages((list) => list.filter((m) => m.sender?.id !== sender.id));
               if (modeRef.current?.message.sender?.id === sender.id) changeMode(null);
             })
             .catch((e) => Alert.alert('Couldn’t block', plainError(e)))
