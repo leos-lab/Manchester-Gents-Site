@@ -133,6 +133,7 @@ export const db = {
   emailVerificationToken: table(),
   passwordResetToken: table(),
   globalSetting: table(),
+  userBlock: table(),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
   // Only getMemberSessionState (lib/sessionVersion.js) uses raw SQL here: its
   // last value is the member's id.
@@ -159,7 +160,7 @@ globalThis.__site = site;
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  for (const t of [db.user, db.emailVerificationToken, db.passwordResetToken, db.globalSetting]) t.rows.length = 0;
+  for (const t of [db.user, db.emailVerificationToken, db.passwordResetToken, db.globalSetting, db.userBlock]) t.rows.length = 0;
   mail.length = 0;
   notices.length = 0;
   site.mailFails = false;

@@ -202,9 +202,17 @@
   color: var(--night-mute);
 }
 
+/* Report and Block, side by side (a line about either goes under them). */
 .report {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
   margin: 12px 0 0;
   font-size: 14px;
+}
+
+.report > p {
+  flex-basis: 100%;
 }
 
 .together {

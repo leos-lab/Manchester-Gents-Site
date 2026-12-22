@@ -72,6 +72,16 @@ for (const path of ['/dashboard', '/profile', '/members', '/chat', '/notificatio
   });
 }
 
+test('signed in: a member’s profile offers Report and Block', { skip }, async () => {
+  const found = await (await get(`/api/v1/members?q=${encodeURIComponent(s.b.handle)}`)).json();
+  const res = await get(`/members/${found.members[0].id}`);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.ok(!looksBroken(html), 'the profile shows an error');
+  assert.match(html, />Report</);
+  assert.match(html, />(Block|Unblock) /);
+});
+
 test('signed in: a member page does not expose admin tools', { skip }, async () => {
   const res = await get('/admin');
   assert.notEqual(res.status, 200, '/admin must not render for a member');

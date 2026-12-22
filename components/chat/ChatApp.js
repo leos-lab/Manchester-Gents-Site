@@ -20,6 +20,7 @@ import { EMPTY_DRAFT, applyMuted, canMention, draftOf, isWaiting, sameMentions, 
 import { BIG_EMOJI_SIZE, bigEmojiIn } from '@/lib/chatBigEmoji';
 import { START, countText, latestLabel, seenNow, unseen } from '@/lib/chatBelow';
 import { chatFoot } from '@/lib/chatFoot';
+import { askBlocked, blockError, blockQuestion, createBlockList, hideBlocked, onBlockElsewhere, tellOtherTabs } from '@/lib/chatBlocks';
 import { afterBlocking, isWith, withDetails } from '@/lib/chatDetails';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
@@ -55,7 +56,7 @@ import UiAvatar from '@/components/ui/Avatar';
 import Chips from '@/components/ui/Chips';
 import EmptyState from '@/components/ui/EmptyState';
 import SearchField from '@/components/ui/SearchField';
-import { ChatInfoPanel, NewChatPanel, NewGroupPanel } from './GroupPanels';
+import { ChatInfoPanel, DirectInfoPanel, NewChatPanel, NewGroupPanel } from './GroupPanels';
 import EmojiPicker from './EmojiPicker';
 import LinkPreviewCard from './LinkPreviewCard';
 import PhotoViewer from './PhotoViewer';
@@ -147,7 +148,8 @@ const photoSrc = (m, size) => (m.imageUrl.startsWith('pinstripe:') ? `/api/v1/ch
 const photoOf = (m) => ({
   src: photoSrc(m, 'display'),
   from: `Photo from ${m.sender?.name || 'a former member'}, ${when(m.createdAt)}`,
-  name: `manchester-gents-${m.createdAt.slice(0, 10)}.jpg`
+  name: `manchester-gents-${m.createdAt.slice(0, 10)}.jpg`,
+  senderId: m.sender?.id
 });
 
 // Scrolling back up the list: a wheel, a finger, the scrollbar or a key.
@@ -366,12 +368,18 @@ export default function ChatApp({ me, initialOpen }) {
   const winRef = useRef(win);
   const { messages } = win; // oldest -> newest
   const messagesRef = useRef(messages);
+  // Who you've blocked (lib/chatBlocks.js). Whatever comes into the window
+  // (a page on its way, what was there before) goes through it, so nothing of
+  // theirs is ever left in the chat.
+  const blocksChanged = useRef(null);
+  const [blocks] = useState(() => createBlockList({ load: askBlocked, onChange: (change) => blocksChanged.current(change) }));
+  const [blockedIds, setBlockedIds] = useState(blocks.ids);
   // The pages of older and newer messages being fetched, if any.
   const olderRequest = useRef(null);
   const newerRequest = useRef(null);
   const updateWindow = useCallback((change) => {
     const before = winRef.current;
-    const next = change(before);
+    const next = hideBlocked(change(before), blocks.ids);
     if (next === before) return;
     winRef.current = next;
     messagesRef.current = next.messages;
@@ -380,7 +388,7 @@ export default function ChatApp({ me, initialOpen }) {
     // Another part of the chat: pages on their way are for the old one.
     olderRequest.current = null;
     newerRequest.current = null;
-  }, []);
+  }, [blocks]);
   const setMessages = useCallback((change) => updateWindow((w) => changeMessages(w, change)), [updateWindow]);
   // What's typed: only the message box follows it (typing doesn't re-render
   // the conversation).
@@ -448,6 +456,13 @@ export default function ChatApp({ me, initialOpen }) {
   const [showFinding, setShowFinding] = useState(false);
   // On the way back to the newest messages from an older part of the chat.
   const toNewest = useRef(false);
+  // The chat to open afresh when it's next joined: someone in it was
+  // unblocked, and their messages belong all through it.
+  const openAfresh = useRef(null);
+  // When a button that's now gone was pressed (Block in a message's menu,
+  // Unblock at the foot of the chat): the keyboard goes to what's there now.
+  const toFoot = useRef(0);
+  const unblockRef = useRef(null);
   const [scrolledUp, setScrolledUp] = useState(false);
   // New messages below what's on screen, and the newest that has been on it
   // (lib/chatBelow.js).
@@ -573,6 +588,7 @@ export default function ChatApp({ me, initialOpen }) {
         setChatUser(user || null);
         setCanSearch(client.canSearch);
         refreshRooms({ now: true });
+        blocks.sync();
       });
       // A setting changed (here, another browser or the app); the client has
       // already merged it into its own user.
@@ -605,7 +621,20 @@ export default function ChatApp({ me, initialOpen }) {
       window.removeEventListener('online', tryNow);
       client?.close();
     };
-  }, [refreshRooms]);
+  }, [refreshRooms, blocks]);
+
+  // Blocked or unblocked in another tab: straight away. On another device,
+  // nothing says so, so it's asked for on coming back to this page.
+  useEffect(() => onBlockElsewhere(me.id, ({ userId, blocked }) => blocks.set(userId, blocked)), [blocks, me.id]);
+  useEffect(() => {
+    const onBack = () => document.visibilityState === 'visible' && clientRef.current && blocks.sync();
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('focus', onBack);
+    return () => {
+      document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('focus', onBack);
+    };
+  }, [blocks]);
 
   // The chat on screen, and chats being opened. The one on screen is left only
   // once another has taken its place, so a chat that can't be opened leaves
@@ -649,6 +678,7 @@ export default function ChatApp({ me, initialOpen }) {
         newerRequest.current = null;
         finding.current = null;
         toNewest.current = false;
+        openAfresh.current = null;
         setShowFinding(false);
         shownRoom.current = reply.roomId;
         setOpen(reply);
@@ -883,6 +913,8 @@ export default function ChatApp({ me, initialOpen }) {
           upsert(message);
           setTyping(null);
         }
+        // The server leaves out anyone blocked: perhaps not any more.
+        if (blocks.ids.has(message.sender?.id)) blocks.sync();
         refreshRooms();
       }),
       client.on('sent', ({ message }) => {
@@ -947,9 +979,11 @@ export default function ChatApp({ me, initialOpen }) {
         // Merge anything missed while offline; unsent messages and the earlier
         // pages stay. Further back in the chat, only if you were on your way
         // to the newest.
+        const afresh = openAfresh.current === roomId;
+        openAfresh.current = null;
         updateWindow((w) => {
           const next = rejoinWindow(w, reply);
-          return toNewest.current && next.hasNewer ? openLatest(next, reply) : next;
+          return afresh || (toNewest.current && next.hasNewer) ? openLatest(next, reply) : next;
         });
         // What's on screen further back may have been edited or deleted.
         const around = client.canSearch ? refreshAround(winRef.current, reply, inViewId(listRef.current)) : null;
@@ -978,7 +1012,7 @@ export default function ChatApp({ me, initialOpen }) {
       })
     ];
     return () => offs.forEach((off) => off());
-  }, [open?.roomId, refreshRooms, markRead, status, changeMode, setPanel, setMessages, updateWindow]);
+  }, [open?.roomId, refreshRooms, markRead, status, changeMode, setPanel, setMessages, updateWindow, blocks]);
 
   // Another chat, or none: a reply, an edit, a jump, a search or the emoji
   // picker belong to the one before.
@@ -1555,12 +1589,6 @@ export default function ChatApp({ me, initialOpen }) {
     if (ask && !(await confirmIt(ask))) return;
     try {
       await clientRef.current.request(type, payload);
-      if (type === 'block') {
-        setMessages((list) => list.filter((m) => m.sender?.id !== payload.userId));
-        searchRef.current?.drop((m) => m.sender?.id === payload.userId);
-        if (modeRef.current?.message.sender?.id === payload.userId) changeMode(null);
-        afterBlock(payload.userId);
-      }
       if (type === 'report') setError(null);
       // Its menu has gone, and the keyboard's place on the page with it.
       if (type === 'delete' && finePointer()) inputRef.current?.focus();
@@ -1569,26 +1597,61 @@ export default function ChatApp({ me, initialOpen }) {
     }
   };
 
-  // You've blocked someone: their read goes at once. In a DM with them there
-  // are no receipts either way now, and no message box; elsewhere the server's count of who could
-  // read your message (it leaves out anyone blocked) is asked for again.
-  const afterBlock = (userId) => {
-    setReadStates((list) => dropReadState(list, userId));
-    const room = openRef.current;
-    if (!room) return;
-    if (isWith(room, userId)) {
-      setOpen((o) => afterBlocking(o, userId));
-      return;
+  // Blocks or unblocks someone, from a message's menu, chat info or the foot
+  // of the chat. Only if connected now, never later once it has said it
+  // couldn't. `blocksChanged` does the rest.
+  const setBlocked = async (member, blocked, { foot: fromFoot = false } = {}) => {
+    if (blocked && !(await confirmIt(blockQuestion(member.name, { inChat: true })))) return;
+    const client = clientRef.current;
+    try {
+      if (client?.status !== 'ready') throw Object.assign(new Error('Not connected.'), { code: 'disconnected' });
+      await client.request(blocked ? 'block' : 'unblock', { userId: member.id });
+      if (fromFoot) toFoot.current = Date.now();
+      setError(null);
+      blocks.set(member.id, blocked);
+      tellOtherTabs({ by: me.id, userId: member.id, blocked });
+    } catch (e) {
+      setError(blockError(e, { name: member.name, blocked }));
     }
-    clientRef.current
-      ?.request('join', { roomId: room.roomId })
-      .then((reply) => {
-        if (reply.roomId !== openRef.current?.roomId) return;
-        setReadStates(reply.readStates || []);
-        setOpen((o) => withDetails(o, reply));
-      })
-      .catch(() => {});
   };
+
+  // You've blocked or unblocked someone, here or anywhere else. Blocked, all
+  // that's theirs goes at once: messages, search results, their read. In a DM
+  // with them there are no receipts and no message box now either. Then the
+  // chat is joined again, for what only the server knows: the reactions, who
+  // could read your message, whether you can post, and an unblocked member's
+  // messages.
+  blocksChanged.current = ({ added, removed, first }) => {
+    setBlockedIds(blocks.ids);
+    const before = winRef.current;
+    const theirs = (m) => added.includes(m?.sender?.id);
+    updateWindow((w) => w);
+    searchRef.current?.drop(theirs);
+    if (added.length) {
+      setTyping(null);
+      setReadStates((list) => added.reduce(dropReadState, list));
+      setPhoto((shown) => (added.includes(shown?.senderId) ? null : shown));
+      if (theirs(modeRef.current?.message) || added.some((id) => isWith(openRef.current, id))) changeMode(null);
+      if (panelRef.current === 'messageInfo' && theirs(before.messages.find((m) => m.id === infoTargetRef.current?.messageId))) setPanel(null);
+      setOpen((o) => added.reduce(afterBlocking, o));
+    }
+    // Blocks from before the page opened: the chat came without them.
+    if (first && winRef.current === before) return;
+    refreshRooms({ now: true });
+    const client = clientRef.current;
+    const roomId = openRef.current?.roomId;
+    if (!client || !roomId) return;
+    if (removed.length) openAfresh.current = roomId;
+    // Offline, or out of sight a while: it's joined again on coming back.
+    if (client.status === 'ready' && client.joined.has(roomId) && !client.hidden.has(roomId)) client.rejoin(roomId);
+  };
+  useEffect(() => {
+    const foot = inputRef.current || unblockRef.current;
+    if (!toFoot.current || !foot) return;
+    // Soon after it was pressed, or the member has moved on.
+    if (Date.now() - toFoot.current < 3000 && finePointer()) foot.focus();
+    toFoot.current = 0;
+  });
 
   // Reactions: not on group events, deleted or unsent messages, and only
   // where the member can post. That's the same rule as replying (canReplyTo).
@@ -1717,7 +1780,7 @@ export default function ChatApp({ me, initialOpen }) {
       items.push({
         key: 'block',
         label: `Block ${m.sender.name}`,
-        run: () => act('block', { userId: m.sender.id }, { title: `Block ${m.sender.name}?`, action: 'Block', danger: true })
+        run: () => setBlocked(m.sender, true, { foot: true })
       });
     }
     if (mine || (me.isAdmin && open?.kind === 'EVENT')) {
@@ -1854,6 +1917,8 @@ export default function ChatApp({ me, initialOpen }) {
     return result ? { messageId: target.id, text: result.text } : null;
   }, [open, messages, win.hasNewer, readStates, me.id, receiptsOn]);
   const openOther = open?.kind === 'DIRECT' ? openRoomInfo?.other : null;
+  // Not when they've blocked you: that's never said.
+  const youBlocked = open?.kind === 'DIRECT' && !open.canPost && blockedIds.has(open.otherUserId);
   const openEventId = open?.eventId || openRoomInfo?.eventId || null;
   const openNight = openEventId ? nights[openEventId] || null : null;
   const openCover = open?.kind === 'EVENT' ? coverFor(openRoomInfo || { eventId: openEventId }) : null;
@@ -2111,7 +2176,17 @@ export default function ChatApp({ me, initialOpen }) {
             }}
           />
         ) : null}
-        {panel === 'info' && open && clientRef.current ? (
+        {panel === 'info' && openOther ? (
+          <DirectInfoPanel
+            key={open.roomId}
+            member={openOther}
+            thumb={<Avatar name={openOther.name} src={openOther.photoUrl} size={92} />}
+            blocked={blockedIds.has(openOther.id)}
+            onBlock={(blocked) => setBlocked(openOther, blocked)}
+            onClose={() => setPanel(null)}
+          />
+        ) : null}
+        {panel === 'info' && open && open.kind !== 'DIRECT' && clientRef.current ? (
           <ChatInfoPanel
             key={open.roomId}
             client={clientRef.current}
@@ -2225,7 +2300,7 @@ export default function ChatApp({ me, initialOpen }) {
                     <span>Search</span>
                   </button>
                 ) : null}
-                {open.kind !== 'DIRECT' ? (
+                {open.kind !== 'DIRECT' || openOther ? (
                   <button
                     type="button"
                     className={styles.headButton}
@@ -2548,6 +2623,18 @@ export default function ChatApp({ me, initialOpen }) {
                       community chat
                     </TextLink>
                     , or message someone directly.
+                  </>
+                ) : youBlocked ? (
+                  <>
+                    You’ve blocked {openOther?.name || 'this member'}.{' '}
+                    <TextLink
+                      ref={unblockRef}
+                      tone="inline"
+                      aria-label={`Unblock ${openOther?.name || 'this member'}`}
+                      onClick={() => setBlocked({ id: open.otherUserId, name: openOther?.name || 'this member' }, false, { foot: true })}
+                    >
+                      Unblock
+                    </TextLink>
                   </>
                 ) : open.kind === 'DIRECT' ? (
                   'You can’t message this member.'

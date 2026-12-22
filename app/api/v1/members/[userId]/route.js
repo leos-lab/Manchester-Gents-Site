@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
+import { NO_BLOCKS, blocksBetween } from '@/lib/memberBlocks';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { EVENT_CARD_SELECT, toEventCard } from '@/lib/eventFields';
 
@@ -25,7 +26,7 @@ export const GET = v1(async ({ params, user }) => {
     { attendees: { some: { userId: id, status: 'CONFIRMED' } } },
     { attendees: { some: { userId: user.id, status: 'CONFIRMED' } } }
   ];
-  const [member, block, shared] = await Promise.all([
+  const [member, blocks, shared] = await Promise.all([
     prisma.user.findFirst({
       where: { id, isPlaceholder: false },
       select: {
@@ -34,17 +35,7 @@ export const GET = v1(async ({ params, user }) => {
         _count: { select: { eventsSignedUp: { where: { status: 'CONFIRMED', event: { startTime: { lt: now } } } } } }
       }
     }),
-    isMe
-      ? null
-      : prisma.userBlock.findFirst({
-          where: {
-            OR: [
-              { blockerId: user.id, blockedId: id },
-              { blockerId: id, blockedId: user.id }
-            ]
-          },
-          select: { blockerId: true }
-        }),
+    isMe ? NO_BLOCKS : blocksBetween(prisma, user.id, id),
     isMe
       ? []
       : prisma.event.findMany({
@@ -65,8 +56,8 @@ export const GET = v1(async ({ params, user }) => {
     member: toPublicMember(profile, {
       eventsAttended: _count.eventsSignedUp,
       isMe,
-      blockedByMe: block?.blockerId === user.id,
-      canMessage: !isMe && !block,
+      blockedByMe: blocks.byMe,
+      canMessage: !isMe && !blocks.any,
       nightsTogether: [...upcoming.slice(0, UPCOMING_SHOWN), ...past.slice(0, PAST_SHOWN)].map(card),
       nightsTogetherCount: past.length,
       bothGoingCount: upcoming.length

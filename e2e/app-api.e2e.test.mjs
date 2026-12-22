@@ -264,6 +264,20 @@ test('DMs: open, send both ways, block stops posting, unblock', { skip }, async 
   assert.equal(block.type, 'ok');
   const blocked = await ctx.chatA.request({ type: 'send', roomId: dmRoom, clientId: clientId(), body: 'E2E should be refused' });
   assert.equal(blocked.type, 'error', 'A must not post to B after B blocks A');
+
+  // The website's list of your blocks has it, for B only.
+  const listed = async (as) => (await as('GET', '/api/v1/me/blocks')).json.blocked;
+  assert.ok((await listed(ctx.B)).includes(ctx.a.user.id), 'B’s blocks have A');
+  assert.ok(!(await listed(ctx.A)).includes(ctx.b.user.id), 'A isn’t told');
+  assert.equal((await api(s.baseUrl)('GET', '/api/v1/me/blocks')).status, 401);
+  // Both blocked: each still sees their own block, so can undo it.
+  const profile = async (as, id) => (await as('GET', `/api/v1/members/${id}`)).json.member;
+  assert.deepEqual([(await profile(ctx.A, ctx.b.user.id)).blockedByMe, (await profile(ctx.A, ctx.b.user.id)).canMessage], [false, false]);
+  assert.equal((await ctx.chatA.request({ type: 'block', userId: ctx.b.user.id })).type, 'ok');
+  assert.equal((await profile(ctx.A, ctx.b.user.id)).blockedByMe, true);
+  assert.equal((await profile(ctx.B, ctx.a.user.id)).blockedByMe, true);
+  assert.equal((await ctx.chatA.request({ type: 'unblock', userId: ctx.b.user.id })).type, 'ok');
+
   const unblock = await ctx.chatB.request({ type: 'unblock', userId: ctx.a.user.id });
   assert.equal(unblock.type, 'ok');
   const ok = await ctx.chatA.request({ type: 'send', roomId: dmRoom, clientId: clientId(), body: 'E2E after unblock' });
