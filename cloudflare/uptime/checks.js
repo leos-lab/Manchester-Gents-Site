@@ -35,11 +35,12 @@ export const CHECKS = [
     name: 'Photos (Pinstripe API)',
     url: 'https://api.pinstripehq.com/api/sites',
     runbook: {
-      where: 'N100 /opt/Pinstripe-API, container pinstripe-photo-api-app-1 (:7274, NPM proxy host #27)',
+      where: 'pinstripe-vps /opt/Pinstripe-API: Caddy -> front (nginx) -> app, photos on R2 (N100 copy installed, stopped)',
       commands: [
-        "ssh leo@192.168.68.27 'docker ps --filter name=pinstripe-photo-api'",
-        "ssh leo@192.168.68.27 'docker logs --tail 100 pinstripe-photo-api-app-1'",
-        "ssh leo@192.168.68.27 'curl -s -o /dev/null -w %{http_code} http://localhost:7274/api/sites'"
+        "ssh leo@188.245.29.205 'docker ps --filter name=pinstripe-photo-api --filter name=caddy'",
+        "ssh leo@188.245.29.205 'docker logs --tail 100 pinstripe-photo-api-app-1'",
+        "ssh leo@188.245.29.205 'docker exec caddy wget -qO- http://pinstripe-api/api/sites | head -c 200'",
+        '# fail back to the N100: KB projects/pinstripe-api.md'
       ]
     }
   },
@@ -47,12 +48,12 @@ export const CHECKS = [
     name: 'Chat (dev)',
     url: 'https://chat-dev.manchestergents.com/health',
     runbook: {
-      where: 'N100 compose project mg-chat: mg-chat-chat-dev-1 behind Cloudflare Tunnel mg-chat-tunnel-dev-1',
+      where: 'pinstripe-vps /opt/mg-chat: mg-chat-chat-dev-1 behind Cloudflare Tunnel mg-chat-tunnel-dev-1 (N100 copy installed, stopped)',
       commands: [
-        "ssh leo@192.168.68.27 'docker ps --filter name=mg-chat'",
-        "ssh leo@192.168.68.27 'docker logs --tail 100 mg-chat-chat-dev-1'",
-        "ssh leo@192.168.68.27 'docker logs --tail 50 mg-chat-tunnel-dev-1'",
-        '# restart: cd /opt/Manchester-Gents-Site/chat-server && docker compose -p mg-chat restart chat-dev'
+        "ssh leo@188.245.29.205 'docker ps --filter name=mg-chat'",
+        "ssh leo@188.245.29.205 'docker logs --tail 100 mg-chat-chat-dev-1'",
+        "ssh leo@188.245.29.205 'docker logs --tail 50 mg-chat-tunnel-dev-1'",
+        '# restart: cd /opt/mg-chat && docker compose -p mg-chat restart chat-dev'
       ]
     }
   },
@@ -60,12 +61,12 @@ export const CHECKS = [
     name: 'Chat (UAT)',
     url: 'https://chat-uat.manchestergents.com/health',
     runbook: {
-      where: 'N100 compose project mg-chat: mg-chat-chat-uat-1 behind Cloudflare Tunnel mg-chat-tunnel-uat-1',
+      where: 'pinstripe-vps /opt/mg-chat: mg-chat-chat-uat-1 behind Cloudflare Tunnel mg-chat-tunnel-uat-1 (N100 copy installed, stopped)',
       commands: [
-        "ssh leo@192.168.68.27 'docker ps --filter name=mg-chat'",
-        "ssh leo@192.168.68.27 'docker logs --tail 100 mg-chat-chat-uat-1'",
-        "ssh leo@192.168.68.27 'docker logs --tail 50 mg-chat-tunnel-uat-1'",
-        '# restart: cd /opt/Manchester-Gents-Site/chat-server && docker compose -p mg-chat restart chat-uat'
+        "ssh leo@188.245.29.205 'docker ps --filter name=mg-chat'",
+        "ssh leo@188.245.29.205 'docker logs --tail 100 mg-chat-chat-uat-1'",
+        "ssh leo@188.245.29.205 'docker logs --tail 50 mg-chat-tunnel-uat-1'",
+        '# restart: cd /opt/mg-chat && docker compose -p mg-chat restart chat-uat'
       ]
     }
   },
