@@ -16,7 +16,7 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 
 ## Close before launch
 
-- ✅ **Sign-up checks:** new members confirm their email address, no admin approval (Leo's choice; architect review round 1, `documentation/reviews/round1-architect.md`). On dev and UAT since 2026-12-22. Still to run: `e2e/email-verification.e2e.test.mjs` on both (it pushes a "New member" alert to the admins' phones, so in the daytime).
+- ✅ **Sign-up checks:** new members confirm their email address, no admin approval (Leo's choice; architect review round 1, `documentation/reviews/round1-architect.md`). On dev and UAT since 2026-12-22. `e2e/email-verification.e2e.test.mjs` passes on both.
 - ✅ **Security headers on the Worker:** CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy` and frame protection. On dev and UAT since 2026-12-22, nothing blocked on any page tested. Prod's own image hosts aren't checked: 134 profile photos on prod are still on `res.cloudinary.com`, so run `scripts/migrate-photos-to-pinstripe.mjs` with the release or the CSP blocks them.
 - ✅ **Mute a chat**, per chat, synced across devices. No pushes while muted; mentions still come through (as WhatsApp and iMessage do). On dev and UAT since 2026-12-22.
 - ✅ **@mentions in group chats:** a picker as you type `@`, highlighted in the bubble, and a push even when the chat is muted. On dev and UAT since 2026-12-22.
@@ -35,7 +35,7 @@ Checked in the code 2026-12-22:
 - ✅ Permission texts for the camera, photo library and saving photos.
 - ✅ Sign in with Apple isn't needed: the app has no third-party sign-in (Apple 4.8).
 - [ ] **Leo:** a **review account for Apple and Google.** Sign-in is required, so reviewers need a ready member with a confirmed email address, with notes saying what the club is and that a night's chat opens after you RSVP. Create a member for this on prod, not a test member.
-- [ ] **Apple 1.2:** say in the review notes that reports are acted on within 24 hours, and give a contact address. Check that an admin is alerted when a report comes in.
+- [ ] **Apple 1.2:** say in the review notes that reports are acted on within 24 hours, and give a contact address. Check that an admin is alerted when a report comes in: this needs a real (non-test) member to report something, as test members never alert anyone.
 - [ ] **Leo:** App Store Connect, the **App Privacy** labels (from the privacy manifest: contact info, photos, user content, identifiers; no tracking).
 - [ ] **Leo:** Play Console, the **Data safety** form, the content rating questionnaire and target audience (18+).
 - [ ] **Leo:** store listings: name "Manchester Gents", screenshots (6.9" iPhone, and Android phone), description, support URL and privacy policy URL.
@@ -72,6 +72,8 @@ App, elsewhere:
 - Gallery photos stay in the phone's cache after signing out.
 
 Website:
+- Blocking and unblocking are only in the app: someone who only uses the website can't block anyone. **Leo** to say whether that's fine for launch.
+- The chat list flashes "Offline. Reconnecting…" on every short drop; a block made in another tab takes a while to show in an open chat.
 - Admin: "Make a reset link" acts without asking first.
 - Links inside sentences are marked by colour alone, and night pages skip a heading level (accessibility).
 - `/api/events` shows the test nights to anyone (nothing private).
