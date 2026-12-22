@@ -68,8 +68,17 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   - `POST /api/email/verify` `{ token }` (no sign-in; the website's
     `/verify-email` page calls it) → `{ emailVerified: true, status }`, or
     `400 { error, code: 'invalid' | 'expired' }`. Links last 48 hours and work once.
+    The app calls it too, without its token: the emailed link opens the app when
+    it's on the phone (`lib/appLinks.js`, `mobile/app/verify-email.js`). It
+    confirms the address and never signs anyone in.
 
 ## Me
+- **The "what's new" story**, once per member on the website or in the app:
+  `me.whatsNewSeenAt` is null until then (missing on an older server: no story).
+  `me.newMember` is true for someone who joined on this site, who gets a welcome
+  instead. `GET /api/v1/me/whats-new` → `{ firstName, initial, night, met, photos }`
+  is what its pictures show, and never says anything about supporting the club.
+  `PATCH /api/v1/me { whatsNewSeen: true }` ends it.
 - `GET /api/v1/me` → `{ me, refreshedToken? }`: own profile, incl. `eventsAttended` (`refreshedToken`: see Auth).
 - `GET /api/v1/me` also returns `emailNews` (emails about nights and club news);
   `PATCH /api/v1/me { emailNews }` turns them on or off. Emails carry a signed

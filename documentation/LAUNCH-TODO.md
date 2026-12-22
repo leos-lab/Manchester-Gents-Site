@@ -76,12 +76,15 @@ Checked in the code 2026-12-22:
 - ✅ Live failover drill for the database and every site (2026-12-22, 12:18 UTC, passed). Not covered: chat running from the N100 copy, and losing the VPS altogether.
 - ✅ Uptime monitor deployed with the Cloudflare notes (2026-12-22).
 - ✅ The uptime monitor checks the live chat too (2026-12-22).
-- [ ] Production app builds with update signing.
+- [ ] Production app builds with update signing. They must be **new builds**: the confirm link opening the app is a change to the native app, so no over-the-air update can add it, and existing test builds won't get updates made from this code.
+- [ ] **Leo: Android's signing fingerprints**, so the confirm link opens the Android app. In Play Console, open Test and release, then App integrity, then App signing, and copy the "SHA-256 certificate fingerprint" for the UAT app and the live app into `lib/appLinks.js`. They aren't secret. Until then Android opens the website, as now. iPhone needs nothing.
+- [ ] **Deploy the website before installing the new builds.** Phones read the site's link file when the app is installed or updated. Afterwards tap a real confirm link in Mail on an iPhone and in Gmail on Android. A link opened inside another app's own browser may still show the website, which works too.
 
 ## Launch day, 1 January
 
 - [ ] **Existing members confirm their email address** (Leo, 2026-12-22). All 135 have one, but the email check marked them as confirmed without asking. Once the new code and its migrations are live, and before "coming soon" goes off: `node scripts/ask-to-confirm-email.mjs` on live says how many, `--yes` does it, `--undo --yes` lets everyone in if email breaks. Never on dev or UAT: every email there goes to one test inbox. Send one real confirmation email from live first.
-- [ ] **The "what's new" story** on the website, once per member, after the email check. Mock-up: `documentation/mockups/whats-new-story.html`, waiting for Leo.
+- [ ] **The "what's new" story** is built on `dev`, website and app (2026-12-22): once per member, on whichever they open first. People who join on the new site get a welcome version instead. Run the migration `20261223110000_whats_new_seen` **before** deploying this code: every signed-in page reads the new column.
+- [ ] **Square the reference photos** once the new site is live: `node scripts/square-reference-photos.mjs` says what it would do, `--yes` does it, once for each copy of the site. Without it a reused photo is cropped round the middle of the original instead; there are no black corners either way.
 - [ ] **Support the club opens on launch day** (Leo, 2026-12-22): live Stripe keys on the prod Worker, the `supporters` migration on live, then **Leo** pays, checks the badge, cancels and refunds himself. If it isn't ready, the story ends on the app.
 
 ## Known small things, for after launch unless Leo says otherwise

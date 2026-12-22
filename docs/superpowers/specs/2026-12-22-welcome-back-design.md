@@ -13,7 +13,7 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
 1. Each existing member confirms their address once, at their first sign-in after launch, and can correct it there.
 2. Each existing member sees the story once, straight after that, on the website or in the app, whichever they open first (Leo, 2026-12-22, later the same day).
 
-**Not goals:** mentioning support in the app (Apple 3.1.1), a story for people who join after launch, a CMS for the slides.
+**Not goals:** mentioning support in the app (Apple 3.1.1), a CMS for the slides.
 
 **Would be a failure:** a member locked out because an email never came and nothing on the screen helps; beta testers on UAT or dev locked out (their emails go to one test inbox); a slide that promises something that isn't there.
 
@@ -42,7 +42,8 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
 
 ## The story
 
-- Full screen, over the page they were going to, after the email check. Once per member, on any device: `User.whatsNewSeenAt`, shared by the website and the app. Set when they finish or skip. People who sign up get it set at sign-up, so they never see it.
+- Full screen, over the page they were going to, after the email check. Once per member, on any device: `User.whatsNewSeenAt`, shared by the website and the app. Set when they finish or skip.
+- **People who join on the new site get a welcome version** (Leo, 2026-12-22, while it was being built): "Welcome, Alfie.", and nothing about what has changed or moved. They aren't asked again for the photo they answered about while signing up, nor to support the club the day they join *(call)*. They're told apart by `User.ageConfirmedAt`, which only the new site's sign-up sets.
 - Slides move on by themselves (about 6 seconds, longer for more words). Progress bars at the top, tap right or left to go on or back, hold to pause, arrow keys, Skip and Escape. The last slide waits.
 - With "reduce motion" on, nothing moves by itself.
 - A real dialog: focus stays inside and returns, slides are announced, and it can be paused with a button, not only by holding.
@@ -62,7 +63,7 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
   6. "You're one of the first on the app", in place of "And there's an app". From February 2027 it says "The app goes where you go" instead, as they no longer are *(call)*
   7. The same photo slide as the website's: the second half of the app's current "What's new" screen, which this replaces. It still sets `avatarPromptDoneAt`
   - No support slide and no mention of it.
-  - Someone who has seen the story on the website gets only the photo step in the app, as new members do now *(call)*.
+  - Someone who has seen the story on the website gets only the photo step in the app *(call)*.
   - Someone who saw it in the app first doesn't get it again on the website, so they never see the support slide. The invitation at the foot of the home page is theirs *(call)*.
 - **Leo sees a clickable mock-up before any of this is built.**
 
