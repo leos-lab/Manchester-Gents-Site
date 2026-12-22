@@ -33,7 +33,7 @@ export async function POST(request) {
     // Also per account, from any network, so nobody can flood a member's inbox.
     // The reply is the same either way.
     if (user && !user.isPlaceholder && !(await isRateLimited(request, 'RL_RESET', user.id, { perIp: false }))) {
-      const { token, expiresAt } = await createPasswordResetToken(user.id);
+      const { token, expiresAt } = await createPasswordResetToken(user.id, { sentTo: user.email });
       const baseUrl = getBaseUrl();
       const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
       const name = user.preferredName || user.firstName || user.instagramHandle || user.email;

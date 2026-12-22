@@ -1,4 +1,5 @@
 import prisma from '@/lib/prisma';
+import { confirmFromOtherLink } from '@/lib/emailVerification';
 import { passwordResetSchema } from '@/lib/validators';
 import { findValidPasswordResetToken } from '@/lib/passwordReset';
 import { hashPassword } from '@/lib/password';
@@ -59,6 +60,13 @@ export async function POST(request) {
     ]);
     // Sign this member out everywhere else (only them, not every member).
     await bumpUserSessionVersion(record.userId);
+    // The link reached them at this address, so it's theirs. If this fails
+    // they're only asked to confirm it.
+    if (record.sentTo) {
+      await confirmFromOtherLink(record.userId, record.sentTo).catch((error) =>
+        console.error('Confirming the address after a password reset failed:', error?.message || error)
+      );
+    }
 
     // The reset form signs the member straight in and asks them to check their
     // details (their email may be why they couldn't reset it themselves).

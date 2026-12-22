@@ -78,6 +78,12 @@ Checked in the code 2026-12-22:
 - ✅ The uptime monitor checks the live chat too (2026-12-22).
 - [ ] Production app builds with update signing.
 
+## Launch day, 1 January
+
+- [ ] **Existing members confirm their email address** (Leo, 2026-12-22). All 135 have one, but the email check marked them as confirmed without asking. Once the new code and its migrations are live, and before "coming soon" goes off: `node scripts/ask-to-confirm-email.mjs` on live says how many, `--yes` does it, `--undo --yes` lets everyone in if email breaks. Never on dev or UAT: every email there goes to one test inbox. Send one real confirmation email from live first.
+- [ ] **The "what's new" story** on the website, once per member, after the email check. Mock-up: `documentation/mockups/whats-new-story.html`, waiting for Leo.
+- [ ] **Support the club opens on launch day** (Leo, 2026-12-22): live Stripe keys on the prod Worker, the `supporters` migration on live, then **Leo** pays, checks the badge, cancels and refunds himself. If it isn't ready, the story ends on the app.
+
 ## Known small things, for after launch unless Leo says otherwise
 
 Found testing UAT on 2026-12-22. None loses messages or lets anyone in who shouldn't be.

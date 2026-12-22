@@ -45,7 +45,7 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   - `GET /api/v1/events/:id` still answers, with `attendees: []` and `canChat: false`.
   - `POST /api/email/resend` → `{ sent: true, email, emailVerified: false }`, or
     `{ emailVerified: true }` if there's nothing to confirm. One a minute:
-    `429 { error, retryAfter }`. `429` too after ten confirmation emails in an
+    `429 { error, code: 'just_sent', retryAfter }`. `429` too after ten confirmation emails in an
     hour, counted with those from changing address. `502` if the email
     couldn't be sent.
   - `POST /api/email/change` `{ email, password }` → `{ email, emailVerified: false, sent }`.
@@ -53,8 +53,13 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
     email couldn't be sent (offer "Send it again"). `403` wrong password,
     `409` in use, `429` after ten confirmation emails in an hour. The member's
     open chat connections close.
-  - `GET /api/v1/me` has `emailLinkSent` until they confirm: false if no link
-    has gone to their address. Missing (an older server): treat as sent.
+  - `GET /api/v1/me` and the login reply's `user` have two more until they
+    confirm. `emailLinkSent`: false if no link has gone to their address, so
+    "Check your email" sends one as it opens. Missing (an older server): treat
+    as sent. `existingMember`: they've been in before, so it says they're still
+    a member.
+  - Members from before the check confirm too, from launch day
+    (`scripts/ask-to-confirm-email.mjs`, live only).
   - Chat server: the WebSocket `auth` answers
     `{ type: 'error', code: 'email_unverified' }`, and no chat push goes to
     their phones or browsers. A connection closed after a change of address is

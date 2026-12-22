@@ -208,6 +208,9 @@ model PasswordResetToken {
   tokenHash String    @unique
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String
+  // The address the link was emailed to: using it confirms that address. Null
+  // for a link an admin made to send by hand.
+  sentTo    String?
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())

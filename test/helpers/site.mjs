@@ -104,7 +104,7 @@ function matchesOne(value, wanted) {
 function table(defaults = () => ({})) {
   const rows = [];
   let n = 0;
-  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : matchesOne(row[k], v)));
+  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : matchesOne(row[k], v)));
   const find = (where) => rows.find((row) => matches(row, where)) || null;
   return {
     rows,

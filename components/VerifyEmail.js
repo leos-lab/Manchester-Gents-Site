@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ChangeEmailForm from '@/components/ChangeEmailForm';
 import { DeleteAccount } from '@/components/profile/AccountSettings';
 import Button, { buttonClass } from '@/components/ui/Button';
@@ -25,8 +25,10 @@ async function post(url, body) {
 //   appHref  opens the app (lib/emailCheck.js appLink)
 //   appOnly  the website is "coming soon": its other pages are closed, so
 //            everything points to the app
-//   member   { email, verified, linkSent } of whoever is signed in here, or
-//            null (linkSent false: the email with the link couldn't be sent)
+//   member   { email, verified, linkSent, existing } of whoever is signed in
+//            here, or null. linkSent false: no link has gone to this address
+//            yet, so the page sends one as it opens. existing: they were a
+//            member before we asked people to confirm
 export default function VerifyEmail({ token = '', next = '/', appHref, appOnly = false, member = null }) {
   const [view, setView] = useState(token ? 'checking' : appOnly && member?.verified ? 'confirmed' : 'waiting'); // 'checking' | 'confirmed' | 'problem' | 'waiting'
   const [problem, setProblem] = useState(null); // { message, retry }
@@ -136,8 +138,20 @@ export default function VerifyEmail({ token = '', next = '/', appHref, appOnly =
 
 function Waiting({ member, onConfirmed }) {
   const [email, setEmail] = useState(member?.email || '');
-  const [linkSent, setLinkSent] = useState(member?.linkSent !== false);
+  const [link, setLink] = useState(member?.linkSent === false ? 'sending' : 'sent'); // 'sending' | 'sent' | 'failed'
   const verified = Boolean(member?.verified);
+  const asked = useRef(false);
+
+  // None has gone yet (a member from before the check, or the one at sign-up
+  // failed): send it now, once.
+  useEffect(() => {
+    if (verified || link !== 'sending' || asked.current) return;
+    asked.current = true;
+    post('/api/email/resend')
+      .then((data) => (data.emailVerified ? onConfirmed() : setLink('sent')))
+      // Another tab has just sent one.
+      .catch((error) => setLink(error.code === 'just_sent' ? 'sent' : 'failed'));
+  }, [verified, link, onConfirmed]);
 
   // Confirmed already, or while this page was in the background.
   useEffect(() => {
@@ -174,12 +188,21 @@ function Waiting({ member, onConfirmed }) {
   return (
     <div className={styles.form}>
       <h2 className={styles.title}>Check your email</h2>
-      {linkSent ? (
+      {member?.existing ? (
+        <p className={styles.intro}>You’re still a member, and everything’s waiting for you. We ask every member to confirm their email address.</p>
+      ) : null}
+      {link === 'sending' ? (
+        <p role="status" className={styles.intro}>
+          Sending a link to {email ? <strong>{email}</strong> : 'your email address'}…
+        </p>
+      ) : link === 'sent' ? (
         <>
-          <p className={styles.intro}>
+          <p role="status" className={styles.intro}>
             We’ve sent a link to {email ? <strong>{email}</strong> : 'your email address'}. Open it to confirm the address is yours, and you’re in.
           </p>
-          <p className={styles.hint}>Nothing there after a few minutes? Look in junk, or send it again.</p>
+          <p className={styles.hint}>
+            Nothing there after a few minutes? Look in junk, or send it again.{member?.existing ? ' If you don’t use that address any more, change it below.' : ''}
+          </p>
         </>
       ) : (
         <p role="alert" className={styles.intro}>
@@ -191,7 +214,7 @@ function Waiting({ member, onConfirmed }) {
         onConfirmed={onConfirmed}
         onSent={(address, sent) => {
           setEmail(address);
-          setLinkSent(sent);
+          setLink(sent ? 'sent' : 'failed');
         }}
       />
     </div>

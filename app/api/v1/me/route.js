@@ -11,7 +11,7 @@ import { refreshedAppToken } from '@/lib/appToken';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
-import { isLinkSent } from '@/lib/emailVerification';
+import { isExistingMember, isLinkSent } from '@/lib/emailVerification';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
 import { paymentsEnded } from '@/lib/support/service';
 
@@ -31,6 +31,7 @@ async function loadMe(userId) {
         ...PUBLIC_MEMBER_SELECT,
         email: true,
         emailVerifiedAt: true,
+        welcomeEmailSentAt: true,
         phoneNumber: true,
         preferredContactMethod: true,
         profilePhotoUrl: true,
@@ -53,8 +54,9 @@ async function loadMe(userId) {
     email: user.email,
     // False until they confirm it (POST /api/email/resend, /api/email/change).
     emailVerified: Boolean(user.emailVerifiedAt),
-    // Only until then: false if the link couldn't be sent.
-    ...(user.emailVerifiedAt ? {} : { emailLinkSent: await isLinkSent({ id: userId, email: user.email }) }),
+    // Only until then: false if no link has gone to this address, and whether
+    // they were a member before (so "Check your email" can say so).
+    ...(user.emailVerifiedAt ? {} : { emailLinkSent: await isLinkSent({ id: userId, email: user.email }), existingMember: isExistingMember(user) }),
     firstName: user.firstName,
     lastName: user.lastName,
     preferredName: user.preferredName,
