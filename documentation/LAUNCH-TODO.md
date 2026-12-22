@@ -32,7 +32,7 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 - ✅ **Mute a chat**, per chat, synced across devices. No pushes while muted; mentions still come through (as WhatsApp and iMessage do). On dev and UAT since 2026-12-22.
 - ✅ **@mentions in group chats:** a picker as you type `@`, highlighted in the bubble, and a push even when the chat is muted. On dev and UAT since 2026-12-22.
 - ✅ **Search inside a chat:** find a message and jump to it (app and website). On dev and UAT since 2026-12-22.
-- [ ] **Leo:** the blanks in the privacy policy, in [square brackets] on <https://dev.manchestergents.com/privacy> (`lib/consentContent.js`): PinstripeHQ Ltd's company number and registered office (and its exact registered name), MXroute's country, and the Vercel line. The hosting lines were updated on 2026-12-22 (the database is in Germany now).
+- ✅ **Privacy policy blanks** filled in on 2026-12-22 (company details, MXroute in Finland, Vercel until December 2026).
 - [ ] **Leo:** check PinstripeHQ Ltd pays the ICO's data protection fee (£52 a year for a small company, <https://ico.org.uk/fee-guide>), as it decides how members' information is used.
 - ✅ **ImgBB's old copies:** the club's 270 files (all three stages, profile photos included) were deleted on 2026-12-22, with Leo's yes. Nothing in the club's databases points at ImgBB, production's cover included. Another 1,051 records there belong to London York and London Dapper Society (same photo service); all of those are on R2 too.
 - ✅ **Photo service:** no more ImgBB delete links in public lists, admin pages closed, and only the websites' servers can make a gallery (2026-12-22). Still open: anyone who knows a gallery's address can list its photos and get an upload token without signing in.
@@ -57,7 +57,7 @@ Checked in the code 2026-12-22:
 - [ ] **Production app builds:** `mobile/package-lock.json` isn't in git, so Expo would pick newer package versions than the ones tested. Build from a clean worktree with the tested lockfile copied in, and an `.easignore` that is `.gitignore` without its `package-lock.json` line plus `mobile/.gitignore`'s lines.
 - [ ] **Leo:** a new Play upload key file (steps in `STORE-RECORDS.md`, section 5).
 - [ ] **Leo:** check in Play Console whether the **14-day test with 12 people** applies. If it does, Android can't be public before about 12 January.
-- [ ] **Google child safety standards:** Social apps need a public page. Suggested wording is in `STORE-RECORDS.md`, section 3.3.
+- ✅ **Google child safety standards:** on the community guidelines page (`/guidelines#protecting-children`) since 2026-12-22, in Leo's approved wording.
 - Everything to paste into both stores is in [STORE-RECORDS.md](STORE-RECORDS.md).
 - [ ] **Production must be up before submitting:** reviewers use the live website and chat through the app. "Coming soon" stays on meanwhile, and the new code lets the app and the legal pages through (today's live site doesn't).
 - [ ] Submit by **29 December**: review over the holidays can take several days.

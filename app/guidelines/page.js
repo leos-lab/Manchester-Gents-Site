@@ -39,6 +39,12 @@ const SECTIONS = [
     id: 'chats',
     title: 'In the chats',
     text: 'The same rules apply in every chat, profile and photo. No sexual or explicit content, no harassment, no hate. If something crosses a line, choose Report on the message, profile or photo. The team gets an alert straight away and reviews every report within 24 hours. We remove anything that breaks these rules, and anyone who breaks them can lose chat access or their membership. You can also block a member at any time.'
+  },
+  // Google Play asks social apps for this on a public page (documentation/STORE-RECORDS.md 3.3).
+  {
+    id: 'protecting-children',
+    title: 'Protecting children',
+    text: 'Manchester Gents is for adults aged 18 and over. We don’t allow child sexual abuse or exploitation of any kind, in the app, on the website or at our nights. If we find it, we remove it, close the account and report it to the police and the authorities. To report a concern, use Report in the app or email hello@manchestergents.com.'
   }
 ];
 
