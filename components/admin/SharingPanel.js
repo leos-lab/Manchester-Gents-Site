@@ -15,17 +15,19 @@ import a from './admin.module.css';
 import styles from './SharingPanel.module.css';
 import { friendlyError } from '@/lib/friendlyError';
 import { samePhoto } from '@/lib/photoUrls';
+import { STANDARD_COLOUR, shareCardColours, shareCardText } from '@/lib/shareCard';
 
-// A night's Sharing tab: the cards people see when they share the night or
-// its photos, the photos card's three lines, and the night's promo photos
+// A night's Sharing tab: the card people see when they share the night or its
+// photos, the card's three lines, and the night's promo photos
 // (its own admin-only gallery, never in the members' gallery) with "use as
 // the cover".
-export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, assetsSlug, assetsPass, uploaderName }) {
+export default function SharingPanel({ event, apiBase, siteSlug, assetsSlug, assetsPass, uploaderName }) {
   const router = useRouter();
   const [form, setForm] = useState({
     photosOgTitle: event.photosOgTitle || '',
     photosOgSubtitle: event.photosOgSubtitle || '',
-    photosOgDetail: event.photosOgDetail || ''
+    photosOgDetail: event.photosOgDetail || '',
+    backgroundColor: shareCardColours(event.backgroundColor)?.background || null // null: the club's navy
   });
   const [cacheKey, setCacheKey] = useState(() => Date.now());
   const [cardStatus, setCardStatus] = useState(null);
@@ -50,6 +52,8 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assetsSlug]);
 
+  // What the card says where a line is left empty.
+  const standard = shareCardText({ title: event.title, subtitle: event.subtitle, location: event.location, startTime: event.startTime });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   async function saveCard() {
@@ -121,37 +125,55 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
 
   return (
     <div className={styles.wrap}>
+      <SectionHeading sub="This link preview appears in WhatsApp, iMessage and Instagram messages when someone shares the night or its photos. Leave a line empty to use the standard wording.">
+        When someone shares the night
+      </SectionHeading>
+      {event.isTest ? (
+        <p className={a.status}>This is a test night, so its link shows the club’s card. The words are used once it’s a real night.</p>
+      ) : event.published ? null : (
+        <p className={a.status}>This night is a draft. Only admins see this preview until you publish it.</p>
+      )}
       <div className={styles.share}>
-        <section>
-          <SectionHeading sub="This link preview appears in WhatsApp, iMessage and Instagram messages when someone shares the night’s page. It’s the club’s own card, with the logo, and it’s the same for every night.">
-            When someone shares the night
-          </SectionHeading>
-          <div className={styles.bubble}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className={styles.og} src={`/opengraph-image?v=${cacheKey}`} alt="The club’s link preview" />
-            <p>
-              <b>{event.title} | Manchester Gents</b>
-              <br />
-              <span className={a.dimText}>manchestergents.com/events/{event.slug}</span>
-            </p>
-          </div>
-        </section>
-        <section>
-          <SectionHeading sub="Shown when someone shares the night’s photos. Its background is the night’s cover. Leave a line empty to use the standard wording.">
-            When someone shares the photos
-          </SectionHeading>
+        <div className={styles.bubble}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className={styles.og} src={`/events/${event.slug}/opengraph-image?v=${cacheKey}`} alt="The photos link preview" />
-          <div className={styles.fields}>
-            <Field label="Title" maxLength={90} value={form.photosOgTitle} onChange={set('photosOgTitle')} placeholder={event.title} />
-            <Field label="Line under it" maxLength={160} value={form.photosOgSubtitle} onChange={set('photosOgSubtitle')} placeholder={event.subtitle || 'A quarterly suited social in Manchester'} />
-            <Field label="Detail" maxLength={120} value={form.photosOgDetail} onChange={set('photosOgDetail')} placeholder={defaultDetail} />
+          <img className={styles.og} src={`/events/${event.slug}/opengraph-image?v=${cacheKey}`} alt="The night’s link preview" suppressHydrationWarning />
+          <p>
+            <b>{event.title} | Manchester Gents</b>
+            <br />
+            <span className={a.dimText}>manchestergents.com/events/{event.slug}</span>
+          </p>
+        </div>
+        <div>
+          <Field label="Title" maxLength={90} value={form.photosOgTitle} onChange={set('photosOgTitle')} placeholder={standard.title} />
+          <Field label="Line under it" maxLength={160} value={form.photosOgSubtitle} onChange={set('photosOgSubtitle')} placeholder={standard.subtitle} />
+          <Field label="Date and place" maxLength={120} value={form.photosOgDetail} onChange={set('photosOgDetail')} placeholder={standard.detail} />
+          <div className={styles.background}>
+            <b id="card-background">Background</b>
+            {coverUrl ? (
+              <p className={a.hint}>
+                The night’s cover photo. Change or remove it on the <TextLink tone="inline" href={`/events/${event.slug}/admin?tab=details`}>Details tab</TextLink>.
+              </p>
+            ) : (
+              <>
+                <p className={a.hint}>
+                  This night has no cover photo, so the background is a plain colour. To use a photo, choose a promo photo below or pick a cover on the{' '}
+                  <TextLink tone="inline" href={`/events/${event.slug}/admin?tab=details`}>Details tab</TextLink>.
+                </p>
+                <div className={styles.colour} role="group" aria-labelledby="card-background">
+                  <label>
+                    <input type="color" value={form.backgroundColor || STANDARD_COLOUR} onChange={set('backgroundColor')} />
+                    <span>{form.backgroundColor ? form.backgroundColor.toUpperCase() : 'The club’s navy'}</span>
+                  </label>
+                  {form.backgroundColor ? <TextLink onClick={() => setForm((f) => ({ ...f, backgroundColor: null }))}>Use the club’s navy</TextLink> : null}
+                </div>
+              </>
+            )}
           </div>
           <Button size="sm" onClick={saveCard} disabled={saving}>
-            {saving ? 'Saving…' : 'Save the photos link preview'}
+            {saving ? 'Saving…' : 'Save the link preview'}
           </Button>
           {cardStatus ? <p className={cardStatus.error ? a.error : a.status}>{cardStatus.error || cardStatus.ok}</p> : null}
-        </section>
+        </div>
       </div>
 
       <section className={styles.promo}>

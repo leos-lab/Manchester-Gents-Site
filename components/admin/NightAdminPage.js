@@ -13,7 +13,6 @@ import { photoNights } from '@/lib/adminPhotos';
 import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { ensureGallery } from '@/lib/pinstripeMedia';
 import { galleryPass } from '@/lib/galleryPass';
-import { londonDateLabel } from '@/lib/adminTime';
 
 const apiBase = () => (process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '');
 
@@ -34,7 +33,6 @@ export default async function NightAdminPage({ slug, tab = 'guests', show, sessi
     body = (
       <SharingPanel
         event={serialiseNight(event)}
-        defaultDetail={`${londonDateLabel(event.startTime)}${event.location ? `, ${event.location}` : ''}`}
         apiBase={apiBase()}
         siteSlug={PINSTRIPE_SITE_SLUG}
         assetsSlug={night.assetsSlug}

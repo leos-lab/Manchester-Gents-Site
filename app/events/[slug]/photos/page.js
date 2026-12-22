@@ -7,6 +7,7 @@ import { notFound, redirect } from 'next/navigation';
 import { Cover, NightSentence } from '@/components/night';
 import { coverForEvent } from '@/lib/covers';
 import { londonParts } from '@/lib/tonight';
+import { shareCardImage } from '@/lib/shareCard';
 import EventPhotosClient from './EventPhotosClient';
 import styles from './page.module.css';
 import { getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
@@ -59,13 +60,13 @@ export async function generateMetadata(props) {
     openGraph: {
       title,
       description,
-      images: [`/events/${params.slug}/opengraph-image`]
+      images: [shareCardImage(params.slug, title)]
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: [`/events/${params.slug}/opengraph-image`]
+      images: [shareCardImage(params.slug, title)]
     }
   };
 }

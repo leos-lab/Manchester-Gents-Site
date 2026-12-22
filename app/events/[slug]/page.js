@@ -11,6 +11,7 @@ import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { agreedToLatest } from '@/lib/adminData';
 import { coverForEvent } from '@/lib/covers';
 import { CLUB_LINE } from '@/lib/og';
+import { shareCardImage } from '@/lib/shareCard';
 import { clockTime, londonParts, nightDateLabel, nightPhase, venueShortName } from '@/lib/tonight';
 import {
   NIGHT_SELECT,
@@ -66,26 +67,20 @@ export async function generateMetadata(props) {
   const params = await props.params;
   const event = await prisma.event.findUnique({
     where: { slug: params.slug, published: true }, // a draft's title stays private
-    select: { title: true, description: true }
+    select: { title: true, subtitle: true, description: true }
   });
   if (!event) {
     return { title: 'Event not found | Manchester Gents' };
   }
-  const description = event.description || CLUB_LINE;
+  const title = `${event.title} | Manchester Gents`;
+  const description = event.description || event.subtitle || CLUB_LINE;
+  // The night's own card, not the club's.
+  const images = [shareCardImage(params.slug, title)];
   return {
-    title: `${event.title} | Manchester Gents`,
+    title,
     description,
-    openGraph: {
-      title: `${event.title} | Manchester Gents`,
-      description,
-      images: ['/opengraph-image']
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: `${event.title} | Manchester Gents`,
-      description,
-      images: ['/opengraph-image']
-    }
+    openGraph: { title, description, images },
+    twitter: { card: 'summary_large_image', title, description, images }
   };
 }
 
