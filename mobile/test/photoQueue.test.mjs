@@ -344,6 +344,63 @@ test('failed photos outlast an update, for the member who sent them', async () =
   assert.deepEqual(someoneElse.queue.unsent('r1'), []);
 });
 
+// Fails every upload, then starts again as an urgent update does.
+async function afterUpdate({ queue, client, uploads }) {
+  while (uploads.some((u) => !u.over)) {
+    const u = uploads.find((one) => !one.over);
+    u.over = true;
+    u.fail(400);
+    await settle();
+  }
+  const after = setup({ connected: false });
+  after.queue.restore(JSON.parse(JSON.stringify(queue.keep())));
+  after.client.user = client.user;
+  after.queue.connected(after.client);
+  return after;
+}
+const says = (queue, room) => queue.unsent(room).map((m) => [m.clientId, m.body, m.replyToId ?? null]);
+
+test('after an update, one chat’s words never go to another', async () => {
+  const before = setup();
+  before.client.user = { id: 'alex', name: 'Alex' };
+  const [a] = before.queue.add('r1', [photo('a')], { body: 'For A', replyToMessage: { id: 'qa', body: 'Q', sender: { id: 'sam', name: 'Sam' } } });
+  const [b] = before.queue.add('r2', [photo('b')], { body: 'For B' });
+  const [c] = before.queue.add('r3', [photo('c')]);
+  const { queue, uploads, client } = await afterUpdate(before);
+  queue.cancel(a.clientId);
+  assert.deepEqual([...says(queue, 'r2'), ...says(queue, 'r3')], [[b.clientId, 'For B', null], [c.clientId, undefined, null]]);
+  queue.retry(b.clientId);
+  uploads[0].done('1');
+  await settle();
+  const sent = client.outbox.get(b.clientId);
+  assert.deepEqual([sent.roomId, sent.body, sent.replyToId], ['r2', 'For B', undefined]);
+});
+
+test('after an update, words stay with the photos they were picked with', async () => {
+  const before = setup();
+  before.client.user = { id: 'alex', name: 'Alex' };
+  const [a, b] = before.queue.add('r1', [photo('a'), photo('b')], { body: 'First' });
+  const [c, d] = before.queue.add('r1', [photo('c'), photo('d')]);
+  const { queue } = await afterUpdate(before);
+  // A photo sent since isn't one of them either.
+  const [e] = queue.add('r1', [photo('e')]);
+  queue.cancel(b.clientId);
+  assert.deepEqual(says(queue, 'r1'), [[a.clientId, 'First', null], [c.clientId, undefined, null], [d.clientId, undefined, null], [e.clientId, undefined, null]]);
+  queue.cancel(a.clientId);
+  assert.deepEqual(says(queue, 'r1').map(([, body]) => body), [undefined, undefined, undefined]);
+});
+
+test('words never replace a photo’s own, nor a quote another', () => {
+  const quote = (id) => ({ replyToId: id, replyTo: { id } });
+  const kept = (clientId, roomId, body, id) => ({ batch: 1, asset: photo(clientId), payload: { clientId, roomId, body, replyToId: id }, message: { clientId, roomId, body, ...quote(id) }, state: 'refused', offline: false });
+  const { queue } = setup({ connected: false });
+  queue.restore([kept('a', 'r1', 'A', 'qa'), kept('b', 'r1'), kept('c', 'r1', 'C', 'qc'), kept('d', 'r2')]);
+  queue.cancel('a');
+  assert.deepEqual([...says(queue, 'r1'), ...says(queue, 'r2')], [['b', 'A', 'qa'], ['c', 'C', 'qc'], ['d', undefined, null]]);
+  queue.cancel('b');
+  assert.deepEqual(says(queue, 'r1'), [['c', 'C', 'qc']]);
+});
+
 test('the bar isn’t full until the website has answered', () => {
   assert.deepEqual([shownProgress(0), shownProgress(1)], [0, 0.9]);
 });
