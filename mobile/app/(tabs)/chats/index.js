@@ -18,7 +18,8 @@ import { NotificationToolbar } from '../../../src/components/NotificationBell';
 import { PreviewLink } from '../../../src/components/PreviewLink';
 import { SplitView } from '../../../src/components/SplitView';
 import { ChatRoom } from '../../../src/screens/ChatRoom';
-import { useDefaultSelection, useFoldToStack, useKeptScroll, useSelection, useSplit } from '../../../src/lib/duo';
+import { chatPane } from '../../../src/lib/duoLayout';
+import { useFoldToStack, useKeptScroll, useSelection, useSplit } from '../../../src/lib/duo';
 import { useChatNights } from '../../../src/lib/chatNights';
 import { CoverImage, coverOf } from '../../../src/components/night';
 import { ReadReceiptsNote } from '../../../src/components/chat/ReadReceiptsNote';
@@ -60,10 +61,9 @@ export default function Chats() {
   };
   const kept = useKeptScroll('chats', split);
   const large = useLargeTitle('Chats', !split, LARGE_TITLE_INSET);
-  // Two panes: open the newest unread chat (else the newest) beside the
-  // list rather than an empty pane.
-  const firstRoom = rooms.find((r) => isWaiting(r) && !r.closed) || rooms.find((r) => !r.closed);
-  useDefaultSelection({ key: 'chats', split, selected, select, candidate: firstRoom && { roomId: firstRoom.id } });
+  // Two panes: never a chat the member didn't choose, as one that's open
+  // counts as read (events, which don't, open the next night).
+  const pane = chatPane({ selected, rooms, status, configured });
 
   const setMuted = (room, muted) => client?.mute(room.id, muted).catch(() => {});
 
@@ -204,15 +204,19 @@ export default function Chats() {
         split={split}
         list={list}
         detail={
-          selected ? (
+          pane === 'chat' ? (
             <ChatRoom key={selected.roomId} params={selected} embedded onClose={() => select(null)} onOpenRoom={openRoom} />
           ) : (
             <View style={styles.noChat}>
-              <EmptyState
-                symbol="bubble.left.and.bubble.right"
-                title="No chats yet"
-                message="Say you’re coming to a night to join its chat, or message any member."
-              />
+              {pane === 'choose' ? (
+                <EmptyState symbol="bubble.left.and.bubble.right" title="Choose a chat" message="It opens here, beside your chats." />
+              ) : pane === 'none' ? (
+                <EmptyState
+                  symbol="bubble.left.and.bubble.right"
+                  title="No chats yet"
+                  message="Say you’re coming to a night to join its chat, or message any member."
+                />
+              ) : null}
             </View>
           )
         }

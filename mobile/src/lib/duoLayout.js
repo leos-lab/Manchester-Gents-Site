@@ -112,3 +112,17 @@ export function defaultDetailStep({ split, focused, current, candidate, done }) 
   if (current) return 'done';
   return focused && candidate ? 'open' : null;
 }
+
+// A pushed detail going away: whether its list forgets it. Closed by the
+// member while there's one pane, unfolding later mustn't bring it back
+// beside the list; moving into the pane, it's still open.
+export const forgetDetail = ({ split, movedToPane }) => !split && !movedToPane;
+
+// What the Chats list shows beside it. A chat only once the member has chosen
+// one: an open chat in front counts as read, and tells the others so.
+//   'chat' | 'choose' | 'none' (no chats yet) | null (not known yet)
+export function chatPane({ selected, rooms, status, configured = true }) {
+  if (selected) return 'chat';
+  if (rooms.length) return 'choose';
+  return configured && status === 'ready' ? 'none' : null;
+}

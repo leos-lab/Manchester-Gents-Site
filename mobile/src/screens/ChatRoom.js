@@ -40,6 +40,8 @@ import {
   openAround,
   openLatest,
   receive,
+  refresh,
+  refreshAround,
   rejoin as rejoinWindow
 } from '../lib/chatWindow';
 import { jumpDone, pendingJump } from '../lib/chatJump';
@@ -178,12 +180,16 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // info, a profile, Message info or another tab is on top. Read receipts
   // count only then (see markRead).
   const focusedRef = useRef(false);
+  // Has been in front. Until then nothing's joined: the screen may only be
+  // getting ready behind a preview in the list, which might never open it.
+  const [shownOnce, setShownOnce] = useState(false);
   // Chats this screen has told the client are out of sight (client.hide),
   // so the chat server doesn't count the member as in them and pushes go.
   const hiddenRooms = useRef(new Set());
   useFocusEffect(
     useCallback(() => {
       focusedRef.current = true;
+      setShownOnce(true);
       if (closePending.current) {
         closePending.current = false;
         router.back();
@@ -265,7 +271,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   // Join (and re-join after reconnects).
   useEffect(() => {
-    if (!client) return undefined;
+    if (!client || !shownOnce) return undefined;
     let cancelled = false;
     // Another chat: earlier pages and searches are for the old one.
     roomEpoch.current += 1;
@@ -306,7 +312,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     return () => {
       cancelled = true;
     };
-  }, [client, params.roomId, params.eventId, params.userId, updateWindow]);
+  }, [client, shownOnce, params.roomId, params.eventId, params.userId, updateWindow]);
 
   // DMs: load the other member for the header.
   useEffect(() => {
@@ -438,6 +444,16 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           const next = rejoinWindow(w, reply);
           return toNewest.current && next.hasNewer ? openLatest(next, reply) : next;
         });
+        // What's loaded further back may have been edited or deleted.
+        const around = client.canSearch ? refreshAround(winRef.current, reply) : null;
+        if (around) {
+          const epoch = roomEpoch.current;
+          const asked = winRef.current.messages;
+          client
+            .request('history', { roomId, around })
+            .then((page) => onScreen(epoch) && updateWindow((w) => refresh(w, page, asked)))
+            .catch(() => {});
+        }
         // Back in sight or back online: anything missed is read now.
         markReadRef.current();
         checkNewerRef.current();
@@ -964,7 +980,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       return;
     }
     endJump(id);
-    if (failure && failure.code !== 'not_found') Alert.alert('Couldn’t open that message', 'Check your connection, then try again.');
+    if (failure && failure.code !== 'not_found') Alert.alert('Couldn’t open that message', failure.code === 'rate_limited' ? 'Try again in a moment.' : 'Check your connection, then try again.');
     else Alert.alert('Couldn’t find that message');
   };
   const openMessageRef = useRef(openMessage);
@@ -1155,20 +1171,10 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const rows = useMemo(() => chatRows(messages), [messages]);
 
   // A jump, once its message is among the rows: scrolled to the middle and
-  // washed gold. A deleted original has no row (deleted messages aren't
-  // shown), so the list goes to where it was, with no wash.
+  // washed gold (not one that's been deleted).
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
-  const rowOf = (target) => {
-    const at = (r) => r.type === 'message' && r.message;
-    let index = rowsRef.current.findIndex((r) => at(r) && r.message.id === target.id);
-    if (index !== -1) return index;
-    // Newest first: the oldest row after it, else the newest before it.
-    rowsRef.current.forEach((r, i) => {
-      if (at(r) && r.message.createdAt >= target.createdAt) index = i;
-    });
-    return index !== -1 ? index : rowsRef.current.findIndex((r) => at(r) && r.message.createdAt < target.createdAt);
-  };
+  const rowOf = (target) => rowsRef.current.findIndex((r) => r.type === 'message' && r.message.id === target.id);
   const highlightTimer = useRef(null);
   const scrollRetryTimer = useRef(null);
   const missedRow = useRef(false);

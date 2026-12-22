@@ -14,13 +14,15 @@ import { CollapsingPlaceholder, useCollapseIntoSplit } from '../../src/lib/duo';
 // Pressing and holding a chat in the list draws this screen too, as the
 // preview (iOS). That's a look, not opening the chat: it gets a screen of its
 // own that joins nothing and can't mark it read (src/screens/ChatPreview.js).
+// Expo Router also gets the real screen ready behind it, in case the preview
+// is tapped: that one waits until it's in front to join (ChatRoom).
 export default function ChatRoomScreen() {
   const params = useLocalSearchParams();
   return useIsPreview() ? <ChatPreview roomId={params.roomId} /> : <OpenChat params={params} />;
 }
 
 function OpenChat({ params }) {
-  const collapsing = useCollapseIntoSplit({ pane: params.pane, selection: { roomId: params.roomId } });
+  const collapsing = useCollapseIntoSplit({ pane: params.pane, selection: { roomId: params.roomId }, forget: true });
   // Unfolding: it's moving into the pane beside the list, so draw nothing here.
   if (collapsing) return <CollapsingPlaceholder />;
   return (

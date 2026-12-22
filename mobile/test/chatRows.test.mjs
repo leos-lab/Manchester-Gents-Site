@@ -16,3 +16,8 @@ test('a gap of more than five minutes starts a new run; announcements stand alon
   const rows = chatRows([m('a', 'x', '05T10:00'), m('b', 'x', '05T10:06'), m('c', 'x', '05T10:07', { kind: 'ANNOUNCEMENT' })]);
   assert.ok(rows.filter((r) => r.type === 'message').every((r) => r.showSender && r.showTime));
 });
+
+test('a deleted message keeps its place in the run', () => {
+  const rows = chatRows([m('a', 'x', '05T10:00'), m('b', 'x', '05T10:01', { deleted: true, body: null }), m('c', 'x', '05T10:02')]);
+  assert.deepEqual(rows.filter((r) => r.type === 'message').map((r) => r.key), ['c', 'b', 'a']);
+});

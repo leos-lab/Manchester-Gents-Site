@@ -5,7 +5,7 @@
 // ordinary iPhones and iPads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canSplit, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, defaultDetailStep, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
+import { canSplit, chatPane, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, defaultDetailStep, forgetDetail, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
 
 test('splits only where two phone-sized panes fit', () => {
   // iPhone Duo folded (outer display), portrait and landscape, rail on a side.
@@ -138,8 +138,26 @@ test('the largest text sizes get one column on the open Duo (round 3 F9)', () =>
   assert.equal(canSplit({ ...open, fontScale: 3.1 }), false);
 });
 
-test('the pane opens something by itself only when nothing else is there', () => {
-  const list = { split: true, focused: true, current: undefined, candidate: '{"roomId":"b"}', done: false };
+test('chats: never one the member didn’t choose, so nothing’s marked read by unfolding', () => {
+  const rooms = [{ id: 'unread', unread: 3 }];
+  // Unfolding on the list, or Chats opened for the first time unfolded.
+  assert.equal(chatPane({ selected: null, rooms, status: 'ready' }), 'choose');
+  assert.equal(chatPane({ selected: { roomId: 'a' }, rooms, status: 'ready' }), 'chat');
+  assert.equal(chatPane({ selected: null, rooms: [], status: 'ready' }), 'none');
+  // Not known yet: doesn't claim there are none.
+  assert.equal(chatPane({ selected: null, rooms: [], status: 'connecting' }), null);
+  assert.equal(chatPane({ selected: null, rooms: [], status: 'ready', configured: false }), null);
+});
+
+test('back to the list while folded forgets the chat; moving into the pane keeps it', () => {
+  assert.equal(forgetDetail({ split: false, movedToPane: false }), true);
+  assert.equal(forgetDetail({ split: true, movedToPane: true }), false);
+  // Folded again just as it moved: it's still the one that's open.
+  assert.equal(forgetDetail({ split: false, movedToPane: true }), false);
+});
+
+test('events: the pane opens something by itself only when nothing else is there', () => {
+  const list = { split: true, focused: true, current: undefined, candidate: '{"id":"b"}', done: false };
   assert.equal(defaultDetailStep(list), 'open');
   // One pane, nothing to open yet, or already done once.
   assert.equal(defaultDetailStep({ ...list, split: false }), null);
@@ -147,14 +165,14 @@ test('the pane opens something by itself only when nothing else is there', () =>
   assert.equal(defaultDetailStep({ ...list, done: true }), null);
 });
 
-test('unfolding with a chat open keeps that chat, not the newest unread one', () => {
-  // Folded: chat A was pushed over the list, which never selected it.
-  const unfolded = { split: true, candidate: '{"roomId":"b"}', done: false };
-  // The chat still covers the list: wait.
+test('unfolding with a night open keeps that night, not the default one', () => {
+  // Folded: night A was pushed over the list, which never selected it.
+  const unfolded = { split: true, candidate: '{"id":"b"}', done: false };
+  // The night still covers the list: wait.
   assert.equal(defaultDetailStep({ ...unfolded, focused: false, current: undefined }), null);
   // It has put itself in the pane: that's the one, and nothing replaces it.
-  assert.equal(defaultDetailStep({ ...unfolded, focused: false, current: { roomId: 'a' } }), 'done');
-  assert.equal(defaultDetailStep({ ...unfolded, focused: true, current: { roomId: 'a' } }), 'done');
+  assert.equal(defaultDetailStep({ ...unfolded, focused: false, current: { id: 'a' } }), 'done');
+  assert.equal(defaultDetailStep({ ...unfolded, focused: true, current: { id: 'a' } }), 'done');
   // Closed later: the pane stays empty.
   assert.equal(defaultDetailStep({ ...unfolded, focused: true, current: null, done: true }), null);
 });

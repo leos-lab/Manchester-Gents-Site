@@ -17,6 +17,8 @@ import { canReplyTo, quoteLabel } from '../lib/replies';
 import { cardLabel } from '../lib/linkRoutes';
 import { mentionParts, mentionsMember } from '../lib/mentions';
 
+const DELETED = 'This message was deleted';
+
 // One message. Inside a chat the day dividers say the day, so a message
 // shows its time ("8.52pm"), and only once under the last of a run from one
 // member (`showTime`); that last bubble also gets the tail, as in Messages.
@@ -191,7 +193,7 @@ function MessageBubbleBase({
       ) : null}
       {message.deleted || message.body ? (
         <Text style={[styles.body, mine && styles.bodyMine, message.deleted && styles.deleted]}>
-          {message.deleted ? 'Message deleted' : <Words parts={parts} myId={myId} onGold={mine} onPressMention={openMention} />}
+          {message.deleted ? DELETED : <Words parts={parts} myId={myId} onGold={mine} onPressMention={openMention} />}
         </Text>
       ) : null}
       {card ? <LinkPreviewCard preview={card} mine={mine} onPress={onPressLink} onLongPress={nativeMenu ? undefined : onLongPress} /> : null}
@@ -309,7 +311,7 @@ function Words({ parts, myId, onGold, onPressMention, links = true }) {
 // to, whether it mentions you, and whether it was edited).
 function accessibleText(message, mine, forMe) {
   const who = mine ? 'You' : message.sender?.name || 'Former member';
-  const what = message.deleted ? 'Message deleted' : previewText(message);
+  const what = message.deleted ? DELETED : previewText(message);
   const extra = [
     message.replyTo && !message.deleted ? quoteLabel(message.replyTo) : null,
     forMe ? 'Mentions you' : null,

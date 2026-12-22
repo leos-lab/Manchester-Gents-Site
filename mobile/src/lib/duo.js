@@ -5,7 +5,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { canSplit, defaultDetailStep, listFoldStep, shouldCollapseDetail } from './duoLayout';
+import { canSplit, defaultDetailStep, forgetDetail, listFoldStep, shouldCollapseDetail } from './duoLayout';
 import { colors } from '../theme';
 
 // Whether this window has room for list and detail side by side. Call it from
@@ -67,13 +67,23 @@ export function useFoldToStack({ split, selected, href }) {
 
 // On a detail screen pushed from a list (its route has `pane=<list key>`):
 // when the window unfolds, select this item in that list and go back to it,
-// so it reopens in the detail pane beside the list.
-export function useCollapseIntoSplit({ pane, selection }) {
+// so it reopens in the detail pane beside the list. With `forget`, going back
+// to the list while folded closes it for good (chats: an old one reopened by
+// unfolding would be marked read).
+export function useCollapseIntoSplit({ pane, selection, forget = false }) {
   const router = useRouter();
   const navigation = useNavigation();
   const focused = useIsFocused();
   const split = useSplit();
   const done = useRef(false);
+  const splitRef = useRef(split);
+  splitRef.current = split;
+  useEffect(
+    () => () => {
+      if (forget && pane && forgetDetail({ split: splitRef.current, movedToPane: done.current })) setSelection(pane, null);
+    },
+    [forget, pane]
+  );
   // Worked out while rendering, so the screen can draw nothing at full width
   // for the moment before it's popped (unfolding flashed the pushed chat
   // across the whole open display, then animated a pop: round 3 M2).
