@@ -445,6 +445,56 @@ Tried in the sandbox with test clocks: Stripe takes a renewal's payment about an
 
 ---
 
+### Task 14: The cancel step (runs after the final review's fixes)
+
+Added 2026-12-22. Leo approved its look and words: "cancel looks fine". The mock-up is `documentation/mockups/support-cancel.html`; the server side is Tasks 12 and 13.
+
+**Files:** Modify `components/support/SupporterPanel.js`, `components/support/support.module.css`, `app/support-the-club/SupportPage.js`, `components/profile/SupportSection.js`, this spec's sketch of the panel. Create `components/support/YourSupport.js`, and `components/support/CancelStep.js` if the panel would otherwise do too much. Test: `test/supportCancelStep.test.mjs`, `test/supportPage.test.mjs`, `test/supportPlaces.test.mjs`.
+
+**Interfaces — Consumes:** `PATCH /api/support` `{ ending: true, now }` and `{ ending: false }`; 409 codes `ends_now_renewal`, `ends_now_failed`, `ends_later`, `not_supporter` (Tasks 12 and 13). **Produces:** `<YourSupport support name avatarUrl justJoined inSection>{what non-supporters see}</YourSupport>`: the panel for a supporter, its children for anyone else, and above them the line that says support has just ended. It stays mounted when the page refreshes, or that line would vanish with the panel.
+
+**The buttons, by state:**
+
+| State | Buttons | Small link under them |
+|---|---|---|
+| active | Change amount, Card and payments | Cancel my support |
+| failed | Update your card (gold) | Cancel my support |
+| ending | Change your mind, Card and payments | none |
+
+"Card and payments" and "Update your card" open Stripe's page, as now. "Manage or cancel" goes.
+
+**The step,** opened by the link, in the link's place: heading "Cancel your support?", one line, then "Cancel my support" and "Keep it going". Both are plain buttons, the same size. No reasons asked, no persuading.
+
+| What would happen | `now` | The line |
+|---|---|---|
+| active | false | It’ll end on 14 February, and your badge stays until then. You won’t be charged again. |
+| failed, or a 409 `ends_now_failed` | true | It’ll end straight away, and so will your badge. We won’t try your card again. |
+| a 409 `ends_now_renewal` | true | This month’s payment won’t be taken, and your support ends today. So does your badge. |
+
+A 409 changes the line and asks again: nothing has been done. The step stays open, focus goes to its heading, and the new line is read out. A 409 `ends_later` goes back to the first row with the page's fresh date. They must never press a button under words that aren't true, so while the fresh date is on its way the button waits.
+
+**Afterwards:**
+
+| Answer | What they see |
+|---|---|
+| `support` isn't null | The panel's "Your support is ending." with "Change your mind", which gets the focus |
+| null, `payment: null` | Your support has ended, and we won’t try your card again. Thank you for everything you’ve put in. |
+| null, `'stopped'` | Your support has ended, and this month’s payment won’t be taken. Thank you for everything you’ve put in. |
+| null, `'refunded'` | Your support has ended. This month’s payment had just gone through, so we’ve refunded it in full. It can take a few days to reach you. Thank you for everything you’ve put in. |
+| null, `'refund_due'` | Your support has ended. If this month’s payment still goes through, we’ll refund it in full. Thank you for everything you’ve put in. |
+| null, `'refund_failed'` | Your support has ended. This month’s payment had just gone through, and we couldn’t refund it automatically. We’ll sort it out: email billing@manchestergents.com if it hasn’t reached you in a week. Thank you for everything you’ve put in. |
+
+The last two aren't in the mock-up: Leo sees them before it goes live. "Change your mind" answers "Your support carries on. Thank you."
+
+- [ ] **Step 1: Write the failing tests,** driving the real component: each row of the three tables; one press sends one request; "Keep it going" and Escape close the step and give the focus back to the link; opening the step closes the amounts form, and the other way round; a failed request leaves the step open with its error and nothing else changed; the line about having ended survives the refresh that swaps the panel for the offer, on the page and on the profile, and takes the focus; joining again clears it.
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement,** with the mock-up's spacing and the panel's own `ask`.
+- [ ] **Step 4: Run** the tests, then `npm run test:unit` and `npm run lint`. Expected: PASS.
+- [ ] **Step 5: Look** at 1280 and 375 wide: each state, the page and the profile.
+- [ ] **Step 6: Commit** `Supporters: cancel on our own page`
+
+---
+
 ### Task 10: Try it for real on dev
 
 **Files:** Create `e2e/support.e2e.test.mjs`. Modify `e2e/lib.mjs` (move `webSignIn` here from `hardening.e2e.test.mjs`), `e2e/README.md`.
@@ -474,12 +524,14 @@ Tried in the sandbox with test clocks: Stripe takes a renewal's payment about an
 
 Every step here waits for Leo. Not before 1 January 2027 and both store reviews.
 
-- [ ] **Step 1:** Leo has checked the current UK subscription rules, and asked the accountant about reporting. Change the wording first if either needs it.
+- [ ] **Step 1:** Leo has checked the current UK subscription rules, and asked the accountant about reporting. Change the wording first if either needs it. Included: the reminder about every six months, and whether Stripe’s standard renewal email says what the rules ask, such as how to cancel. Those emails are on in both accounts since 2026-12-22 (Leo: "Turn them on"), 7 days before every payment and for everyone; their link to manage the subscription is off.
 - [ ] **Step 2:** UAT: migration, settings, its own webhook with all six events, its address registered for Apple Pay and Google Pay, deploy. Run the e2e tests. Check the UAT app shows no trace of it, signed in as a supporter.
 - [ ] **Step 3:** Set the admin line's `ends` in `lib/support/costs.js` to 12 months after the real opening day. Recheck the costs and the `checked` month.
 - [ ] **Step 4:** Stripe live mode.
   - Done by the set-up chat, 2026-12-22 (Leo: "Set up live"; dashboard settings only): live account `acct_1UpWXdJkBmeQXUSL`, product `prod_VrFcatgBJnT18d`, the portal (the default), branding, receipts, the card emails, Link and Adaptive Pricing off, one subscription per customer, statement name MANCHESTER GENTS, `www.manchestergents.com` registered for Apple Pay and Google Pay.
-  - Leo: correct the legal name ("PintripeHQ LTD" has an "s" missing), set the support email to billing@manchestergents.com, choose where the card-problem emails link (they go to manchestergents.com; moving them to Stripe's page can't be undone), check payouts go to Starling, live keys into 1Password.
+  - Done since: the legal name, the support email billing@manchestergents.com, and card-problem emails linking to Stripe's card page (Leo: "Make the switch").
+  - Leo: check payouts go to Starling. A live key with limited permissions into 1Password, once a key with the same limits has made every call in the sandbox, a refund and deleting a customer included.
+  - Turn off cancelling on Stripe's own page once Task 14 is live there (Leo: "ok").
   - Check before using the keys that Stripe's `GET /v1/account` returns the live id above, then the webhook, with all six events (gate).
 - [ ] **Step 5:** Production: back up, migrate, merge to `main`, deploy, then add the settings. It stays off until all four are there.
 - [ ] **Step 6:** Leo chips in with his own card, checks the badge, changes the amount, cancels and refunds himself.
