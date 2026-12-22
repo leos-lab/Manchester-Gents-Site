@@ -61,22 +61,16 @@ export function openPayForm({ amountPence, publishableKey, place, onReady, onFai
   };
   const timer = setTimeout(() => fail(), PATIENCE);
 
-  // A refusal is dealt with here: what Stripe does with an error isn't ours to
-  // know.
-  const fetchClientSecret = async () => {
-    try {
-      const { clientSecret } = await askSupport('POST', '', { amountPence }, calls.signal);
-      return clientSecret;
-    } catch (error) {
-      if (!closed && error.code === 'already_supporter') {
-        close();
-        onAlready();
-      }
-      // A 500 has no words worth showing, and a lost connection has none of ours.
-      const ours = error.status < 500 || error.status === 503;
-      fail((ours && error.message) || undefined);
-      throw error;
+  const refused = (error) => {
+    if (closed) return;
+    if (error.code === 'already_supporter') {
+      close();
+      onAlready();
+      return;
     }
+    // A 500 has no words worth showing, and a lost connection has none of ours.
+    const ours = error.status < 500 || error.status === 503;
+    fail((ours && error.message) || undefined);
   };
 
   const open = async () => {
@@ -84,8 +78,18 @@ export function openPayForm({ amountPence, publishableKey, place, onReady, onFai
     // Stripe allows one form at a time, and the last one may still be coming.
     await making;
     if (closed) return;
+    // Our own call comes before Stripe's, not inside it: what Stripe does when
+    // that fails isn't ours to know, and the next opening would wait for it.
+    let clientSecret;
+    try {
+      ({ clientSecret } = await askSupport('POST', '', { amountPence }, calls.signal));
+    } catch (error) {
+      refused(error);
+      return;
+    }
+    if (closed) return;
     stripe ??= window.Stripe(publishableKey);
-    const coming = stripe.createEmbeddedCheckoutPage({ fetchClientSecret, onComplete: onPaid });
+    const coming = stripe.createEmbeddedCheckoutPage({ fetchClientSecret: async () => clientSecret, onComplete: onPaid });
     making = coming.then(
       (made) => {
         if (closed) made.destroy();

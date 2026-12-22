@@ -33,13 +33,10 @@ const fakeStripe = (key) => ({
     if (forms.some((form) => !form.gone)) throw new Error('You cannot have multiple Embedded Checkout objects.');
     const form = { key, onComplete, on: null, gone: false, mount(place) { this.on = place; }, destroy() { this.gone = true; } };
     forms.push(form);
-    try {
-      form.secret = await fetchClientSecret();
-      await whenMade;
-    } catch (error) {
-      form.gone = true;
-      throw error;
-    }
+    // Nothing of Stripe's says what it does if this fails, so expect the worst:
+    // it never answers, and is in the way of the next one.
+    form.secret = await fetchClientSecret().catch(() => new Promise(() => {}));
+    await whenMade;
     return form;
   }
 });
@@ -118,20 +115,60 @@ test('closed while Stripe is making the form: it never appears, and the next wai
   assert.deepEqual([forms.length, second.seen], [2, [['ready']]]);
 });
 
-test('closed while our own call is out: the call is dropped and its answer ignored', async () => {
-  let signal;
-  answer = (options) => new Promise((_, reject) => {
-    signal = options.signal;
-    signal.addEventListener('abort', () => reject(signal.reason));
-  });
-  const { seen, close } = open();
+test('closed while our own call is out: the call is dropped, Stripe is never asked, and opening again works', async () => {
+  const working = answer;
+  // Dropped at once, or answered all the same.
+  for (const late of [(signal, resolve, reject) => reject(signal.reason), (signal, resolve) => resolve(Response.json({ clientSecret: 'cs_late' }))]) {
+    let signal;
+    answer = (options) => new Promise((resolve, reject) => {
+      signal = options.signal;
+      signal.addEventListener('abort', () => late(signal, resolve, reject));
+    });
+    const { seen, close } = open();
+    await settle();
+    if (!globalThis.Stripe) await scriptLoads();
+    close();
+    await settle();
+    assert.equal(signal.aborted, true);
+    mock.timers.tick(60_000);
+    assert.deepEqual([seen, forms], [[], []]);
+
+    answer = working;
+    const again = open();
+    await settle();
+    assert.deepEqual([again.seen, forms.map((form) => form.secret)], [[['ready']], ['cs_1_secret']]);
+    again.close();
+    forms = [];
+  }
+});
+
+test('refused, or the connection drops: Stripe is never asked, and trying again works', async () => {
+  const working = answer;
+  for (const bad of [async () => Response.json({ error: 'Too many attempts.' }, { status: 429 }), async () => { throw new TypeError('Failed to fetch'); }]) {
+    answer = bad;
+    const first = open();
+    await settle();
+    if (!globalThis.Stripe) await scriptLoads();
+    assert.equal(first.seen[0][0], 'fail');
+    assert.deepEqual(forms, []);
+
+    answer = working;
+    const again = open();
+    await settle();
+    assert.deepEqual([again.seen, forms.length], [[['ready']], 1]);
+    again.close();
+    forms = [];
+  }
+});
+
+test('20 seconds in all: our API’s share of them counts', async () => {
+  answer = () => new Promise(() => {});
+  const { seen } = open();
   await settle();
   await scriptLoads();
-  close();
+  mock.timers.tick(20_000);
   await settle();
-  assert.equal(signal.aborted, true);
-  mock.timers.tick(60_000);
-  assert.deepEqual(seen, []);
+  assert.deepEqual([seen, forms], [[['fail', undefined]], []]);
 });
 
 test('the script fails: “didn’t load”, and trying again really loads it again', async () => {
@@ -194,7 +231,7 @@ test('already a supporter: the page is told, and it isn’t a failure', async ()
   const { seen } = open();
   await settle();
   await scriptLoads();
-  assert.deepEqual(seen, [['already']]);
+  assert.deepEqual([seen, forms], [[['already']], []]);
 });
 
 test('refused in our own words: those are shown; a plain failure keeps the usual ones', async () => {
