@@ -11,6 +11,7 @@ import { TextInput } from './TextInput';
 // `autoFocus` focuses the field once it's on screen, not as it mounts: a
 // field focused before its keyboard Done bar existed came up without the bar,
 // and the phone pad then had no way to close (N2).
+// Android starts a password with a capital unless it's told not to.
 // `ref` is the text field; `boxRef` the whole of it, label and all (to scroll to).
 export function Field({ label, hint, error, style, inputStyle, autoFocus, ref, boxRef, ...input }) {
   const keyboard = useKeyboardDone();
@@ -33,6 +34,7 @@ export function Field({ label, hint, error, style, inputStyle, autoFocus, ref, b
         style={[styles.input, input.multiline && styles.multiline, error && styles.inputError, inputStyle]}
         placeholderTextColor={colors.textFaint}
         accessibilityLabel={label}
+        {...(input.secureTextEntry && { autoCapitalize: 'none' })}
         {...keyboard.inputProps}
         {...input}
       />
