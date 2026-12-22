@@ -13,7 +13,7 @@ import { nightDateLabel } from '../src/lib/tonight';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
-import { SheetCancel } from '../src/components/SheetCancel';
+import { ShortSheetHeader } from '../src/components/ShortSheetHeader';
 import { fitSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
 import { colors, radius, shadows, space } from '../src/theme';
@@ -116,7 +116,7 @@ export default function CountMeIn() {
       automaticallyAdjustKeyboardInsets
     >
       <Stack.Screen options={{ title: 'Before you come' }} />
-      <SheetCancel />
+      <ShortSheetHeader title="Before you come" />
       {/* One link to the community guidelines on this sheet (N6). */}
       {termsAgreed ? (
         <ThemedText variant="callout" tone="muted">

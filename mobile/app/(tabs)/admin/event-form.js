@@ -4,6 +4,7 @@ import { Alert } from '../../../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
 import { useSheetPadding } from '../../../src/lib/layout';
+import { useDiscardGuard } from '../../../src/lib/useDiscardGuard';
 import { Button } from '../../../src/components/Button';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Field } from '../../../src/components/Form';
@@ -114,14 +115,11 @@ export default function EventForm() {
     setErrors((e) => (e.title || e.slug ? { ...e, title: null, slug: null } : e));
   };
 
-  // Cancel (and the drag-down, which is blocked while there are changes).
-  const close = () => {
-    if (!dirty) return router.back();
-    Alert.alert(id ? 'Discard your changes?' : 'Discard this night?', id ? 'The night keeps its saved details.' : 'Nothing has been saved yet.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => router.back() }
-    ]);
-  };
+  // Cancel, the swipe down and Android's back all ask first.
+  const leave = useDiscardGuard(
+    dirty,
+    id ? { message: 'The night keeps its saved details.' } : { title: 'Discard this night?', message: 'Nothing has been saved yet.' }
+  );
 
   // Each problem shows under its field, and the form scrolls to the first.
   const check = () => {
@@ -188,9 +186,11 @@ export default function EventForm() {
       };
       if (id) {
         await api.admin.updateEvent(id, fields);
+        leave();
         router.back();
       } else {
         const { event } = await api.admin.createEvent(fields);
+        leave();
         // With pane, the night's page moves beside the list when there's
         // room (useCollapseIntoSplit in app/(tabs)/admin/event/[id].js).
         router.replace({ pathname: '/admin/event/[id]', params: pane ? { id: event.id, pane } : { id: event.id } });
@@ -230,9 +230,8 @@ export default function EventForm() {
     // In a form sheet, KeyboardAvoidingView mis-measures and leaves the sheet
     // blank; the scroll view makes room for the keyboard itself.
     <>
-      {/* With changes, the sheet can't be dragged away: Cancel asks first. */}
-      <Stack.Screen options={{ title: id ? 'Details' : 'Plan a night', gestureEnabled: !dirty && !busy }} />
-      <SheetCancel onPress={close} done={{ label: busy ? 'Saving' : saveLabel, onPress: save, disabled: busy }} />
+      <Stack.Screen options={{ title: id ? 'Details' : 'Plan a night', gestureEnabled: !busy }} />
+      <SheetCancel done={{ label: busy ? 'Saving' : saveLabel, onPress: save, disabled: busy }} />
       <SheetScrollView
         ref={scroller}
         style={styles.screen}

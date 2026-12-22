@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { api, shareImageUrl } from '../../../src/lib/api';
 import { SHARE_CARD_LIMITS, shareCardPayload } from '../../../src/lib/curation';
 import { useSheetPadding } from '../../../src/lib/layout';
+import { useDiscardGuard } from '../../../src/lib/useDiscardGuard';
 import { Button } from '../../../src/components/Button';
 import { Field } from '../../../src/components/Form';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
@@ -19,6 +20,8 @@ const FIELDS = [
   ['photosOgSubtitle', 'Subtitle'],
   ['photosOgDetail', 'Detail line']
 ];
+
+const DISCARD = 'The link preview keeps its saved words.';
 
 // The night's share card: the picture a link to the event shows in messages
 // and social apps (the cover with this text over it). Blank fields use the
@@ -72,20 +75,22 @@ export default function ShareCard() {
 
   // Closing the sheet: ask first when there are unsaved words.
   const changed = Boolean(event && form) && FIELDS.some(([key]) => (form[key] || '').trim() !== (event[key] || ''));
-  const close = () => {
-    if (!changed) return router.back();
-    Alert.alert('Discard your changes?', 'The link preview keeps its saved words.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => router.back() }
-    ]);
-  };
+  const leave = useDiscardGuard(changed, { message: DISCARD });
+  const close = () => router.back();
 
   // The promo photos are a screen of their own: close this sheet first, so
   // they don't open hidden behind it (and Done doesn't then close them).
   const openPromo = () => {
-    const id = event.id;
-    router.dismiss();
-    router.push(`/gallery/${id}?assets=1`);
+    const open = () => {
+      leave();
+      router.dismiss();
+      router.push(`/gallery/${event.id}?assets=1`);
+    };
+    if (!changed) return open();
+    Alert.alert('Discard your changes?', DISCARD, [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: open }
+    ]);
   };
 
   if (!event || !form) {
@@ -105,7 +110,7 @@ export default function ShareCard() {
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
-      <SheetCancel onPress={close} done={{ label: 'Save', onPress: save, disabled: busy || !changed }} />
+      <SheetCancel done={{ label: 'Save', onPress: save, disabled: busy || !changed }} />
       <Text style={styles.hint}>
         {event.isTest
           ? `${event.title} is a test night, so a link to it shows the club’s card, not its own. You can still set the words for when it’s a real night.`

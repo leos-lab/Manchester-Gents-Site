@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
 import { useSheetPadding } from '../src/lib/layout';
 import { Button } from '../src/components/Button';
 import { SheetCancel } from '../src/components/SheetCancel';
+import { SheetScrollView } from '../src/components/SheetScrollView';
 import { Field } from '../src/components/Form';
 import { colors, space, type } from '../src/theme';
 
@@ -39,7 +40,7 @@ export default function ForgotPassword() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]} keyboardShouldPersistTaps="handled">
+    <SheetScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]} keyboardShouldPersistTaps="handled">
       <SheetCancel />
       {sent ? (
         <View style={styles.done}>
@@ -68,7 +69,7 @@ export default function ForgotPassword() {
           <Button title="Email me a link" onPress={submit} loading={busy} />
         </>
       )}
-    </ScrollView>
+    </SheetScrollView>
   );
 }
 

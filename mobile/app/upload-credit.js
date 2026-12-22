@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/context/AuthContext';
 import { useSheetPadding } from '../src/lib/layout';
@@ -7,6 +7,7 @@ import { answerUploader, uploadRequest } from '../src/lib/uploadCredit';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { SheetCancel } from '../src/components/SheetCancel';
+import { SheetScrollView } from '../src/components/SheetScrollView';
 import { ThemedText } from '../src/components/ThemedText';
 import { uploaderLabel } from '../src/components/UploaderPrompt';
 import { colors, space } from '../src/theme';
@@ -38,7 +39,7 @@ export default function UploadCredit() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <SheetScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <SheetCancel />
       <ThemedText variant="title2">Add {photos}</ThemedText>
       {someoneElse ? (
@@ -68,7 +69,7 @@ export default function UploadCredit() {
           <Button title="Adding them for someone else?" variant="secondary" onPress={() => setSomeoneElse(true)} />
         </>
       )}
-    </ScrollView>
+    </SheetScrollView>
   );
 }
 

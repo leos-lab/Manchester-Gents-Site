@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/context/AuthContext';
 import { ChangeEmailForm } from '../src/components/ChangeEmailForm';
-import { SheetCancel } from '../src/components/SheetCancel';
+import { ShortSheetHeader } from '../src/components/ShortSheetHeader';
 import { ThemedText } from '../src/components/ThemedText';
 import { useSheetPadding } from '../src/lib/layout';
 import { fitSheet } from '../src/navigation';
@@ -21,7 +21,7 @@ export default function ChangeEmail() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <SheetCancel />
+      <ShortSheetHeader title="Change email address" />
       <ThemedText variant="callout" tone="muted">
         {user?.email ? `It’s ${user.email} now. ` : ''}Your nights and chats pause until you’ve opened the link we send to the new address.
       </ThemedText>

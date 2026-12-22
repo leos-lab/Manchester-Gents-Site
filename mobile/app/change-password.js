@@ -7,10 +7,10 @@ import { useAuth } from '../src/context/AuthContext';
 import { useSheetPadding } from '../src/lib/layout';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
-import { SheetCancel } from '../src/components/SheetCancel';
+import { ShortSheetHeader } from '../src/components/ShortSheetHeader';
 import { fitSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
-import { colors, space } from '../src/theme';
+import { space } from '../src/theme';
 
 const MIN_LENGTH = 8;
 
@@ -75,7 +75,7 @@ export default function ChangePassword() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <SheetCancel />
+      <ShortSheetHeader title="Change password" />
       <ThemedText variant="callout" tone="muted">
         You’ll stay signed in on this phone. Anywhere else you’re signed in will ask for the new password.
       </ThemedText>

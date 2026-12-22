@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, 
 import { Alert } from '../../../src/lib/alert';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
+import { useDiscardGuard } from '../../../src/lib/useDiscardGuard';
 import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
 import { Field } from '../../../src/components/Form';
@@ -39,6 +40,7 @@ export default function Announce() {
   const [audience, setAudience] = useState('ALL');
   const [email, setEmail] = useState(false);
   const [busy, setBusy] = useState(false);
+  useDiscardGuard(Boolean(title.trim() || body.trim()), { title: 'Discard this message?', message: 'It hasn’t been sent.' });
   // Set before the count is looked up, so a second tap meanwhile doesn't
   // stack a second confirmation (state alone lands a render too late).
   const asking = useRef(false);

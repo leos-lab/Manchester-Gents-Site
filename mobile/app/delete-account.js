@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '../src/context/AuthContext';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
-import { SheetCancel } from '../src/components/SheetCancel';
+import { ShortSheetHeader } from '../src/components/ShortSheetHeader';
 import { ThemedText } from '../src/components/ThemedText';
 import { space } from '../src/theme';
 import { useSheetPadding } from '../src/lib/layout';
@@ -46,7 +46,7 @@ export default function DeleteAccount() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <SheetCancel />
+      <ShortSheetHeader title="Delete account" />
       <ThemedText variant="callout">
         This removes your profile, your places at nights and your photos. Messages you’ve sent stay in chats without your name. It can’t be undone.
       </ThemedText>

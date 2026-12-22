@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Alert } from '../../../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api, request } from '../../../src/lib/api';
 import { lines } from '../../../src/components/admin/overview';
 import { addableMembers, listStatuses } from '../../../src/lib/door';
 import { useSheetPadding } from '../../../src/lib/layout';
+import { useDiscardGuard } from '../../../src/lib/useDiscardGuard';
 import { firstName } from '../../../src/lib/format';
 import { MemberAvatar } from '../../../src/components/MemberAvatar';
 import { Button } from '../../../src/components/Button';
@@ -15,6 +16,7 @@ import { ListRow } from '../../../src/components/ListGroup';
 import { colors, radius, space, type } from '../../../src/theme';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
 import { SheetCancel } from '../../../src/components/SheetCancel';
+import { SheetScrollView } from '../../../src/components/SheetScrollView';
 
 // Add a gent: search members (and people not signed up yet) and add them to
 // a night's guest list. From the door list (?door=1) they're also marked as
@@ -36,6 +38,9 @@ export default function AddGuests() {
   const [existing, setExisting] = useState(new Map());
   const [picked, setPicked] = useState(new Map());
   const [busy, setBusy] = useState(false);
+  // A pasted list or a gent typed in isn't thrown away without asking.
+  const typed = Boolean(several?.trim() || newGuest?.instagramHandle.trim() || newGuest?.firstName.trim());
+  const leave = useDiscardGuard(typed, { title: 'Discard what you’ve typed?', message: 'No one has been added yet.' });
 
   useEffect(() => {
     api.admin
@@ -122,6 +127,7 @@ export default function AddGuests() {
       const ids = [...(result.created || []), ...(result.skipped || [])].map((u) => u.id);
       await moveToGoing(result);
       if (door) await markHere(ids);
+      leave();
       router.back();
     } catch (e) {
       Alert.alert(`Couldn’t add @${handle}`, e.message);
@@ -143,6 +149,7 @@ export default function AddGuests() {
       if (stats.already?.length) parts.push(`${stats.already.length} ${stats.already.length === 1 ? 'was' : 'were'} already on it.`);
       if (stats.skipped?.length) parts.push(`${stats.skipped.length} ${stats.skipped.length === 1 ? 'line was' : 'lines were'} skipped (no handle).`);
       Alert.alert('Done', parts.join(' '));
+      leave();
       router.back();
     } catch (e) {
       Alert.alert('Couldn’t add them', e.message);
@@ -152,7 +159,7 @@ export default function AddGuests() {
 
   if (several !== null) {
     return (
-      <ScrollView
+      <SheetScrollView
         style={styles.screen}
         contentContainerStyle={[styles.form, padding]}
         contentInsetAdjustmentBehavior="never"
@@ -174,7 +181,7 @@ export default function AddGuests() {
         />
         <Button title="Add them" onPress={addSeveral} loading={busy} disabled={!several.trim()} />
         <Button title="Add one gent instead" variant="ghost" onPress={() => setSeveral(null)} disabled={busy} />
-      </ScrollView>
+      </SheetScrollView>
     );
   }
 
@@ -182,7 +189,7 @@ export default function AddGuests() {
     const handleOk = newGuest.instagramHandle.trim().replace(/^@/, '').length >= 2;
     const ready = Boolean(newGuest.firstName.trim()) && handleOk;
     return (
-      <ScrollView
+      <SheetScrollView
         style={styles.screen}
         contentContainerStyle={[styles.form, padding]}
         contentInsetAdjustmentBehavior="never"
@@ -202,7 +209,7 @@ export default function AddGuests() {
         />
         <Button title={door ? 'Add and mark as here' : 'Add to the guest list'} onPress={addNew} loading={busy} disabled={!ready} />
         <Button title="Back to search" variant="ghost" onPress={() => setNewGuest(null)} disabled={busy} />
-      </ScrollView>
+      </SheetScrollView>
     );
   }
 

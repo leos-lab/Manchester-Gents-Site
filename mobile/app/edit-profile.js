@@ -3,12 +3,13 @@ import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
-import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useAuth } from '../src/context/AuthContext';
 import { api, privateImage } from '../src/lib/api';
 import { pickImage } from '../src/lib/pickImage';
 import { useSheetPadding } from '../src/lib/layout';
+import { useDiscardGuard } from '../src/lib/useDiscardGuard';
 import { Button } from '../src/components/Button';
 import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
 import { SheetCancel } from '../src/components/SheetCancel';
@@ -35,25 +36,12 @@ export default function EditProfile() {
   const [photo, setPhoto] = useState(null); // newly uploaded { uri, ref }
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [leaving, setLeaving] = useState(false); // saved, or changes discarded
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
   // Cancel, the swipe down and Android's back all ask before throwing away
   // changes (the swipe down is held while there are any).
   const dirty = Boolean(photo) || Object.keys(initial).some((key) => form[key] !== initial[key]);
-  const allowLeave = usePreventRemove(dirty && !leaving, ({ repeat }) => {
-    Alert.alert('Discard your changes?', 'What you’ve changed won’t be saved.', [
-      { text: 'Keep editing', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: () => {
-          setLeaving(true);
-          repeat();
-        }
-      }
-    ]);
-  });
+  const leave = useDiscardGuard(dirty, { message: 'What you’ve changed won’t be saved.' });
 
   const changePhoto = async () => {
     const asset = await pickImage({
@@ -104,8 +92,7 @@ export default function EditProfile() {
       await updateUser(me);
       // Saved: close with a tick of haptics, no alert to dismiss first (L4).
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setLeaving(true);
-      allowLeave();
+      leave();
       router.back();
     } catch (e) {
       Alert.alert('Couldn’t save', e.message);
@@ -140,7 +127,9 @@ export default function EditProfile() {
   }, [focus]);
   // A field being typed in, kept clear of the keyboard and its Done bar (F4):
   // in a form sheet the automatic keyboard inset doesn't cover the bar.
+  // Android's SheetScrollView does this itself.
   const reveal = (key) => () =>
+    process.env.EXPO_OS === 'ios' &&
     setTimeout(() => {
       const y = positions.current[key];
       if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y - space.xxl * 2), animated: true });

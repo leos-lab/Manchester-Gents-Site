@@ -10,7 +10,7 @@ import { reasonsFor, reportReason } from '../src/lib/report';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
-import { SheetCancel } from '../src/components/SheetCancel';
+import { ShortSheetHeader } from '../src/components/ShortSheetHeader';
 import { fitSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
 import { colors, radius, space } from '../src/theme';
@@ -63,6 +63,8 @@ export default function Report() {
     }
   };
 
+  const title = `Report ${name || what || 'this'}`;
+
   return (
     <ScrollView
       style={fitSheet}
@@ -71,8 +73,8 @@ export default function Report() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Stack.Screen options={{ title: name ? `Report ${name}` : `Report ${what || 'this'}` }} />
-      <SheetCancel />
+      <Stack.Screen options={{ title }} />
+      <ShortSheetHeader title={title} />
       <ThemedText variant="callout" tone="muted">
         What’s wrong with {what || 'it'}? The team reads every report within 24 hours.
       </ThemedText>
