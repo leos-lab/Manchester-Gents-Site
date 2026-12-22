@@ -212,6 +212,12 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // Where the list is: how far from the newest end, and how tall it is.
   const scrolled = useRef({ offset: 0, height: 0 });
   const [scrolledUp, setScrolledUp] = useState(false);
+  // The message in the middle of the screen.
+  const inView = useRef(null);
+  const [onViewable] = useState(() => ({ viewableItems }) => {
+    const shown = viewableItems.filter((v) => v.item.type === 'message');
+    inView.current = shown[Math.floor(shown.length / 2)]?.item.message.id ?? null;
+  });
   // On the way back to the newest messages from a jump.
   const toNewest = useRef(false);
   const [goingToNewest, setGoingToNewest] = useState(false);
@@ -445,7 +451,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           return toNewest.current && next.hasNewer ? openLatest(next, reply) : next;
         });
         // What's loaded further back may have been edited or deleted.
-        const around = client.canSearch ? refreshAround(winRef.current, reply) : null;
+        const around = client.canSearch ? refreshAround(winRef.current, reply, inView.current) : null;
         if (around) {
           const epoch = roomEpoch.current;
           const asked = winRef.current.messages;
@@ -1445,6 +1451,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                 // you're reading up the screen; at the newest, they scroll in.
                 maintainVisibleContentPosition={keepPlace}
                 onScroll={onScroll}
+                onViewableItemsChanged={onViewable}
                 scrollEventThrottle={100}
                 onEndReached={loadOlder}
                 onEndReachedThreshold={0.3}

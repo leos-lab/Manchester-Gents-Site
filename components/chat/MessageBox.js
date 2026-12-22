@@ -16,8 +16,11 @@ import styles from './ChatApp.module.css';
 //   mentionsIn  the chat to offer people from, or null (no mentions in DMs)
 //   canSend     (text) => whether Send is on
 //   onTyping    something was typed
-//   onSend      Enter, or the button (the form's submit)
+//   onSend      Enter (with a keyboard and mouse: on a phone it's a new line),
+//               or the button (the form's submit)
 //   onKeyDown   any other key, as the textarea gets it
+const finePointer = () => window.matchMedia('(pointer: fine)').matches;
+
 export default function MessageBox({ store, client, mentionsIn, inputRef, placeholder, label, sendLabel, sendText, canSend, onTyping, onSend, onKeyDown }) {
   const draft = useSyncExternalStore(store.subscribe, store.get, () => EMPTY_DRAFT);
   // The cursor, or null (nothing typed yet, or some text is selected).
@@ -93,7 +96,7 @@ export default function MessageBox({ store, client, mentionsIn, inputRef, placeh
         return;
       }
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && finePointer()) {
       onSend(e);
       return;
     }

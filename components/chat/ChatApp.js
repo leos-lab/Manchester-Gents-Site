@@ -39,6 +39,8 @@ import {
   openAround,
   openLatest,
   receive,
+  refresh,
+  refreshAround,
   rejoin as rejoinWindow
 } from '@/lib/chatWindow';
 import { clockTime, londonParts, nightDateLabel, nightSentence, nightShortDate } from '@/lib/tonight';
@@ -52,6 +54,7 @@ import SearchField from '@/components/ui/SearchField';
 import { ChatInfoPanel, NewChatPanel, NewGroupPanel } from './GroupPanels';
 import EmojiPicker from './EmojiPicker';
 import LinkPreviewCard from './LinkPreviewCard';
+import PhotoViewer from './PhotoViewer';
 import MessageBox from './MessageBox';
 import MessageInfoPanel from './MessageInfoPanel';
 import MessageText from './MessageText';
@@ -117,6 +120,43 @@ function holdInView(list, el) {
   moves.forEach((move) => list.addEventListener(move, end, { passive: true }));
   return end;
 }
+
+const DELETED = 'This message was deleted';
+
+const photoSrc = (m, size) => (m.imageUrl.startsWith('pinstripe:') ? `/api/v1/chat/messages/${encodeURIComponent(m.id)}/image?v=${size}` : m.imageUrl);
+const photoOf = (m) => ({
+  src: photoSrc(m, 'display'),
+  from: `Photo from ${m.sender?.name || 'a former member'}, ${when(m.createdAt)}`,
+  name: `manchester-gents-${m.createdAt.slice(0, 10)}.jpg`
+});
+
+// The message in the middle of the list on screen.
+function inViewId(list) {
+  if (!list) return null;
+  const { top, height } = list.getBoundingClientRect();
+  const row = [...list.querySelectorAll('[id^="msg-"]')].find((el) => el.getBoundingClientRect().bottom >= top + height / 2);
+  return row?.id.slice('msg-'.length) ?? null;
+}
+
+// Calls back once the list has stopped scrolling (or never started).
+// Returns what cancels it.
+function onceSettled(list, done) {
+  let last = list.scrollTop;
+  let still = 0;
+  let frame = 0;
+  const look = () => {
+    still = list.scrollTop === last ? still + 1 : 0;
+    last = list.scrollTop;
+    if (still >= 5) done();
+    else frame = requestAnimationFrame(look);
+  };
+  frame = requestAnimationFrame(look);
+  return () => cancelAnimationFrame(frame);
+}
+
+// On a phone a chat opened from the list has its own place in the browser's
+// history, so Back returns to the list. This marks it.
+const FROM_LIST = 'mgChatFromList';
 
 // The list's folders, as in the app (mobile/app/(tabs)/chats/index.js): a
 // night's chat moves to Archived 48 hours after the night (it's read-only by
@@ -421,6 +461,7 @@ export default function ChatApp({ me, initialOpen }) {
   const [jump, setJump] = useState(null);
   const [jumpedTo, setJumpedTo] = useState('');
   const [highlight, setHighlight] = useState(null);
+  const unsettle = useRef(null); // stops waiting for a jump's scroll to end
   const highlightTimer = useRef(null);
   useEffect(() => () => clearTimeout(highlightTimer.current), []);
 
@@ -520,6 +561,7 @@ export default function ChatApp({ me, initialOpen }) {
     async (target) => {
       const client = clientRef.current;
       if (!client) return;
+      const fromList = !openRef.current;
       if (openRef.current) client.leave(openRef.current.roomId);
       // Another chat: earlier pages and jumps are for the old one.
       roomEpoch.current += 1;
@@ -538,8 +580,12 @@ export default function ChatApp({ me, initialOpen }) {
         setAnnounce(false);
         markRead(reply.roomId);
         const url = new URL(window.location.href);
-        url.search = `?room=${encodeURIComponent(reply.roomId)}`;
-        window.history.replaceState(null, '', url);
+        const search = `?room=${encodeURIComponent(reply.roomId)}`;
+        if (url.search !== search) {
+          url.search = search;
+          if (narrowScreen() && fromList) window.history.pushState({ [FROM_LIST]: true }, '', url);
+          else window.history.replaceState(window.history.state, '', url);
+        }
       } catch (e) {
         setError(friendlyError(e));
       }
@@ -549,11 +595,27 @@ export default function ChatApp({ me, initialOpen }) {
 
   // Back to the list: out of the chat's room on the server too, or it would
   // count this member as looking at it (and hold back their pushes).
-  const closeRoom = useCallback(() => {
+  const leaveRoom = useCallback(() => {
     const roomId = openRef.current?.roomId;
     if (roomId) clientRef.current?.leave(roomId);
     setOpen(null);
   }, []);
+  const closeRoom = useCallback(() => {
+    leaveRoom();
+    if (window.history.state?.[FROM_LIST]) window.history.back();
+    else window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, [leaveRoom]);
+  // The browser's Back and Forward, between the list and a chat.
+  useEffect(() => {
+    const onPop = () => {
+      if (window.location.pathname !== '/chat') return;
+      const roomId = new URLSearchParams(window.location.search).get('room');
+      if (!roomId) leaveRoom();
+      else if (roomId !== openRef.current?.roomId) openRoom({ roomId });
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [leaveRoom, openRoom]);
 
   // A tab hidden a while (lib/chatPresence.js AWAY_AFTER_MS) leaves the open
   // chat's room, so the member gets pushes for it; shown again, the chat
@@ -785,6 +847,16 @@ export default function ChatApp({ me, initialOpen }) {
           const next = rejoinWindow(w, reply);
           return toNewest.current && next.hasNewer ? openLatest(next, reply) : next;
         });
+        // What's on screen further back may have been edited or deleted.
+        const around = client.canSearch ? refreshAround(winRef.current, reply, inViewId(listRef.current)) : null;
+        if (around) {
+          const epoch = roomEpoch.current;
+          const asked = winRef.current.messages;
+          client
+            .request('history', { roomId, around })
+            .then((page) => onScreen(epoch) && updateWindow((w) => refresh(w, page, asked)))
+            .catch(() => {});
+        }
         // Back online, or back in the tab: anything missed is read now (if
         // the chat is on screen).
         markRead(roomId);
@@ -850,13 +922,16 @@ export default function ChatApp({ me, initialOpen }) {
   }, [open?.roomId, win.opened]);
   // Keep the newest message in view, if you're near it or have just sent it.
   // Not further back in the chat: each page that loads would carry you along.
+  // How far from the end the list was when it was last scrolled: by the time
+  // a message, a link card or a photo is in, the end has already moved.
+  const fromEnd = useRef(0);
   const showNewest = useRef(false);
   const wasNewest = useRef(true);
   useEffect(() => {
     const el = listRef.current;
     const following = wasNewest.current && !win.hasNewer && !finding.current;
     wasNewest.current = !win.hasNewer;
-    if (el && (showNewest.current || (following && el.scrollHeight - el.scrollTop - el.clientHeight < 200))) el.scrollTop = el.scrollHeight;
+    if (el && (showNewest.current || (following && fromEnd.current < 200))) el.scrollTop = el.scrollHeight;
     showNewest.current = false;
   }, [messages, win.hasNewer]);
   // When the list gets shorter (the phone keyboard comes up, the site nav
@@ -868,15 +943,21 @@ export default function ChatApp({ me, initialOpen }) {
     // Scrolls caused by a resize (a phone turning, the keyboard going) don't
     // count as leaving the end; iOS settles the layout after the first resize,
     // so pin again a moment later.
-    let atEnd = true;
+    fromEnd.current = 0;
     let resizedAt = 0;
     let timer = null;
-    const onScroll = () => {
-      if (Date.now() - resizedAt < 600) return;
-      atEnd = !winRef.current.hasNewer && el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    };
+    let last = { top: el.scrollTop, height: el.scrollHeight };
     const pin = () => {
-      if (atEnd && !winRef.current.hasNewer) el.scrollTop = el.scrollHeight;
+      if (fromEnd.current < 40 && !winRef.current.hasNewer) el.scrollTop = el.scrollHeight;
+    };
+    const onScroll = () => {
+      const before = last;
+      last = { top: el.scrollTop, height: el.scrollHeight };
+      if (Date.now() - resizedAt < 600) return;
+      // Something in the list grew just as it was put at the end: it's still
+      // meant to be there. Only scrolling up leaves it.
+      if (last.height > before.height && last.top >= before.top && fromEnd.current < 40 && !finding.current) return pin();
+      fromEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight;
     };
     const onResize = () => {
       resizedAt = Date.now();
@@ -1058,7 +1139,9 @@ export default function ChatApp({ me, initialOpen }) {
     }
     endJump();
     setError(
-      failure && failure.code !== 'not_found' ? 'Couldn’t open that message. Check your connection, then try again.' : 'Couldn’t find that message'
+      !failure || failure.code === 'not_found'
+        ? 'Couldn’t find that message'
+        : `Couldn’t open that message. ${failure.code === 'rate_limited' ? 'Try again in a moment.' : 'Check your connection, then try again.'}`
     );
   };
   // Got there, or can't.
@@ -1073,20 +1156,14 @@ export default function ChatApp({ me, initialOpen }) {
     if (quote?.id && !quote.blocked) openMessage(quote.id);
   };
 
-  // The jump itself, once the original is on the page. A deleted original
-  // has no bubble: the list goes to where it was (the next message shown,
-  // else the one before), with no wash. One that's just been loaded is gone
-  // to straight away, before the page is painted.
+  // The jump itself, once the original is on the page. A deleted one isn't
+  // washed. One that's just been loaded is gone to straight away, before the
+  // page is painted.
   useLayoutEffect(() => {
     if (!jump) return;
     setJump(null);
-    const list = messagesRef.current;
-    const at = list.findIndex((m) => m.id === jump.id);
-    const visible = (m) => m && !m.deleted;
-    let target = visible(list[at]) ? list[at] : null;
-    for (let i = at + 1; !target && i < list.length; i += 1) if (visible(list[i])) target = list[i];
-    for (let i = at - 1; !target && i >= 0; i -= 1) if (visible(list[i])) target = list[i];
-    const washed = target?.id === jump.id;
+    const target = messagesRef.current.find((m) => m.id === jump.id);
+    const washed = Boolean(target) && !target.deleted;
     const el = target ? document.getElementById(`msg-${target.id}`) : null;
     settling.current?.();
     if (el) {
@@ -1096,11 +1173,13 @@ export default function ChatApp({ me, initialOpen }) {
     // Off first, so a second jump to the same message washes it again.
     setHighlight(null);
     clearTimeout(highlightTimer.current);
-    if (washed) {
-      highlightTimer.current = setTimeout(() => {
+    unsettle.current?.();
+    // Once it's in view: a long scroll would use up the wash on the way.
+    if (washed && listRef.current) {
+      unsettle.current = onceSettled(listRef.current, () => {
         setHighlight({ id: jump.id, at: jump.at });
         highlightTimer.current = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);
-      }, 0);
+      });
     }
     setJumpedTo(washed ? `${target.sender?.name || 'Message'}, ${when(target.createdAt)}: ${quoteOf(target)}` : 'That message was deleted');
     endJump();
@@ -1140,6 +1219,7 @@ export default function ChatApp({ me, initialOpen }) {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [searchable, openSearch]);
 
+  const [photo, setPhoto] = useState(null); // open full screen (PhotoViewer)
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('active');
   const [attaching, setAttaching] = useState(false);
@@ -1346,6 +1426,8 @@ export default function ChatApp({ me, initialOpen }) {
         afterBlock(payload.userId);
       }
       if (type === 'report') setError(null);
+      // Its menu has gone, and the keyboard's place on the page with it.
+      if (type === 'delete' && finePointer()) inputRef.current?.focus();
     } catch (e) {
       setError(friendlyError(e));
     }
@@ -1664,7 +1746,7 @@ export default function ChatApp({ me, initialOpen }) {
             : 'Group chat'
           : 'Only the two of you see these messages';
   // Deleted messages just disappear.
-  const shown = messages.filter((m) => !m.deleted);
+  const shown = messages;
   const editing = mode?.kind === 'edit';
   // Message info, while it's open.
   const showInfo = panel === 'messageInfo' && Boolean(open && infoTarget);
@@ -2085,7 +2167,7 @@ export default function ChatApp({ me, initialOpen }) {
                           {tools}
                         </div>
                         {quote}
-                        <p>{m.deleted ? 'Message deleted' : <MessageText message={m} myId={me.id} />}</p>
+                        <p>{m.deleted ? <em>{DELETED}</em> : <MessageText message={m} myId={me.id} />}</p>
                         <span>
                           {m.editedAt && !m.deleted ? 'Edited · ' : ''}
                           {stamp}
@@ -2135,7 +2217,7 @@ export default function ChatApp({ me, initialOpen }) {
                         ) : null}
                         <div className={styles.bubbleRow} data-bubble-row>
                           <div
-                            className={`${styles.bubble} ${m.status ? styles.pending : ''}`}
+                            className={`${styles.bubble} ${m.status ? styles.pending : ''} ${m.deleted ? styles.deleted : ''}`}
                             title={startsGroup ? undefined : `${m.editedAt ? 'Edited · ' : ''}${stamp}`}
                             {...presses}
                           >
@@ -2145,18 +2227,11 @@ export default function ChatApp({ me, initialOpen }) {
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={m.localUri} alt="Photo" className={styles.chatImage} />
                             ) : !m.deleted && m.imageUrl && !m.status ? (
-                              // Private photo: the website checks you're in this chat.
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={
-                                  m.imageUrl.startsWith('pinstripe:')
-                                    ? `/api/v1/chat/messages/${encodeURIComponent(m.id)}/image?v=medium`
-                                    : m.imageUrl
-                                }
-                                alt="Photo"
-                                className={styles.chatImage}
-                                loading="lazy"
-                              />
+                              <button type="button" className={styles.photoButton} onClick={() => setPhoto(photoOf(m))} aria-label="Open photo">
+                                {/* Private photo: the website checks you're in this chat. */}
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={photoSrc(m, 'medium')} alt="" className={styles.chatImage} loading="lazy" />
+                              </button>
                             ) : null}
                             {!m.deleted && m.location ? (
                               <a
@@ -2170,7 +2245,7 @@ export default function ChatApp({ me, initialOpen }) {
                               </a>
                             ) : null}
                             {m.deleted ? (
-                              <em>Message deleted</em>
+                              <em>{DELETED}</em>
                             ) : m.body ? (
                               <span className={styles.text}>
                                 <MessageText message={m} myId={me.id} />
@@ -2324,6 +2399,7 @@ export default function ChatApp({ me, initialOpen }) {
             <p>Pick a chat on the left, or write a new message with the pen.</p>
           </div>
         )}
+        <PhotoViewer photo={photo} onClose={() => setPhoto(null)} />
         {pickerWanted ? (
           <EmojiPicker
             open={Boolean(pickingMessage)}
