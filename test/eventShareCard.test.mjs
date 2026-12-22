@@ -71,21 +71,17 @@ test('the card has the night’s words and is kept for an hour', async () => {
   assert.match(cache, /public/);
 });
 
-test('a draft: admins see its card, everyone else the club’s, and neither is kept', async () => {
-  night.published = false;
-  for (const user of [null, { id: 'm', role: 'MEMBER' }, { id: 'a', role: 'ADMIN' }]) {
-    cookie.session = user && { user: { ...user, emailVerified: true } };
-    const { html, cache } = await card();
-    assert.equal(html.includes('Back to Business'), user?.role === 'ADMIN', user?.role || 'signed out');
-    assert.equal(cache, 'private, no-store');
-  }
-});
-
-test('a test night always has the club’s card', async () => {
-  night.isTest = true;
-  cookie.session = { user: { id: 'a', role: 'ADMIN', emailVerified: true } };
-  assert.ok(!(await card()).html.includes('Back to Business'));
-});
+for (const [kind, flags] of [['draft', { published: false }], ['test night', { isTest: true }], ['draft test night', { published: false, isTest: true }]]) {
+  test(`a ${kind}: admins see its card, everyone else the club’s, and neither is kept`, async () => {
+    Object.assign(night, flags);
+    for (const user of [null, { id: 'm', role: 'MEMBER' }, { id: 'a', role: 'ADMIN' }]) {
+      cookie.session = user && { user: { ...user, emailVerified: true } };
+      const { html, cache } = await card();
+      assert.equal(html.includes('Back to Business'), user?.role === 'ADMIN', user?.role || 'signed out');
+      assert.equal(cache, 'private, no-store');
+    }
+  });
+}
 
 test('the card never uses a photo from the members’ gallery', async () => {
   night.startTime = new Date('2025-02-20T19:00:00Z');

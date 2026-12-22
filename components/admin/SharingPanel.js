@@ -129,7 +129,7 @@ export default function SharingPanel({ event, apiBase, siteSlug, assetsSlug, ass
         When someone shares the night
       </SectionHeading>
       {event.isTest ? (
-        <p className={a.status}>This is a test night, so its link shows the club’s card. The words are used once it’s a real night.</p>
+        <p className={a.status}>This is a test night. Only admins see this preview; its link shows everyone else the club’s card.</p>
       ) : event.published ? null : (
         <p className={a.status}>This night is a draft. Only admins see this preview until you publish it.</p>
       )}

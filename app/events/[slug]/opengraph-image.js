@@ -14,8 +14,8 @@ export const contentType = 'image/png';
 
 // Generating one takes 2–3 s of CPU; keep each for an hour.
 const KEEP = 'public, max-age=3600, s-maxage=3600';
-// A draft's card is for admins only, and the club's card stands in for it just
-// until it's published: neither may be kept.
+// A draft's or test night's card is for admins only, and the club's card stands
+// in for it just until it's a published, real night: neither may be kept.
 const DONT_KEEP = 'private, no-store';
 
 const CLUB_CARD = { title: 'Manchester Gents', subtitle: CLUB_LINE, detail: 'Manchester' };
@@ -49,17 +49,17 @@ export default async function Image({ params } = {}) {
       }
     });
 
-    // A test night never gets a share card of its own: the club's instead.
-    // Nor does a draft, except for an admin looking at its Sharing tab.
+    // A draft or test night has the club's card, except for an admin looking at
+    // its Sharing tab.
     if (!event) return draw(CLUB_CARD, { cache: DONT_KEEP });
-    if (event.isTest) return draw(CLUB_CARD);
-    if (!event.published && (await getConfirmedSession())?.user?.role !== 'ADMIN') return draw(CLUB_CARD, { cache: DONT_KEEP });
+    const isPublic = event.published && !event.isTest;
+    if (!isPublic && (await getConfirmedSession())?.user?.role !== 'ADMIN') return draw(CLUB_CARD, { cache: DONT_KEEP });
 
     // Only the cover an admin chose for this night: not one borrowed from
     // another night, nor a gallery photo, which only members can open.
     const cover = await coverForEvent(event, { borrow: false });
     const coverData = await fetchOgImageArrayBuffer(cover?.url || null);
-    const look = { cache: event.published ? KEEP : DONT_KEEP };
+    const look = { cache: isPublic ? KEEP : DONT_KEEP };
     if (coverData) {
       look.coverData = coverData;
     } else {
