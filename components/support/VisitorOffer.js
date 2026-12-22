@@ -8,7 +8,7 @@ const BACK = `?redirect=${encodeURIComponent('/support-the-club')}`;
 // (SupportOffer.js): only members can, so they sign in first.
 export default function VisitorOffer() {
   return (
-    <div className={styles.two}>
+    <div className={`${styles.act} ${styles.two}`}>
       <div>
         <Button href={`/login${BACK}`} block>
           Sign in to support the club
