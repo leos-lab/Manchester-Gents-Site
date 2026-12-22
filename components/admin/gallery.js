@@ -19,18 +19,11 @@ export function mapPhoto(p) {
   };
 }
 
-// create: { title, date } makes the gallery if it doesn't exist yet (the
-// night's promo gallery), as the old assets page did.
-export async function fetchGallery(apiBase, siteSlug, gallerySlug, { limit = 100, fresh = false, create = null } = {}) {
+export async function fetchGallery(apiBase, siteSlug, gallerySlug, { limit = 100, fresh = false } = {}) {
   if (!apiBase || !gallerySlug) return [];
   const key = `${siteSlug}/${gallerySlug}/${limit}`;
   if (!fresh && cache.has(key)) return cache.get(key);
   const params = new URLSearchParams({ status: 'uploaded', page: '1', limit: String(limit) });
-  if (create) {
-    params.set('createIfMissing', 'true');
-    params.set('eventTitle', create.title || gallerySlug);
-    if (create.date) params.set('eventDate', create.date);
-  }
   const request = fetch(`${apiBase}/api/sites/${encodeURIComponent(siteSlug)}/events/${encodeURIComponent(gallerySlug)}/photos?${params}`, {
     cache: 'no-store'
   })

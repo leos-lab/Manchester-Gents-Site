@@ -38,7 +38,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
   const [dialog, confirm] = useConfirm();
 
   const load = (fresh = false) =>
-    fetchGallery(apiBase, siteSlug, assetsSlug, { fresh, create: { title: `${event.title} promo photos`, date: event.startTime } })
+    fetchGallery(apiBase, siteSlug, assetsSlug, { fresh })
       .then(setPhotos)
       .catch((e) => {
         setPhotos([]);

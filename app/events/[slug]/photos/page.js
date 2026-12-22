@@ -10,6 +10,7 @@ import { londonParts } from '@/lib/tonight';
 import EventPhotosClient from './EventPhotosClient';
 import styles from './page.module.css';
 import { getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
+import { ensureGallery } from '@/lib/pinstripeMedia';
 import { nightWhere } from '../../_lib/nights';
 import PageShell from '@/components/ui/PageShell';
 
@@ -83,7 +84,10 @@ export default async function EventPhotosPage(props) {
   }
 
   // Signed in (above), so the cover may come from the night's featured photos.
-  const cover = await coverForEvent(event, { fetchFeatured: true });
+  const [cover] = await Promise.all([
+    coverForEvent(event, { fetchFeatured: true }),
+    ensureGallery(getPinstripeEventSlug(event), { title: event.title, date: event.startTime })
+  ]);
   const credit = cover?.source === 'featured' ? 'Cover chosen from this night’s photos' : undefined;
   const now = new Date();
   const when = nightWhere(event, now);

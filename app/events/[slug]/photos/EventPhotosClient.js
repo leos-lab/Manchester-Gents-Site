@@ -472,13 +472,8 @@ export default function EventPhotosClient({
         const params = new URLSearchParams({
           status: 'uploaded',
           page: String(nextPage),
-          limit: String(PAGE_LIMIT),
-          createIfMissing: 'true',
-          eventTitle
+          limit: String(PAGE_LIMIT)
         });
-        if (eventDate) {
-          params.set('eventDate', eventDate);
-        }
         const data = await fetch(
           buildApiUrl(
             apiBase,
@@ -530,7 +525,7 @@ export default function EventPhotosClient({
         if (!quiet) setLoading(false);
       }
     },
-    [apiBase, encodedEventSlug, encodedSiteSlug, eventDate, eventTitle]
+    [apiBase, encodedEventSlug, encodedSiteSlug]
   );
 
   useEffect(() => {
