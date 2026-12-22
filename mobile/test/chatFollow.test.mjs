@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { START, seenNow } from '../src/lib/chatBelow.js';
-import { AT_END, FOLLOWS, createFollow, grewBelow, keepPlace } from '../src/lib/chatFollow.js';
+import { AT_END, FOLLOWS, createFollow, grewBelow, keepPlace, newestKey } from '../src/lib/chatFollow.js';
 import { lookBelow } from '../src/lib/chatLook.js';
 import { addOlder, EMPTY_WINDOW, openLatest, receive } from '../src/lib/chatWindow.js';
 
@@ -11,12 +11,14 @@ import { addOlder, EMPTY_WINDOW, openLatest, receive } from '../src/lib/chatWind
 // row's height, then scrolls to 0 if it was within the threshold before. The
 // move ends a scroll that was on its way (Android), or that goes on to a place
 // as much further from the foot (`carries`, which is what the iPhone showed).
+// A scroll that ends says so (onMomentumScrollEnd), and so does one Android
+// cuts off for the next (ReactScrollView's startFlingAnimator cancels it).
 // JS hears of it later, and it hears of JS later.
 const SCROLL_MS = 300;
 const msg = (n, extra) => ({ id: `m${String(n).padStart(4, '0')}`, createdAt: new Date(Date.UTC(2026, 11, 22, 10, 0, n)).toISOString(), sender: { id: 'b' }, kind: 'TEXT', h: 47, ...extra });
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => msg(from + i));
 
-function screen({ carries = false, mountMs = 8, eventMs = 8, throttle = 0, threshold } = {}) {
+function screen({ carries = false, mountMs = 8, eventMs = 8, throttle = 0, threshold, laysOut = true } = {}) {
   let now = 0;
   let jobs = [];
   const at = (ms, fn) => {
@@ -36,7 +38,20 @@ function screen({ carries = false, mountMs = 8, eventMs = 8, throttle = 0, thres
     native.offset = Math.max(0, offset);
     say(force);
   };
+  const scrollEnded = () => {
+    const { offset } = native;
+    at(eventMs, () => {
+      s.follow.touched(false);
+      onScroll(offset);
+    });
+  };
+  const cutOff = () => {
+    if (!native.scroll) return;
+    native.scroll = null;
+    if (!carries) scrollEnded();
+  };
   const scrollTo0 = () => {
+    cutOff();
     if (native.offset !== 0) native.scroll = { from: native.offset, to: 0, start: now };
   };
   const tick = () => {
@@ -45,6 +60,7 @@ function screen({ carries = false, mountMs = 8, eventMs = 8, throttle = 0, thres
       const { from, to } = native.scroll;
       if (part === 1) native.scroll = null;
       moveTo(from + (to - from) * part, part === 1);
+      if (part === 1) scrollEnded();
     }
   };
   const mount = (rows, place) => {
@@ -52,11 +68,12 @@ function screen({ carries = false, mountMs = 8, eventMs = 8, throttle = 0, thres
     const grew = rows.filter((m) => !known.has(m.id) && m.id > native.rows.at(-1).id).reduce((sum, m) => sum + m.h, 0);
     native.rows = rows;
     native.place = place;
+    if (laysOut) rows.filter((m) => !known.has(m.id)).forEach((m) => at(eventMs, () => s.follow.laid(m.id)));
     if (!grew) return;
     const was = native.offset;
     if (carries && native.scroll) native.scroll = { ...native.scroll, from: native.scroll.from + grew, to: native.scroll.to + grew };
-    else native.scroll = null;
     moveTo(was + grew, true);
+    if (!carries) cutOff();
     if (was <= (native.place.autoscrollToTopThreshold ?? -1)) scrollTo0();
   };
   // ChatRoom.js.
@@ -99,7 +116,7 @@ function screen({ carries = false, mountMs = 8, eventMs = 8, throttle = 0, thres
     }
   });
   const change = (next) => {
-    if (grewBelow(w, next)) s.follow.came();
+    if (grewBelow(w, next)) s.follow.came(newestKey(next));
     w = next;
     render();
     look();
@@ -112,18 +129,18 @@ function screen({ carries = false, mountMs = 8, eventMs = 8, throttle = 0, thres
     // The screen's order: the scroll is asked for before the row is there.
     sendAt(n, extra) {
       w = receive(w, msg(n, { sender: { id: 'me' }, ...extra }));
-      s.follow.came();
+      s.follow.came(newestKey(w));
       s.follow.toFoot();
       render();
       look();
     },
     // By a finger (`hand`), or a screen reader's or a wheel's move.
     move(to, { hand = true } = {}) {
-      if (hand) s.follow.touched(true);
-      native.scroll = null;
+      cutOff();
+      if (hand) at(eventMs, () => s.follow.touched(true));
       moveTo(to, true);
     },
-    lift: () => s.follow.touched(false),
+    lift: () => at(eventMs, () => s.follow.touched(false)),
     stop: () => {
       native.scroll = null;
     },
@@ -193,6 +210,48 @@ test('the same with a slow phone, on Android’s fewer events, and with tall mes
     burst(s, { h: [47, 400, 900] });
     atFootAndRead(s);
   }
+});
+
+test('sent from further back, with others close behind or two sent quickly: all at the foot', () => {
+  for (const carries of [true, false]) {
+    for (const from of [300, 900, 12_000]) {
+      for (const every of [20, 60, 120, 200, 290]) {
+        for (const mine of [true, false]) {
+          const s = screen({ carries, throttle: carries ? 0 : 32 });
+          s.move(from);
+          s.run(50);
+          s.lift();
+          s.run(500);
+          s.sendAt(61, { h: 105 });
+          s.run(every);
+          if (mine) s.sendAt(62, { h: 160 });
+          else s.arrive(62, { h: 160 });
+          if (!mine) atFootAndRead(s);
+          s.run(2000);
+          assert.equal(s.native.offset, 0, `from ${from}, ${every} ms apart`);
+          assert.equal(s.count(), 0);
+        }
+      }
+    }
+  }
+});
+
+test('a phone that takes long to draw a message: not read before it’s there; nor stuck if its layout is never heard of', () => {
+  for (const mountMs of [400, 500, 900]) {
+    for (const carries of [true, false]) {
+      const s = screen({ carries, mountMs });
+      s.arrive(61);
+      atFootAndRead(s);
+      burst(s, { from: 62, count: 5 });
+      atFootAndRead(s);
+    }
+  }
+  const s = screen({ laysOut: false });
+  s.arrive(61);
+  s.run(1000);
+  assert.equal(s.reads.length, 0);
+  s.run(2000);
+  assert.equal(s.reads.length, 1);
 });
 
 test('stopped on the way by something else (the keyboard, the Duo): sent there again', () => {

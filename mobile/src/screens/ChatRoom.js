@@ -47,7 +47,7 @@ import {
 } from '../lib/chatWindow';
 import { START, countText, latestLabel, seenNow, unseen } from '../lib/chatBelow';
 import { lookBelow } from '../lib/chatLook';
-import { createFollow, grewBelow, keepPlace } from '../lib/chatFollow';
+import { createFollow, grewBelow, keepPlace, newestKey } from '../lib/chatFollow';
 import { LANDING_MS, jumpDone, landing, pendingJump } from '../lib/chatJump';
 import { chatRows } from '../lib/chatRows';
 import { useFootPadding } from '../lib/footPadding';
@@ -163,7 +163,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     if (next === before) return;
     winRef.current = next;
     messagesRef.current = next.messages;
-    if (grewBelow(before, next)) follow.came();
+    if (grewBelow(before, next)) follow.came(newestKey(next));
     setWin(next);
     if (next.opened === before.opened) return;
     // Another part of the chat: pages on their way are for the old one.
@@ -1617,7 +1617,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                   item.type === 'day' ? (
                     <Text style={styles.day}>{item.label}</Text>
                   ) : (
-                    <View ref={rowRef(rowViews, item.message.id)} collapsable={false}>
+                    <View ref={rowRef(rowViews, item.message.id)} collapsable={false} onLayout={() => follow.laid(item.message.clientId || item.message.id)}>
                       <MessageBubble
                         message={item.message}
                         myId={myId}

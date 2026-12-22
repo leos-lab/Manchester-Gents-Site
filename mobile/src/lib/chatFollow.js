@@ -17,6 +17,9 @@ export const FOLLOWS = 80;
 const ANYWHERE = 1_000_000;
 // With no word from the list for this long, it is where it last said.
 export const SETTLED_MS = 250;
+// And not before the newest message has been laid out, on a slow phone: up to
+// this many waits, so a layout that's never heard of can't hold up "read".
+const LAYOUT_WAITS = 8;
 
 // The list's maintainVisibleContentPosition. `live`: it shows the newest
 // messages and has settled among them; before that it must only hold still.
@@ -25,7 +28,7 @@ const NEAR = { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOWS };
 const ALWAYS = { minIndexForVisible: 0, autoscrollToTopThreshold: ANYWHERE };
 export const keepPlace = ({ live, sticks }) => (!live ? HOLD : sticks ? ALWAYS : NEAR);
 
-const newestKey = (w) => {
+export const newestKey = (w) => {
   const m = w.messages[w.messages.length - 1];
   return m && (m.clientId || m.id);
 };
@@ -45,6 +48,9 @@ export function createFollow({ scrollToFoot, onSticks, onSettled, setTimer = (fn
   let offset = 0;
   let timer = null;
   let told = true;
+  let newest; // the last message to go in (its newestKey)
+  let waits = 0;
+  const laidOut = new Set();
 
   const sticks = () => atFoot && !hand;
   const tell = () => {
@@ -60,6 +66,11 @@ export function createFollow({ scrollToFoot, onSticks, onSettled, setTimer = (fn
   // the keyboard, the Duo opening), it's sent there again, once.
   const settle = () => {
     timer = null;
+    if (newest && !laidOut.has(newest) && waits < LAYOUT_WAITS) {
+      waits += 1;
+      wait();
+      return;
+    }
     if (due && sticks() && offset > 1 && !tried) {
       tried = true;
       wait();
@@ -79,12 +90,20 @@ export function createFollow({ scrollToFoot, onSticks, onSettled, setTimer = (fn
     get coming() {
       return coming;
     },
-    // Messages went in at the foot (grewBelow).
-    came() {
+    // Messages went in at the foot (grewBelow), `key` the newest of them.
+    came(key) {
       coming = true;
+      newest = key;
+      waits = 0;
       due = due || sticks();
       tried = false;
       wait();
+    },
+    // A message's row has been laid out.
+    laid(key) {
+      if (laidOut.has(key)) return;
+      laidOut.add(key);
+      if (key === newest && timer !== null) wait();
     },
     // To the foot from wherever it is: the button, or a message just sent.
     toFoot() {
@@ -109,13 +128,18 @@ export function createFollow({ scrollToFoot, onSticks, onSettled, setTimer = (fn
       hand = false;
       due = false;
       coming = true;
+      newest = undefined;
+      laidOut.clear();
       tell();
       wait();
     },
+    // Let go, or a glide has ended. Android says the same when the list's own
+    // scroll is cut off by the next message's: still on its way (`due`, which
+    // a finger clears), that's not the member's doing.
     touched(on) {
       hand = on;
       if (on) due = false;
-      else if (offset > FOLLOWS) atFoot = false;
+      else if (!due && offset > FOLLOWS) atFoot = false;
       tell();
     },
     // Where the list says it is. Not `live`, its foot isn't the chat's.
