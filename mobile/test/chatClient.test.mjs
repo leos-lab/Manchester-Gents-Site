@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { ChatClient } from '../src/lib/chatClient.js';
+import { addNewer, EMPTY_WINDOW, leave as leaveWindow, openAround, openLatest, receive, rejoin as rejoinWindow } from '../src/lib/chatWindow.js';
 import { ChatHub } from '../../chat-server/src/hub.js';
 import { createStore } from '../../chat-server/src/store.js';
 import { signChatToken } from '../../chat-server/src/token.js';
@@ -285,6 +286,95 @@ test('chat client: a chat open twice stays live while either screen is in sight'
   assert.equal(leaves(), 1, 'only the hidden copy is left');
   client.show('r1');
   assert.equal(sent.filter((m) => m.type === 'join').length, 3);
+  client.close();
+});
+
+const connected = async (FakeSocket) => {
+  const client = new ChatClient({ url: 'fake://', getToken: async () => 't', WebSocketImpl: FakeSocket });
+  client.connect();
+  await until(() => client.status === 'ready');
+  return client;
+};
+// What the server makes of it: whether this connection is in the room.
+const inRoom = (sent, roomId) => sent.filter((m) => m.roomId === roomId && ['join', 'leave'].includes(m.type)).at(-1)?.type === 'join';
+
+test('chat client: a chat opening beside the list stays live as its pushed copy closes (unfolding)', async () => {
+  const { sent, FakeSocket } = fakeServer();
+  const client = await connected(FakeSocket);
+  await client.join({ roomId: 'r1' }); // pushed
+  const pane = client.join({ roomId: 'r1' }); // in the pane, not answered yet
+  client.leave('r1'); // the pushed one closes
+  await pane;
+  assert.equal(client.isLive('r1'), true);
+  assert.equal(inRoom(sent, 'r1'), true, 'no leave after the join');
+  client.leave('r1');
+  assert.equal(inRoom(sent, 'r1'), false);
+
+  // The pane closes too before its join is answered (it leaves on the reply).
+  await client.join({ roomId: 'r1' });
+  const late = client.join({ roomId: 'r1' });
+  client.leave('r1');
+  await late;
+  client.leave('r1');
+  assert.equal(inRoom(sent, 'r1'), false);
+  client.close();
+});
+
+test('chat client: a leave held back for a join to another room still goes', async () => {
+  const { sent, FakeSocket } = fakeServer();
+  const client = await connected(FakeSocket);
+  await client.join({ roomId: 'r1' });
+  const other = client.join({ eventId: 'e1' }); // could be r1, until it's answered
+  client.leave('r1');
+  assert.equal(inRoom(sent, 'r1'), true);
+  await other;
+  assert.equal(inRoom(sent, 'r1'), false);
+  client.close();
+});
+
+test('chat client: chat info asks for the details without keeping the chat open', async () => {
+  const { sent, FakeSocket } = fakeServer();
+  const client = await connected(FakeSocket);
+  await client.join({ roomId: 'r1' });
+  client.hide('r1');
+  for (let i = 0; i < 3; i += 1) await client.peek({ roomId: 'r1' });
+  assert.equal(client.isLive('r1'), false);
+  assert.equal(inRoom(sent, 'r1'), false, 'the chat under it is out of sight, so its pushes come');
+  client.show('r1');
+  assert.equal(inRoom(sent, 'r1'), true);
+  // Over a chat that's in sight, it stays in.
+  await client.peek({ roomId: 'r1' });
+  assert.equal(inRoom(sent, 'r1'), true);
+  client.close();
+});
+
+test('chat client: back in sight after a jump, with another screen holding the chat, it catches up', async () => {
+  const { FakeSocket } = fakeServer();
+  const client = await connected(FakeSocket);
+  const at = (n) => ({ id: `m${n}`, roomId: 'r1', createdAt: `2026-12-22T01:00:0${n}.000Z` });
+  // The chat's window, as the chat screen keeps it.
+  let win = openLatest(EMPTY_WINDOW, await client.join({ roomId: 'r1' }));
+  win = openAround(win, { messages: [at(1), at(2)], hasOlder: false, hasNewer: true });
+  client.on('rejoined', (reply) => (win = rejoinWindow(win, reply)));
+
+  client.hide('r1');
+  win = leaveWindow(win);
+  await client.join({ roomId: 'r1' }); // Message info opens over it, and stays
+  assert.equal(win.away, true);
+  client.show('r1', { missed: win.away });
+  await until(() => !win.away);
+  // So it can go on to the newest messages, and get live ones.
+  win = addNewer(win, { messages: [at(3)], hasNewer: false }, win.newest, win.breaks);
+  win = receive(win, at(4));
+  assert.deepEqual(win.messages.map((m) => m.id), ['m1', 'm2', 'm3', 'm4']);
+
+  // Nothing missed: no second join.
+  let again = 0;
+  client.on('rejoined', () => (again += 1));
+  client.hide('r1');
+  client.show('r1');
+  await tick();
+  assert.equal(again, 0);
   client.close();
 });
 

@@ -49,6 +49,10 @@ export class ChatClient {
     // so it doesn't count the member as in the chat (that holds back their
     // pushes); `show` joins again and emits the reply as `rejoined`.
     this.hidden = new Map();
+    // Joins on their way: { roomId }, null until the server says which room
+    // it is (an event's chat, a DM). See letGo.
+    this.joining = new Set();
+    this.lettingGo = new Set(); // rooms to leave once those are answered
     this.failed = new Map(); // clientId -> payload of a message the server refused (for retry)
     this.attempt = 0;
     this.retryTimer = null;
@@ -284,17 +288,19 @@ export class ChatClient {
     this.hidden.set(roomId, Math.min((this.hidden.get(roomId) || 0) + 1, this.joined.get(roomId)));
     if (!wasLive || this.isLive(roomId)) return;
     this.timesHidden.set(roomId, (this.timesHidden.get(roomId) || 0) + 1);
-    if (this.status === 'ready') this.raw({ type: 'leave', roomId });
+    this.letGo(roomId);
   }
 
-  // A hidden screen of the room is in sight again.
-  show(roomId) {
+  // A hidden screen of the room is in sight again. `missed`: it may have
+  // missed messages, so it's joined again (for `rejoined`) even while another
+  // screen has kept the room open meanwhile (Message info over the chat).
+  show(roomId, { missed = false } = {}) {
     const hidden = this.hidden.get(roomId) || 0;
     if (!hidden) return;
     const wasLive = this.isLive(roomId);
     if (hidden > 1) this.hidden.set(roomId, hidden - 1);
     else this.hidden.delete(roomId);
-    if (!wasLive && this.isLive(roomId) && this.status === 'ready') this.rejoin(roomId);
+    if ((missed || !wasLive) && this.isLive(roomId) && this.status === 'ready') this.rejoin(roomId);
   }
 
   flush() {
@@ -308,9 +314,36 @@ export class ChatClient {
 
   // Open a room by id, an event's chat by eventId, or a DM by userId.
   async join({ roomId, eventId, userId }) {
-    const reply = userId ? await this.request('dm', { userId }) : await this.request('join', roomId ? { roomId } : { eventId });
-    this.joined.set(reply.roomId, (this.joined.get(reply.roomId) || 0) + 1);
+    const mine = { roomId: roomId || null };
+    this.joining.add(mine);
+    try {
+      const reply = userId ? await this.request('dm', { userId }) : await this.request('join', roomId ? { roomId } : { eventId });
+      this.joined.set(reply.roomId, (this.joined.get(reply.roomId) || 0) + 1);
+      return reply;
+    } finally {
+      this.joining.delete(mine);
+      for (const id of [...this.lettingGo]) this.letGo(id);
+    }
+  }
+
+  // A room's details, as `join` gives them, without keeping it open (chat
+  // info): out of it again at once, unless a screen has it in sight.
+  async peek(target) {
+    const reply = await this.join(target);
+    this.leave(reply.roomId);
     return reply;
+  }
+
+  // No screen has the room in sight: tell the server. Not while a join that
+  // could be for the same room is on its way (unfolding an iPhone Duo opens
+  // the chat in the pane just before the pushed one closes): the server
+  // would take the member out of the chat they've just opened, and nothing
+  // live would reach it. It's looked at again once that join is answered.
+  letGo(roomId) {
+    this.lettingGo.delete(roomId);
+    if (this.isLive(roomId) || this.status !== 'ready') return;
+    if ([...this.joining].some((j) => !j.roomId || j.roomId === roomId)) this.lettingGo.add(roomId);
+    else this.raw({ type: 'leave', roomId });
   }
 
   // A screen of the room closed; `hidden` if it was out of sight (see hide).
@@ -324,7 +357,7 @@ export class ChatClient {
       this.joined.delete(roomId);
       this.hidden.delete(roomId);
     }
-    if (wasLive && !this.isLive(roomId) && this.status === 'ready') this.raw({ type: 'leave', roomId });
+    if (wasLive && !this.isLive(roomId)) this.letGo(roomId);
   }
 
   // One fewer hidden screen, without joining (the screen is closing).

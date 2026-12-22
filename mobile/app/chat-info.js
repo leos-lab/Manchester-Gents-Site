@@ -40,7 +40,9 @@ export default function ChatInfo() {
   const load = useCallback(async () => {
     if (!client) return;
     try {
-      const joined = await client.join({ roomId });
+      // Only its details: it isn't kept open, or the chat underneath would be
+      // taken as in sight, and its pushes held back.
+      const joined = await client.peek({ roomId });
       setRoom(joined);
       setName(joined.title || '');
       setMembers((await client.request('group_members', { roomId })).members);

@@ -409,7 +409,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           return;
         }
         client
-          .request('join', { roomId })
+          .peek({ roomId })
           .then((reply) => {
             if (reply.roomId !== roomId) return;
             setReadStates(reply.readStates || []);
@@ -436,7 +436,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const appState = AppState.addEventListener('change', (next) => next === 'active' && markReadRef.current());
     // Out of sight (chat info, a profile, Message info or another tab on
     // top): out of the room on the server, so the member gets pushes. Back
-    // in sight: the client re-joins, and `rejoined` merges what was missed.
+    // in sight: the client re-joins, and `rejoined` merges what was missed
+    // (`away`: even if another screen has the room open by then).
     const offBlur = navigation.addListener('blur', () => {
       if (hiddenRooms.current.has(roomId)) return;
       hiddenRooms.current.add(roomId);
@@ -444,7 +445,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       if (!client.isLive(roomId)) updateWindow(leaveWindow);
     });
     const offFocus = navigation.addListener('focus', () => {
-      if (hiddenRooms.current.delete(roomId)) client.show(roomId);
+      if (hiddenRooms.current.delete(roomId)) client.show(roomId, { missed: winRef.current.away });
     });
     return () => {
       offs.forEach((off) => off());
