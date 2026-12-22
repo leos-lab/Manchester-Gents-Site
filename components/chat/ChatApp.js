@@ -1694,6 +1694,17 @@ export default function ChatApp({ me, initialOpen }) {
     // Offline, or out of sight a while: it's joined again on coming back.
     if (client.status === 'ready' && client.joined.has(roomId) && !client.hidden.has(roomId)) client.rejoin(roomId);
   };
+  // Unblocked, but joining the chat again was refused (the server had a
+  // moment): asked again until it answers, as the message box waits for it.
+  useEffect(() => {
+    if (!unblocked) return;
+    const again = setInterval(() => {
+      const client = clientRef.current;
+      const roomId = openRef.current?.roomId;
+      if (roomId && client?.status === 'ready' && client.joined.has(roomId) && !client.hidden.has(roomId)) client.rejoin(roomId);
+    }, 5000);
+    return () => clearInterval(again);
+  }, [unblocked]);
   useEffect(() => {
     if (!toFoot || unblocked) return;
     setToFoot(false);

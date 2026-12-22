@@ -284,7 +284,7 @@ function fakeServer(reply) {
       setTimeout(() => {
         const answer = reply(message);
         if (answer) this.onmessage?.({ data: JSON.stringify({ ...answer, ref: message.ref }) });
-        else {
+        else if (answer === null) {
           server.open -= 1;
           this.onclose?.();
         }
@@ -322,6 +322,14 @@ test('from a page with no chat: refused, hung up on, signed out or no chat serve
   await fails('signed_out', { reply: () => ({ type: 'error', code: 'bad_token', message: 'Sign in again.' }) });
   await fails('signed_out', { askToken: async () => ({ signedOut: true }) });
   await fails('unavailable', { askToken: async () => ({ token: 't', chatUrl: null }) });
+});
+
+test('from a page with no chat: a server that never says anything is given up on', async () => {
+  const server = fakeServer(() => undefined);
+  const ask = async () => assert.fail('nothing was sent to ask about');
+  await assert.rejects(sendBlock({ userId: 'bertie', blocked: true, askToken: SIGNED_IN, ask, WebSocketImpl: server.WebSocketImpl, patience: 30 }), (e) => e.code === 'timeout' && !e.unsure);
+  assert.deepEqual(server.sent.map((m) => m.type), ['auth']);
+  assert.equal(server.open, 0);
 });
 
 test('the answer’s lost on the way: the website is asked whether it was done', async () => {
