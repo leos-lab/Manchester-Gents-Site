@@ -80,6 +80,8 @@ const GROUP_GAP_MS = 5 * 60 * 1000;
 const HIGHLIGHT_MS = 1200;
 // Press and hold on a touch screen opens a message's menu.
 const LONG_PRESS_MS = 450;
+// How long after typing ends the site nav comes back (phones).
+const NAV_BACK_MS = 300;
 // The clear gap between a bubble and its toolbar (.tools' border, CSS).
 const TOOLS_GAP = 6;
 
@@ -451,7 +453,13 @@ export default function ChatApp({ me, initialOpen }) {
     }
     modeRef.current = next;
     setModeState(next);
-    if (next) requestAnimationFrame(() => inputRef.current?.focus());
+    if (!next) return;
+    requestAnimationFrame(() => {
+      const box = inputRef.current;
+      box?.focus();
+      // An edit goes on from the end of the message.
+      if (next.kind === 'edit' && modeRef.current === next) box?.setSelectionRange(box.value.length, box.value.length);
+    });
   }, [draftStore]);
 
   // The full emoji picker, for this message id (loaded the first time).
@@ -616,7 +624,8 @@ export default function ChatApp({ me, initialOpen }) {
         }
       } catch (e) {
         if (turn === opening.current.turn) {
-          setError(friendlyError(e));
+          // The server's words for it are about a night's chat.
+          setError(target.roomId && e.code === 'forbidden' ? 'That chat isn’t available.' : friendlyError(e));
           // With no chat on screen, one that only failed because the
           // connection did keeps its link: a reload tries it again.
           if (shownRoom.current || (e.code !== 'disconnected' && e.code !== 'timeout')) fixAddress();
@@ -713,11 +722,14 @@ export default function ChatApp({ me, initialOpen }) {
   // The chat page is pinned to the screen (app/chat/page.module.css). On a
   // phone, size it to the part the keyboard and the browser's bars leave
   // visible, so the header and composer stay in view while typing.
+  const fitRef = useRef(null);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return undefined;
     const root = document.documentElement;
+    let navBack = null;
     const fit = () => {
+      fitRef.current = fit;
       root.style.setProperty('--chat-top', `${vv.offsetTop}px`);
       root.style.setProperty('--chat-height', `${vv.height}px`);
       // The keyboard is up (the visible part is much shorter than the page,
@@ -728,8 +740,18 @@ export default function ChatApp({ me, initialOpen }) {
       const field = document.activeElement?.matches?.('textarea, input:not([type="checkbox"]):not([type="radio"])');
       const touch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
       const keyboard = (vv.scale < 1.05 && window.innerHeight - vv.height > 150) || (touch && field);
-      if (keyboard) root.dataset.chatKeyboard = 'true';
-      else delete root.dataset.chatKeyboard;
+      if (keyboard) {
+        clearTimeout(navBack);
+        navBack = null;
+        root.dataset.chatKeyboard = 'true';
+      } else if (root.dataset.chatKeyboard && navBack === null) {
+        // Not at once: a tap on the chat's header takes the focus first, and
+        // the nav coming back would push the button out from under it.
+        navBack = setTimeout(() => {
+          navBack = null;
+          delete root.dataset.chatKeyboard;
+        }, NAV_BACK_MS);
+      }
     };
     fit();
     vv.addEventListener('resize', fit);
@@ -737,15 +759,23 @@ export default function ChatApp({ me, initialOpen }) {
     document.addEventListener('focusin', fit);
     document.addEventListener('focusout', fit);
     return () => {
+      fitRef.current = null;
       vv.removeEventListener('resize', fit);
       vv.removeEventListener('scroll', fit);
       document.removeEventListener('focusin', fit);
       document.removeEventListener('focusout', fit);
+      clearTimeout(navBack);
       root.style.removeProperty('--chat-top');
       root.style.removeProperty('--chat-height');
       delete root.dataset.chatKeyboard;
     };
   }, []);
+
+  // A panel closing takes the field being typed in with it, and Safari says
+  // nothing of the focus going.
+  useEffect(() => {
+    fitRef.current?.();
+  }, [panel]);
 
   // Escape closes an open message menu first, then a panel. A click outside
   // a message menu closes it. Dialogs (confirmations) handle their own Escape.
