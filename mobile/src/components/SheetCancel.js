@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { colors, type } from '../theme';
+import { colors, space, type } from '../theme';
 
 // A Cancel button at the top left of a sheet (New message, Edit profile,
 // Delete account…), so it can be closed without knowing to drag it down.
@@ -36,7 +36,7 @@ export function SheetCancel({ onPress, label = 'Cancel', done }) {
       options={{
         headerLeft: () => (
           <Pressable onPress={close} hitSlop={12} accessibilityRole="button">
-            <Text style={styles.label}>{label}</Text>
+            <Text style={[styles.label, styles.start]}>{label}</Text>
           </Pressable>
         ),
         headerRight: done
@@ -53,6 +53,8 @@ export function SheetCancel({ onPress, label = 'Cancel', done }) {
 
 const styles = StyleSheet.create({
   label: { ...type.body, color: colors.gold },
+  // The header puts its title straight after this.
+  start: { marginRight: space.lg },
   done: { fontWeight: '600' },
   disabled: { opacity: 0.4 }
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../../../src/lib/alert';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -11,6 +11,7 @@ import { Button } from '../../../src/components/Button';
 import { Field } from '../../../src/components/Form';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
 import { SheetCancel } from '../../../src/components/SheetCancel';
+import { SheetScrollView } from '../../../src/components/SheetScrollView';
 import { colors, radius, space, type } from '../../../src/theme';
 
 const FIELDS = [
@@ -97,7 +98,7 @@ export default function ShareCard() {
   }
 
   return (
-    <ScrollView
+    <SheetScrollView
       style={styles.screen}
       contentContainerStyle={[styles.content, padding]}
       contentInsetAdjustmentBehavior="never"
@@ -153,7 +154,7 @@ export default function ShareCard() {
         <ListRow symbol="photo.on.rectangle" title="Open the promo photos" onPress={openPromo} />
       </ListGroup>
       <Button title="Done" variant="ghost" onPress={close} disabled={busy} />
-    </ScrollView>
+    </SheetScrollView>
   );
 }
 

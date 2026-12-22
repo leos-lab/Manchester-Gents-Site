@@ -22,9 +22,6 @@ import { chatScreenOptions, fitSheetOptions, stackScreenOptions, sheetOptions } 
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// A sheet on iOS; a full modal on Android.
-const detailSheetOptions = { ...sheetOptions, ...(process.env.EXPO_OS === 'android' ? { presentation: 'modal' } : null) };
-
 function Navigator() {
   const { loading, signedIn, emailPending, refreshMe } = useAuth();
   // Signed in with a confirmed email: everything's open.
@@ -102,8 +99,8 @@ function Navigator() {
         <Stack.Screen name="chat-info" options={{ title: '' }} />
         {/* A message's reactions and who's read it, and every emoji to react
             with: a sheet on iOS, a modal on Android. */}
-        <Stack.Screen name="message-info" options={{ ...detailSheetOptions, title: 'Message info', sheetAllowedDetents: [0.5, 1] }} />
-        <Stack.Screen name="emoji-picker" options={{ ...detailSheetOptions, title: 'Choose a reaction', sheetAllowedDetents: [0.6, 1] }} />
+        <Stack.Screen name="message-info" options={{ ...sheetOptions, title: 'Message info', sheetAllowedDetents: [0.5, 1] }} />
+        <Stack.Screen name="emoji-picker" options={{ ...sheetOptions, title: 'Choose a reaction', sheetAllowedDetents: [0.6, 1] }} />
         {/* Once per member: read receipts are here, with the switch (src/components/chat/ReadReceiptsNote.js). */}
         <Stack.Screen name="read-receipts-note" options={{ ...fitSheetOptions, title: 'Read receipts' }} />
         <Stack.Screen
@@ -138,6 +135,8 @@ function Navigator() {
       <Stack.Screen name="info/[page]" options={{ ...sheetOptions, title: '' }} />
       {/* Development builds: sign in from a link (scripts/sim-sign-in.sh). Elsewhere it redirects home. */}
       <Stack.Screen name="dev-sign-in" options={{ headerShown: false, animation: 'none' }} />
+      {/* The way in (app/index.js sends you on): no header, or its name flashes as the app opens. */}
+      <Stack.Screen name="index" options={{ headerShown: false }} />
       {/* Developer-only iPhone Duo layout preview (development builds). */}
       <Stack.Screen name="duo-preview" options={{ headerShown: false }} />
       <Stack.Screen name="duo-preview-item/[id]" options={{ title: '' }} />

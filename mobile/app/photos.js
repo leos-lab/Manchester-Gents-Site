@@ -288,6 +288,8 @@ export default function PhotoViewer() {
                   placeholder={{ uri: item.medium }}
                   style={{ width, height }}
                   contentFit="contain"
+                  // The same fit, or it shows at its own smaller size and then jumps.
+                  placeholderContentFit="contain"
                   transition={150}
                   accessibilityLabel={item.uploaderName ? `Photo shared by ${item.uploaderName}` : 'Photo'}
                 />

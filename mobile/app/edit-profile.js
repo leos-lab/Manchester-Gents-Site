@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
@@ -12,6 +12,7 @@ import { useSheetPadding } from '../src/lib/layout';
 import { Button } from '../src/components/Button';
 import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
 import { SheetCancel } from '../src/components/SheetCancel';
+import { SheetScrollView } from '../src/components/SheetScrollView';
 import { colors, radius, space, type } from '../src/theme';
 
 // Everything the website's profile page edits: names, how we reach you, the
@@ -150,7 +151,7 @@ export default function EditProfile() {
     // blank; the scroll view makes room for the keyboard itself.
     <>
       <SheetCancel done={{ label: busy ? 'Saving' : 'Save', onPress: save, disabled: busy || uploading }} />
-      <ScrollView
+      <SheetScrollView
         ref={scroller}
         style={styles.screen}
         contentContainerStyle={[styles.content, gutter]}
@@ -249,7 +250,7 @@ export default function EditProfile() {
         {/* At the end, so members review everything before saving (Save is
             also at the top of the sheet). */}
         <Button title="Save" onPress={save} loading={busy} disabled={uploading} />
-      </ScrollView>
+      </SheetScrollView>
     </>
   );
 }

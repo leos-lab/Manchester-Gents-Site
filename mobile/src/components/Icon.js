@@ -1,4 +1,6 @@
+import { useWindowDimensions } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import { symbolSize } from '../lib/fit';
 
 // SF Symbols on iOS; the nearest Material Symbol on Android. Every SF Symbol
 // the app uses needs an entry here, or it's blank on Android.
@@ -6,6 +8,7 @@ export const MATERIAL = {
   'arrow.up': 'arrow_upward',
   'arrowshape.turn.up.left': 'reply',
   'arrowshape.turn.up.left.fill': 'reply',
+  at: 'alternate_email',
   bell: 'notifications',
   'bell.badge': 'notifications_active',
   'bell.slash': 'notifications_off',
@@ -25,6 +28,7 @@ export const MATERIAL = {
   'doc.on.doc': 'content_copy',
   'face.smiling': 'add_reaction',
   envelope: 'mail',
+  eye: 'visibility',
   'exclamationmark.triangle': 'warning',
   'eye.slash': 'visibility_off',
   flag: 'flag',
@@ -33,6 +37,7 @@ export const MATERIAL = {
   'house.fill': 'home',
   'info.circle': 'info',
   key: 'key',
+  link: 'link',
   lock: 'lock',
   'lock.shield': 'admin_panel_settings',
   'mappin.and.ellipse': 'location_on',
@@ -73,10 +78,13 @@ export const MATERIAL = {
 };
 
 export function Icon({ name, size = 18, color, style }) {
+  const { fontScale } = useWindowDimensions();
   const android = MATERIAL[name];
   if (process.env.EXPO_OS === 'android' && !android) {
     if (__DEV__) console.warn(`Icon: no Material Symbol for "${name}"; add one to MATERIAL in src/components/Icon.js`);
     return null;
   }
-  return <SymbolView name={{ ios: name, android }} size={size} tintColor={color} style={[{ width: size, height: size }, style]} />;
+  // Android draws it as text, which grows with the phone's text size (F24).
+  const drawn = process.env.EXPO_OS === 'android' ? symbolSize(size, fontScale) : size;
+  return <SymbolView name={{ ios: name, android }} size={drawn} tintColor={color} style={[{ width: size, height: size }, style]} />;
 }

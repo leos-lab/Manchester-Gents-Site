@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../../../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../../src/lib/api';
@@ -10,6 +10,7 @@ import { Field } from '../../../src/components/Form';
 import { ListGroup } from '../../../src/components/ListGroup';
 import { DateRow, Heading, SwitchRow } from '../../../src/components/admin/AdminUI';
 import { SheetCancel } from '../../../src/components/SheetCancel';
+import { SheetScrollView } from '../../../src/components/SheetScrollView';
 import { colors, space, type } from '../../../src/theme';
 
 const slugify = (text) =>
@@ -232,7 +233,7 @@ export default function EventForm() {
       {/* With changes, the sheet can't be dragged away: Cancel asks first. */}
       <Stack.Screen options={{ title: id ? 'Details' : 'Plan a night', gestureEnabled: !dirty && !busy }} />
       <SheetCancel onPress={close} done={{ label: busy ? 'Saving' : saveLabel, onPress: save, disabled: busy }} />
-      <ScrollView
+      <SheetScrollView
         ref={scroller}
         style={styles.screen}
         contentContainerStyle={[styles.content, gutter]}
@@ -343,7 +344,7 @@ export default function EventForm() {
 
         <Button title={id ? 'Save changes' : form.published ? 'Publish the night' : 'Save as a draft'} onPress={save} loading={busy} />
         <Button title="Cancel" variant="ghost" onPress={close} disabled={busy} />
-      </ScrollView>
+      </SheetScrollView>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Linking } from 'react-native';
+import { Linking, ToastAndroid } from 'react-native';
 import { Alert } from './alert';
 import { useRouter, useSegments } from 'expo-router';
 import { api } from './api';
@@ -68,7 +68,9 @@ export function confirmGiveBack(event, { going, onDone, onBusy } = {}) {
             notifyNightsChanged(event.id);
             await onDone?.();
             // Say it worked: the screen just changes back otherwise.
-            Alert.alert('Done', going ? 'Your place is free for someone else.' : 'You’re off the waiting list.');
+            const said = going ? 'Your place is free for someone else.' : 'You’re off the waiting list.';
+            if (process.env.EXPO_OS === 'android') ToastAndroid.show(said, ToastAndroid.SHORT);
+            else Alert.alert('Done', said);
           } catch (e) {
             Alert.alert('Couldn’t do that', e.message);
           } finally {

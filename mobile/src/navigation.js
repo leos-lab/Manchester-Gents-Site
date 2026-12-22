@@ -16,8 +16,17 @@ export const stackScreenOptions = {
   contentStyle: { backgroundColor: colors.navy }
 };
 
+// A page that opens on a full-bleed cover: the header is see-through on
+// Android too, where the navy above would cover the top of the picture.
+export const coverHeaderOptions = {
+  headerTransparent: true,
+  ...(process.env.EXPO_OS === 'android' ? { headerStyle: { backgroundColor: 'transparent' } } : null)
+};
+
+// A full-height sheet on iOS. On Android a full-screen page: a form sheet
+// there has no header, so there was no title, Cancel or Save.
 export const sheetOptions = {
-  presentation: 'formSheet',
+  presentation: process.env.EXPO_OS === 'android' ? 'modal' : 'formSheet',
   sheetGrabberVisible: true,
   headerTransparent: false,
   headerStyle: { backgroundColor: colors.navy },
@@ -32,7 +41,13 @@ export const sheetOptions = {
 // Report), instead of opening full height with an empty lower half. Its
 // root scroll view uses `fitSheet` so it takes its contents' height, and
 // scrolls once that's more than the screen allows.
-export const fitSheetOptions = { ...sheetOptions, sheetAllowedDetents: 'fitToContents' };
+// A real sheet on Android as well, with Material's rounded top corners.
+export const fitSheetOptions = {
+  ...sheetOptions,
+  presentation: 'formSheet',
+  sheetAllowedDetents: 'fitToContents',
+  ...(process.env.EXPO_OS === 'android' ? { sheetCornerRadius: 28 } : null)
+};
 export const fitSheet = { flexGrow: 0, flexShrink: 1, backgroundColor: colors.navy };
 
 // A conversation (an inverted list with a composer): a solid header, so

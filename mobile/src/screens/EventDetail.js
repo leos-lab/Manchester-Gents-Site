@@ -16,6 +16,7 @@ import { ScreenInsets, ScrollEdgeFade, useScrollEdge } from '../components/Scree
 import { usePane } from '../components/SplitView';
 import { CoverAside, Faces, NightActions, NightBand, NightCover, NightPanel, NightSentence, NightSub, Timeline } from '../components/night';
 import { clockTime, nightDateLabel, nightPhase, londonParts } from '../lib/tonight';
+import { coverHeaderOptions } from '../navigation';
 import { coverActions, coverAside, lastTimeHere, nightWhen, rsvpStatus } from '../lib/nights';
 import { coverHeight } from '../lib/useNights';
 import { confirmGiveBack, galleryHref, openDirections, useNightActions, useTab } from '../lib/useNightActions';
@@ -166,7 +167,7 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
     <>
       {embedded ? null : (
         <Stack.Screen
-          options={{ title: '', headerTransparent: true, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }}
+          options={{ title: '', ...coverHeaderOptions, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }}
         />
       )}
       <Animated.ScrollView
