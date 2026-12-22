@@ -85,7 +85,13 @@ How the count works *(call)*:
 - **The total and the extra are shown to the nearest £5, and the bar to the nearest tenth** (Leo, 2026-12-22). Next to the list of names, an exact total would let members work out what the last person to join gives. The bar comes from the rounded figures, so nothing finer reaches the browser. The real sum still decides whether the costs are covered; until they are, the page never shows the full £47 as reached, or a full bar. Costs are shown to the nearest pound.
 - **The costs are one list in one file,** in pounds a year with the date they were worked out. The table, its gold lines, the £47, the £30 and the sentence about them all come from that list, so a cost is changed in one place. The admin line has an end date and drops out by itself.
 
-- Signed-out visitors go to sign in and come back; members who haven't confirmed their email go to that step first, as on other member pages. **Someone who's already a supporter always gets in**, so changing their email address never stops them cancelling *(call)*.
+- **Proposed, waiting for Leo (2026-12-22): a public version for signed-out visitors,** in place of going to sign in. Mock-up: `documentation/mockups/support-signed-out.html`.
+  - Same headline, count, bar, costs and "Where it goes". The second paragraph and the badge text speak about members instead of to them.
+  - No names or photos: supporters agreed to be thanked on a members' page. The names must not reach the browser either, so the page leaves `named` and `quiet` out for visitors.
+  - "Sign in to support the club" comes back to this page; "Join the club" for everyone else. No payment form or Stripe key is loaded until they sign in.
+  - A closing "New here?" with "See what's on" where members have the thank-you wall's band.
+  - Still not in the footer, on the public home page or in the sitemap, as the app and store listings link to public pages. It's shared by email or on Instagram. Also `noindex` *(call)*.
+- Until then, signed-out visitors go to sign in and come back; members who haven't confirmed their email go to that step first, as on other member pages. **Someone who's already a supporter always gets in**, so changing their email address never stops them cancelling *(call)*.
 - The button opens a window over the page: our heading with the amount, and Stripe's form (card, Apple Pay or Google Pay) in the club's colours. On a phone it fills the screen. Closing it changes nothing. If the form doesn't load, the window says so, says they haven't been charged, and offers "Try again".
 - **After paying:** the window closes, and the page says "Thank you. You're a supporter." If Stripe's confirmation hasn't arrived, the page asks Stripe directly instead of making them wait *(call)*.
 
