@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../lib/alert';
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
@@ -39,12 +39,14 @@ import {
   canReplyTo,
   canSaveEdit,
   editError,
-  editText,
   editUnchanged,
   JUMP_PAGES,
   MAX_BODY,
   removePreviewError
 } from '../lib/replies';
+import { canMention, caretGuesses, changeDraft, draftOf, EMPTY_DRAFT, insertMention, mentionQuery, sameMentions, trimDraft } from '../lib/mentions';
+import { useMentionPeople } from '../lib/useMentionPeople';
+import { MentionPicker } from '../components/chat/MentionPicker';
 import { NATIVE_MESSAGE_MENU } from '../components/MessageMenu';
 import { EmptyState } from '../components/EmptyState';
 import { Glass } from '../components/Glass';
@@ -308,6 +310,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         // Replying to or editing it: not any more.
         if (modeRef.current?.message.id === messageId) setMode(null);
       }),
+      // Muted or unmuted, here, in the Chats list or on another device.
+      client.on('muted', ({ roomId: r, muted }) => r === roomId && setRoom((now) => (now ? { ...now, muted } : now))),
       // Renamed or new picture (groups, community).
       client.on('room_updated', (update) => {
         if (update.roomId !== roomId) return;
@@ -366,7 +370,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         // Back in sight or back online: anything missed is read now.
         markReadRef.current();
         setReadStates(reply.readStates || []);
-        setRoom((r) => (r ? { ...r, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : r));
+        setRoom((r) => (r ? { ...r, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom, muted: reply.muted ?? r.muted } : r));
         // Merge anything missed while offline, keep unsent messages.
         setMessages((list) => {
           const unsent = list.filter((m) => m.status === 'pending' || m.status === 'failed');
@@ -468,10 +472,11 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     if (message && modeRef.current?.kind === 'reply' && modeRef.current.message.id === message.id) setMode(null);
   };
 
-  const post = (body, kind) => {
+  // body and mentions: the draft as trimDraft gives it.
+  const post = ({ body, mentions }, kind) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const replyToMessage = replyingTo();
-    const optimistic = client.send(roomId, { body, kind, replyToMessage });
+    const optimistic = client.send(roomId, { body, mentions, kind, replyToMessage });
     setMessages((list) => [...list, optimistic]);
     composerRef.current?.clear();
     endReply(replyToMessage);
@@ -483,7 +488,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // An announcement goes to phones, so it asks first, saying to whom and
   // how many (as Messages does).
   const [checking, setChecking] = useState(false);
-  const confirmAnnouncement = async (body) => {
+  const confirmAnnouncement = async (message) => {
+    const { body } = message;
     setChecking(true);
     let count = null;
     try {
@@ -510,15 +516,15 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const preview = body.length > 120 ? `${body.slice(0, 117)}…` : body;
     Alert.alert(`Send an announcement to ${who}?`, `It’s posted here and sent to their phones as a notification:\n\n“${preview}”`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Send announcement', onPress: () => post(body, 'announce') }
+      { text: 'Send announcement', onPress: () => post(message, 'announce') }
     ]);
   };
 
   // Saves an edit: the same words again just leave edit mode. Refused, it
   // stays in edit mode with what was typed, and says why.
-  const saveEdit = async (message, body) => {
+  const saveEdit = async (message, { body, mentions }) => {
     const latest = messagesRef.current.find((m) => m.id === message.id) || message;
-    if (editUnchanged(latest, body)) {
+    if (editUnchanged(latest, body) && sameMentions(latest.mentions, mentions)) {
       setMode(null);
       return;
     }
@@ -527,7 +533,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     savingRef.current = true;
     setSaving(true);
     try {
-      await client.edit(message.id, body);
+      await client.edit(message.id, body, mentions);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       if (modeRef.current?.kind === 'edit' && modeRef.current.message.id === message.id) setMode(null);
     } catch (e) {
@@ -538,18 +544,18 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     }
   };
 
-  const send = (body) => {
+  const send = (message) => {
     if (!client || !roomId) return;
     if (modeRef.current?.kind === 'edit') {
-      saveEdit(modeRef.current.message, body);
+      saveEdit(modeRef.current.message, message);
       return;
     }
-    if (!body) return;
+    if (!message.body) return;
     if (announce) {
-      confirmAnnouncement(body);
+      confirmAnnouncement(message);
       return;
     }
-    post(body, 'send');
+    post(message, 'send');
   };
 
   // Photos go up through the website first (stored privately), then send.
@@ -571,8 +577,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       // Whatever's been typed goes with the photo, as its caption: the draft,
       // never an edit that's open in the field (its words belong to another
       // message).
-      const body = composerRef.current?.draft().trim() || undefined;
-      const optimistic = client.send(roomId, { body, imageUrl, replyToMessage });
+      const { body, mentions } = trimDraft(composerRef.current?.draft() || EMPTY_DRAFT);
+      const optimistic = client.send(roomId, { body: body || undefined, mentions, imageUrl, replyToMessage });
       setMessages((list) => [...list, { ...optimistic, localUri: asset.uri }]);
       composerRef.current?.clear();
       endReply(replyToMessage);
@@ -637,9 +643,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   const toggleMute = async () => {
     try {
-      const reply = await client.request('mute', { roomId, muted: !room.muted });
-      setRoom((r) => ({ ...r, muted: reply.muted }));
-      refreshRooms();
+      // The `muted` event that follows changes the chat and the Chats list.
+      await client.mute(roomId, !room.muted);
     } catch (e) {
       Alert.alert('Couldn’t change notifications', e.message);
     }
@@ -886,6 +891,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     client.retry(message.clientId, {
       roomId,
       body: message.body || undefined,
+      mentions: message.mentions?.length ? message.mentions : undefined,
       imageUrl: message.imageUrl || undefined,
       location: message.location || undefined,
       replyToId: message.replyToId || undefined,
@@ -923,7 +929,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     startReply,
     openQuote,
     openLink,
-    openSender: (m) => m.sender && router.push(href(`/member/${m.sender.id}`))
+    openSender: (m) => m.sender && router.push(href(`/member/${m.sender.id}`)),
+    openMention: (userId) => router.push(href(`/member/${encodeURIComponent(userId)}`))
   };
   const bubbleHandlers = useMemo(
     () => ({
@@ -937,7 +944,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       onPressReactions: (m) => handlers.current.openReactions(m),
       onReply: (m) => handlers.current.startReply(m),
       onPressQuote: (m) => handlers.current.openQuote(m),
-      onPressLink: (m) => handlers.current.openLink(m)
+      onPressLink: (m) => handlers.current.openLink(m),
+      onPressMention: (userId) => handlers.current.openMention(userId)
     }),
     []
   );
@@ -1233,6 +1241,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                 ) : (
                   <MessageBubble
                     message={item.message}
+                    myId={myId}
                     mine={item.message.sender?.id === myId}
                     showSender={item.showSender}
                     showName={!isDm}
@@ -1265,6 +1274,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
             {room.canPost ? (
               <Composer
                 ref={composerRef}
+                client={client}
+                mentionsIn={canMention(room.kind) ? roomId : null}
                 draftKeys={[roomId, draftKey(params)]}
                 mode={mode}
                 myId={myId}
@@ -1314,9 +1325,13 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 }
 
 // The message field and its buttons. It keeps its own text, so typing only
-// re-renders this, not the conversation. `ref` gives the chat text(),
-// draft(), clear() and blur(). The draft is kept per chat (src/lib/drafts.js); a DM
-// started from New message moves its draft to the chat once it exists.
+// re-renders this, not the conversation. What's typed is a draft, { text,
+// mentions } (src/lib/mentions.js). `ref` gives the chat draft(), clear() and
+// blur(). The draft is kept per chat (src/lib/drafts.js); a DM started from
+// New message moves its draft to the chat once it exists.
+//   mentionsIn    the chat to offer people from while "@…" is typed
+//                 (MentionPicker), or null where there are no mentions (DMs)
+//   onSend        (the draft as trimDraft gives it) => void
 //   mode          { kind: 'reply' | 'edit', message } or null. Either shows
 //                 the strip above the field (ComposerStrip) and puts the
 //                 cursor in the field. Editing fills the field with the
@@ -1327,6 +1342,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 //   saving        an edit is being saved (Send waits)
 function Composer({
   ref,
+  client,
+  mentionsIn,
   draftKeys,
   mode,
   myId,
@@ -1344,24 +1361,55 @@ function Composer({
   onTyping
 }) {
   const [key, fallbackKey] = draftKeys;
-  const [text, setTextState] = useState(() => getDraft(key) || getDraft(fallbackKey));
-  const textRef = useRef(text);
+  const [draft, setDraftState] = useState(() => (getDraft(key).text ? getDraft(key) : getDraft(fallbackKey)));
+  const draftRef = useRef(draft);
   const inputRef = useRef(null);
+  // Where the cursor is, as last heard from the field, and the "@…" being
+  // typed at it ({ start, query } or null).
+  const selection = useRef({ start: draft.text.length, end: draft.text.length });
+  const [asking, setAsking] = useState(null);
+  const [focused, setFocused] = useState(false);
+  // Where the cursor goes once the field shows a draft changed here.
+  const [moveCaret, setMoveCaret] = useState(null);
   // The draft while an edit is in the field (null when not editing).
   const draftBeforeEdit = useRef(null);
   const editing = mode?.kind === 'edit' ? mode.message : null;
-  const show = (value) => {
-    textRef.current = value;
-    setTextState(value);
+  const { text } = draft;
+  // caret: null when it isn't known (then nothing is offered until it moves).
+  const lookForMention = (caret) => {
+    const next = mentionsIn && caret !== null ? mentionQuery(draftRef.current, caret) : null;
+    setAsking((now) => (now?.start === next?.start && now?.query === next?.query ? now : next));
   };
-  const setText = (value) => {
-    show(value);
+  const show = (value, caret = null) => {
+    draftRef.current = value;
+    setDraftState(value);
+    lookForMention(caret);
+  };
+  const keep = (value, caret = null) => {
+    show(value, caret);
     if (draftBeforeEdit.current !== null) return; // an edit isn't a draft
     setDraft(key, value);
-    if (fallbackKey && fallbackKey !== key) setDraft(fallbackKey, '');
+    if (fallbackKey && fallbackKey !== key) setDraft(fallbackKey, EMPTY_DRAFT);
+  };
+  // A draft changed here (a mention put in, or taken out whole) rather than
+  // by the keyboard: the cursor is put where it belongs.
+  const place = ({ text: words, mentions, caret }) => {
+    keep({ text: words, mentions }, caret);
+    selection.current = { start: caret, end: caret };
+    setMoveCaret({ caret });
+  };
+  useLayoutEffect(() => {
+    if (moveCaret) inputRef.current?.setSelection(moveCaret.caret, moveCaret.caret);
+  }, [moveCaret]);
+  const people = useMentionPeople({ client, roomId: mentionsIn, query: focused && asking ? asking.query : null });
+  const mention = (person) => {
+    const caret = asking ? asking.start + 1 + asking.query.length : null;
+    const query = mentionQuery(draftRef.current, caret);
+    const next = query && insertMention(draftRef.current, { start: query.start, caret }, person, MAX_BODY);
+    if (next) place(next);
   };
   useEffect(() => {
-    if (textRef.current && !getDraft(key)) setText(textRef.current);
+    if (draftRef.current.text && !getDraft(key).text) keep(draftRef.current);
     // once, when the chat opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1370,13 +1418,13 @@ function Composer({
   const editingId = editing?.id ?? null;
   useEffect(() => {
     if (editingId) {
-      if (draftBeforeEdit.current === null) draftBeforeEdit.current = textRef.current ?? '';
-      show(editText(editing));
+      if (draftBeforeEdit.current === null) draftBeforeEdit.current = draftRef.current;
+      show(draftOf(editing));
     } else if (draftBeforeEdit.current !== null) {
-      const draft = draftBeforeEdit.current;
+      const before = draftBeforeEdit.current;
       draftBeforeEdit.current = null;
       inputRef.current?.clear();
-      show(draft);
+      show(before);
     }
     // only when the message being edited changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1390,85 +1438,100 @@ function Composer({
     return () => clearTimeout(timer);
   }, [modeKey]);
   useImperativeHandle(ref, () => ({
-    text: () => textRef.current,
     // The draft: what's in the field, or while editing, the draft put aside
     // (never the edit's words).
-    draft: () => (draftBeforeEdit.current !== null ? draftBeforeEdit.current : textRef.current) || '',
+    draft: () => draftBeforeEdit.current ?? draftRef.current,
     // Empties the draft. While editing, that's the draft put aside: the
     // edit stays in the field. clear() on the field as well: a multiline
     // field emptied only through `value` kept its two-line height until the
     // keyboard went away.
     clear: () => {
       if (draftBeforeEdit.current !== null) {
-        draftBeforeEdit.current = '';
-        setDraft(key, '');
-        if (fallbackKey && fallbackKey !== key) setDraft(fallbackKey, '');
+        draftBeforeEdit.current = EMPTY_DRAFT;
+        setDraft(key, EMPTY_DRAFT);
+        if (fallbackKey && fallbackKey !== key) setDraft(fallbackKey, EMPTY_DRAFT);
         return;
       }
-      setText('');
+      keep(EMPTY_DRAFT);
       inputRef.current?.clear();
     },
     blur: () => inputRef.current?.blur()
   }));
   const onChangeText = (value) => {
-    setText(value);
+    const before = draftRef.current;
+    const next = changeDraft(before, value, caretGuesses(selection.current, before.text, value));
+    if (next.adjusted) place(next);
+    else keep({ text: next.text, mentions: next.mentions }, next.caret);
     if (value && !editing) onTyping?.();
   };
   const ready = editing ? canSaveEdit(editing, text) : Boolean(text.trim());
+  const onSelectionChange = (event) => {
+    const { start, end } = event.nativeEvent.selection;
+    selection.current = { start, end };
+    // Android can say where the cursor went before it says what was typed.
+    if (end > draftRef.current.text.length) return;
+    lookForMention(start === end ? start : null);
+  };
   return (
-    <Glass style={styles.composer} interactive>
-      {mode ? <ComposerStrip mode={mode} myId={myId} onCancel={onCancelMode} /> : null}
-      <View style={styles.composerRow}>
-        {editing ? null : (
+    <>
+      <MentionPicker people={people} onPick={mention} />
+      <Glass style={styles.composer} interactive>
+        {mode ? <ComposerStrip mode={mode} myId={myId} onCancel={onCancelMode} /> : null}
+        <View style={styles.composerRow}>
+          {editing ? null : (
+            <Pressable
+              onPress={onAttach}
+              disabled={attaching || announce}
+              style={styles.attachButton}
+              accessibilityRole="button"
+              accessibilityLabel={attachLabel}
+            >
+              {attaching ? <ActivityIndicator color={colors.gold} /> : <Icon name="plus.circle.fill" size={24} color={colors.gold} />}
+            </Pressable>
+          )}
+          {canAnnounce && !editing ? (
+            <Pressable
+              onPress={onToggleAnnounce}
+              style={[styles.announceToggle, announce && styles.announceOn]}
+              hitSlop={6}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: announce }}
+              accessibilityLabel="Announce"
+              accessibilityHint="Sends the message to phones as a notification. You'll be asked first."
+            >
+              <Icon name="megaphone.fill" size={14} color={announce ? colors.navy : colors.gold} />
+              <Text style={[styles.announceLabel, announce && styles.announceLabelOn]} maxFontSizeMultiplier={1.3}>
+                Announce
+              </Text>
+            </Pressable>
+          ) : null}
+          <TextInput
+            ref={inputRef}
+            style={styles.input}
+            placeholder={placeholder}
+            placeholderTextColor={colors.textFaint}
+            value={text}
+            onChangeText={onChangeText}
+            onSelectionChange={onSelectionChange}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            multiline
+            maxLength={MAX_BODY}
+            accessibilityLabel={editing ? 'Edit message' : 'Message'}
+          />
           <Pressable
-            onPress={onAttach}
-            disabled={attaching || announce}
-            style={styles.attachButton}
+            onPress={() => onSend(trimDraft(draftRef.current))}
+            disabled={!ready || checking || saving}
+            style={[styles.sendButton, !ready && styles.sendDisabled]}
             accessibilityRole="button"
-            accessibilityLabel={attachLabel}
+            accessibilityLabel={editing ? 'Save edit' : announce ? 'Send announcement' : 'Send message'}
+            accessibilityState={{ busy: Boolean(saving), disabled: !ready || checking || saving }}
           >
-            {attaching ? <ActivityIndicator color={colors.gold} /> : <Icon name="plus.circle.fill" size={24} color={colors.gold} />}
+            {saving ? <ActivityIndicator color={colors.navy} /> : <Icon name={editing ? 'checkmark' : 'arrow.up'} size={18} color={colors.navy} />}
           </Pressable>
-        )}
-        {canAnnounce && !editing ? (
-          <Pressable
-            onPress={onToggleAnnounce}
-            style={[styles.announceToggle, announce && styles.announceOn]}
-            hitSlop={6}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: announce }}
-            accessibilityLabel="Announce"
-            accessibilityHint="Sends the message to phones as a notification. You'll be asked first."
-          >
-            <Icon name="megaphone.fill" size={14} color={announce ? colors.navy : colors.gold} />
-            <Text style={[styles.announceLabel, announce && styles.announceLabelOn]} maxFontSizeMultiplier={1.3}>
-              Announce
-            </Text>
-          </Pressable>
-        ) : null}
-        <TextInput
-          ref={inputRef}
-          style={styles.input}
-          placeholder={placeholder}
-          placeholderTextColor={colors.textFaint}
-          value={text}
-          onChangeText={onChangeText}
-          multiline
-          maxLength={MAX_BODY}
-          accessibilityLabel={editing ? 'Edit message' : 'Message'}
-        />
-        <Pressable
-          onPress={() => onSend(textRef.current.trim())}
-          disabled={!ready || checking || saving}
-          style={[styles.sendButton, !ready && styles.sendDisabled]}
-          accessibilityRole="button"
-          accessibilityLabel={editing ? 'Save edit' : announce ? 'Send announcement' : 'Send message'}
-          accessibilityState={{ busy: Boolean(saving), disabled: !ready || checking || saving }}
-        >
-          {saving ? <ActivityIndicator color={colors.navy} /> : <Icon name={editing ? 'checkmark' : 'arrow.up'} size={18} color={colors.navy} />}
-        </Pressable>
-      </View>
-    </Glass>
+        </View>
+      </Glass>
+    </>
   );
 }
 

@@ -13,6 +13,7 @@ import { ReplyQuote } from './chat/ReplyQuote';
 import { SwipeReply } from './chat/SwipeReply';
 import { canReplyTo, quoteLabel } from '../lib/replies';
 import { cardLabel } from '../lib/linkRoutes';
+import { mentionParts, mentionsMember } from '../lib/mentions';
 
 // One message. Inside a chat the day dividers say the day, so a message
 // shows its time ("8.52pm"), and only once under the last of a run from one
@@ -40,12 +41,15 @@ import { cardLabel } from '../lib/linkRoutes';
 //   footer      shown under the time (your latest message's read receipt)
 //   onPressLink(message) opens the link a preview card shows (the card sits
 //               under the text; never on deleted messages)
+//   myId        the member's id: a mention of them is underlined too
+//   onPressMention(userId) opens the profile of someone the message mentions
 // A reply shows its quote at the top of the bubble; an edited message says
 // "Edited" before its time.
 // The handlers take the message back, so one set serves the whole list and
 // the memoised bubbles don't re-render when the chat screen does.
 function MessageBubbleBase({
   message,
+  myId,
   mine,
   showSender,
   showName = true,
@@ -59,6 +63,7 @@ function MessageBubbleBase({
   onReply: replyTo,
   onPressQuote: pressQuote,
   onPressLink: pressLink,
+  onPressMention: pressMention,
   onReact: react,
   onMoreReactions: moreReactions,
   onPressReactions: pressReactions,
@@ -80,10 +85,14 @@ function MessageBubbleBase({
   const card = !message.deleted && message.preview?.title ? message.preview : null;
   const onPressLink = card && pressLink ? () => pressLink(message) : undefined;
   const quoteOpens = Boolean(onPressQuote) && !message.deleted && !message.replyTo?.blocked;
+  const parts = message.deleted ? [] : mentionParts(message.body, message.mentions);
+  const others = pressMention ? parts.filter((p, i) => p.userId && p.userId !== myId && parts.findIndex((q) => q.userId === p.userId) === i) : [];
+  const forMe = mentionsMember(message, myId);
   const a11yActions = [
     replyable && { name: 'reply', label: 'Reply' },
     quoteOpens && { name: 'quote', label: 'Show the original message' },
-    onPressLink && { name: 'link', label: cardLabel(card) }
+    onPressLink && { name: 'link', label: cardLabel(card) },
+    ...others.map((p) => ({ name: `mention:${p.userId}`, label: `View ${p.text.slice(1)}` }))
   ].filter(Boolean);
   const replyAction = a11yActions.length
     ? {
@@ -92,6 +101,7 @@ function MessageBubbleBase({
           if (event.nativeEvent.actionName === 'reply') onReply?.();
           if (event.nativeEvent.actionName === 'quote') onPressQuote?.();
           if (event.nativeEvent.actionName === 'link') onPressLink?.();
+          if (event.nativeEvent.actionName.startsWith('mention:')) pressMention(event.nativeEvent.actionName.slice('mention:'.length));
         }
       }
     : null;
@@ -108,13 +118,21 @@ function MessageBubbleBase({
   if (message.kind === 'ANNOUNCEMENT') {
     return (
       <SwipeReply enabled={replyable} onReply={onReply} highlighted={highlighted}>
-        <Pressable onLongPress={onLongPress} style={styles.announcement} accessibilityRole="text" {...replyAction}>
+        <Pressable
+          onLongPress={onLongPress}
+          style={styles.announcement}
+          accessibilityRole="text"
+          accessibilityLabel={forMe ? `Announcement from ${accessibleText(message, false, true)}` : undefined}
+          {...replyAction}
+        >
           <View style={styles.announcementHeader}>
             <Icon name="megaphone.fill" size={14} color={colors.navy} />
             <Text style={styles.announcementLabel}>Announcement from {message.sender?.name || 'Manchester Gents'}</Text>
           </View>
           {message.replyTo && !message.deleted ? <ReplyQuote replyTo={message.replyTo} mine onPress={onPressQuote} onLongPress={onLongPress} /> : null}
-          <Text style={styles.announcementBody}>{message.body}</Text>
+          <Text style={styles.announcementBody}>
+            <Words parts={parts} myId={myId} onGold onPressMention={pressMention} links={false} />
+          </Text>
           <Text style={styles.announcementTime}>{edited ? `Edited · ${clockTime(message.createdAt)}` : clockTime(message.createdAt)}</Text>
         </Pressable>
         {!message.deleted && !message.status ? (
@@ -146,7 +164,7 @@ function MessageBubbleBase({
         pending && styles.pending,
         nativeMenu && bubbleMax ? { maxWidth: bubbleMax } : null
       ]}
-      accessibilityLabel={accessibleText(message, mine)}
+      accessibilityLabel={accessibleText(message, mine, forMe)}
       accessibilityHint={failed ? 'Not sent. Tap to retry.' : 'Long press for options'}
       {...replyAction}
     >
@@ -165,7 +183,7 @@ function MessageBubbleBase({
       ) : null}
       {message.deleted || message.body ? (
         <Text style={[styles.body, mine && styles.bodyMine, message.deleted && styles.deleted]}>
-          {message.deleted ? 'Message deleted' : <Linked text={message.body} mine={mine} />}
+          {message.deleted ? 'Message deleted' : <Words parts={parts} myId={myId} onGold={mine} onPressMention={pressMention} />}
         </Text>
       ) : null}
       {card ? <LinkPreviewCard preview={card} mine={mine} onPress={onPressLink} onLongPress={nativeMenu ? undefined : onLongPress} /> : null}
@@ -258,14 +276,37 @@ function Linked({ text, mine }) {
   );
 }
 
+// A message's words (mentionParts): a mention is bold gold (bold navy on a
+// gold bubble), underlined too when it's of you, and opens their profile.
+function Words({ parts, myId, onGold, onPressMention, links = true }) {
+  return parts.map((part, i) =>
+    part.userId ? (
+      <Text
+        key={i}
+        style={[styles.mention, onGold && styles.mentionOnGold, part.userId === myId && (onGold ? styles.mentionMeOnGold : styles.mentionMe)]}
+        onPress={onPressMention ? () => onPressMention(part.userId) : undefined}
+        accessibilityRole="link"
+      >
+        {part.text}
+      </Text>
+    ) : links ? (
+      <Linked key={i} text={part.text} mine={onGold} />
+    ) : (
+      part.text
+    )
+  );
+}
+
 // What VoiceOver reads for a bubble: who, what, when (and what it replies
-// to, and whether it was edited).
-function accessibleText(message, mine) {
+// to, whether it mentions you, and whether it was edited).
+function accessibleText(message, mine, forMe) {
   const who = mine ? 'You' : message.sender?.name || 'Former member';
   const what = message.deleted ? 'Message deleted' : previewText(message);
-  const extra = [message.replyTo && !message.deleted ? quoteLabel(message.replyTo) : null, message.editedAt && !message.deleted ? 'Edited' : null].filter(
-    Boolean
-  );
+  const extra = [
+    message.replyTo && !message.deleted ? quoteLabel(message.replyTo) : null,
+    forMe ? 'Mentions you' : null,
+    message.editedAt && !message.deleted ? 'Edited' : null
+  ].filter(Boolean);
   return `${who}, ${clockTime(message.createdAt)}: ${what}${extra.length ? `. ${extra.join('. ')}` : ''}`;
 }
 
@@ -340,6 +381,10 @@ const styles = StyleSheet.create({
   tailTheirs: { borderBottomLeftRadius: radius.xs + 2 },
   link: { textDecorationLine: 'underline', color: colors.gold },
   linkMine: { color: colors.bubbleMineText },
+  mention: { color: colors.gold, fontWeight: '700' },
+  mentionOnGold: { color: colors.bubbleMineText },
+  mentionMe: { textDecorationLine: 'underline', textDecorationColor: colors.goldFaint },
+  mentionMeOnGold: { textDecorationLine: 'underline', textDecorationColor: colors.bubbleMineMeta },
   pending: { opacity: 0.6 },
   body: { ...type.callout, lineHeight: 21, color: colors.text },
   bodyMine: { color: colors.bubbleMineText },

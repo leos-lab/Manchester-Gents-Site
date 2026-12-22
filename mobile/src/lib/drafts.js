@@ -1,12 +1,15 @@
-// Unsent message text per chat, kept in memory so a message being written
-// survives the chat moving between the pushed screen and the iPhone Duo's
-// detail pane (folding/unfolding). Cleared on sign-out.
+import { EMPTY_DRAFT } from './mentions';
+
+// Unsent messages per chat ({ text, mentions }, see mentions.js), kept in
+// memory so a message being written survives the chat moving between the
+// pushed screen and the iPhone Duo's detail pane (folding/unfolding).
+// Cleared on sign-out.
 const drafts = new Map();
 
-export const getDraft = (key) => drafts.get(key) || '';
+export const getDraft = (key) => drafts.get(key) || EMPTY_DRAFT;
 
-export function setDraft(key, text) {
-  if (text) drafts.set(key, text);
+export function setDraft(key, draft) {
+  if (draft.text) drafts.set(key, draft);
   else drafts.delete(key);
 }
 

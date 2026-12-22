@@ -2,6 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState }
 import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { ChatClient } from '../lib/chatClient';
+import { applyMuted } from '../lib/mentions';
 import { useAuth } from './AuthContext';
 import { api, ApiError } from '../lib/api';
 import { isEmailUnverified } from '../lib/emailCheck';
@@ -68,6 +69,11 @@ export function ChatProvider({ children }) {
       // The client re-joins open chats itself when receipts come back on.
       c.on('me', ({ user: settings }) => setUser((u) => (u ? { ...u, ...settings } : u))),
       c.on('rooms_changed', refreshRooms),
+      // Muted or unmuted, here or on another device.
+      c.on('muted', (event) => {
+        setRooms((list) => applyMuted(list, event));
+        refreshRooms();
+      }),
       c.on('message', refreshRooms),
       // A deleted message can be the one the Chats list shows (M6).
       c.on('deleted', refreshRooms),
@@ -121,7 +127,8 @@ export function ChatProvider({ children }) {
 
   const unreadTotal = rooms.reduce((sum, r) => sum + (r.muted ? 0 : r.unread || 0), 0);
 
-  // The app icon's badge: unread messages in chats that aren't muted.
+  // The app icon's badge: unread messages in chats that aren't muted (a
+  // mention in a muted one shows in the Chats list, as in Messages).
   useEffect(() => {
     if (!token) {
       Notifications.setBadgeCountAsync(0).catch(() => {});

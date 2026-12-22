@@ -329,12 +329,14 @@ export class ChatClient {
   // of the original as replyToMessage (or just its replyToId): the pending
   // message shows its quote until the server's own arrives on `sent`. A
   // reply to a message that isn't sent yet (a pending id) is sent as a
-  // plain message, as the server would refuse it.
-  send(roomId, { body, replyToId, replyToMessage, imageUrl, location, kind = 'send' }) {
+  // plain message, as the server would refuse it. mentions: who it @mentions
+  // (mentions.js), over body; the server keeps the ones it allows.
+  send(roomId, { body, mentions, replyToId, replyToMessage, imageUrl, location, kind = 'send' }) {
     const clientId = makeClientId();
     const asked = replyToId || replyToMessage?.id || undefined;
     const replyId = isPendingId(asked) ? undefined : asked;
     const payload = { kind, roomId, clientId, body, replyToId: replyId, imageUrl, location };
+    if (mentions?.length) payload.mentions = mentions;
     this.outbox.set(clientId, payload);
     const optimistic = {
       id: `${PENDING_PREFIX}${clientId}`,
@@ -342,6 +344,7 @@ export class ChatClient {
       roomId,
       kind: kind === 'announce' ? 'ANNOUNCEMENT' : location ? 'LOCATION' : imageUrl ? 'IMAGE' : 'TEXT',
       body,
+      mentions: mentions || [],
       imageUrl: imageUrl || null,
       location: location || null,
       replyToId: replyId || null,
@@ -372,8 +375,9 @@ export class ChatClient {
   // Edits your own text message or photo caption; resolves with the edited
   // message. The server doesn't send `edited` back to this connection, so it
   // is emitted here for every open screen (applyEdit is idempotent).
-  async edit(messageId, body) {
-    const reply = await this.request('edit', { messageId, body });
+  // mentions: all of them again, for the new text.
+  async edit(messageId, body, mentions = []) {
+    const reply = await this.request('edit', { messageId, body, mentions });
     this.emit('edited', { type: 'edited', message: reply.message });
     return reply.message;
   }
@@ -387,6 +391,22 @@ export class ChatClient {
   // Takes the link card off your own message (a `preview` null event follows).
   async removePreview(messageId) {
     await this.request('remove_preview', { messageId });
+  }
+
+  // Who can be mentioned in a chat, by what's typed after "@" (at most 8):
+  // [{ id, name, handle, photoUrl }]. Only if connected now: never queued.
+  async mentionCandidates(roomId, q) {
+    if (this.status !== 'ready') throw Object.assign(new Error('Not connected.'), { code: 'disconnected' });
+    const reply = await this.request('mention_candidates', { roomId, q });
+    return reply.people || [];
+  }
+
+  // Mutes or unmutes a chat. The server tells the member's other devices
+  // with `muted`; it is emitted here too, so every list and open chat on
+  // this one hears it the same way.
+  async mute(roomId, muted) {
+    const reply = await this.request('mute', { roomId, muted });
+    this.emit('muted', { type: 'muted', roomId, muted: Boolean(reply.muted) });
   }
 
   trySend(payload) {

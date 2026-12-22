@@ -6,7 +6,6 @@ import {
   canReplyTo,
   canSaveEdit,
   editError,
-  editText,
   editUnchanged,
   firstLine,
   quoteContent,
@@ -60,8 +59,6 @@ test('canRemovePreview: your own message with a card, even where you can only re
 });
 
 test('edit text, saving and the unchanged check', () => {
-  assert.equal(editText(m()), 'Pint later?');
-  assert.equal(editText(m({ kind: 'IMAGE', body: null })), '');
   assert.equal(canSaveEdit(m(), '  '), false);
   assert.equal(canSaveEdit(m(), 'Two pints'), true);
   assert.equal(canSaveEdit(m({ kind: 'IMAGE', body: 'Caption' }), ''), true, 'a caption can go');

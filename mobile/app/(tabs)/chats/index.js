@@ -10,6 +10,7 @@ import { ClubMark } from '../../../src/components/ClubMark';
 import { Icon } from '../../../src/components/Icon';
 import { messageTime } from '../../../src/lib/format';
 import { roomTitle } from '../../../src/lib/chatNames';
+import { isWaiting, roomStates } from '../../../src/lib/mentions';
 import { colors, radius, ripple, space, type, MAX_CONTENT_WIDTH } from '../../../src/theme';
 import { Gutter } from '../../../src/lib/layout';
 import { NotificationToolbar } from '../../../src/components/NotificationBell';
@@ -22,10 +23,11 @@ import { CoverImage, coverOf } from '../../../src/components/night';
 import { ReadReceiptsNote } from '../../../src/components/chat/ReadReceiptsNote';
 
 // Folders: event chats move to Archived 48 hours after the event (they're
-// read-only by then); Active is everything else; Unread is anything waiting.
+// read-only by then); Active is everything else; Unread is anything waiting
+// (a muted chat only when someone in it has mentioned you).
 const FOLDERS = [
   { key: 'active', label: 'Active', match: (r) => !r.closed },
-  { key: 'unread', label: 'Unread', match: (r) => r.unread > 0 && !r.muted },
+  { key: 'unread', label: 'Unread', match: isWaiting },
   { key: 'archived', label: 'Archived', match: (r) => r.closed }
 ];
 
@@ -59,14 +61,10 @@ export default function Chats() {
   const large = useLargeTitle('Chats', !split, LARGE_TITLE_INSET);
   // Two panes: open the newest unread chat (else the newest) beside the
   // list rather than an empty pane.
-  const firstRoom = rooms.find((r) => r.unread > 0 && !r.muted && !r.closed) || rooms.find((r) => !r.closed);
+  const firstRoom = rooms.find((r) => isWaiting(r) && !r.closed) || rooms.find((r) => !r.closed);
   useDefaultSelection({ key: 'chats', split, selected, select, candidate: firstRoom && { roomId: firstRoom.id } });
 
-  const setMuted = (room, muted) =>
-    client
-      ?.request('mute', { roomId: room.id, muted })
-      .then(refreshRooms)
-      .catch(() => {});
+  const setMuted = (room, muted) => client?.mute(room.id, muted).catch(() => {});
 
   const list = (
     <Gutter>
@@ -222,7 +220,7 @@ export default function Chats() {
 }
 
 function RoomRow({ room, night, selected, ...press }) {
-  const unread = room.unread > 0 && !room.muted;
+  const unread = isWaiting(room);
   const preview =
     room.lastKind === 'ANNOUNCEMENT'
       ? `📣 ${room.lastBody || ''}`
@@ -248,7 +246,7 @@ function RoomRow({ room, night, selected, ...press }) {
       style={({ pressed }) => [styles.row, selected && styles.selected, pressed && process.env.EXPO_OS !== 'android' && styles.pressed]}
       accessibilityRole="button"
       accessibilityState={{ selected: Boolean(selected) }}
-      accessibilityLabel={`${roomTitle(room)}${unread ? `, ${room.unread} unread` : ''}`}
+      accessibilityLabel={[roomTitle(room), ...roomStates(room)].join(', ')}
     >
       {(room.kind === 'COMMUNITY' || room.kind === 'GROUP') && room.photoUrl ? (
         <Image source={{ uri: room.photoUrl }} style={[styles.thumb, styles.roundThumb]} contentFit="cover" />
@@ -273,19 +271,28 @@ function RoomRow({ room, night, selected, ...press }) {
             {roomTitle(room)}
             {room.closed ? <Text style={styles.closedTag}> Closed</Text> : null}
           </Text>
-          {room.lastMessageAt ? <Text style={styles.time}>{messageTime(room.lastMessageAt)}</Text> : null}
+          <View style={styles.when}>
+            {room.muted ? <Icon name="bell.slash.fill" size={12} color={colors.textFaint} /> : null}
+            {room.lastMessageAt ? <Text style={styles.time}>{messageTime(room.lastMessageAt)}</Text> : null}
+          </View>
         </View>
         <View style={styles.topLine}>
           <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={2}>
             {preview}
           </Text>
-          {room.muted ? (
-            <Icon name="bell.slash.fill" size={14} color={colors.textFaint} />
-          ) : unread ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{room.unread > 99 ? '99+' : room.unread}</Text>
-            </View>
-          ) : null}
+          {/* "@": an unread message mentions you, gold even when muted. */}
+          <View style={styles.badges}>
+            {room.unreadMentions > 0 ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>@</Text>
+              </View>
+            ) : null}
+            {room.unread > 0 ? (
+              <View style={[styles.badge, room.muted && styles.badgeMuted]}>
+                <Text style={[styles.badgeText, room.muted && styles.badgeTextMuted]}>{room.unread > 99 ? '99+' : room.unread}</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
       </View>
     </Pressable>
@@ -333,9 +340,11 @@ const styles = StyleSheet.create({
   topLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   title: { ...type.headline, color: colors.text, flexShrink: 1 },
   titleUnread: { color: colors.gold },
+  when: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   time: { ...type.footnote, color: colors.textFaint, fontVariant: ['tabular-nums'] },
   preview: { ...type.subhead, color: colors.textMuted, flexShrink: 1 },
   previewUnread: { color: colors.text },
+  badges: { flexDirection: 'row', gap: space.xs },
   badge: {
     minWidth: 22,
     height: 22,
@@ -345,5 +354,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 6
   },
-  badgeText: { ...type.caption, color: colors.navy, fontWeight: '700', fontVariant: ['tabular-nums'] }
+  badgeText: { ...type.caption, color: colors.navy, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  // A muted chat's count: grey.
+  badgeMuted: { backgroundColor: colors.border },
+  badgeTextMuted: { color: colors.textMuted }
 });

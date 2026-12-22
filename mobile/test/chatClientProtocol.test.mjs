@@ -83,7 +83,7 @@ test('edit resolves with the message and tells every open screen', async () => {
   const events = [];
   client.on('edited', (e) => events.push(e));
   const edited = client.edit('m1', 'new words');
-  assert.deepEqual(lastSent(), { type: 'edit', messageId: 'm1', body: 'new words', ref: lastSent().ref });
+  assert.deepEqual(lastSent(), { type: 'edit', messageId: 'm1', body: 'new words', mentions: [], ref: lastSent().ref });
   const message = { id: 'm1', roomId: 'r1', kind: 'TEXT', body: 'new words', editedAt: '2026-12-21T11:00:00.000Z' };
   reply({ type: 'edited', message, ref: lastSent().ref });
   assert.deepEqual(await edited, message);
@@ -180,4 +180,52 @@ test('send: never a reply to a message that isn’t sent yet', async () => {
   assert.equal(reply.replyTo, null);
   client.send('r1', { body: 'Third', replyToId: pending.id });
   assert.equal(lastSent().replyToId, undefined);
+});
+
+test('mentions go with a message and its edit, and show at once; none, and the field isn’t sent', async () => {
+  const { client, lastSent, reply } = await readyClient();
+  const mentions = [{ userId: 'sam', offset: 3, length: 4 }];
+  const pending = client.send('r1', { body: 'Hi @Sam', mentions });
+  assert.deepEqual(lastSent().mentions, mentions);
+  assert.deepEqual(pending.mentions, mentions);
+  const plain = client.send('r1', { body: 'Hi', mentions: [] });
+  assert.equal('mentions' in lastSent(), false);
+  assert.deepEqual(plain.mentions, []);
+
+  const edited = client.edit('m1', 'Hi @Sam', mentions);
+  assert.deepEqual(lastSent(), { type: 'edit', messageId: 'm1', body: 'Hi @Sam', mentions, ref: lastSent().ref });
+  reply({ type: 'edited', message: { id: 'm1', mentions }, ref: lastSent().ref });
+  assert.deepEqual((await edited).mentions, mentions);
+});
+
+test('mentionCandidates asks for people; from an older server, or offline, it’s refused at once', async () => {
+  const { client, lastSent, reply } = await readyClient();
+  const people = [{ id: 'sam', name: 'Sam', handle: 'sam', photoUrl: null }];
+  const asked = client.mentionCandidates('r1', 'sa');
+  assert.deepEqual(lastSent(), { type: 'mention_candidates', roomId: 'r1', q: 'sa', ref: lastSent().ref });
+  reply({ type: 'mention_candidates', roomId: 'r1', q: 'sa', people, ref: lastSent().ref });
+  assert.deepEqual(await asked, people);
+
+  const old = client.mentionCandidates('r1', 's');
+  reply({ type: 'error', code: 'unknown_type', message: 'Unknown type', ref: lastSent().ref });
+  await assert.rejects(old, { code: 'unknown_type' });
+
+  client.setStatus('offline');
+  await assert.rejects(client.mentionCandidates('r1', 's'), { code: 'disconnected' });
+  assert.equal(client.queue.length, 0, 'never queued');
+});
+
+test('a mute is heard the same way whether it was made here or on another device', async () => {
+  const { client, lastSent, reply } = await readyClient();
+  const heard = [];
+  client.on('muted', ({ roomId, muted }) => heard.push([roomId, muted]));
+  const done = client.mute('r1', true);
+  assert.deepEqual(lastSent(), { type: 'mute', roomId: 'r1', muted: true, ref: lastSent().ref });
+  reply({ type: 'muted', roomId: 'r1', muted: true, ref: lastSent().ref });
+  await done;
+  reply({ type: 'muted', roomId: 'r1', muted: false });
+  assert.deepEqual(heard, [
+    ['r1', true],
+    ['r1', false]
+  ]);
 });
