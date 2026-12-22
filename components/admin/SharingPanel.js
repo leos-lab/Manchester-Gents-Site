@@ -69,7 +69,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
     setBusy(true);
     setPromoStatus({ ok: 'Uploading…' });
     try {
-      const n = await uploadToGallery(apiBase, siteSlug, assetsSlug, files, uploaderName);
+      const n = await uploadToGallery(apiBase, siteSlug, assetsSlug, files, uploaderName, event.id);
       setPromoStatus({ ok: `${n} ${n === 1 ? 'photo' : 'photos'} uploaded.` });
       await load(true);
     } catch (e) {

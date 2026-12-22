@@ -11,7 +11,8 @@ const PER_NIGHT = 24;
 const enc = encodeURIComponent;
 
 // One gallery's photos, normalised as the app's gallery screens use them.
-// create: { title, date } makes the gallery if it doesn't exist yet.
+// create: { title, date } for a gallery our server makes (cover-options): if it
+// isn't there yet, it reads as empty.
 async function galleryPhotos(b, slug, { limit = 100, create = null } = {}) {
   if (!b || !slug) return [];
   const params = new URLSearchParams({ status: 'uploaded', page: '1', limit: String(limit) });

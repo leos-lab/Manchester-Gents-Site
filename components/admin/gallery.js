@@ -43,18 +43,26 @@ const ACCEPTED = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const MAX_BYTES = 20 * 1024 * 1024;
 
 // Upload photos to a gallery (the night's promo photos), as the old assets
-// page did: a one-off upload token from Pinstripe, then a bulk upload.
-export async function uploadToGallery(apiBase, siteSlug, gallerySlug, files, uploaderName) {
+// page did: a one-off upload token from Pinstripe, then a bulk upload. If the
+// night's promo gallery isn't there (the photo service was away when the page
+// opened), our server makes it when asked for the night's cover options.
+export async function uploadToGallery(apiBase, siteSlug, gallerySlug, files, uploaderName, eventId) {
   const list = Array.from(files || []);
   if (!list.length) return 0;
   if (list.some((f) => !ACCEPTED.has(f.type) || f.size > MAX_BYTES)) {
     throw new Error('Use JPG, PNG, WebP or GIF photos under 20 MB.');
   }
-  const tokenRes = await fetch(`${apiBase}/api/public/upload-token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ siteSlug, eventSlug: gallerySlug })
-  });
+  const askToken = () =>
+    fetch(`${apiBase}/api/public/upload-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ siteSlug, eventSlug: gallerySlug })
+    });
+  let tokenRes = await askToken();
+  if (tokenRes.status === 404 && eventId) {
+    await fetch(`/api/v1/admin/cover-options?eventId=${encodeURIComponent(eventId)}`, { cache: 'no-store' });
+    tokenRes = await askToken();
+  }
   const tokenJson = await tokenRes.json().catch(() => null);
   const token = tokenJson?.data?.token || tokenJson?.token;
   if (!tokenRes.ok || !token) throw new Error(tokenJson?.error || 'Uploads aren’t open for this gallery yet.');

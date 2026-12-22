@@ -23,6 +23,10 @@ test('asks for the gallery with the token, the name and the day', async (t) => {
     ['createIfMissing', 'eventTitle', 'eventDate'].map((key) => url.searchParams.get(key)),
     ['true', 'Spring & Co', '2027-03-20']
   );
+  await ensureGallery('2027spring', { title: 'Spring & Co', date: new Date('2027-03-20T19:00:00Z') });
+  assert.equal(calls.length, 1, 'ready: not asked again for a while');
+  await ensureGallery('2027spring', { title: 'Spring', date: new Date('2027-03-20T19:00:00Z') });
+  assert.equal(calls.length, 2, 'renamed: asked straight away');
 });
 
 test('no answer, or a refusal: false, never an error', async (t) => {
@@ -32,5 +36,5 @@ test('no answer, or a refusal: false, never an error', async (t) => {
   });
   assert.equal(await ensureGallery('2027spring', { title: 'Spring', date: 'not a date' }), false);
   t.mock.method(globalThis, 'fetch', async () => Response.json({ success: false, error: 'Unauthorized' }, { status: 401 }));
-  assert.equal(await ensureGallery('2027spring'), false);
+  assert.equal(await ensureGallery('2027spring'), false, 'and a failure is tried again');
 });
