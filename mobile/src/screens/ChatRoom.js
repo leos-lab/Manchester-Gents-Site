@@ -2,7 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import { AccessibilityInfo, ActivityIndicator, AppState, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../lib/alert';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
@@ -46,6 +46,7 @@ import {
 } from '../lib/chatWindow';
 import { jumpDone, pendingJump } from '../lib/chatJump';
 import { chatRows } from '../lib/chatRows';
+import { useFootPadding } from '../lib/footPadding';
 import { askPhotos } from '../lib/photoPreview';
 import { photoSends } from '../lib/photoSends';
 import { latestOwnMessage, receiptLine, receiptsApply } from '../lib/receipts';
@@ -247,15 +248,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // indicator, or the tab bar when the chat is inside a tab) is under it, so
   // the composer's bottom padding eases from the inset to a small gap.
   const keyboard = useReanimatedKeyboardAnimation();
-  // A shared value, so the style follows the inset when it changes after
-  // the first render (a screen's own insets arrive a moment later).
-  const restingBottom = useSharedValue(Math.max(insets.bottom, space.sm));
-  useEffect(() => {
-    restingBottom.set(Math.max(insets.bottom, space.sm));
-  }, [insets.bottom, restingBottom]);
-  const composerPadding = useAnimatedStyle(() => ({
-    paddingBottom: interpolate(keyboard.progress.value, [0, 1], [restingBottom.get(), space.sm])
-  }));
+  const composerPadding = useFootPadding(keyboard.progress, insets.bottom);
   // The list's width, for the widest a bubble gets (a native context menu
   // sizes to its bubble, so the bubble needs a width in points).
   const [listWidth, setListWidth] = useState(null);
@@ -623,6 +616,32 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       if (e.code !== 'disconnected' && onScreen(epoch)) endToNewest();
     }
   };
+  // What you've just sent is always shown, even if you'd scrolled up (M6). On
+  // Android a scroll asked for before the new message is laid out goes
+  // nowhere: the list holds its place as the row arrives, which cancels it
+  // (F20). So there it waits for the list to grow (or a moment, if it doesn't).
+  const sentTimer = useRef(null);
+  const scrollToSent = () => {
+    clearTimeout(sentTimer.current);
+    sentTimer.current = null;
+    requestAnimationFrame(() => {
+      if (!mounted.current) return;
+      // Straight there from further up: the row changing again as it's sent
+      // would stop a scroll on its way.
+      if (!winRef.current.hasNewer && scrolled.current.offset > 80) listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      else goToNewest();
+    });
+  };
+  const showSent = () => {
+    if (process.env.EXPO_OS !== 'android' || winRef.current.hasNewer) {
+      goToNewest();
+      return;
+    }
+    clearTimeout(sentTimer.current);
+    sentTimer.current = setTimeout(scrollToSent, 300);
+  };
+  const onListGrew = () => sentTimer.current && scrollToSent();
+  useEffect(() => () => clearTimeout(sentTimer.current), []);
   const endToNewest = () => {
     toNewest.current = false;
     setGoingToNewest(false);
@@ -654,8 +673,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     composerRef.current?.clear();
     endReply(replyToMessage);
     setAnnounce(false);
-    // Your own message is always shown, even if you'd scrolled up (M6).
-    goToNewest();
+    showSent();
   };
 
   // An announcement goes to phones, so it asks first, saying to whom and
@@ -765,7 +783,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       setDraft(roomId, EMPTY_DRAFT);
       composerRef.current?.clear();
       if (modeRef.current?.kind === 'reply') changeMode(null);
-      goToNewest();
+      showSent();
     } else if (what === 'changed') updateWindow((w) => receive(w, message));
     else if (what === 'removed') setMessages((list) => list.filter((m) => m.clientId !== clientId));
     else if (what === 'problem') Alert.alert('Couldn’t send the photo', problem.message);
@@ -801,7 +819,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       const replyToMessage = replyingTo();
       const optimistic = client.send(roomId, { location: { latitude, longitude, name }, replyToMessage });
       updateWindow((w) => receive(w, optimistic));
-      if (winRef.current.hasNewer) goToNewest();
+      showSent();
       endReply(replyToMessage);
     } catch (e) {
       Alert.alert('Couldn’t get your location', e.message);
@@ -1058,7 +1076,13 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       // when the sheet closes, over whatever was picked (F10). Reply and Edit
       // put the cursor back themselves.
       if (process.env.EXPO_OS === 'android') composerRef.current?.blur();
-      showActions({ title: mine ? 'Your message' : message.sender?.name ? `Message from ${message.sender.name}` : 'Message', items, header });
+      showActions({
+        title: mine ? 'Your message' : message.sender?.name ? `Message from ${message.sender.name}` : 'Message',
+        // Android's sheet can cover the message it's about, so it says which.
+        message: process.env.EXPO_OS === 'android' ? firstLine(message).slice(0, 120) || undefined : undefined,
+        items,
+        header
+      });
     }
   };
 
@@ -1451,6 +1475,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                 // you're reading up the screen; at the newest, they scroll in.
                 maintainVisibleContentPosition={keepPlace}
                 onScroll={onScroll}
+                onContentSizeChange={onListGrew}
                 onViewableItemsChanged={onViewable}
                 scrollEventThrottle={100}
                 onEndReached={loadOlder}

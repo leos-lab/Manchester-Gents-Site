@@ -17,6 +17,7 @@ import {
 } from '@/lib/chatMerge';
 import { createDraftStore, putBack } from '@/lib/chatDraft';
 import { EMPTY_DRAFT, applyMuted, canMention, draftOf, isWaiting, sameMentions, trimDraft } from '@/lib/chatMentions';
+import { BIG_EMOJI_SIZE, bigEmojiIn } from '@/lib/chatBigEmoji';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
 import { isMac, isSearchKey } from '@/lib/chatSearchKeys';
@@ -1698,8 +1699,8 @@ export default function ChatApp({ me, initialOpen }) {
   }, [open, rooms]);
 
   // Read receipts: the line under your latest sent message, if any
-  // (lib/chatReceipts.js: none before the launch, in a blocked DM, with your
-  // receipts off, or from a server that doesn't send them).
+  // (lib/chatReceipts.js: none before the launch, in a blocked DM, or
+  // from a server that doesn't send them; only "Sent" with your receipts off).
   const receiptsOn = chatUser?.readReceipts !== false;
   const receipt = useMemo(() => {
     // Not further back in the chat: your latest there isn't your latest.
@@ -2155,6 +2156,7 @@ export default function ChatApp({ me, initialOpen }) {
                     <ReceiptLine text={receipt.text} announcement={m.kind === 'ANNOUNCEMENT'} onOpen={() => openMessageInfo(m)} />
                   ) : null;
                 const quote = m.replyTo && !m.deleted ? <ReplyQuote replyTo={m.replyTo} mine={mine} onOpen={() => openQuote(m)} /> : null;
+                const big = BIG_EMOJI_SIZE[bigEmojiIn(m)];
                 const washed = highlight?.id === m.id ? styles.washed : '';
                 const presses = sent ? pressHandlers(m) : null;
                 if (m.kind === 'ANNOUNCEMENT') {
@@ -2217,7 +2219,8 @@ export default function ChatApp({ me, initialOpen }) {
                         ) : null}
                         <div className={styles.bubbleRow} data-bubble-row>
                           <div
-                            className={`${styles.bubble} ${m.status ? styles.pending : ''} ${m.deleted ? styles.deleted : ''}`}
+                            className={`${styles.bubble} ${m.status ? styles.pending : ''} ${m.deleted ? styles.deleted : ''} ${big ? styles.big : ''}`}
+                            style={big ? { fontSize: big } : undefined}
                             title={startsGroup ? undefined : `${m.editedAt ? 'Edited · ' : ''}${stamp}`}
                             {...presses}
                           >

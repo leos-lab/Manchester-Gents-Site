@@ -136,8 +136,9 @@ for (const [where, lib] of IMPLEMENTATIONS) {
     assert.equal(line({ message: null }), null);
   });
 
-  test('with my read receipts off there is no line', () => {
-    assert.equal(line({ receiptsOn: false, readStates: [read('sam', '2026-12-21T21:41:00Z')] }), null);
+  test('with my read receipts off it only says it went, never who read it', () => {
+    assert.deepEqual(line({ receiptsOn: false, readStates: [read('sam', '2026-12-21T21:41:00Z')] }), { text: 'Sent', readers: 0 });
+    assert.equal(line({ receiptsOn: false, readReceiptsFrom: null }), null);
   });
 
   test('receiptsApply: the same rules without the read states', () => {

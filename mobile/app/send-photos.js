@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import Animated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFootPadding } from '../src/lib/footPadding';
 import { answerPhotos, photosAsked } from '../src/lib/photoPreview';
 import { caretGuesses, changeDraft, EMPTY_DRAFT, trimDraft } from '../src/lib/mentions';
 import { MAX_BODY } from '../src/lib/replies';
@@ -66,11 +67,7 @@ export default function SendPhotos() {
 
   // The home indicator's space is under the keyboard while it's up.
   const keyboard = useReanimatedKeyboardAnimation();
-  const resting = useSharedValue(Math.max(insets.bottom, space.md));
-  useEffect(() => {
-    resting.set(Math.max(insets.bottom, space.md));
-  }, [insets.bottom, resting]);
-  const footPadding = useAnimatedStyle(() => ({ paddingBottom: interpolate(keyboard.progress.get(), [0, 1], [resting.get(), space.sm]) }));
+  const footPadding = useFootPadding(keyboard.progress, insets.bottom, space.md);
 
   const several = photos.length > 1;
   const words = several ? `${current + 1} of ${photos.length}` : 'Photo';

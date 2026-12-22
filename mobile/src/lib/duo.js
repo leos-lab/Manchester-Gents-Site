@@ -1,11 +1,11 @@
 // Hooks for the list + detail layout (see src/lib/duoLayout.js for the rules
 // and src/components/SplitView.js for the layout itself).
-import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { canSplit, defaultDetailStep, forgetDetail, listFoldStep, shouldCollapseDetail } from './duoLayout';
+import { canSplit, defaultDetailStep, forgetDetail, keptAtTop, keptDistance, listFoldStep, shouldCollapseDetail } from './duoLayout';
 import { colors } from '../theme';
 
 // Whether this window has room for list and detail side by side. Call it from
@@ -126,7 +126,7 @@ export function CollapsingPlaceholder() {
 // back once the layout has settled, with the new layout's inset (the header
 // height until it has been seen).
 //   const kept = useKeptScroll('events', split);
-//   <ScrollView ref={kept.ref} {...kept.scrollProps} scrollEventThrottle={32} …/>
+//   <ScrollView key={kept.listKey} ref={kept.ref} {...kept.scrollProps} scrollEventThrottle={32} …/>
 const keptScroll = new Map();
 const LARGE_TITLE_BAND = 52;
 const restingInsets = new Map(); // `${key}:${split}` -> the inset seen at rest
@@ -143,6 +143,14 @@ export function useKeptScroll(key, split) {
   // Until someone drags it, a scroll event is iOS settling the list at rest.
   const touched = useRef(false);
   const restoring = useRef(false);
+  // A finger is scrolling it, or it's still gliding from one.
+  const scrolling = useRef(false);
+
+  // At the top when the layout changes: a new list, which iOS places at rest
+  // under its own title. The old one could be left where the other layout's
+  // top was, with its first rows behind the header.
+  const [shown, setShown] = useState({ layout, fresh: 0 });
+  if (shown.layout !== layout) setShown({ layout, fresh: shown.fresh + (keptAtTop(keptScroll.get(key)) ? 1 : 0) });
 
   // Not seen yet: the header, plus the large title's band in one pane (the
   // lists using this show a large title only when not split), which
@@ -151,11 +159,21 @@ export function useKeptScroll(key, split) {
 
   const onScroll = useCallback(
     (event) => {
-      const y = event.nativeEvent.contentOffset.y;
-      if (!touched.current && !restoring.current && y <= 0 && !restingInsets.has(layoutRef.current)) {
-        restingInsets.set(layoutRef.current, -y);
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      const y = contentOffset.y;
+      // Put back further than this layout goes: to its end instead (iOS
+      // allows any offset, for the ones near the top: see scrollProps).
+      if (restoring.current && y > 0 && y > contentSize.height - layoutMeasurement.height) {
+        restoring.current = false;
+        touched.current = true; // where it goes now isn't the top
+        ref.current?.scrollToEnd?.({ animated: false });
+        return;
       }
-      keptScroll.set(key, Math.max(0, y + inset()));
+      if (!touched.current && !restoring.current && y <= 0 && keptAtTop(keptScroll.get(key))) {
+        // It can settle in steps (the bar, then the large title): the last is the furthest.
+        restingInsets.set(layoutRef.current, Math.max(restingInsets.get(layoutRef.current) ?? 0, -y));
+      }
+      keptScroll.set(key, keptDistance({ y, inset: inset(), scrolling: scrolling.current, kept: keptScroll.get(key) }));
     },
     // inset() reads refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -165,11 +183,20 @@ export function useKeptScroll(key, split) {
   const onScrollBeginDrag = useCallback(() => {
     touched.current = true;
     restoring.current = false;
+    scrolling.current = true;
+  }, []);
+  // Let go: over, unless it glides on.
+  const onScrollEndDrag = useCallback(() => {
+    scrolling.current = false;
+  }, []);
+  const onMomentumScrollBegin = useCallback(() => {
+    if (touched.current) scrolling.current = true;
   }, []);
 
   // A flick that ends at the top (not a pull to refresh, which stops lower):
   // that offset is the resting inset.
   const onMomentumScrollEnd = useCallback((event) => {
+    scrolling.current = false;
     const y = event.nativeEvent.contentOffset.y;
     const known = restingInsets.get(layoutRef.current);
     if (y <= 0 && (known == null || Math.abs(-y - known) < 120)) restingInsets.set(layoutRef.current, -y);
@@ -180,11 +207,12 @@ export function useKeptScroll(key, split) {
       first.current = false;
       return undefined;
     }
-    const saved = keptScroll.get(key);
-    // At (or within a few points of) the top: leave it where iOS puts a list
-    // at rest, under its own title, rather than guessing an offset.
-    if (saved == null || saved < 24) return undefined;
     touched.current = false;
+    scrolling.current = false;
+    restoring.current = false;
+    const saved = keptScroll.get(key);
+    // At (or within a few points of) the top: a new list, at rest already.
+    if (keptAtTop(saved)) return undefined;
     // Two frames: the header and insets settle after the new layout (and
     // iOS's own settling event, if any, teaches this layout's inset).
     let frame = requestAnimationFrame(() => {
@@ -201,7 +229,21 @@ export function useKeptScroll(key, split) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, split]);
 
-  return { ref, onScroll, scrollProps: { onScroll, onScrollBeginDrag, onMomentumScrollEnd } };
+  return {
+    ref,
+    onScroll,
+    listKey: `${key}:${shown.fresh}`,
+    scrollProps: {
+      onScroll,
+      onScrollBeginDrag,
+      onScrollEndDrag,
+      onMomentumScrollBegin,
+      onMomentumScrollEnd,
+      // Near the top the offset is negative (the list runs under the bar),
+      // and without this iOS puts the list at 0 instead, behind the header.
+      scrollToOverflowEnabled: true
+    }
+  };
 }
 
 // On a list + detail screen with nothing open yet: open `candidate` (a

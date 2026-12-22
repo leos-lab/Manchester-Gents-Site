@@ -3,6 +3,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { privateImage } from '../lib/api';
 import { colors, radius, space, type } from '../theme';
+import { BIG_EMOJI_SIZE, bigEmojiIn } from '../lib/bigEmoji';
 import { clockTime } from '../lib/format';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
@@ -157,15 +158,19 @@ function MessageBubbleBase({
   const reactions = reactable
     ? { mine: message.reactions?.mine ?? null, onPick: (emoji) => react(message, emoji), onMore: () => moreReactions?.(message) }
     : undefined;
+  const big = BIG_EMOJI_SIZE[bigEmojiIn(message)];
   const nativeMenu = NATIVE_MESSAGE_MENU && (Boolean(actions?.length) || reactable) && !failed && !pending;
   const bubble = (
     <Pressable
       onLongPress={nativeMenu ? undefined : onLongPress}
       onPress={failed ? onRetry : undefined}
       delayLongPress={300}
-      style={[
+      style={({ pressed }) => [
         styles.bubble,
         mine ? styles.bubbleMine : styles.bubbleTheirs,
+        big ? styles.bubbleBig : null,
+        // Holding for the menu shows at once (iOS lifts the bubble itself).
+        pressed && !nativeMenu && styles.held,
         showTime && (mine ? styles.tailMine : styles.tailTheirs),
         pending && !message.localUri && styles.pending, // a photo shows its progress
         nativeMenu && bubbleMax ? { maxWidth: bubbleMax } : null
@@ -192,7 +197,7 @@ function MessageBubbleBase({
         </Pressable>
       ) : null}
       {message.deleted || message.body ? (
-        <Text style={[styles.body, mine && styles.bodyMine, message.deleted && styles.deleted]}>
+        <Text style={[styles.body, mine && styles.bodyMine, message.deleted && styles.deleted, big ? { fontSize: big, lineHeight: Math.round(big * 1.2) } : null]}>
           {message.deleted ? DELETED : <Words parts={parts} myId={myId} onGold={mine} onPressMention={openMention} />}
         </Text>
       ) : null}
@@ -219,7 +224,7 @@ function MessageBubbleBase({
             </Text>
           ) : null}
           {nativeMenu ? (
-            <MessageMenu items={actions} reactions={reactions} preview={{ text: previewText(message), mine }} align={mine ? 'flex-end' : 'flex-start'}>
+            <MessageMenu items={actions} reactions={reactions} preview={{ text: previewText(message), mine, size: big }} align={mine ? 'flex-end' : 'flex-start'}>
               {bubble}
             </MessageMenu>
           ) : (
@@ -388,6 +393,9 @@ const styles = StyleSheet.create({
   bubble: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.bubble, borderCurve: 'continuous' },
   bubbleMine: { backgroundColor: colors.bubbleMine },
   bubbleTheirs: { backgroundColor: colors.bubbleTheirs },
+  // Emojis alone stand without a bubble.
+  bubbleBig: { backgroundColor: 'transparent', paddingHorizontal: space.xs, paddingVertical: space.xxs },
+  held: { opacity: 0.7 },
   // The last bubble of a run: its corner by the sender squared off a little.
   tailMine: { borderBottomRightRadius: radius.xs + 2 },
   tailTheirs: { borderBottomLeftRadius: radius.xs + 2 },

@@ -5,7 +5,7 @@
 // ordinary iPhones and iPads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canSplit, chatPane, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, defaultDetailStep, forgetDetail, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
+import { canSplit, chatPane, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, defaultDetailStep, forgetDetail, keptAtTop, keptDistance, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
 
 test('splits only where two phone-sized panes fit', () => {
   // iPhone Duo folded (outer display), portrait and landscape, rail on a side.
@@ -175,4 +175,23 @@ test('unfolding with a night open keeps that night, not the default one', () => 
   assert.equal(defaultDetailStep({ ...unfolded, focused: true, current: { id: 'a' } }), 'done');
   // Closed later: the pane stays empty.
   assert.equal(defaultDetailStep({ ...unfolded, focused: true, current: null, done: true }), null);
+});
+
+test('folding: only the member’s own scrolling counts as scrolled', () => {
+  const folded = 168; // bar and large title
+  const open = 62; // bar only
+  // Unfolding at the top: iOS moves the list from -168 to -62. Still at the top.
+  assert.equal(keptDistance({ y: -open, inset: folded, scrolling: false, kept: 0 }), 0);
+  assert.equal(keptDistance({ y: -open, inset: folded, scrolling: false, kept: undefined }), 0);
+  // Scrolled down, then the same change: the distance stays.
+  assert.equal(keptDistance({ y: 238, inset: folded, scrolling: false, kept: 300 }), 300);
+  // A finger, or its glide.
+  assert.equal(keptDistance({ y: 132, inset: folded, scrolling: true, kept: 0 }), 300);
+  assert.equal(keptDistance({ y: -200, inset: folded, scrolling: true, kept: 300 }), 0);
+  // A tap on the tab or the clock takes it to the top.
+  assert.equal(keptDistance({ y: -folded, inset: folded, scrolling: false, kept: 300 }), 0);
+  assert.equal(keptDistance({ y: -90, inset: folded, scrolling: false, kept: 300 }), 300);
+  assert.equal(keptAtTop(undefined), true);
+  assert.equal(keptAtTop(23), true);
+  assert.equal(keptAtTop(24), false);
 });

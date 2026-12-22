@@ -8,6 +8,7 @@ import {
   font,
   foregroundStyle,
   frame,
+  menuActionDismissBehavior,
   padding,
   pickerStyle,
   shapes,
@@ -21,7 +22,8 @@ import { colors } from '../theme';
 // the bubble and it lifts, with the actions under it, as in Messages. The
 // same actions as the Android list (src/lib/actionSheet.js).
 //   items    [{ key, label, icon (SF Symbol), destructive, onPress }]
-//   preview  { text, mine }: the lifted bubble, drawn in SwiftUI so it reads
+//   preview  { text, mine, size }: the lifted bubble (size: the text's, if
+//            it isn't the usual), drawn in SwiftUI so it reads
 //            the right way up (the chat is an inverted list, which flips
 //            each row, and a snapshot of a flipped row can come out flipped)
 //   align    where the bubble sits in its row ('flex-start' | 'flex-end')
@@ -33,7 +35,9 @@ export const NATIVE_MESSAGE_MENU = true;
 
 // How the quick reactions show at the top of the menu:
 //   'row'      an inline row of the six (a palette picker, iOS 17 and later;
-//              earlier versions list them as menu rows), your own ticked
+//              earlier versions list them as menu rows), your own ticked. A
+//              palette keeps the menu open after a pick unless it's told not
+//              to (menuActionDismissBehavior): one tap reacts and closes it
 //   'submenu'  a "React" item that opens the six as a submenu
 // The row needs checking on a phone; if it doesn't draw the emojis, switch
 // to 'submenu'.
@@ -77,7 +81,12 @@ function ReactionItems({ reactions }) {
   }
   return (
     <>
-      <Picker label="React" selection={quick} onSelectionChange={(emoji) => reactions.onPick(emoji)} modifiers={[pickerStyle('palette'), tint(colors.gold)]}>
+      <Picker
+        label="React"
+        selection={quick}
+        onSelectionChange={(emoji) => reactions.onPick(emoji)}
+        modifiers={[pickerStyle('palette'), tint(colors.gold), menuActionDismissBehavior('enabled')]}
+      >
         {QUICK_REACTIONS.map(({ emoji }) => (
           <Text key={emoji} modifiers={[tag(emoji), accessibilityLabel(reactLabel(emoji))]}>
             {emoji}
@@ -113,7 +122,7 @@ export function MessageMenu({ items, preview, align, reactions, children }) {
           <ContextMenu.Preview>
             <Text
               modifiers={[
-                font({ size: 16 }),
+                font({ size: preview.size || 16 }),
                 foregroundStyle(preview.mine ? colors.bubbleMineText : colors.text),
                 frame({ maxWidth: PREVIEW_WIDTH, alignment: 'leading' }),
                 padding({ horizontal: 14, vertical: 9 }),

@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WindowFoot } from '../lib/footPadding';
 import { colors } from '../theme';
 
 // For a screen whose content runs under its bars (Home and Profile, with
@@ -15,9 +16,11 @@ export function ScreenInsets({ children }) {
   const insets = useSafeAreaInsets();
   const frame = useSafeAreaFrame();
   return (
-    <SafeAreaProvider initialMetrics={{ insets, frame }} style={styles.fill}>
-      {children}
-    </SafeAreaProvider>
+    <WindowFoot value={insets.bottom}>
+      <SafeAreaProvider initialMetrics={{ insets, frame }} style={styles.fill}>
+        {children}
+      </SafeAreaProvider>
+    </WindowFoot>
   );
 }
 

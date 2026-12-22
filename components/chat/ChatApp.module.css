@@ -583,6 +583,14 @@ a.convWho:focus-visible {
   color: var(--night-navy);
 }
 
+/* Emojis alone (one to three) stand without a bubble. */
+.bubble.big,
+.mine .bubble.big {
+  padding: 0 4px;
+  background: transparent;
+  line-height: 1.2;
+}
+
 .text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -126,3 +126,18 @@ export function chatPane({ selected, rooms, status, configured = true }) {
   if (rooms.length) return 'choose';
   return configured && status === 'ready' ? 'none' : null;
 }
+
+// How far down a list has been scrolled, kept across folding (useKeptScroll):
+// `y` is the list's offset, `inset` what its top rests under, `kept` the
+// distance so far. Only the member's own scrolling moves it. iOS moves the
+// offset too as the bars change height, and taking that for scrolling put an
+// unfolded list ~110pt down, its first rows behind the header. Any other
+// move counts only when it ends at the top (a tap on the tab or the clock).
+export function keptDistance({ y, inset, scrolling, kept }) {
+  const distance = Math.max(0, y + inset);
+  if (scrolling || distance <= 1) return distance;
+  return kept ?? 0;
+}
+
+// At the top, or as good as.
+export const keptAtTop = (kept) => kept == null || kept < 24;

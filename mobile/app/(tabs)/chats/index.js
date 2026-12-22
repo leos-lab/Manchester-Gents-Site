@@ -71,6 +71,7 @@ export default function Chats() {
     <Gutter>
       {(gutter) => (
         <FlatList
+          key={kept.listKey}
           ref={kept.ref}
           {...kept.scrollProps}
           onScroll={(e) => {

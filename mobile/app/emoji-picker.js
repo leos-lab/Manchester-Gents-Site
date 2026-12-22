@@ -7,6 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 import { EmojiKeyboard, emojisByCategory, useRecentPicksPersistence } from 'rn-emoji-keyboard';
 import { Alert } from '../src/lib/alert';
 import { useChat } from '../src/context/ChatContext';
+import { KeyboardRoom } from '../src/components/KeyboardRoom';
 import { SheetCancel } from '../src/components/SheetCancel';
 import { useSheetGutter } from '../src/lib/layout';
 import { nextReaction, parseRecent, pushRecent, reactionError, RECENT_KEY } from '../src/lib/reactions';
@@ -96,20 +97,25 @@ export default function EmojiPickerScreen() {
   return (
     <View style={[styles.screen, { paddingBottom: Math.max(insets.bottom, space.sm) }, gutter]}>
       <SheetCancel />
-      <EmojiKeyboard
-        onEmojiSelected={onEmojiSelected}
-        enableSearchBar
-        enableRecentlyUsed
-        categoryPosition="top"
-        disableSafeArea
-        translation={TRANSLATION}
-        theme={THEME}
-        styles={STYLES}
-      />
+      <KeyboardRoom style={styles.keyboard}>
+        {/* Categories at the foot puts the search field at the top, clear of
+            the keyboard (the library swaps the two ends round). */}
+        <EmojiKeyboard
+          onEmojiSelected={onEmojiSelected}
+          enableSearchBar
+          enableRecentlyUsed
+          categoryPosition="bottom"
+          disableSafeArea
+          translation={TRANSLATION}
+          theme={THEME}
+          styles={STYLES}
+        />
+      </KeyboardRoom>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.navy, paddingTop: space.sm }
+  screen: { flex: 1, backgroundColor: colors.navy, paddingTop: space.sm },
+  keyboard: { flex: 1 }
 });

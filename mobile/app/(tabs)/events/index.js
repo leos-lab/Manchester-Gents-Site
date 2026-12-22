@@ -58,6 +58,7 @@ export default function Events() {
     <Gutter base={space.lg}>
       {(gutter) => (
         <ScrollView
+          key={kept.listKey}
           ref={kept.ref}
           {...kept.scrollProps}
           onScroll={(e) => {
