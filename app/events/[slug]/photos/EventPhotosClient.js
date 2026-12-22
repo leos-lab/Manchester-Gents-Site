@@ -15,10 +15,9 @@ import { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import SectionHeading from '@/components/ui/SectionHeading';
 import { friendlyError } from '@/lib/friendlyError';
+import { correctedRatio, photoRatio, placePhotos } from '@/lib/photoShape';
 
 const PAGE_LIMIT = 100;
-// Grid rows per column-width of height (see placements below).
-const ROW_UNITS = 100;
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 const ACCEPTED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
@@ -125,6 +124,10 @@ const DRAG_CLOSE_DISTANCE = 90;
 
 function PhotoModal({
   photo,
+  // Its shape, width / height (lib/photoShape.js).
+  ratio,
+  // Called with the loaded picture, which may correct that shape.
+  onImageLoad,
   // "Photo 3 of 79", for screen readers (not the file's name).
   photoLabel,
   // "3 of 79", shown under the photo.
@@ -248,8 +251,8 @@ function PhotoModal({
   }
 
   // The photo's box is sized from its shape before it loads (with the grid's
-  // thumbnail behind it), so the caption and buttons don't jump.
-  const ratio = photo.width && photo.height ? photo.width / photo.height : 0.8;
+  // thumbnail behind it), so the caption and buttons don't jump. A wrong shape
+  // only makes the box smaller: it never outgrows the window (.modalStage).
   const horizontal = drag && Math.abs(drag.x) > Math.abs(drag.y);
   const dragStyle = drag
     ? {
@@ -297,6 +300,7 @@ function PhotoModal({
             alt={photoLabel}
             className={styles.modalImage}
             draggable={false}
+            onLoad={(e) => onImageLoad(photo, e)}
             onError={(e) => swapToBackup(e, photo.backupFullUrl)}
           />
         </div>
@@ -824,22 +828,23 @@ export default function EventPhotosClient({
   const photoNumber = useMemo(() => new Map(photos.map((photo, i) => [photo.id, i + 1])), [photos]);
   const photoLabel = (photo) => `Photo ${photoNumber.get(photo.id)} of ${Math.max(photoCount, photos.length)}`;
 
+  // The shapes of photos listed on their side, learned as their pictures load
+  // (lib/photoShape.js). Pictures that load in the same frame make one update.
+  const [shapes, setShapes] = useState(() => new Map());
+  const learnedRef = useRef(new Map());
+  const shapesFrameRef = useRef(0);
+  const learnShape = useCallback((photo, event) => {
+    const ratio = correctedRatio(photo, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight);
+    if (!ratio || learnedRef.current.has(photo.id)) return;
+    learnedRef.current.set(photo.id, ratio);
+    window.cancelAnimationFrame(shapesFrameRef.current);
+    shapesFrameRef.current = window.requestAnimationFrame(() => setShapes(new Map(learnedRef.current)));
+  }, []);
+
   // Staggered columns: each photo goes in the shortest column so far. The
   // tiles stay in the page in photo order (so Tab and screen readers go 1, 2,
-  // 3…) and CSS grid puts each one in its column. A column is ROW_UNITS rows
-  // per column-width of height.
-  const placements = useMemo(() => {
-    const heights = new Array(columnCount).fill(0);
-    const map = new Map();
-    for (const photo of photos) {
-      const column = heights.indexOf(Math.min(...heights));
-      const ratio = photo.width && photo.height ? photo.height / photo.width : 1.25;
-      const span = Math.max(20, Math.round(ratio * ROW_UNITS));
-      map.set(photo.id, { column: column + 1, row: heights[column] + 1, span });
-      heights[column] += span;
-    }
-    return map;
-  }, [photos, columnCount]);
+  // 3…) and CSS grid puts each one in its column.
+  const placements = useMemo(() => placePhotos(photos, columnCount, shapes), [photos, columnCount, shapes]);
 
   // One photo card in the grid.
   const renderCard = (photo) => {
@@ -874,8 +879,7 @@ export default function EventPhotosClient({
             className={styles.photoImage}
             loading="lazy"
             decoding="async"
-            width={photo.width || undefined}
-            height={photo.height || undefined}
+            onLoad={(e) => learnShape(photo, e)}
             onError={(e) => swapToBackup(e, photo.backupThumbUrl)}
           />
         </button>
@@ -1106,6 +1110,8 @@ export default function EventPhotosClient({
       {selectedPhoto && (
         <PhotoModal
           photo={selectedPhoto}
+          ratio={photoRatio(selectedPhoto, shapes)}
+          onImageLoad={learnShape}
           photoLabel={photoLabel(selectedPhoto)}
           countLabel={`${photoNumber.get(selectedPhoto.id)} of ${Math.max(photoCount, photos.length)}`}
           dateLabel={nightDate(eventDate)}

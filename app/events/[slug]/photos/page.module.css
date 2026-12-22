@@ -380,17 +380,22 @@
   max-height: 100%;
 }
 
-/* The open photo. Taps and swipes are ours (pinch-zoom stays the
-   browser's), and nothing behind it scrolls. */
+/* The open photo: one row, never taller than the window. Taps and swipes are
+   ours (pinch-zoom stays the browser's), and nothing behind it scrolls. */
 .modalOverlay {
+  grid-template-rows: minmax(0, 1fr);
   overscroll-behavior: contain;
   touch-action: pinch-zoom;
 }
 
 /* The photo's box, sized from its shape (--ratio, width / height) before it
-   loads, with the grid's thumbnail behind it. */
+   loads, with the grid's thumbnail behind it. The picture is out of the flow
+   and min-height is 0, so it can't stretch the box past the window when that
+   shape is wrong (it did, hiding Save photo and Report); it's fitted inside. */
 .modalStage {
   --room: 160px;
+  position: relative;
+  min-height: 0;
   width: min(100%, calc((100dvh - var(--room)) * var(--ratio, 0.8)));
   aspect-ratio: var(--ratio, 0.8);
   border-radius: 2px;
@@ -405,7 +410,8 @@
 }
 
 .modalImage {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
