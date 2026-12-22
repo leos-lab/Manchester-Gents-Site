@@ -617,7 +617,9 @@ export default function ChatApp({ me, initialOpen }) {
       } catch (e) {
         if (turn === opening.current.turn) {
           setError(friendlyError(e));
-          fixAddress();
+          // With no chat on screen, one that only failed because the
+          // connection did keeps its link: a reload tries it again.
+          if (shownRoom.current || (e.code !== 'disconnected' && e.code !== 'timeout')) fixAddress();
         }
       } finally {
         opening.current.waiting -= 1;
