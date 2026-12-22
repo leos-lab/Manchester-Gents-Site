@@ -1,6 +1,16 @@
 import { createElement } from 'react';
+import { DarkTheme } from 'expo-router';
 import { colors } from './theme';
 import { SheetTitle } from './components/SheetTitle';
+
+// The app is always dark, whatever the phone is set to. Without a theme of our
+// own the navigation used its light one, and told every iOS header so: on a
+// phone in light mode Back was light grey glass with a black arrow, and a
+// header's menus opened light. Set once, in app/_layout.js.
+export const navigationTheme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, primary: colors.gold, background: colors.navy, card: colors.navy, text: colors.text, border: colors.border }
+};
 
 // Shared native-stack header look. On iOS the header is transparent so the
 // system draws Liquid Glass behind it as content scrolls.
