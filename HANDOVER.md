@@ -40,7 +40,7 @@ one phase at a time.
   - In-app account deletion, which also deletes the member's photos.
   - Documented in `documentation/app-api.md`.
 - **Photos:** Cloudinary is gone and every photo goes through Pinstripe.
-  - Private reference photos stay on the home server and never reach ImgBB. They're served only to the member and admins, through `/api/member-photos/:id`.
+  - Private reference photos stay in Pinstripe's private storage and never go through the photo CDN. They're served only to the member and admins, through `/api/member-photos/:id`.
   - Public avatars are a separate, opt-in photo. The private photo is never shown to other members.
   - Sign-up uploads are held as "registration" until the account exists, then claimed. Members can't attach someone else's photo to their own profile.
   - `scripts/migrate-photos-to-pinstripe.mjs` copies existing Cloudinary photos across.

@@ -14,6 +14,7 @@ If your Play Console account is a **personal** one made **after 13 November 2023
 
 - Starting today, that means about **12 January** at the earliest.
 - **Check first:** Play Console → your app's Dashboard. If it says "Apply for production" or asks for 12 testers, the rule applies. Organisation accounts and older personal accounts skip it.
+- **PinstripeHQ Ltd owns the app, so an organisation account fits**, and it skips this rule. Google asks for the company's D-U-N-S number (free from Dun & Bradstreet, but it can take up to 30 days if the company doesn't have one yet). If your account is already an organisation one, there's nothing to do.
 - If it applies: launch the website and iPhone app on 1 January, and Android after that.
 
 ### Production has to be up before the review, not on 1 January
@@ -50,6 +51,8 @@ App Store Connect → Apps → **+** → New App
 **Then send Claude the Apple ID number** (App Information → Apple ID, about 10 digits). Uploads need it.
 
 If "Manchester Gents" is taken, use `Manchester Gents Social`.
+
+**Whose name shows:** the store page names the owner of the developer account as the seller. A personal account shows your own name; an organisation account shows PinstripeHQ Ltd, which matches the privacy policy. Changing over needs the company's D-U-N-S number and can take a while, so it doesn't have to hold up the launch.
 
 ### 2.2 App information
 
@@ -112,7 +115,7 @@ New here? You can join in the app. Manchester Gents is for adults aged 18 and ov
 **Keywords** (100 at most, no spaces after commas)
 
 ```
-suits,suited,mens,social,club,menswear,events,gentlemen,members,night out,chat,dapper
+suits,suited,social,club,events,members,night out,chat,dapper,style,dress up,black tie,gala
 ```
 
 | Field | Value |
@@ -120,7 +123,7 @@ suits,suited,mens,social,club,menswear,events,gentlemen,members,night out,chat,d
 | Support URL | `https://www.manchestergents.com/guidelines` (it works while "coming soon" is on) |
 | Marketing URL (optional) | `https://www.manchestergents.com` |
 | Version | `1.0.0` |
-| Copyright | `2027 Manchester Gents` |
+| Copyright | `2027 PinstripeHQ Ltd` |
 | Version release | **Manually release this version** |
 
 ### 2.5 Age rating

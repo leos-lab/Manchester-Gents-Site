@@ -203,14 +203,15 @@ async function hasBetaAccess(req) {
 }
 
 // The security headers, with the CSP for this stage (lib/securityHeaders.cjs).
-// Read per request, like the maintenance switch. NEXT_PUBLIC_PINSTRIPE_API_URL
-// is baked in at build time, so it has to be written out in full here.
+// Read per request, like the maintenance switch. The NEXT_PUBLIC_ ones are
+// baked in at build time, so they have to be written out in full here.
 // CSP_REPORT_ONLY=1 (a Worker secret) stops enforcing the CSP on pages and API
 // replies without a redeploy.
 const stageHeaders = () =>
   securityHeaders({
     chatServerUrl: process.env.CHAT_SERVER_URL,
     pinstripeApiUrl: process.env.NEXT_PUBLIC_PINSTRIPE_API_URL,
+    pinstripeCdnUrl: process.env.NEXT_PUBLIC_PINSTRIPE_CDN_URL,
     reportOnly: ['1', 'true', 'on'].includes(String(process.env.CSP_REPORT_ONLY || '').toLowerCase()),
     dev: process.env.NODE_ENV === 'development'
   });

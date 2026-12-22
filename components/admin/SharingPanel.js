@@ -14,6 +14,7 @@ import { call } from './request';
 import a from './admin.module.css';
 import styles from './SharingPanel.module.css';
 import { friendlyError } from '@/lib/friendlyError';
+import { samePhoto } from '@/lib/photoUrls';
 
 // A night's Sharing tab: the cards people see when they share the night or
 // its photos, the photos card's three lines, and the night's promo photos
@@ -100,7 +101,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
     if (!selected) return;
     const ok = await confirm({
       title: 'Delete this promo photo?',
-      body: selected.src === coverUrl ? 'It’s the night’s cover, so the night will have no cover until you choose another.' : 'It’s removed from the night’s promo photos.',
+      body: samePhoto(selected.src, coverUrl) ? 'It’s the night’s cover, so the night will have no cover until you choose another.' : 'It’s removed from the night’s promo photos.',
       action: 'Delete the photo',
       danger: true
     });
@@ -166,7 +167,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
             label="Promo photos"
             selectedId={selected?.id}
             onSelect={(photo) => setSelected(selected?.id === photo.id ? null : photo)}
-            photos={photos.map((p) => ({ ...p, label: p.src === coverUrl ? 'Promo photo, the night’s cover' : 'Promo photo', badge: p.src === coverUrl ? 'Cover' : null, marked: p.src === coverUrl }))}
+            photos={photos.map((p) => ({ ...p, label: samePhoto(p.src, coverUrl) ? 'Promo photo, the night’s cover' : 'Promo photo', badge: samePhoto(p.src, coverUrl) ? 'Cover' : null, marked: samePhoto(p.src, coverUrl) }))}
           />
         ) : null}
         <div className={`${a.links} ${styles.promoActions}`}>
@@ -176,8 +177,8 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
           </Button>
           {selected ? (
             <>
-              <TextLink onClick={useAsCover} disabled={busy || selected.src === coverUrl}>
-                {selected.src === coverUrl ? 'This is the cover' : 'Use the selected photo as the cover'}
+              <TextLink onClick={useAsCover} disabled={busy || samePhoto(selected.src, coverUrl)}>
+                {samePhoto(selected.src, coverUrl) ? 'This is the cover' : 'Use the selected photo as the cover'}
               </TextLink>
               <TextLink tone="danger" onClick={removePhoto} disabled={busy}>
                 Delete it

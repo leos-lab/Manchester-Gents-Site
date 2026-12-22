@@ -16,6 +16,7 @@ import { call, cx } from './request';
 import a from './admin.module.css';
 import styles from './PhotoCurator.module.css';
 import { friendlyError } from '@/lib/friendlyError';
+import { samePhoto } from '@/lib/photoUrls';
 
 // Photos: pick a night, feature its best photos (shown first on the home page
 // and the night's page), hide what shouldn't be seen, and use any photo as a
@@ -227,7 +228,7 @@ export default function PhotoCurator({ nights, initialNightId, coverTargets = []
                 options={coverTargets.map((n) => ({
                   value: n.id,
                   label: n.id === night.id ? `${n.title}, the night these are from` : n.title,
-                  text: covers[n.id] === selected.src ? 'This is its cover already.' : covers[n.id] ? `${londonDateLabel(n.startTime)}. Replaces its cover.` : `${londonDateLabel(n.startTime)}. No cover yet.`
+                  text: samePhoto(covers[n.id], selected.src) ? 'This is its cover already.' : covers[n.id] ? `${londonDateLabel(n.startTime)}. Replaces its cover.` : `${londonDateLabel(n.startTime)}. No cover yet.`
                 }))}
               />
               <div className={a.links}>

@@ -3,6 +3,7 @@ import { v1 } from '@/lib/apiV1';
 import { termsChecklist, photographyNotice, privacyPolicy } from '@/lib/consentContent';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { getHomeContent } from '@/lib/homeContent';
+import { cdnPhotoUrl } from '@/lib/photoUrls';
 import { REAL_NIGHT } from '@/lib/testNights';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export const GET = v1(
     const hero = photo
       ? { src: large || photo.src, focus: photo.focus || null, caption: home.heroCaption || null }
       : events[0]
-        ? { src: events[0].coverImageUrl, focus: null, caption: null }
+        ? { src: cdnPhotoUrl(events[0].coverImageUrl), focus: null, caption: null }
         : null;
     return {
       guidelines: termsChecklist,
@@ -43,7 +44,7 @@ export const GET = v1(
       },
       hero,
       // Older app builds show these instead of `hero`.
-      covers: events.map((e) => e.coverImageUrl)
+      covers: events.map((e) => cdnPhotoUrl(e.coverImageUrl))
     };
   },
   { auth: 'public' }

@@ -89,6 +89,8 @@ test('the CSP allows Pinstripe for images and connections', async () => {
   for (const name of ['img-src', 'connect-src']) {
     const sources = csp.split('; ').find((d) => d.startsWith(`${name} `))?.split(' ') || [];
     assert.ok(sources.includes('https://api.pinstripehq.com'), `${name}: ${csp}`);
+    assert.equal(sources.includes('https://cdn.pinstripehq.com'), name === 'img-src', `${name}: ${csp}`);
+    assert.ok(!sources.includes('https://i.ibb.co'), `${name}: ${csp}`);
   }
 });
 

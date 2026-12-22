@@ -25,7 +25,7 @@ function buildApiUrl(apiBase, path) {
   return `${apiBase}${path}`;
 }
 
-// Swap a broken image to its ImgBB backup (once).
+// Swap a broken image to its backup address (once).
 function swapToBackup(event, backupUrl) {
   const img = event.currentTarget;
   if (backupUrl && img.src !== backupUrl) img.src = backupUrl;
@@ -35,8 +35,8 @@ function getPhotoAsset(photo) {
   return photo.assets?.[0] || null;
 }
 
-// assets[0] is served by Pinstripe itself (its 400px thumb suits the grid);
-// assets[1] is the ImgBB backup, used if an image fails to load.
+// assets[0] is on the CDN (its 400px thumb suits the grid); assets[1] is the
+// same files straight from Pinstripe, used if an image fails to load.
 function normalisePhoto(photo) {
   const asset = getPhotoAsset(photo);
   const backup = photo.assets?.[1] || null;
