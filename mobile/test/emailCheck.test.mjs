@@ -54,6 +54,12 @@ test('the 403 for an unconfirmed email reaches the app, with words to show', asy
   assert.equal(told, 1);
 });
 
+test('a refused push registration does the same, so confirming (which opens the app’s signed-in screens) registers again', async () => {
+  reply = { status: 403, body: REFUSAL };
+  await assert.rejects(api.registerPushToken('ExponentPushToken[x]', 'ios'), isEmailUnverified);
+  assert.equal(told, 1);
+});
+
 test('any other refusal, or one for another token, doesn’t', async () => {
   reply = { status: 403, body: { error: 'Admins only.' } };
   await assert.rejects(request('/api/v1/admin/overview'), (e) => e.code === undefined && !isEmailUnverified(e));

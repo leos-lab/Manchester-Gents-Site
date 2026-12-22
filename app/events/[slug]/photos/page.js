@@ -1,4 +1,5 @@
 import { getSession } from '@/lib/session';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import prisma from '@/lib/prisma';
@@ -73,6 +74,7 @@ export default async function EventPhotosPage(props) {
   if (!session?.user) {
     redirect(`/login?redirect=${encodeURIComponent(`/events/${params.slug}/photos`)}`);
   }
+  if (needsEmailCheck(session.user)) redirect(verifyEmailHref(`/events/${params.slug}/photos`));
 
   const event = await getEvent(params.slug);
 

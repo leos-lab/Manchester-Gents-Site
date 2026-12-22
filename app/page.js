@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/session';
+import { getConfirmedSession } from '@/lib/session';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import { Cover, CoverAside, Faces, NightBand, NightSentence } from '@/components/night';
@@ -68,7 +68,7 @@ function seasonItem(event, status) {
 
 export default async function HomePage() {
   const now = new Date();
-  const session = await getSession();
+  const session = await getConfirmedSession();
   const signedIn = Boolean(session?.user);
   const isAdmin = session?.user?.role === 'ADMIN';
   const [data, home] = await Promise.all([getHomeData(session, now), getHomeContent()]);

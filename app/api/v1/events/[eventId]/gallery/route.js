@@ -39,4 +39,4 @@ export const GET = v1(async ({ request, params, user }) => {
       canDelete: user.role === 'ADMIN'
     }
   };
-});
+}, { emailCheck: true });

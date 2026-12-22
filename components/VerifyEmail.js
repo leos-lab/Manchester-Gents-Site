@@ -1,13 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useSession } from 'next-auth/react';
+import { useCallback, useEffect, useState } from 'react';
 import ChangeEmailForm from '@/components/ChangeEmailForm';
 import { DeleteAccount } from '@/components/profile/AccountSettings';
 import Button, { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
-import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
+import { verifyEmailHref } from '@/lib/emailCheck';
 import { friendlyError } from '@/lib/friendlyError';
 import { signOutMember } from '@/lib/signOut';
 import styles from './AuthForm.module.css';
@@ -25,14 +23,13 @@ async function post(url, body) {
 // here or on another device.
 //   next     where to go afterwards
 //   appHref  opens the app (lib/emailCheck.js appLink)
+//   appOnly  the website is "coming soon": its other pages are closed, so
+//            everything points to the app
 //   member   { email, verified } of whoever is signed in here, or null
-export default function VerifyEmail({ token = '', next = '/', appHref, member = null }) {
-  const router = useRouter();
-  const { data: session, update } = useSession();
-  const [view, setView] = useState(token ? 'checking' : 'waiting'); // 'checking' | 'confirmed' | 'problem' | 'waiting'
+export default function VerifyEmail({ token = '', next = '/', appHref, appOnly = false, member = null }) {
+  const [view, setView] = useState(token ? 'checking' : appOnly && member?.verified ? 'confirmed' : 'waiting'); // 'checking' | 'confirmed' | 'problem' | 'waiting'
   const [problem, setProblem] = useState(null); // { message, retry }
   const [attempt, setAttempt] = useState(0);
-  const stale = needsEmailCheck(session?.user);
 
   useEffect(() => {
     if (!token) return undefined;
@@ -49,18 +46,18 @@ export default function VerifyEmail({ token = '', next = '/', appHref, member = 
     };
   }, [token, attempt]);
 
-  // The browser's copy of the session still says "not confirmed": refresh it
-  // before leaving, or EmailCheckGate would send them straight back here.
-  // Once at a time: coming back to the tab fires two events.
-  const leaving = useRef(false);
-  const carryOn = useCallback(async () => {
-    if (leaving.current) return;
-    leaving.current = true;
-    if (stale) await update().catch(() => null);
-    router.replace(next);
-    router.refresh();
-    leaving.current = false;
-  }, [stale, update, router, next]);
+  // A full page load: this page's copy of the session still says "not
+  // confirmed", and EmailCheckGate would send them straight back here.
+  const carryOn = useCallback(() => {
+    if (appOnly) setView('confirmed');
+    else window.location.replace(next);
+  }, [appOnly, next]);
+
+  const openApp = (
+    <a href={appHref} className={buttonClass({ variant: 'gold', block: true })}>
+      Open the app
+    </a>
+  );
 
   if (view === 'checking') {
     return (
@@ -80,10 +77,10 @@ export default function VerifyEmail({ token = '', next = '/', appHref, member = 
         <p role="status" className={styles.success}>
           Thanks, you’re all set.
         </p>
-        <a href={appHref} className={buttonClass({ variant: 'gold', block: true })}>
-          Open the app
-        </a>
-        {member ? (
+        {openApp}
+        {appOnly ? (
+          <p className={styles.hint}>The website opens soon. Until then, everything’s in the app.</p>
+        ) : member ? (
           <Button variant="line" block onClick={carryOn}>
             Carry on here
           </Button>
@@ -113,6 +110,11 @@ export default function VerifyEmail({ token = '', next = '/', appHref, member = 
           >
             Try again
           </Button>
+        ) : !member && appOnly ? (
+          <>
+            <p className={styles.intro}>Open the app and choose “Send it again” to get a new link.</p>
+            {openApp}
+          </>
         ) : !member ? (
           <Button block href={`/login?redirect=${encodeURIComponent(verifyEmailHref(next))}`}>
             Sign in to get a new link

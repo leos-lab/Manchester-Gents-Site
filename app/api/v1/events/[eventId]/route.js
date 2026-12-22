@@ -42,6 +42,8 @@ export const GET = v1(async ({ params, user }) => {
   const myRsvp = mine ? { status: mine.status, specialRequests: mine.specialRequests } : null;
   // Faces: real members only (placeholders count towards the places, above).
   const attendees = signups.filter((a) => a.status === 'CONFIRMED' && !a.user.isPlaceholder);
+  // Going (or an admin), with a confirmed email.
+  const inTheNight = user.emailVerified && (myRsvp?.status === 'CONFIRMED' || user.role === 'ADMIN');
   const now = new Date();
   const isPast = event.startTime < now;
   const photoCount = isPast ? (await shelfPhotoCounts([event], now)).get(event.id) : null;
@@ -53,9 +55,9 @@ export const GET = v1(async ({ params, user }) => {
       attendeeCount: going,
       spotsLeft: event.capacity ? Math.max(0, event.capacity - going) : null,
       // Who's going is visible to people who are going (and admins), matching the chat.
-      attendees: myRsvp?.status === 'CONFIRMED' || user.role === 'ADMIN' ? attendees.map((a) => toPublicMember(a.user)) : [],
+      attendees: inTheNight ? attendees.map((a) => toPublicMember(a.user)) : [],
       myRsvp,
-      canChat: event.chatEnabled && (myRsvp?.status === 'CONFIRMED' || user.role === 'ADMIN'),
+      canChat: event.chatEnabled && inTheNight,
       hasGallery: isPast || Boolean(galleryUrl)
     }
   };

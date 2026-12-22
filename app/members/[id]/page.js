@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/session';
+import { getConfirmedSession, getSession } from '@/lib/session';
 import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import { notFound, redirect } from 'next/navigation';
 import NavBar from '@/components/NavBar';
@@ -35,6 +35,8 @@ const nights = (n) => `${numberWords(n)} ${n === 1 ? 'night' : 'nights'}`;
 
 export async function generateMetadata(props) {
   const params = await props.params;
+  // Names are for members: the title goes out even when the page redirects.
+  if (!(await getConfirmedSession())?.user) return { title: 'Member | Manchester Gents' };
   const user = await prisma.user
     .findFirst({ where: { id: params.id, isPlaceholder: false }, select: PUBLIC_MEMBER_SELECT })
     .catch(() => null);

@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/session';
+import { getConfirmedSession } from '@/lib/session';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import { Cover, CoverShelf, NightBand, NightSentence, NightStrip, NightStrips } from '@/components/night';
@@ -64,7 +64,7 @@ function stripStatus(event, status, now) {
 
 export default async function EventsPage() {
   const now = new Date();
-  const session = await getSession();
+  const session = await getConfirmedSession();
   const signedIn = Boolean(session?.user);
   const data = await getNights(session, now);
   const { upcoming, past, night, statuses } = data;

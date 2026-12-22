@@ -34,7 +34,7 @@ export const POST = v1(async ({ request, user }) => {
   });
   if (extra.length) await prisma.webPushSubscription.deleteMany({ where: { id: { in: extra.map((s) => s.id) } } });
   return { ok: true };
-});
+}, { emailCheck: true });
 
 // Sign-out or notifications turned off: the browser removes its subscription,
 // signed in or not (like push-tokens). Knowing the endpoint is the proof; only

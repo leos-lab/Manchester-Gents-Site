@@ -16,7 +16,7 @@ export const POST = v1(async ({ request, user }) => {
     select: { id: true, email: true, firstName: true, preferredName: true, instagramHandle: true }
   });
   if (!member) throw new ApiError('Not signed in.', 401);
-  const wait = await secondsUntilResend(user.id);
+  const wait = await secondsUntilResend(member);
   if (wait) {
     return Response.json(
       { error: `We’ve only just sent one. You can send another in ${wait} ${wait === 1 ? 'second' : 'seconds'}.`, retryAfter: wait },
@@ -26,6 +26,7 @@ export const POST = v1(async ({ request, user }) => {
   try {
     await sendEmailConfirmation(member);
   } catch (error) {
+    // Failed, or email isn't set up here: nothing was sent either way.
     console.error('Confirmation email failed:', error?.message || error);
     return Response.json(
       { error: 'We couldn’t send the email just now. Try again in a minute.' },

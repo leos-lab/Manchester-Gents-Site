@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/session';
+import { getConfirmedSession } from '@/lib/session';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import NavBar from '@/components/NavBar';
@@ -91,7 +91,7 @@ export async function generateMetadata(props) {
 
 export default async function EventDetailPage(props) {
   const params = await props.params;
-  const session = await getSession();
+  const session = await getConfirmedSession();
   const event = await getEvent(params.slug);
 
   if (!event || !event.published) {

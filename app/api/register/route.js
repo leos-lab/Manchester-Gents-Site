@@ -4,6 +4,7 @@ import { registerSchema } from '@/lib/validators';
 import { getDisplayName } from '@/lib/displayName';
 import { sendMakeWebhook, buildMemberSignupPayload } from '@/lib/makeWebhook';
 import { sendEmailConfirmation } from '@/lib/emailVerification';
+import { findMemberByEmail } from '@/lib/memberEmail';
 import { notifyAdmins } from '@/lib/adminAlerts';
 import { assertRegistrationPhotos, claimRegistrationPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { pinstripeRefId } from '@/lib/memberPhotoRef';
@@ -40,9 +41,7 @@ export async function POST(request) {
     const existingHandleUser = await prisma.user.findUnique({
       where: { instagramHandle: handle }
     });
-    const existingEmailUser = await prisma.user.findUnique({
-      where: { email }
-    });
+    const existingEmailUser = await findMemberByEmail(email);
 
     if (existingHandleUser && !existingHandleUser.isPlaceholder) {
       return Response.json({ error: 'Instagram username already registered.' }, { status: 409 });

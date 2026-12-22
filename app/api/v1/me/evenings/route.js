@@ -56,5 +56,5 @@ export const GET = v1(
       nightsAttendedCount: nights.length
     };
   },
-  { cacheSeconds: 60 }
+  { cacheSeconds: 60, emailCheck: true }
 );

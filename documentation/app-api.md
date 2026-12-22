@@ -37,15 +37,18 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
 - Email check (2026-12-22): a new member has to open the link we email them.
   `emailVerified` is in the login reply's `user` and in `GET /api/v1/me`; if
   it's missing (an older server), treat the member as confirmed. Until then
-  RSVPs, chat tokens, members and profiles, and photo uploads answer
+  RSVPs, chat tokens, members and profiles, photo uploads, chat pictures,
+  "Your evenings", galleries and registering for push answer
   `403 { error, code: 'email_unverified' }`. `error` is words to show as they
   are (older app builds do), `code` is what to check. Signing in, `/api/v1/me`,
   the routes below and deleting the account keep working.
+  - `GET /api/v1/events/:id` still answers, with `attendees: []` and `canChat: false`.
   - `POST /api/email/resend` → `{ sent: true, email, emailVerified: false }`, or
     `{ emailVerified: true }` if there's nothing to confirm. One a minute:
     `429 { error, retryAfter }`. `502` if the email couldn't be sent.
   - `POST /api/email/change` `{ email, password }` → `{ email, emailVerified: false }`.
-    The new address has to be confirmed. `403` wrong password, `409` in use.
+    The new address has to be confirmed. `403` wrong password, `409` in use,
+    `429` after ten confirmation emails in an hour.
   - `POST /api/email/verify` `{ token }` (no sign-in; the website's
     `/verify-email` page calls it) → `{ emailVerified: true, status }`, or
     `400 { error, code: 'invalid' | 'expired' }`. Links last 48 hours and work once.

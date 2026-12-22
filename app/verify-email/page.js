@@ -7,6 +7,7 @@ import { appLink, verifyEmailHref } from '@/lib/emailCheck';
 import { getAuthNight } from '@/lib/authNight';
 import { getSession } from '@/lib/session';
 import { getSiteStage } from '@/lib/siteStage';
+import { isComingSoon } from '@/lib/comingSoonConfig';
 import { safeNext } from '@/lib/safeNext';
 import prisma from '@/lib/prisma';
 
@@ -29,9 +30,10 @@ export default async function VerifyEmailPage(props) {
 
   // The address comes from the database: the sign-in cookie keeps the one
   // they signed in with, even after it's changed.
-  const [night, stage, user] = await Promise.all([
+  const [night, stage, comingSoon, user] = await Promise.all([
     getAuthNight(),
     getSiteStage(),
+    isComingSoon(),
     session?.user?.id ? prisma.user.findUnique({ where: { id: session.user.id }, select: { email: true, emailVerifiedAt: true } }) : null
   ]);
 
@@ -43,6 +45,7 @@ export default async function VerifyEmailPage(props) {
           token={token}
           next={next}
           appHref={appLink(stage)}
+          appOnly={comingSoon && session?.user?.role !== 'ADMIN'}
           member={user ? { email: user.email, verified: Boolean(user.emailVerifiedAt) } : null}
         />
       </AuthShell>

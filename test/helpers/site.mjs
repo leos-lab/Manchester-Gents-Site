@@ -1,17 +1,21 @@
-// Runs the site's real route handlers and middleware in plain Node, for tests
-// of what a request gets back. A loader hook resolves "@/…" and imports
+// Runs the site's real route handlers, pages and middleware in plain Node, for
+// tests of what a request gets back. A loader hook resolves "@/…" and imports
 // without an extension (Next does that at build time) and puts stand-ins in
 // for the outside world: an in-memory database (`db`), SMTP (`mail`), the
 // NextAuth cookie (`cookie`) and Cloudflare. Nothing real is ever contacted.
-import { register } from 'node:module';
+// JSX goes through esbuild, which is installed with the Cloudflare tools.
+import { createRequire, register } from 'node:module';
 import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { createElement } from 'react';
 
 const ROOT = new URL('../../', import.meta.url).href;
+const ESBUILD = pathToFileURL(createRequire(import.meta.url).resolve('esbuild')).href;
 const stand = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
 
 const STANDINS = {
   [`${ROOT}lib/prisma.js`]: stand('export default globalThis.__site.db;'),
-  [`${ROOT}lib/auth.js`]: stand('export const authOptions = {}; export const requireAuth = async () => null;'),
+  [`${ROOT}lib/auth.js`]: stand('export const authOptions = {}; export const requireAuth = async () => globalThis.__site.cookie.admin || Response.json({ error: "Not authenticated" }, { status: 401 });'),
   [`${ROOT}lib/adminAlerts.js`]: stand('export const notifyAdmins = async () => {};'),
   [`${ROOT}lib/makeWebhook.js`]: stand(
     'export const sendMakeWebhook = async () => {}; export const buildMemberSignupPayload = () => ({}); export const buildEventSignupPayload = () => ({});'
@@ -23,6 +27,14 @@ const STANDINS = {
   ),
   'next-auth': stand('export const getServerSession = async () => globalThis.__site.cookie.session;'),
   'next-auth/jwt': stand('export const getToken = async () => globalThis.__site.cookie.token;'),
+  'next/navigation': stand(
+    'export const redirect = (url) => { throw Object.assign(new Error(`redirect to ${url}`), { redirect: url }); };' +
+      'export const notFound = () => { throw new Error("not found"); };' +
+      'export const useRouter = () => ({}); export const usePathname = () => "/"; export const useSearchParams = () => new URLSearchParams();'
+  ),
+  'next/link': stand('export default ({ children, prefetch, ...props }) => globalThis.__site.createElement("a", props, children);'),
+  'next/headers': stand('export const headers = async () => new Headers({ host: "www.manchestergents.com" }); export const cookies = async () => new Map();'),
+  'next-auth/react': stand('export const useSession = () => ({ data: globalThis.__site.cookie.session, status: "authenticated", update: async () => {} }); export const getCsrfToken = async () => ""; export const signOut = async () => {}; export const signIn = async () => {};'),
   nodemailer: stand('export default { createTransport: () => ({ sendMail: async (m) => { globalThis.__site.sendMail(m); return { messageId: "1" }; } }) };'),
   '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: {}, ctx: {} });')
 };
@@ -30,17 +42,30 @@ const STANDINS = {
 register(
   stand(`
     const ROOT = ${JSON.stringify(ROOT)}, STANDINS = ${JSON.stringify(STANDINS)};
-    import { existsSync } from 'node:fs';
+    import { existsSync, readFileSync, statSync } from 'node:fs';
+    import { transform } from ${JSON.stringify(ESBUILD)};
     export async function resolve(specifier, context, next) {
       if (STANDINS[specifier]) return { url: STANDINS[specifier], shortCircuit: true };
       if (specifier === 'next/server') specifier = 'next/server.js';
       let url = null;
       if (specifier.startsWith('@/')) url = new URL(specifier.slice(2), ROOT);
       else if (specifier.startsWith('.') && context.parentURL?.startsWith(ROOT) && !context.parentURL.includes('/node_modules/')) url = new URL(specifier, context.parentURL);
+      // Node wants a file where a bundler takes a folder.
+      if (specifier.startsWith('react-icons/')) specifier += '/index.js';
       if (!url) return next(specifier, context);
-      if (!existsSync(url)) url = new URL(url.href + '.js');
+      const file = [url.href, url.href + '.js', url.href + '/index.js'].find((href) => existsSync(new URL(href)) && !statSync(new URL(href)).isDirectory());
+      url = new URL(file || url);
       if (STANDINS[url.href]) return { url: STANDINS[url.href], shortCircuit: true };
       return next(url.href, context);
+    }
+    export async function load(url, context, next) {
+      if (!url.startsWith(ROOT) || url.includes('/node_modules/')) return next(url, context);
+      if (url.endsWith('.css')) {
+        return { format: 'module', shortCircuit: true, source: 'export default new Proxy({}, { get: (_, name) => String(name) });' };
+      }
+      if (!/\\/(app|components)\\/.*\\.js$/.test(url)) return next(url, context);
+      const { code } = await transform(readFileSync(new URL(url), 'utf8'), { loader: 'jsx', jsx: 'automatic', format: 'esm' });
+      return { format: 'module', shortCircuit: true, source: code };
     }`),
   import.meta.url
 );
@@ -53,15 +78,31 @@ process.env.MCR_BASE_URL = 'https://www.manchestergents.com';
 delete process.env.EMAIL_REDIRECT_TO;
 Object.assign(process.env, { SMTP_HOST: 'smtp.invalid', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p' });
 
-// A table with the few Prisma calls these routes make: equality filters only.
+// A table with the few Prisma calls these routes make, and the few filters.
+const FILTERS = {
+  equals: (value, wanted, { mode }) => (mode === 'insensitive' ? String(value).toLowerCase() === wanted.toLowerCase() : value === wanted),
+  lt: (value, limit) => value < limit,
+  gte: (value, limit) => value >= limit,
+  mode: () => true
+};
+const isFilter = (v) => v !== null && typeof v === 'object' && !(v instanceof Date);
+function matchesOne(value, wanted) {
+  if (!isFilter(wanted)) return (value ?? null) === wanted;
+  return Object.entries(wanted).every(([op, arg]) => {
+    if (!FILTERS[op]) throw new Error(`The test database doesn't know the filter "${op}".`);
+    return FILTERS[op](value, arg, wanted);
+  });
+}
 function table(defaults = () => ({})) {
   const rows = [];
   let n = 0;
-  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (row[k] ?? null) === v);
+  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => matchesOne(row[k], v));
   const find = (where) => rows.find((row) => matches(row, where)) || null;
   return {
     rows,
     findUnique: async ({ where }) => find(where),
+    findMany: async ({ where } = {}) => rows.filter((row) => matches(row, where)),
+    count: async ({ where } = {}) => rows.filter((row) => matches(row, where)).length,
     findFirst: async ({ where, orderBy } = {}) => {
       const found = rows.filter((row) => matches(row, where));
       if (orderBy?.createdAt === 'desc') found.sort((a, b) => b.createdAt - a.createdAt);
@@ -108,8 +149,8 @@ db.emailVerificationToken.findUnique = async (query) => {
 };
 
 export const mail = []; // what was sent: { to, subject, text, html }
-export const cookie = { session: null, token: null };
-const site = { db, cookie, mailFails: false, sendMail: (m) => {
+export const cookie = { session: null, token: null, admin: null }; // admin: for requireAuth('ADMIN')
+const site = { db, cookie, createElement, mailFails: false, sendMail: (m) => {
   if (site.mailFails) throw new Error('SMTP is down');
   mail.push(m);
 } };
@@ -122,6 +163,7 @@ export function reset() {
   site.mailFails = false;
   cookie.session = null;
   cookie.token = null;
+  cookie.admin = null;
 }
 
 export const load = (path) => {

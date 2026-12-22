@@ -101,7 +101,15 @@ test('resend: a new link at most once a minute, and the earlier one stops workin
   assert.equal(tooSoon.headers.get('retry-after'), String(tooSoon.json.retryAfter));
   assert.equal(mail.length, 1);
 
+  // A failed send: the link they already have still works, and no new wait.
   db.emailVerificationToken.rows[0].createdAt = new Date(Date.now() - 61_000);
+  setMailFails(true);
+  assert.equal((await call(resend, { token })).status, 502);
+  assert.equal((await call(resend, { token })).status, 502, 'not 429');
+  setMailFails(false);
+  assert.equal(db.emailVerificationToken.rows.length, 1);
+  assert.equal(db.emailVerificationToken.rows[0].usedAt ?? null, null);
+
   const again = await call(resend, { token });
   assert.deepEqual([again.status, again.json.email], [200, 'alfie@example.com']);
   assert.equal((await call(verify, { body: { token: old } })).json.code, 'invalid');
@@ -119,6 +127,32 @@ test('resend says so when the email can’t be sent', async () => {
   const res = await call(resend, { token });
   assert.equal(res.status, 502);
   assert.match(res.json.error, /couldn’t send/);
+});
+
+test('a link that was already sent works after a failed resend', async () => {
+  const user = await member();
+  await sendEmailConfirmation(user);
+  const first = linkToken();
+  setMailFails(true);
+  await assert.rejects(sendEmailConfirmation(user));
+  setMailFails(false);
+  assert.equal((await call(verify, { body: { token: first } })).json.status, 'verified');
+});
+
+test('a link replaced while it’s being opened isn’t reported as confirmed', async () => {
+  const user = await member();
+  await sendEmailConfirmation(user);
+  const { updateMany } = db.emailVerificationToken;
+  db.emailVerificationToken.updateMany = async (query) => {
+    db.emailVerificationToken.rows[0].usedAt = new Date(); // the newer link got there first
+    return updateMany(query);
+  };
+  try {
+    assert.equal(await confirmEmail(linkToken()), 'invalid');
+  } finally {
+    db.emailVerificationToken.updateMany = updateMany;
+  }
+  assert.equal(user.emailVerifiedAt, null);
 });
 
 test('the wait counts down from a minute', () => {
@@ -172,6 +206,63 @@ test('fixing a mistyped address at sign-up: the first link dies, the welcome ema
   assert.deepEqual(sentSoFar().at(-1), ['right@example.com', 'Welcome to Manchester Gents']);
 });
 
+test('changing address: at most ten emails an hour, counted in the database', async () => {
+  const user = await member();
+  const token = await appToken(user);
+  await sendEmailConfirmation(user); // signing up
+  for (let i = 1; i < 10; i += 1) {
+    assert.equal((await call(change, { token, body: { email: `a${i}@example.com`, password: PASSWORD } })).status, 200, `change ${i}`);
+  }
+  const refused = await call(change, { token, body: { email: 'one-more@example.com', password: PASSWORD } });
+  assert.deepEqual([refused.status, refused.headers.get('retry-after')], [429, '3600']);
+  assert.equal(user.email, 'a9@example.com');
+  assert.equal(mail.length, 10);
+  // An hour on.
+  for (const row of db.emailVerificationToken.rows) row.createdAt = new Date(row.createdAt - HOUR);
+  assert.equal((await call(change, { token, body: { email: 'one-more@example.com', password: PASSWORD } })).status, 200);
+});
+
+test('going back to an earlier address doesn’t bring its old link back', async () => {
+  const user = await member();
+  const token = await appToken(user);
+  await sendEmailConfirmation(user);
+  const old = linkToken();
+  await call(change, { token, body: { email: 'b@example.com', password: PASSWORD } });
+  await call(change, { token, body: { email: 'alfie@example.com', password: PASSWORD } });
+  assert.equal((await call(verify, { body: { token: old } })).json.code, 'invalid');
+  assert.equal((await call(verify, { body: { token: linkToken() } })).json.status, 'verified');
+});
+
+test('an address in use is refused whatever its capitals, and "_" is only an underscore', async () => {
+  const user = await member();
+  await member({ email: 'Mixed_Case@Example.com', instagramHandle: 'bertie' });
+  const token = await appToken(user);
+  assert.equal((await call(change, { token, body: { email: 'mixed_case@example.com', password: PASSWORD } })).status, 409);
+  const { findMemberByEmail } = await load('lib/memberEmail.js');
+  // As Postgres would answer for a pattern: more than was asked for.
+  const { findMany } = db.user;
+  db.user.findMany = async () => db.user.rows;
+  try {
+    assert.equal(await findMemberByEmail('mixedxcase@example.com'), null);
+    assert.equal((await findMemberByEmail('MIXED_case@example.com')).email, 'Mixed_Case@Example.com');
+  } finally {
+    db.user.findMany = findMany;
+  }
+});
+
+test('an admin setting an address: lower case, not one in use, and it stays confirmed', async () => {
+  const { PATCH } = await load('app/api/admin/members/[userId]/route.js');
+  const confirmed = new Date();
+  const user = await member({ emailVerifiedAt: confirmed });
+  await member({ email: 'Taken@Example.com', instagramHandle: 'bertie' });
+  cookie.admin = { user: { id: 'boss', role: 'ADMIN' } };
+  const set = (email) => call(PATCH, { method: 'PATCH', params: { userId: user.id }, body: { email } });
+  assert.equal((await set('taken@example.com')).status, 409);
+  assert.equal((await set(' Alfie.New@Example.COM ')).status, 200);
+  assert.deepEqual([user.email, user.emailVerifiedAt], ['alfie.new@example.com', confirmed]);
+  assert.equal((await set('ALFIE.new@example.com')).status, 200, 'their own address is fine');
+});
+
 const GATED = [
   ['app/api/v1/chat/token/route.js', 'GET'],
   ['app/api/v1/members/route.js', 'GET'],
@@ -182,7 +273,13 @@ const GATED = [
   ['app/api/v1/me/avatar/route.js', 'PUT'],
   ['app/api/v1/me/avatar/from-reference/route.js', 'POST'],
   ['app/api/v1/chat/images/route.js', 'POST'],
-  ['app/api/v1/chat/rooms/[roomId]/photo/route.js', 'POST']
+  ['app/api/v1/chat/rooms/[roomId]/photo/route.js', 'POST'],
+  ['app/api/v1/chat/rooms/[roomId]/photo/route.js', 'DELETE'],
+  ['app/api/v1/chat/messages/[messageId]/image/route.js', 'GET'],
+  ['app/api/v1/events/[eventId]/gallery/route.js', 'GET'],
+  ['app/api/v1/me/evenings/route.js', 'GET'],
+  ['app/api/v1/push-tokens/route.js', 'POST'],
+  ['app/api/v1/web-push/route.js', 'POST']
 ];
 
 test('until it’s confirmed: 403 with a code for new apps and words for old ones', async () => {

@@ -4,6 +4,7 @@ import { notifyChat } from '@/lib/chatNotify';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
 import { requireAuth } from '@/lib/auth';
 import { friendlyError } from '@/lib/friendlyError';
+import { findMemberByEmail } from '@/lib/memberEmail';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -13,7 +14,8 @@ const updateSchema = z.object({
   lastName: z.string().min(1).optional(),
   preferredName: z.string().nullable().optional(),
   shareFirstName: z.boolean().optional(),
-  email: z.string().email().optional(),
+  // Lower case, as sign-in looks it up.
+  email: z.string().trim().toLowerCase().email().optional(),
   phoneNumber: z.string().nullable().optional(),
   generalPhotoConsent: z.boolean().optional(),
   groupFaceConsent: z.boolean().optional(),
@@ -21,6 +23,8 @@ const updateSchema = z.object({
   taggingConsent: z.boolean().optional(),
   isPlaceholder: z.boolean().optional()
 });
+
+const EMAIL_TAKEN = 'Another member already uses that email.';
 
 export async function PATCH(request, props) {
   const params = await props.params;
@@ -33,6 +37,11 @@ export async function PATCH(request, props) {
   try {
     const body = await request.json();
     const data = updateSchema.parse(body);
+
+    if (data.email) {
+      const other = await findMemberByEmail(data.email);
+      if (other && other.id !== userId) return Response.json({ error: EMAIL_TAKEN }, { status: 409 });
+    }
 
     const updatePayload = {};
     if ('firstName' in data) updatePayload.firstName = data.firstName;
@@ -79,7 +88,7 @@ export async function PATCH(request, props) {
       return Response.json({ error: friendlyError(error.issues?.[0]?.message) }, { status: 400 });
     }
     if (error?.code === 'P2002') {
-      return Response.json({ error: 'Another member already uses that email.' }, { status: 409 });
+      return Response.json({ error: EMAIL_TAKEN }, { status: 409 });
     }
     if (error?.code === 'P2025') {
       return Response.json({ error: 'That member no longer exists.' }, { status: 404 });

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { verifyPassword } from '@/lib/password';
-import { sendEmailConfirmation } from '@/lib/emailVerification';
+import { sendEmailConfirmation, tooManyEmailsThisHour } from '@/lib/emailVerification';
+import { findMemberByEmail } from '@/lib/memberEmail';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
@@ -34,14 +35,21 @@ export const POST = v1(async ({ request, user }) => {
   });
   if (!member || !(await verifyPassword(password, member.passwordHash))) throw new ApiError('That password isn’t right.', 403);
   if (member.email.toLowerCase() === email) throw new ApiError('That’s already your email address.');
-  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) throw new ApiError(TAKEN, 409);
+  if (await tooManyEmailsThisHour(member.id)) {
+    return Response.json(
+      { error: 'We’ve sent a lot of emails for your account in the last hour. Try again in an hour.' },
+      { status: 429, headers: { 'Retry-After': '3600', 'Cache-Control': 'no-store' } }
+    );
+  }
+  if (await findMemberByEmail(email)) throw new ApiError(TAKEN, 409);
 
   try {
     await prisma.$transaction([
       prisma.user.update({ where: { id: member.id }, data: { email, emailVerifiedAt: null } }),
-      // Links already sent to the old address stop working.
+      // Links already sent to the old address stop working. The confirmation
+      // ones are kept, used, for the hourly count.
       prisma.passwordResetToken.deleteMany({ where: { userId: member.id } }),
-      prisma.emailVerificationToken.deleteMany({ where: { userId: member.id } })
+      prisma.emailVerificationToken.updateMany({ where: { userId: member.id, usedAt: null }, data: { usedAt: new Date() } })
     ]);
   } catch (error) {
     if (error?.code === 'P2002') throw new ApiError(TAKEN, 409);

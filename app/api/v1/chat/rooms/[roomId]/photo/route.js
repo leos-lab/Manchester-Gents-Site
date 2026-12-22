@@ -56,4 +56,4 @@ export const DELETE = v1(async ({ params, user }) => {
   if (previous) await deleteMemberPhoto(previous).catch(() => null);
   await notifyChat({ type: 'room_changed', roomId: params.roomId, photoUrl: null }).catch(() => {});
   return { photoUrl: null };
-});
+}, { emailCheck: true });

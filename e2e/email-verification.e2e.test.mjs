@@ -99,6 +99,8 @@ async function assertClosed() {
     ['GET', '/api/v1/members'],
     ['GET', `/api/v1/members/${ctx.userId}`],
     ['POST', '/api/v1/me/avatar'],
+    ['GET', '/api/v1/me/evenings'],
+    ['POST', '/api/v1/push-tokens', { token: 'ExponentPushToken[e2e]', platform: 'ios' }],
     ['POST', '/api/v1/events/any/rsvp', {}]
   ]) {
     const { status, json } = await ctx.NEW(method, path, body);
@@ -116,6 +118,9 @@ test('a new member can sign in, but places, chat and members are closed', { skip
 });
 
 test('sending it again straight away is refused, with how long to wait', { skip }, async () => {
+  // Its own link, sent just now: where email is off (the local runner), the
+  // one from signing up was removed when it couldn't be sent.
+  await addLink(address('verify'));
   const { status, json } = await ctx.NEW('POST', '/api/email/resend');
   assert.equal(status, 429, JSON.stringify(json));
   assert.ok(json.error);
