@@ -49,6 +49,16 @@ test('coming soon: the link and what it calls work; other pages don’t', async 
   assert.equal((await visit('/api/events', { host })).status, 503);
 });
 
+test('coming soon: Stripe’s messages get through; other support calls don’t', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  assert.equal((await visit('/api/support/webhook', { host, method: 'POST' })).passed, true);
+  for (const path of ['/api/support', '/api/support/portal', '/api/support/webhook/more', '/api/support/webhooks']) {
+    assert.equal((await visit(path, { host, method: 'POST' })).status, 503, path);
+  }
+  assert.equal((await visit('/support-the-club', { host })).to.pathname, '/coming-soon');
+});
+
 test('photography notice: the link isn’t interrupted; elsewhere the way back keeps its query', async () => {
   gate.photoNotice = { enabled: true, updatedAt: NOTICE_AT };
   signedIn({ betaApprovedAt: NOTICE_AT });

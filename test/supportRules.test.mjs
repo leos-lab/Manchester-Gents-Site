@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, load, reset } from './helpers/site.mjs';
 
-const { isSupportOpen, siteOrigin, supportStage } = await load('lib/support/config.js');
+const { isSupportOpen, publishableKey, siteOrigin, supportStage } = await load('lib/support/config.js');
 const { isSupporter, pickSubscription, rowFromSubscription, supportView } = await load('lib/support/rules.js');
 const { getSupport, shownSupporterIds, supportBoard } = await load('lib/support/members.js');
 
@@ -32,7 +32,14 @@ async function withEnv(settings, work) {
   }
 }
 
-const settings = (url, key) => ({ NEXTAUTH_URL: url, STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: 'whsec_x', STRIPE_PRODUCT_ID: 'prod_x' });
+// The publishable key is the right one for the address, unless given.
+const settings = (url, key, publishable = url === PROD ? 'pk_live_x' : 'pk_test_x') => ({
+  NEXTAUTH_URL: url,
+  STRIPE_SECRET_KEY: key,
+  STRIPE_PUBLISHABLE_KEY: publishable,
+  STRIPE_WEBHOOK_SECRET: 'whsec_x',
+  STRIPE_PRODUCT_ID: 'prod_x'
+});
 const OPEN = settings(PROD, 'sk_live_x');
 
 function sub({ id = 'sub_1', status = 'active', start_date = JAN14, cancel_at = null, cancel_at_period_end = false } = {}) {
@@ -63,7 +70,7 @@ async function supporter(id, name, { photo = null, placeholder = false, ...extra
 
 beforeEach(reset);
 
-test('open only with all three settings, and only with the right kind of key', async (t) => {
+test('open only with all four settings, and only with the right kind of keys', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
   const open = (s) => withEnv(s, isSupportOpen);
   assert.equal(await open(settings(DEV, 'sk_test_x')), true);
@@ -72,18 +79,33 @@ test('open only with all three settings, and only with the right kind of key', a
   assert.equal(await open(settings(PROD, 'rk_live_x')), true);
   assert.equal(errors.mock.callCount(), 0);
 
-  for (const [url, key] of [[DEV, 'sk_live_secret'], [DEV, 'rk_live_secret'], [UAT, 'sk_live_secret'], [PROD, 'sk_test_secret']]) {
+  for (const [url, key, publishable] of [
+    [DEV, 'sk_live_secret'],
+    [DEV, 'rk_live_secret'],
+    [UAT, 'sk_live_secret'],
+    [PROD, 'sk_test_secret'],
+    [DEV, 'sk_test_x', 'pk_live_secret'],
+    [UAT, 'sk_test_x', 'pk_live_secret'],
+    [PROD, 'sk_live_x', 'pk_test_secret'],
+    // The secret key in the wrong place would be sent to every browser.
+    [DEV, 'sk_test_secret', 'sk_test_secret'],
+    [PROD, 'sk_live_secret', 'sk_live_secret']
+  ]) {
     errors.mock.resetCalls();
-    assert.equal(await open(settings(url, key)), false, `${url} ${key}`);
+    assert.equal(await open(settings(url, key, publishable)), false, `${url} ${key} ${publishable}`);
     assert.equal(errors.mock.callCount(), 1);
-    assert.ok(!errors.mock.calls[0].arguments.join(' ').includes(key), 'the key is never logged');
+    assert.doesNotMatch(errors.mock.calls[0].arguments.join(' '), /_(live|test)_/, 'a key is never logged');
   }
 
   errors.mock.resetCalls();
-  for (const missing of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRODUCT_ID']) {
+  for (const missing of ['STRIPE_SECRET_KEY', 'STRIPE_PUBLISHABLE_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRODUCT_ID']) {
     assert.equal(await open({ ...OPEN, [missing]: undefined }), false, missing);
   }
   assert.equal(errors.mock.callCount(), 0, 'switched off is not an error');
+});
+
+test('the key for the browser is the publishable one', async () => {
+  assert.equal(await withEnv(settings(DEV, 'sk_test_x'), publishableKey), 'pk_test_x');
 });
 
 test('which copy of the site this is comes from NEXTAUTH_URL', async () => {

@@ -268,6 +268,8 @@ async function gateRequest(req) {
     // join in the app meanwhile) must work while the site is "coming soon".
     /^\/(privacy|guidelines|photo-notice|delete-account|verify-email)(\/|$)/.test(pathname) ||
     pathname.startsWith('/api/email/') ||
+    // Stripe's messages about supporters; the route checks Stripe signed them.
+    pathname === '/api/support/webhook' ||
     STATIC_PUBLIC_PATH.test(pathname);
 
   const currentSessionVersion = (await getGate(req))?.sessionVersion || null;

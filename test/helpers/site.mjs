@@ -43,7 +43,7 @@ const STANDINS = {
   // The picture itself isn't drawn: `element` and `options` say what would be.
   'next/og': stand('export class ImageResponse extends Response { constructor(element, options = {}) { super("png", { headers: options.headers }); Object.assign(this, { element, options }); } }'),
   nodemailer: stand('export default { createTransport: () => ({ sendMail: async (m) => { globalThis.__site.sendMail(m); return { messageId: "1" }; } }) };'),
-  '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: {}, ctx: {} });')
+  '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: globalThis.__site.workerEnv, ctx: {} });')
 };
 
 register(
@@ -178,7 +178,19 @@ const missing = (what, param) => stripeError('StripeInvalidRequestError', { code
 const STRIPE_PARAMS = {
   'customers.create': ['email', 'metadata'],
   'customers.update': ['email'],
-  'checkout.sessions.create': ['allowed_payment_method_types', 'cancel_url', 'customer', 'expires_at', 'line_items', 'locale', 'mode', 'subscription_data', 'success_url'],
+  'checkout.sessions.create': [
+    'allowed_payment_method_types',
+    'branding_settings',
+    'customer',
+    'expires_at',
+    'line_items',
+    'locale',
+    'mode',
+    'redirect_on_completion',
+    'return_url',
+    'subscription_data',
+    'ui_mode'
+  ],
   'checkout.sessions.list': ['customer', 'limit', 'status'],
   'checkout.sessions.retrieve': [],
   'checkout.sessions.expire': [],
@@ -243,7 +255,7 @@ function fakeStripe() {
         create: call('checkout.sessions.create', ({ customer }) => {
           needsCustomer(customer);
           const id = `cs_${pages.length + 1}`;
-          pages.push({ id, customer, status: 'open', url: `https://checkout.stripe.test/${id}` });
+          pages.push({ id, customer, status: 'open', url: null, client_secret: `${id}_secret_madeup` });
           return pages.at(-1);
         }),
         list: call('checkout.sessions.list', ({ customer, status }) => {
@@ -287,7 +299,8 @@ function fakeStripe() {
 export const mail = []; // what was sent: { to, subject, text, html }
 export const cookie = { session: null, token: null, admin: null }; // admin: for requireAuth('ADMIN')
 export const notices = []; // what the chat server was told (lib/chatNotify.js)
-const site = { db, cookie, notices, createElement, mailFails: false, sendMail: (m) => {
+export const workerEnv = {}; // the Worker's bindings, such as a rate limit
+const site = { db, cookie, notices, workerEnv, createElement, mailFails: false, sendMail: (m) => {
   if (site.mailFails) throw new Error('SMTP is down');
   mail.push(m);
 } };
@@ -299,6 +312,7 @@ export function reset() {
   for (const t of [db.user, db.emailVerificationToken, db.passwordResetToken, db.globalSetting, db.userBlock, db.supporter]) t.rows.length = 0;
   mail.length = 0;
   notices.length = 0;
+  for (const name of Object.keys(workerEnv)) delete workerEnv[name];
   site.mailFails = false;
   stripe = site.stripe = fakeStripe();
   cookie.session = null;
