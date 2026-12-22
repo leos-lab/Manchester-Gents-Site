@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Montserrat, Playfair_Display } from "next/font/google";
+import localFont from "next/font/local";
 import { redirect } from "next/navigation";
 import { getComingSoonConfig } from "@/lib/comingSoonConfig";
 import { LogoTrigger, WhatsComingButton, WhatsComingSheet } from "./WhatsComing";
@@ -26,15 +26,17 @@ const NIGHTS = [
 ];
 
 // The poster's look: a high-contrast serif for the dates, bold spaced capitals for the titles.
-const posterSerif = Playfair_Display({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+// Kept here (Latin letters only, SIL Open Font License) so a build doesn't fetch them.
+const posterSerif = localFont({
+  src: "./fonts/PlayfairDisplay-latin.woff2",
+  weight: "400 500",
   variable: "--font-poster-serif",
   display: "swap",
+  adjustFontFallback: "Times New Roman",
 });
-const posterSans = Montserrat({
-  subsets: ["latin"],
-  weight: ["700"],
+const posterSans = localFont({
+  src: "./fonts/Montserrat-latin.woff2",
+  weight: "700",
   variable: "--font-poster-sans",
   display: "swap",
 });
