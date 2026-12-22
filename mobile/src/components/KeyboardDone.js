@@ -15,14 +15,20 @@ export function useKeyboardDone() {
     if (process.env.EXPO_OS !== 'ios') return { inputProps: {}, bar: null };
     return {
       inputProps: { inputAccessoryViewID: id },
+      // The bar shows above the keyboard, but an empty view of its size stays
+      // here, at the top of its container and over the field: taps went to
+      // that, so a field couldn't be opened again once its keyboard had
+      // closed. The wrapper lets them through.
       bar: (
-        <InputAccessoryView nativeID={id}>
-          <View style={styles.bar}>
-            <Pressable onPress={Keyboard.dismiss} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide keyboard">
-              <Text style={styles.done}>Done</Text>
-            </Pressable>
-          </View>
-        </InputAccessoryView>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <InputAccessoryView nativeID={id}>
+            <View style={styles.bar}>
+              <Pressable onPress={Keyboard.dismiss} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide keyboard">
+                <Text style={styles.done}>Done</Text>
+              </Pressable>
+            </View>
+          </InputAccessoryView>
+        </View>
       )
     };
   }, [id]);

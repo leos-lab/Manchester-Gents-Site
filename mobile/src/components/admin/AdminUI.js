@@ -87,7 +87,7 @@ export function SwitchRow({ title, description, value, onValueChange, disabled }
         <Text style={[styles.switchTitle, disabled && styles.dim]}>{title}</Text>
         {description ? <Text style={styles.line}>{description}</Text> : null}
       </View>
-      <Host matchContents colorScheme="dark" seedColor={colors.gold}>
+      <Host matchContents ignoreSafeArea="all" colorScheme="dark" seedColor={colors.gold}>
         <Switch value={Boolean(value)} onValueChange={onValueChange} disabled={disabled} />
       </Host>
     </View>

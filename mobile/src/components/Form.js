@@ -56,7 +56,7 @@ export function ToggleRow({ title, description, value, onValueChange, disabled }
         {description ? <Text style={styles.toggleDescription}>{description}</Text> : null}
       </View>
       {/* @expo/ui's native switch (SwiftUI on iOS, Compose on Android), in gold. */}
-      <Host matchContents colorScheme="dark" seedColor={colors.gold}>
+      <Host matchContents ignoreSafeArea="all" colorScheme="dark" seedColor={colors.gold}>
         <Switch value={Boolean(value)} onValueChange={onValueChange} disabled={disabled} />
       </Host>
     </Pressable>

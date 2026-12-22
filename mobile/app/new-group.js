@@ -16,7 +16,9 @@ import { useKeyboardDone } from '../src/components/KeyboardDone';
 // New group chat: a name, optionally the event it's about, and people.
 // With ?roomId= it adds people to that group instead.
 export default function NewGroup() {
-  const keyboard = useKeyboardDone();
+  // One each: a bar only ever belongs to one field.
+  const nameKeyboard = useKeyboardDone();
+  const searchKeyboard = useKeyboardDone();
   const { roomId } = useLocalSearchParams();
   const adding = Boolean(roomId);
   const router = useRouter();
@@ -96,7 +98,7 @@ export default function NewGroup() {
             {!adding ? (
               <>
                 <TextInput
-                  {...keyboard.inputProps}
+                  {...nameKeyboard.inputProps}
                   style={styles.input}
                   placeholder="Group name"
                   placeholderTextColor={colors.textFaint}
@@ -105,7 +107,7 @@ export default function NewGroup() {
                   maxLength={60}
                   autoFocus
                 />
-                {keyboard.bar}
+                {nameKeyboard.bar}
                 <Text style={styles.label}>About a night? (optional)</Text>
                 <FlatList
                   horizontal
@@ -136,7 +138,7 @@ export default function NewGroup() {
               </Text>
             ) : null}
             <TextInput
-              {...keyboard.inputProps}
+              {...searchKeyboard.inputProps}
               style={styles.input}
               placeholder="Search members by name or @instagram"
               placeholderTextColor={colors.textFaint}
@@ -147,6 +149,7 @@ export default function NewGroup() {
               clearButtonMode="while-editing"
               autoFocus={adding}
             />
+            {searchKeyboard.bar}
           </View>
         }
         renderItem={({ item }) => (
