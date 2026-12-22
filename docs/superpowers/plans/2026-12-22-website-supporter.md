@@ -453,7 +453,8 @@ Tried in the sandbox with test clocks: Stripe takes a renewal's payment about an
   - Done by the set-up chat, 2026-12-22, in the **new Manchester Gents sandbox** (`acct_1UpWY3JSoLD7MrTe`; Leo made a separate Stripe account for the club): product `prod_VrFB6dZbn30SqL`, the portal (it's the default, no id needed), one subscription per customer, failed payments (those emails use Stripe's own card page), receipts, branding, Link and Adaptive Pricing off, `dev.manchestergents.com` registered for Apple Pay and Google Pay. Both test keys are in 1Password, Homelab API Keys, "Stripe Sandbox API Key": `credential` is the secret key, `publishable_key` the other. Before using them, check that Stripe's `GET /v1/account` returns the id above. Statement name waits for activation. No webhook yet.
   - The first sandbox (`acct_1UpOXEJYNpX3GfRe`, product `prod_VrEK3IVtvB0UnD`) is not used any more. Leave it alone.
   - Check in the sandbox: a refund as Task 13 makes it, by paying the renewal invoice just before the cancel; and Stripe's form after our API refuses once.
-  - Not done yet: UAT and live aren't registered for Apple Pay and Google Pay (Task 11). Refund receipts are off; ask Leo.
+  - Refund receipts are on. Not done yet: UAT isn't registered for Apple Pay and Google Pay (Task 11).
+  - **Cancelling on Stripe's own page skips Task 13:** in the hour after a renewal, that month is still taken. Once our cancel step is on the site, ask Leo to turn cancelling off in the portal (sandbox now, live before opening), so our page is the only place to cancel.
   - Check in the sandbox: does Stripe's portal show a way back to our page? If not, supporters return by themselves, and the page must still be right without `?back=1`. Send a test email to billing@.
 - [ ] **Step 2 (gate): Ask Leo,** then apply the migration to the dev database over `DIRECT_URL`, checking the host first. Put the test settings in the local `.env`.
 - [ ] **Step 3: Write the e2e test,** skipped without `STRIPE_SECRET_KEY` and refusing a live key. Stripe's card page can't be driven from a script, so it joins by adding `pm_card_visa` to the customer the site made and creating the same subscription through Stripe's API, then opens `?thanks=1`:
@@ -474,9 +475,12 @@ Tried in the sandbox with test clocks: Stripe takes a renewal's payment about an
 Every step here waits for Leo. Not before 1 January 2027 and both store reviews.
 
 - [ ] **Step 1:** Leo has checked the current UK subscription rules, and asked the accountant about reporting. Change the wording first if either needs it.
-- [ ] **Step 2:** UAT: migration, settings, its own webhook, deploy. Run the e2e tests. Check the UAT app shows no trace of it, signed in as a supporter.
+- [ ] **Step 2:** UAT: migration, settings, its own webhook with all six events, its address registered for Apple Pay and Google Pay, deploy. Run the e2e tests. Check the UAT app shows no trace of it, signed in as a supporter.
 - [ ] **Step 3:** Set the admin line's `ends` in `lib/support/costs.js` to 12 months after the real opening day. Recheck the costs and the `checked` month.
-- [ ] **Step 4:** Stripe live mode: repeat Task 10 step 1 with the live address, bank payouts to Starling, live keys into 1Password.
-- [ ] **Step 5:** Production: back up, migrate, merge to `main`, deploy, then add the settings. It stays off until all four are there. Register `www.manchestergents.com` for Apple Pay and Google Pay.
+- [ ] **Step 4:** Stripe live mode.
+  - Done by the set-up chat, 2026-12-22 (Leo: "Set up live"; dashboard settings only): live account `acct_1UpWXdJkBmeQXUSL`, product `prod_VrFcatgBJnT18d`, the portal (the default), branding, receipts, the card emails, Link and Adaptive Pricing off, one subscription per customer, statement name MANCHESTER GENTS, `www.manchestergents.com` registered for Apple Pay and Google Pay.
+  - Leo: correct the legal name ("PintripeHQ LTD" has an "s" missing), set the support email to billing@manchestergents.com, choose where the card-problem emails link (they go to manchestergents.com; moving them to Stripe's page can't be undone), check payouts go to Starling, live keys into 1Password.
+  - Check before using the keys that Stripe's `GET /v1/account` returns the live id above, then the webhook, with all six events (gate).
+- [ ] **Step 5:** Production: back up, migrate, merge to `main`, deploy, then add the settings. It stays off until all four are there.
 - [ ] **Step 6:** Leo chips in with his own card, checks the badge, changes the amount, cancels and refunds himself.
 - [ ] **Step 7:** Update the KB (`/Volumes/claude/kb/projects/manchester-gents-site.md`, `pinstripehq.md`, `infra/1password.md`) with dates. Leo tells members on Instagram and at the February night. No announcement or email.
