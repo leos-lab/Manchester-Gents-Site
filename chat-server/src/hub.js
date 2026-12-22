@@ -4,6 +4,7 @@ import { verifyChatToken } from './token.js';
 import { COMMUNITY_ROOM_ID, displayName, emptyReactions, summariseReactions } from './store.js';
 import { normaliseEmoji } from './emoji.js';
 import { firstLink } from './links.js';
+import { MAX_MENTIONS, keptMentions, mentionedIds, pickCandidates, readMentions, sameMentions, shapeMentions } from './mentions.js';
 import { parseWebPushNotice } from './webPush.js';
 
 const MAX_BODY = 2000;
@@ -75,7 +76,7 @@ export class ChatHub {
   }
 
   attach(conn) {
-    conn.state = { user: null, rooms: new Set(), sent: [], looked: [], typingAt: 0 };
+    conn.state = { user: null, rooms: new Set(), sent: [], looked: [], asked: [], typingAt: 0 };
     this.conns.add(conn);
   }
 
@@ -141,6 +142,7 @@ export class ChatHub {
         add_members: this.addMembers,
         leave_group: this.leaveGroup,
         group_members: this.groupMembers,
+        mention_candidates: this.mentionCandidates,
         set_admin: this.setAdmin,
         remove_member: this.removeMember,
         rename_group: this.renameGroup,
@@ -442,7 +444,8 @@ export class ChatHub {
   }
 
   // Sends, reactions and edits share one budget ('sent'); read-only requests
-  // ('looked') have their own, larger one.
+  // ('looked') have their own, larger one, and so does the @mention picker
+  // ('asked'), which asks as you type.
   rateLimited(conn, budget = 'sent', max = RATE_MAX) {
     const now = Date.now();
     conn.state[budget] = conn.state[budget].filter((t) => now - t < RATE_WINDOW_MS);
@@ -455,9 +458,42 @@ export class ChatHub {
     return this.rateLimited(conn, 'looked', LOOK_MAX);
   }
 
+  // The mentions to keep of those a client asked for, over the text as it
+  // will be stored: well-formed ones (readMentions), of people who can read
+  // the chat, with no block either way. The rest are dropped quietly. None in
+  // DMs, nor before the database has the column.
+  // lead: how much trimming took off the front of the client's text.
+  async checkMentions(asked, { body, lead = 0, room, senderId }) {
+    if (room.kind === 'DIRECT') return [];
+    const found = readMentions(asked, body, lead);
+    if (!found.length || !(await this.store.hasMentions())) return [];
+    const allowed = await this.store.mentionable(room.id, senderId, mentionedIds(found));
+    return found.filter((m) => allowed.has(m.userId)).slice(0, MAX_MENTIONS);
+  }
+
+  // These members' chat lists are out of date (a message that mentions them
+  // came, changed or went), whether or not they have the chat open.
+  // exceptIn: leaves out phones and browsers with this chat open, which have
+  // had the message itself (and are marking it read).
+  refreshLists(userIds, { exceptIn = null } = {}) {
+    for (const id of userIds) this.forEachConnOf(id, (c) => !c.state.rooms.has(exceptIn) && c.send({ type: 'rooms_changed' }));
+  }
+
+  // Who can be mentioned here, for the picker shown while "@…" is typed: at
+  // most 8 people who can read the chat, by the name or handle members see.
+  async mentionCandidates(conn, req) {
+    if (this.rateLimited(conn, 'asked', LOOK_MAX)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
+    const access = await this.store.getAccess(conn.state.user, req.roomId);
+    if (!access.canRead || access.room.kind === 'DIRECT') return this.fail(conn, req, 'forbidden', 'Not in this chat.');
+    const q = typeof req.q === 'string' ? req.q.slice(0, 64) : '';
+    const people = pickCandidates(await this.store.mentionPeople(access.room.id, conn.state.user.id), q);
+    this.reply(conn, req, { type: 'mention_candidates', roomId: req.roomId, q, people });
+  }
+
   async sendMessage(conn, req, kind = 'TEXT') {
     const user = conn.state.user;
-    const body = typeof req.body === 'string' ? req.body.trim() : '';
+    const raw = typeof req.body === 'string' ? req.body : '';
+    const body = raw.trim();
     // Photos are uploaded through the website first (stored privately on
     // Pinstripe as "pinstripe:<id>"; only people in the chat can load them).
     const imageUrl = typeof req.imageUrl === 'string' && /^pinstripe:[A-Za-z0-9_-]+$/.test(req.imageUrl) ? req.imageUrl : null;
@@ -479,6 +515,8 @@ export class ChatHub {
       if (!original || original.roomId !== req.roomId) return this.fail(conn, req, 'bad_reply', 'Couldn’t find that message.');
     }
 
+    const mentions = await this.checkMentions(req.mentions, { body, lead: raw.length - raw.trimStart().length, room: access.room, senderId: user.id });
+
     const { message, duplicate } = await this.store.insertMessage({
       roomId: req.roomId,
       userId: user.id,
@@ -487,6 +525,7 @@ export class ChatHub {
       imageUrl,
       location,
       replyToId,
+      mentions,
       clientId: typeof req.clientId === 'string' ? req.clientId.slice(0, 64) : null
     });
     const [shown] = await this.decorate([message], this.viewer(conn));
@@ -495,24 +534,40 @@ export class ChatHub {
     await this.broadcastMessage(req.roomId, message, { except: conn });
     if (PREVIEW_KINDS.has(message.kind)) this.queuePreview(message.id, firstLink(message.body));
 
+    // Their chat lists show the "@" straight away.
+    const mentioned = mentionedIds(message.mentions);
+    this.refreshLists(mentioned, { exceptIn: req.roomId });
+    if (!this.sendPush) return;
+
+    // One push each: someone mentioned gets "Alfie mentioned you in …" (even
+    // with the chat muted, and in the community chat), everyone else the
+    // usual one. Nobody who has the chat open now.
     const isAnnouncement = kind === 'ANNOUNCEMENT';
-    // The community chat is busy; only announcements there send a push.
-    if (access.room.kind === 'COMMUNITY' && !isAnnouncement) return;
-    const targets = await this.store.pushTargets(access, user.id, {
-      includeMuted: isAnnouncement,
-      excludeUserIds: this.onlineUserIds(req.roomId)
-    });
-    if (targets.length && this.sendPush) {
-      const sender = message.sender?.name || 'Manchester Gents';
-      const text = body || (location ? `shared a location${location.name ? `: ${location.name}` : ''}` : 'sent a photo');
-      const isDm = access.room.kind === 'DIRECT';
+    const inChat = this.onlineUserIds(req.roomId);
+    const sender = message.sender?.name || 'Manchester Gents';
+    const text = body || (location ? `shared a location${location.name ? `: ${location.name}` : ''}` : 'sent a photo');
+    const push = (targets, title, words) => {
+      if (!targets.length) return;
       this.sendPush(targets, {
-        title: isDm ? sender : isAnnouncement ? `📣 ${access.title || 'Manchester Gents'}` : access.title,
-        body: isDm || isAnnouncement ? text : `${sender}: ${text}`,
+        title,
+        body: words,
         data: { roomId: req.roomId, messageId: message.id, url: `mcrgents://chat/${req.roomId}` },
         threadId: `room-${req.roomId}`
       }).catch((e) => this.log.error('push failed', e));
+    };
+    if (mentioned.length) {
+      const where = access.room.kind === 'COMMUNITY' ? 'the community chat' : access.title;
+      push(await this.store.mentionPushTargets(mentioned, user.id, { excludeUserIds: inChat }), `${sender} mentioned you in ${where}`, text);
     }
+    // The community chat is busy; apart from mentions, only announcements
+    // there send a push.
+    if (access.room.kind === 'COMMUNITY' && !isAnnouncement) return;
+    const isDm = access.room.kind === 'DIRECT';
+    push(
+      await this.store.pushTargets(access, user.id, { includeMuted: isAnnouncement, excludeUserIds: [...inChat, ...mentioned] }),
+      isDm ? sender : isAnnouncement ? `📣 ${access.title || 'Manchester Gents'}` : access.title,
+      isDm || isAnnouncement ? text : `${sender}: ${text}`
+    );
   }
 
   announce(conn, req) {
@@ -678,7 +733,15 @@ export class ChatHub {
     const access = await this.store.getAccess(conn.state.user, req.roomId);
     if (!access.canRead) return this.fail(conn, req, 'forbidden', 'Not in this chat.');
     await this.store.setMuted(req.roomId, conn.state.user.id, req.muted);
-    this.reply(conn, req, { type: 'muted', roomId: req.roomId, muted: Boolean(req.muted) });
+    const muted = Boolean(req.muted);
+    this.reply(conn, req, { type: 'muted', roomId: req.roomId, muted });
+    // Their other phones and browsers follow. rooms_changed is for builds
+    // that don't know the muted event.
+    this.forEachConnOf(conn.state.user.id, (c) => {
+      if (c === conn) return;
+      c.send({ type: 'muted', roomId: req.roomId, muted });
+      c.send({ type: 'rooms_changed' });
+    });
   }
 
   async deleteMessage(conn, req) {
@@ -692,13 +755,17 @@ export class ChatHub {
     if (!access.canRead || (!isOwn && !canModerate)) return this.fail(conn, req, 'forbidden', 'Not your message.');
     await this.store.softDelete(msg.id);
     this.broadcast(msg.roomId, { type: 'deleted', roomId: msg.roomId, messageId: msg.id });
+    this.refreshLists(mentionedIds(msg.mentions));
     this.reply(conn, req, { type: 'ok' });
   }
 
   // Your own text message or photo caption (or your own announcement), any
-  // time. Earlier versions are kept for the admins' report screens. No push.
+  // time. Earlier versions are kept for the admins' report screens. No push,
+  // not even for a mention it adds. Its mentions are sent again with it; an
+  // old build that doesn't send any keeps those its edit didn't move.
   async editMessage(conn, req) {
-    const body = typeof req.body === 'string' ? req.body.trim() : '';
+    const raw = typeof req.body === 'string' ? req.body : '';
+    const body = raw.trim();
     if (body.length > MAX_BODY) return this.fail(conn, req, 'too_long', `Keep it under ${MAX_BODY} characters.`);
     if (this.rateLimited(conn)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
     const user = conn.state.user;
@@ -712,8 +779,16 @@ export class ChatHub {
     if (!access.canPost) return this.fail(conn, req, 'forbidden', 'You can’t post in this chat.');
 
     const viewer = this.viewer(conn);
+    const had = shapeMentions(msg.mentions);
+    const resent = req.mentions !== undefined;
+    const mentions = await this.checkMentions(resent ? req.mentions : keptMentions(had, msg.body, body), {
+      body,
+      lead: resent ? raw.length - raw.trimStart().length : 0,
+      room: access.room,
+      senderId: user.id
+    });
     // The same words again: nothing to save or tell anyone.
-    if (body === (msg.body ?? '')) {
+    if (body === (msg.body ?? '') && (!resent || sameMentions(mentions, had))) {
       const current = await this.store.messageWithSender(msg.id);
       if (!current) return this.fail(conn, req, 'not_found', 'Message not found.');
       const [shown] = await this.decorate([current], viewer);
@@ -724,7 +799,7 @@ export class ChatHub {
     // A preview the sender removed stays removed.
     const link = firstLink(body);
     const keepPreview = link === firstLink(msg.body);
-    const saved = await this.store.editMessage(msg.id, body || null, { keepPreview, seenBody: msg.body });
+    const saved = await this.store.editMessage(msg.id, body || null, { keepPreview, seenBody: msg.body, mentions });
     if (!saved) return this.fail(conn, req, 'not_editable', 'You can’t edit that.');
     const { message, previewCleared, stale } = saved;
     const [shown] = await this.decorate([message], viewer);
@@ -733,6 +808,9 @@ export class ChatHub {
     await this.sendToRoom(msg.roomId, 'edited', message, { except: conn });
     if (previewCleared) this.sendPreview(msg.roomId, msg.id, user.id, null);
     if (!msg.previewRemoved && (!keepPreview || stale)) this.queuePreview(msg.id, link);
+    // Anyone it stopped or started mentioning: their "@" in the chat list.
+    const [before, after] = [mentionedIds(had), mentionedIds(message.mentions)];
+    this.refreshLists([...before.filter((id) => !after.includes(id)), ...after.filter((id) => !before.includes(id))]);
     // The chat list shows the latest message's words.
     if ((await this.store.latestMessageId(msg.roomId)) === msg.id) {
       const listedTo = await this.store.listedTo(access.room);
@@ -860,8 +938,10 @@ export class ChatHub {
     this.conns.forEach((c) => c.state.user && c.send({ type: 'rooms_changed' }));
   }
 
-  onMessageDeleted({ roomId, messageId }) {
-    if (roomId && messageId) this.broadcast(roomId, { type: 'deleted', roomId, messageId });
+  async onMessageDeleted({ roomId, messageId }) {
+    if (!roomId || !messageId) return;
+    this.broadcast(roomId, { type: 'deleted', roomId, messageId });
+    this.refreshLists(mentionedIds((await this.store.getMessage(messageId))?.mentions));
   }
 
   // From the website: a member was banned/unbanned from chat, or changed

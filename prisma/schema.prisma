@@ -303,6 +303,9 @@ model ChatMessage {
   linkPreview    LinkPreview?      @relation(fields: [linkPreviewId], references: [id], onDelete: SetNull)
   linkPreviewId  String?
   previewRemoved Boolean           @default(false)
+  // @mentions: [{ userId, offset, length }], offsets in UTF-16 code units over
+  // body. Written by the chat server, which checks each one.
+  mentions       Json?
 
   @@unique([roomId, clientId])
   @@index([roomId, createdAt])

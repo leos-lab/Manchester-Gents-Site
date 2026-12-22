@@ -2,6 +2,7 @@
 // (and Prisma-created tables) as the Manchester Gents site.
 import { randomBytes } from 'node:crypto';
 import { firstLink, previewImagePath } from './links.js';
+import { shapeMentions } from './mentions.js';
 
 export const PAGE_SIZE = 50;
 export const COMMUNITY_ROOM_ID = 'community';
@@ -136,6 +137,8 @@ export function shapeMessage(row) {
     clientId: row.clientId,
     createdAt: row.createdAt,
     editedAt: row.editedAt,
+    // Who it @mentions: [{ userId, offset, length }] over body.
+    mentions: deleted ? [] : shapeMentions(row.mentions),
     deleted,
     sender: row.senderId
       ? {
@@ -196,9 +199,34 @@ const IN_RECEIPTS = `CASE r."kind"
     ELSE EXISTS (SELECT 1 FROM "ChatRoomMember" cm WHERE cm."roomId" = r."id" AND cm."userId" = u."id")
   END`;
 
+// Can member u read chat r (e: its event, if it's an event chat)? The same
+// answer as getAccess gives, for many members at once. Not for DMs. Members
+// who haven't confirmed their email can't open chat at all (the website gives
+// them no token), so they're left out too; read through to_jsonb, as the
+// column may not be there yet (then nobody is).
+const CAN_READ = `(NOT u."isPlaceholder" AND COALESCE(to_jsonb(u)->'emailVerifiedAt', 'true'::jsonb) <> 'null'::jsonb AND CASE r."kind"
+    WHEN 'EVENT' THEN u."role" = 'ADMIN' OR (e."chatEnabled" AND EXISTS (
+      SELECT 1 FROM "EventSignup" s WHERE s."eventId" = r."eventId" AND s."userId" = u."id" AND s."status" = 'CONFIRMED'))
+    WHEN 'COMMUNITY' THEN true
+    ELSE EXISTS (SELECT 1 FROM "ChatRoomMember" cm WHERE cm."roomId" = r."id" AND cm."userId" = u."id")
+  END)`;
+
+// Nobody blocked, either way, between member u and the member in $n.
+const NOT_BLOCKED_WITH = (n) => `NOT EXISTS (SELECT 1 FROM "UserBlock" b
+    WHERE (b."blockerId" = u."id" AND b."blockedId" = ${n}) OR (b."blockerId" = ${n} AND b."blockedId" = u."id"))`;
+
+// Members without Instagram have a stand-in handle that's never shown (the
+// website's lib/instagramHandle.js).
+const shownHandle = (handle) => {
+  const bare = handle?.replace(/^@/, '') || null;
+  return bare && !bare.startsWith('noinsta_') ? bare : null;
+};
+
 const PERSON_COLUMNS = `u."id", u."firstName", u."lastName", u."preferredName", u."shareFirstName", u."name", u."instagramHandle", u."avatarUrl"`;
 
 const RECEIPTS_FROM_TTL_MS = 60_000;
+// How often to look again for the mentions column while it isn't there.
+const MENTIONS_CHECK_MS = 30_000;
 
 // The phones and browsers of the members in the CTE named `r` ("userId").
 const PUSH_TARGETS_OF = (r) => `
@@ -217,6 +245,7 @@ export function createStore(pool, { log = console } = {}) {
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null;
   let receiptsFrom = null; // { at, promise }: the launch time, cached a minute
   let warnedReceiptsFrom = false;
+  let mentionsColumn = null; // { at, promise }: is it there (true is kept)
 
   // The launch time as an ISO string, or null when it's missing or isn't a
   // time (said once in the log: receipts then show nothing, and nothing else
@@ -255,6 +284,48 @@ export function createStore(pool, { log = console } = {}) {
       } catch {
         return false;
       }
+    },
+
+    // Does ChatMessage have its mentions column yet? The server can start before
+    // the website's migration has run: until then messages have no mentions,
+    // and everything else works. Asked again every half minute until it's there.
+    async hasMentions() {
+      if (!mentionsColumn || Date.now() - mentionsColumn.at > MENTIONS_CHECK_MS) {
+        const promise = one(
+          `SELECT 1 AS x FROM pg_attribute WHERE "attrelid" = '"ChatMessage"'::regclass AND "attname" = 'mentions' AND NOT "attisdropped"`
+        ).then(Boolean);
+        const check = { at: Date.now(), promise };
+        mentionsColumn = check;
+        promise.then(
+          (there) => there && (check.at = Infinity),
+          () => mentionsColumn === check && (mentionsColumn = null)
+        );
+      }
+      return mentionsColumn.promise;
+    },
+
+    // Of these members, who can be mentioned in this chat by this sender: they
+    // can read it, and neither has blocked the other.
+    async mentionable(roomId, senderId, userIds) {
+      if (!userIds.length) return new Set();
+      const { rows } = await pool.query(
+        `SELECT u."id" FROM "User" u JOIN "ChatRoom" r ON r."id" = $1 LEFT JOIN "Event" e ON e."id" = r."eventId"
+          WHERE u."id" = ANY($3::text[]) AND u."id" <> $2 AND ${CAN_READ} AND ${NOT_BLOCKED_WITH('$2')}`,
+        [roomId, senderId, userIds]
+      );
+      return new Set(rows.map((r) => r.id));
+    },
+
+    // Everyone this member could mention in the chat, as members see them.
+    async mentionPeople(roomId, viewerId) {
+      const { rows } = await pool.query(
+        `SELECT ${PERSON_COLUMNS} FROM "User" u JOIN "ChatRoom" r ON r."id" = $1 LEFT JOIN "Event" e ON e."id" = r."eventId"
+          WHERE u."id" <> $2 AND ${CAN_READ} AND ${NOT_BLOCKED_WITH('$2')}`,
+        [roomId, viewerId]
+      );
+      return rows
+        .map((u) => ({ id: u.id, name: displayName(u), handle: shownHandle(u.instagramHandle), photoUrl: u.avatarUrl || null }))
+        .filter((u) => u.name);
     },
 
     async eventRoom(eventId) {
@@ -451,20 +522,31 @@ export function createStore(pool, { log = console } = {}) {
         [user.id]
       );
       if (!user.isPlaceholder) await this.communityRoom();
+      // Unread messages that mention this member (muted or not). Counted from
+      // "mentionSince", so a site admin who can read a night's chat without
+      // going to it (whose "since" is now) still sees theirs.
+      const unreadMentions = (await this.hasMentions())
+        ? `(SELECT count(*)::int FROM "ChatMessage" m
+                  WHERE m."roomId" = v."id" AND m."deletedAt" IS NULL
+                    AND m."mentions" @> jsonb_build_array(jsonb_build_object('userId', $1::text))
+                    AND (m."userId" IS NULL OR m."userId" <> $1)
+                    AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = $1 AND b."blockedId" = m."userId")
+                    AND m."createdAt" > GREATEST(COALESCE(me."lastReadAt", 'epoch'), COALESCE(v."mentionSince", 'epoch')))`
+        : '0';
       const { rows } = await pool.query(
         `WITH visible AS (
            -- "since": when this member could first see the chat. Unread
            -- counts start there, not at the chat's first message, so a new
            -- member (or a chat never opened) isn't shown 99+.
-           SELECT r.*, (SELECT u."createdAt" FROM "User" u WHERE u."id" = $1) AS "since"
+           SELECT r.*, (SELECT u."createdAt" FROM "User" u WHERE u."id" = $1) AS "since", NULL::timestamp AS "mentionSince"
              FROM "ChatRoom" r WHERE r."kind" = 'COMMUNITY' AND NOT $3::boolean
            UNION ALL
-           SELECT r.*, COALESCE(s."createdAt", ${NOW}) AS "since" FROM "ChatRoom" r
+           SELECT r.*, COALESCE(s."createdAt", ${NOW}) AS "since", s."createdAt" AS "mentionSince" FROM "ChatRoom" r
              JOIN "Event" e ON e."id" = r."eventId"
              LEFT JOIN "EventSignup" s ON s."eventId" = e."id" AND s."userId" = $1
             WHERE r."kind" = 'EVENT' AND e."chatEnabled" AND ($2::boolean OR s."status" = 'CONFIRMED')
            UNION ALL
-           SELECT r.*, m."createdAt" AS "since" FROM "ChatRoom" r
+           SELECT r.*, m."createdAt" AS "since", m."createdAt" AS "mentionSince" FROM "ChatRoom" r
              JOIN "ChatRoomMember" m ON m."roomId" = r."id" AND m."userId" = $1
             WHERE (r."kind" = 'DIRECT' AND r."lastMessageAt" IS NOT NULL) OR r."kind" = 'GROUP'
          )
@@ -485,7 +567,8 @@ export function createStore(pool, { log = console } = {}) {
                     AND m."kind" <> 'SYSTEM'
                     AND (m."userId" IS NULL OR m."userId" <> $1)
                     AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = $1 AND b."blockedId" = m."userId")
-                    AND m."createdAt" > GREATEST(COALESCE(me."lastReadAt", 'epoch'), COALESCE(v."since", 'epoch'))) AS "unread"
+                    AND m."createdAt" > GREATEST(COALESCE(me."lastReadAt", 'epoch'), COALESCE(v."since", 'epoch'))) AS "unread",
+                ${unreadMentions} AS "unreadMentions"
            FROM visible v
            LEFT JOIN "Event" e ON e."id" = v."eventId"
            LEFT JOIN "Event" re ON re."id" = v."regardingEventId"
@@ -520,7 +603,8 @@ export function createStore(pool, { log = console } = {}) {
         lastMessageAt: r.lastShownAt ?? null,
         lastBody: r.lastBody,
         lastKind: r.lastKind,
-        unread: r.unread
+        unread: r.unread,
+        unreadMentions: r.unreadMentions
       }));
     },
 
@@ -539,11 +623,13 @@ export function createStore(pool, { log = console } = {}) {
       return rows.reverse().map(shapeMessage);
     },
 
-    async insertMessage({ roomId, userId, kind = 'TEXT', body, imageUrl, replyToId, clientId, location }) {
+    // mentions: already checked (hub.checkMentions).
+    async insertMessage({ roomId, userId, kind = 'TEXT', body, imageUrl, replyToId, clientId, location, mentions = [] }) {
+      const withMentions = mentions.length > 0 && (await this.hasMentions());
       const inserted = await one(
         `INSERT INTO "ChatMessage" ("id", "roomId", "userId", "kind", "body", "imageUrl", "replyToId", "clientId",
-                                    "latitude", "longitude", "placeName", "createdAt")
-         VALUES ($1, $2, $3, $4::"ChatMessageKind", $5, $6, $7, $8, $9, $10, $11, ${NOW})
+                                    "latitude", "longitude", "placeName", "createdAt"${withMentions ? ', "mentions"' : ''})
+         VALUES ($1, $2, $3, $4::"ChatMessageKind", $5, $6, $7, $8, $9, $10, $11, ${NOW}${withMentions ? ', $12::jsonb' : ''})
          ON CONFLICT ("roomId", "clientId") DO NOTHING
          RETURNING "id"`,
         [
@@ -557,7 +643,8 @@ export function createStore(pool, { log = console } = {}) {
           clientId ?? null,
           location?.latitude ?? null,
           location?.longitude ?? null,
-          location?.name ?? null
+          location?.name ?? null,
+          ...(withMentions ? [JSON.stringify(mentions)] : [])
         ]
       );
       if (inserted) {
@@ -599,21 +686,24 @@ export function createStore(pool, { log = console } = {}) {
     // first link in seenBody, the text it read) and seenBody is still the
     // text being replaced; if another edit got in between, the card can't be
     // trusted, so it goes (stale: true, and the hub asks again).
+    // mentions (already checked) replace the old ones: their offsets are for
+    // the old text.
     // Resolves { message, previewCleared, stale }, or null if the message is
     // gone or was deleted meanwhile.
-    async editMessage(messageId, body, { keepPreview = false, seenBody = null } = {}) {
+    async editMessage(messageId, body, { keepPreview = false, seenBody = null, mentions = [] } = {}) {
+      const withMentions = await this.hasMentions();
       const row = await one(
         `WITH old AS (
            SELECT "id", "body", "linkPreviewId" FROM "ChatMessage" WHERE "id" = $1 AND "deletedAt" IS NULL FOR UPDATE
          ), saved AS (
            INSERT INTO "ChatMessageEdit" ("id", "messageId", "body", "editedAt") SELECT $3, "id", "body", ${NOW} FROM old
          )
-         UPDATE "ChatMessage" m SET "body" = $2, "editedAt" = ${NOW},
+         UPDATE "ChatMessage" m SET "body" = $2, "editedAt" = ${NOW},${withMentions ? ' "mentions" = $6::jsonb,' : ''}
                 "linkPreviewId" = CASE WHEN $4::boolean AND old."body" IS NOT DISTINCT FROM $5::text THEN old."linkPreviewId" END
            FROM old WHERE m."id" = old."id"
          RETURNING old."linkPreviewId" AS "hadPreview", m."linkPreviewId" AS "nowPreview",
                    old."body" IS DISTINCT FROM $5::text AS "stale"`,
-        [messageId, body, newId(), keepPreview, seenBody]
+        [messageId, body, newId(), keepPreview, seenBody, ...(withMentions ? [mentions.length ? JSON.stringify(mentions) : null] : [])]
       );
       if (!row) return null;
       const message = await this.messageWithSender(messageId);
@@ -920,6 +1010,22 @@ export function createStore(pool, { log = console } = {}) {
          )
          ${PUSH_TARGETS_OF('r')}`,
         args
+      );
+      return rows.map(shapePushTarget);
+    },
+
+    // The phones and browsers of members a new message mentions (already
+    // checked: hub.checkMentions), muted or not. Never someone blocked either
+    // way with the sender, or with the chat open now.
+    async mentionPushTargets(userIds, senderId, { excludeUserIds = [] } = {}) {
+      if (!userIds.length) return [];
+      const { rows } = await pool.query(
+        `WITH r AS (
+           SELECT u."id" AS "userId" FROM "User" u
+            WHERE u."id" = ANY($1::text[]) AND u."id" <> $2 AND NOT (u."id" = ANY($3::text[])) AND ${NOT_BLOCKED_WITH('$2')}
+         )
+         ${PUSH_TARGETS_OF('r')}`,
+        [userIds, senderId, excludeUserIds]
       );
       return rows.map(shapePushTarget);
     },

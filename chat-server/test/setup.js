@@ -22,6 +22,14 @@ export async function sql(q) {
   return row ? String(Object.values(row)[0]) : '';
 }
 
+// Everyone has confirmed their email (if the database has that yet): only
+// then can they open chat.
+export const CONFIRM_EMAILS = `DO $$ BEGIN
+      IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'User' AND column_name = 'emailVerifiedAt') THEN
+        UPDATE "User" SET "emailVerifiedAt" = now();
+      END IF;
+    END $$;`;
+
 export function seed() {
   return sql(`TRUNCATE "User", "Event", "GlobalSetting", "ChatRoom", "LinkPreview", "WebPushSubscription" CASCADE;
     INSERT INTO "GlobalSetting" ("key","value","updatedAt") VALUES ('sessionVersion','7',now()),
@@ -35,7 +43,8 @@ export function seed() {
     INSERT INTO "EventSignup" ("id","userId","eventId") VALUES ('s1','alex','ev1'),('s2','sam','ev1');
     INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES
       ('p1','sam','ExponentPushToken[sam]','ios',now()),
-      ('p2','outsider','ExponentPushToken[olly]','android',now());`);
+      ('p2','outsider','ExponentPushToken[olly]','android',now());
+    ${CONFIRM_EMAILS}`);
 }
 
 export function fakeConn() {
