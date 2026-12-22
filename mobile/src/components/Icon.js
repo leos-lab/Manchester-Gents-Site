@@ -77,6 +77,9 @@ export const MATERIAL = {
   trash: 'delete'
 };
 
+// Decoration, so screen readers skip it: iOS names every SF Symbol itself
+// ("block, Privacy policy, Forward"). What the icon says goes in the words
+// beside it, or in the button's accessibilityLabel.
 export function Icon({ name, size = 18, color, style }) {
   const android = MATERIAL[name];
   if (process.env.EXPO_OS === 'android' && !android) {
@@ -85,5 +88,14 @@ export function Icon({ name, size = 18, color, style }) {
   }
   // Android draws it as a letter of a symbol font. patches/expo-symbols keeps
   // that letter from growing with the phone's text size and out of its box.
-  return <SymbolView name={{ ios: name, android }} size={size} tintColor={color} style={[{ width: size, height: size }, style]} />;
+  return (
+    <SymbolView
+      name={{ ios: name, android }}
+      size={size}
+      tintColor={color}
+      style={[{ width: size, height: size }, style]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
 }
