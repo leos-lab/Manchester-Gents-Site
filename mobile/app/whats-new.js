@@ -6,10 +6,11 @@ import { Image } from 'expo-image';
 import { useAuth } from '../src/context/AuthContext';
 import { api, privateImage, request, uploadToPinstripe } from '../src/lib/api';
 import { pickImage } from '../src/lib/pickImage';
-import { useSheetGutter } from '../src/lib/layout';
+import { useGutter } from '../src/lib/layout';
 import { Avatar } from '../src/components/Avatar';
 import { Button } from '../src/components/Button';
 import { Icon } from '../src/components/Icon';
+import { ScreenInsets } from '../src/components/ScreenInsets';
 import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../src/theme';
 
 const UPGRADES = [
@@ -30,9 +31,19 @@ const UPGRADES = [
 // Shown once after signing in to the upgraded app: what's new, then a
 // public profile photo (members' reference photos are private). Finishing
 // sets avatarPromptDoneAt so it isn't shown again.
+// ScreenInsets measures this page itself: it's a system page sheet with no
+// header, and how close it comes to the Duo's side rail is up to iOS.
 export default function WhatsNew() {
+  return (
+    <ScreenInsets>
+      <WhatsNewPage />
+    </ScreenInsets>
+  );
+}
+
+function WhatsNewPage() {
   const router = useRouter();
-  const gutter = useSheetGutter(space.xl);
+  const gutter = useGutter(space.xl);
   const { user, refreshMe } = useAuth();
   // Members who joined this week haven't seen the old app: skip to the photo.
   const isNew = user?.memberSince && Date.now() - new Date(user.memberSince).getTime() < 7 * 24 * 3600 * 1000;

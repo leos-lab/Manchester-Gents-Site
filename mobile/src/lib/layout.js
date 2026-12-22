@@ -15,12 +15,12 @@ export function useGutter(base = 0) {
   return { paddingLeft: base + left, paddingRight: base + right };
 }
 
-// The same for a sheet, which only needs the side insets where it reaches
-// them (sheetSides in lib/fit.js). On Android these screens fill the window.
+// The same for a sheet, without the insets where it floats clear of them
+// (sheetSides in lib/fit.js). On Android these screens fill the window.
 export function useSheetGutter(base = 0) {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
-  const { left, right } = process.env.EXPO_OS === 'ios' ? sheetSides({ height, left: insets.left, right: insets.right }) : insets;
+  const { width, height } = useWindowDimensions();
+  const { left, right } = process.env.EXPO_OS === 'ios' ? sheetSides({ width, height, left: insets.left, right: insets.right }) : insets;
   return { paddingLeft: base + left, paddingRight: base + right };
 }
 
