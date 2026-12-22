@@ -19,6 +19,7 @@ import { createDraftStore, putBack } from '@/lib/chatDraft';
 import { EMPTY_DRAFT, applyMuted, canMention, draftOf, isWaiting, sameMentions, trimDraft } from '@/lib/chatMentions';
 import { BIG_EMOJI_SIZE, bigEmojiIn } from '@/lib/chatBigEmoji';
 import { START, countText, latestLabel, seenNow, unseen } from '@/lib/chatBelow';
+import { afterBlocking, isWith, withDetails } from '@/lib/chatDetails';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
 import { isMac, isSearchKey } from '@/lib/chatSearchKeys';
@@ -958,11 +959,8 @@ export default function ChatApp({ me, initialOpen }) {
         // the chat is on screen).
         markRead(roomId);
         setReadStates(reply.readStates || []);
-        setOpen((o) =>
-          o && o.roomId === reply.roomId
-            ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom, muted: reply.muted ?? o.muted }
-            : o
-        );
+        // Renamed, blocked or unblocked, closed: missed while away.
+        setOpen((o) => withDetails(o, reply));
       }),
       client.on('removed', ({ roomId: r }) => {
         if (r !== roomId) return;
@@ -1563,14 +1561,14 @@ export default function ChatApp({ me, initialOpen }) {
   };
 
   // You've blocked someone: their read goes at once. In a DM with them there
-  // are no receipts either way now; elsewhere the server's count of who could
+  // are no receipts either way now, and no message box; elsewhere the server's count of who could
   // read your message (it leaves out anyone blocked) is asked for again.
   const afterBlock = (userId) => {
     setReadStates((list) => dropReadState(list, userId));
     const room = openRef.current;
     if (!room) return;
-    if (room.kind === 'DIRECT') {
-      setOpen((o) => (o && o.roomId === room.roomId ? { ...o, audience: 0 } : o));
+    if (isWith(room, userId)) {
+      setOpen((o) => afterBlocking(o, userId));
       return;
     }
     clientRef.current
@@ -1578,7 +1576,7 @@ export default function ChatApp({ me, initialOpen }) {
       .then((reply) => {
         if (reply.roomId !== openRef.current?.roomId) return;
         setReadStates(reply.readStates || []);
-        setOpen((o) => (o && o.roomId === reply.roomId ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : o));
+        setOpen((o) => withDetails(o, reply));
       })
       .catch(() => {});
   };
