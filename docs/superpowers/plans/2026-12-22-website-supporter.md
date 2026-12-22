@@ -378,6 +378,44 @@ Added 2026-12-22: Leo approved cancelling, and changing your mind, on the suppor
 
 ---
 
+### Task 13: Cancelling just after a renewal (runs after Task 7)
+
+Added 2026-12-22. Leo decided both: "Stop that payment too" and "Refund automatically". This is the server side; the words are in `documentation/mockups/support-cancel.html`, still waiting for his yes.
+
+Tried in the sandbox with test clocks: Stripe takes a renewal's payment about an hour after the month turns. `cancel_at_period_end` in that hour doesn't stop it. `subscriptions.cancel(id, { invoice_now: false, prorate: false })` does: the invoice stays a draft for good. Not tried: a payment in progress at that moment, and refunds.
+
+**Files:** Create `lib/support/renewal.js`. Modify `lib/support/service.js`, `app/api/support/route.js`, `test/helpers/site.mjs`. Test: `test/supportRenewal.test.mjs`, and the cancelling tests in `test/supportService.test.mjs` and `test/supportApi.test.mjs`.
+
+**Interfaces — Produces:**
+- `PATCH /api/support` `{ ending: true, now: boolean }`. `now` says which words they agreed to: true for "ends today", false for "ends on…". `now` must be a boolean with `ending: true`, and is refused with anything else (400).
+- `cancelSupport(userId, { now }): Promise<{ support: supportView | null, payment: 'stopped' | 'refunded' | 'refund_due' | 'refund_failed' | null }>`; the PATCH reply is the same object. `payment` is null unless this was a renewal's first hour.
+- When `now` doesn't match what would happen: 409, nothing done at Stripe, code `ends_now_renewal`, `ends_now_failed` or `ends_later`, so the page can show the right words and ask again.
+- `lib/support/renewal.js`: `unpaidRenewal(stripe, sub)`, `cancelRenewal(stripe, sub)`, `settleRenewal(stripe, subscriptionId)`
+
+- [ ] **Step 1: Write the failing tests**
+  - `in a renewal's first hour, cancelling ends it at once and the payment isn't taken`: invoice `draft`, `billing_reason: 'subscription_cycle'` → `subscriptions.cancel` with the note, `{ support: null, payment: 'stopped' }`, row `canceled`, badge gone
+  - `at any other time, it ends with the period they've paid for, as before` (no draft or open renewal invoice → `payment: null`)
+  - `nobody agrees to one thing and gets another`: each of the three 409s, and no Stripe call that changes anything
+  - `the payment went through as they cancelled: refunded in full, once`: invoice `paid` when read after → one `refunds.create({ payment_intent, metadata }, { idempotencyKey: 'mg-<stage>-refund-<invoice id>' })`, no amount, `'refunded'`
+  - `the payment is still going through: 'refund_due', and Stripe's message about it does the refund`
+  - `Stripe stopped answering after the cancel: 'refund_due', and the message about the cancellation does the refund`
+  - `the same message twice, or both messages: refunded once` (`charge_already_refunded` counts as done)
+  - `Stripe refuses the refund: 'refund_failed', a line in the log, and the admins are told`; the same for a `refund.failed` message about one of ours
+  - `Stripe can't be reached for the refund during a message: it throws, so Stripe sends it again`
+  - `never refunded`: cancelled later in the month; cancelled after a failed payment; account deleted; ended in the dashboard; a first payment; another stage's subscription
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - A renewal being paid: an `active` subscription with an invoice from `invoices.list({ subscription })` that has `billing_reason: 'subscription_cycle'` and status `draft` or `open`. Asked of Stripe when they confirm, never remembered.
+  - The note is one constant in `cancellation_details.comment`, sent in the same call as the cancel, so a subscription carries it only if that call ended it. `settleRenewal` refunds only when the subscription is `canceled`, has the note and our stage, and its `latest_invoice` is a paid renewal. Nothing about it is kept in our database.
+  - The payment to refund: `invoicePayments.list({ invoice, status: 'paid' })` → `payment.payment_intent`.
+  - `handleEvent` also acts on `invoice.paid` (subscription in `parent.subscription_details`), `customer.subscription.deleted` (after bringing the row up to date) and `refund.failed`.
+  - Tell admins with `notifyAdmins` (`lib/adminAlerts.js`): "Refund didn't go through", with no amount and no name in the log line.
+  - `endSupport` stays as it is: whether deleting an account refunds too is Leo's to decide.
+- [ ] **Step 4: Run** the tests, then `npm run test:unit` and `npm run lint`. Expected: PASS.
+- [ ] **Step 5: Commit** `Supporters: cancelling just after a renewal stops that payment`
+
+---
+
 ### Task 8: The menu and the profile
 
 **Files:** Modify `lib/auth.js` (`session` callback), `components/NavBar.js`, `app/profile/page.js`. Create `components/profile/SupportSection.js`. Test: `test/supportPlaces.test.mjs`.
@@ -414,6 +452,7 @@ Added 2026-12-22: Leo approved cancelling, and changing your mind, on the suppor
 - [ ] **Step 1 (Leo): Stripe's test mode.** Open the account, then in test mode: a product "Supporting Manchester Gents"; the customer portal saved with cancelling at the end of the period on, reasons and coupons off, switching plans off; "limit customers to one subscription" sending people to `https://dev.manchestergents.com/support-the-club`; failed payments end the subscription after the last retry; statement name `MANCHESTER GENTS`, public business name Manchester Gents, support email billing@manchestergents.com (Stripe hides these until the account is activated); email receipts on. Test keys into 1Password.
   - Done by the set-up chat, 2026-12-22, in the **new Manchester Gents sandbox** (`acct_1UpWY3JSoLD7MrTe`; Leo made a separate Stripe account for the club): product `prod_VrFB6dZbn30SqL`, the portal (it's the default, no id needed), one subscription per customer, failed payments (those emails use Stripe's own card page), receipts, branding, Link and Adaptive Pricing off, `dev.manchestergents.com` registered for Apple Pay and Google Pay. Both test keys are in 1Password, Homelab API Keys, "Stripe Sandbox API Key": `credential` is the secret key, `publishable_key` the other. Before using them, check that Stripe's `GET /v1/account` returns the id above. Statement name waits for activation. No webhook yet.
   - The first sandbox (`acct_1UpOXEJYNpX3GfRe`, product `prod_VrEK3IVtvB0UnD`) is not used any more. Leave it alone.
+  - Check in the sandbox: a refund as Task 13 makes it, by paying the renewal invoice just before the cancel; and Stripe's form after our API refuses once.
   - Not done yet: UAT and live aren't registered for Apple Pay and Google Pay (Task 11). Refund receipts are off; ask Leo.
   - Check in the sandbox: does Stripe's portal show a way back to our page? If not, supporters return by themselves, and the page must still be right without `?back=1`. Send a test email to billing@.
 - [ ] **Step 2 (gate): Ask Leo,** then apply the migration to the dev database over `DIRECT_URL`, checking the host first. Put the test settings in the local `.env`.
@@ -426,7 +465,7 @@ Added 2026-12-22: Leo approved cancelling, and changing your mind, on the suppor
   - deleting a throwaway member (made and removed straight in the `_dev` or `_uat` database, as `setup.mjs` does) cancels their subscription at Stripe
 - [ ] **Step 4: Run** `npm run test:e2e:local`. Expected: PASS, old tests included.
 - [ ] **Step 5: By hand on localhost,** with Stripe's published test cards: join by card, one that needs bank approval, a declined card, close the window and open it with another amount, two tabs, a window left open past 31 minutes. Check Stripe's form in the club's colours by eye, and that a customer deleted in the dashboard can join again. With a test clock, delete an account in the hour after a renewal: they mustn't be charged. Compare the page with the mock-up (Task 7, step 5).
-- [ ] **Step 6: Commit,** then **(gate) ask Leo** to deploy dev, add the two secrets and create the webhook for `https://dev.manchestergents.com/api/support/webhook` with Task 4's four events, and register `dev.manchestergents.com` with Stripe for Apple Pay and Google Pay. Check it joins and cancels there without `?thanks=1`, so the messages alone do the work, and that the Worker still fits Cloudflare's size limit.
+- [ ] **Step 6: Commit,** then **(gate) ask Leo** to deploy dev, add the two secrets and create the webhook for `https://dev.manchestergents.com/api/support/webhook` with Task 4's four events and Task 13's two (`invoice.paid`, `refund.failed`), and register `dev.manchestergents.com` with Stripe for Apple Pay and Google Pay. Check it joins and cancels there without `?thanks=1`, so the messages alone do the work, and that the Worker still fits Cloudflare's size limit.
 
 ---
 
