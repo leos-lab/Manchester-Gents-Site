@@ -23,7 +23,7 @@ test('no network, a 502 and anything else throw: not signed out', async () => {
 });
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-function asking(ask) {
+function asking(ask, random = () => 0.5) {
   const s = { delays: [], answers: [], fails: 0, retry: null };
   s.it = untilAnswered(ask, {
     onAnswer: (a) => s.answers.push(a),
@@ -33,7 +33,8 @@ function asking(ask) {
       s.retry = fn;
       return 1;
     },
-    clearTimer: () => {}
+    clearTimer: () => {},
+    random
   });
   return s;
 }
@@ -77,4 +78,26 @@ test('one at a time, and none once the page has gone', async () => {
   resolve({ token: 't' });
   await tick();
   assert.deepEqual(s.answers, []);
+});
+
+test('the waits are spread, from half to one and a half times each', async () => {
+  const waits = [500, 1000, 2000, 5000, 10000, 20000, 20000];
+  for (const [random, times] of [[() => 0, 0.5], [() => 0.9, 1.4]]) {
+    const s = asking(async () => Promise.reject(new Error('502')), random);
+    await tick();
+    while (s.delays.length < waits.length) {
+      s.retry();
+      await tick();
+    }
+    assert.deepEqual(s.delays, waits.map((ms) => ms * times));
+    s.it.stop();
+  }
+});
+
+test('it gives up on an answer before the chat server gives up on the connection (10 seconds)', async (t) => {
+  const waits = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => (waits.push(ms), undefined));
+  await askChatToken(answer(200, { token: 't' }));
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0] <= 9000 && waits[0] >= 5000, `${waits[0]}`);
 });

@@ -11,6 +11,8 @@
 
 import { buildReplyTo, emptyReactions } from './chatMerge.js';
 
+// Each wait is from half to one and a half times these, at random: a deploy
+// drops everyone at once, and they shouldn't all come back at once.
 const BACKOFF_MS = [500, 1000, 2000, 5000, 10000, 20000];
 const REQUEST_TIMEOUT_MS = 15000;
 
@@ -28,12 +30,13 @@ export function makeClientId() {
 export class ChatClient {
   // Timers are wrapped: browsers throw "Illegal invocation" if the global
   // setTimeout/clearTimeout are called as methods of this client.
-  constructor({ url, getToken, WebSocketImpl = globalThis.WebSocket, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id) }) {
+  constructor({ url, getToken, WebSocketImpl = globalThis.WebSocket, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id), random = Math.random }) {
     this.url = url;
     this.getToken = getToken;
     this.WebSocketImpl = WebSocketImpl;
     this.setTimer = setTimer;
     this.clearTimer = clearTimer;
+    this.random = random;
     this.socket = null;
     this.status = 'idle'; // idle | connecting | ready | offline | closed | unauthorized
     this.listeners = new Map();
@@ -104,9 +107,7 @@ export class ChatClient {
         token = await this.getToken();
       } catch {
         // Couldn't get a token (offline): drop this socket and retry later.
-        // Not once the server has said goodbye: with no network that's long.
-        socket.close();
-        if (this.socket === socket) socket.onclose();
+        this.drop(socket);
         return;
       }
       // Dropped meanwhile: the next one asks for its own.
@@ -144,6 +145,14 @@ export class ChatClient {
     this.setStatus('offline');
   }
 
+  // Gives up on this connection, to try again later. Doesn't wait for the
+  // server's goodbye (with no network that's long), nor listen to it any more.
+  drop(socket) {
+    socket.onmessage = null;
+    socket.close();
+    if (this.socket === socket) socket.onclose();
+  }
+
   // Call when the app returns to the foreground or the network comes back.
   reconnectNow() {
     if (this.status === 'offline' || this.status === 'idle') {
@@ -154,7 +163,7 @@ export class ChatClient {
 
   scheduleReconnect() {
     this.setStatus('offline');
-    const delay = BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)];
+    const delay = Math.round(BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)] * (0.5 + this.random()));
     this.attempt += 1;
     this.retryTimer = this.setTimer(() => this.connect(), delay);
   }
@@ -229,6 +238,10 @@ export class ChatClient {
         this.setStatus('ready');
         this.emit('ready', msg.user);
         this.flush();
+      } else if (msg.type === 'error' && msg.code === 'server_error') {
+        // The chat server couldn't look the member up (its database): that
+        // says nothing about them. The connection is no use without it.
+        if (this.socket) this.drop(this.socket);
       } else if (msg.type === 'error') {
         this.close('unauthorized');
         this.emit('unauthorized', msg);

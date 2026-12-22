@@ -301,7 +301,7 @@ for (const [where, lib] of IMPLEMENTATIONS) {
       delays.push(ms);
       retry = fn;
     };
-    const client = new ChatClient({ url: 'fake://chat', getToken: () => token(), WebSocketImpl: FakeSocket, setTimer, clearTimer: () => {} });
+    const client = new ChatClient({ url: 'fake://chat', getToken: () => token(), WebSocketImpl: FakeSocket, setTimer, clearTimer: () => {}, random: () => 0.5 });
     client.connect();
     await FakeSocket.last.onopen();
     client.handle(JSON.stringify({ type: 'ready', ref: 'auth', user: USER }));
@@ -334,7 +334,7 @@ for (const [where, lib] of IMPLEMENTATIONS) {
   });
 
   // W7: a token that can't be fetched says nothing about being signed in.
-  async function droppedWhileSending(getToken) {
+  async function droppedWhileSending(getToken, random = () => 0.5) {
     const sockets = [];
     class Socket {
       constructor() {
@@ -357,7 +357,7 @@ for (const [where, lib] of IMPLEMENTATIONS) {
       retry = fn;
       return 1;
     };
-    const client = new ChatClient({ url: 'fake://chat', getToken: () => token(), WebSocketImpl: Socket, setTimer, clearTimer: () => {} });
+    const client = new ChatClient({ url: 'fake://chat', getToken: () => token(), WebSocketImpl: Socket, setTimer, clearTimer: () => {}, random });
     const ready = () => client.handle(JSON.stringify({ type: 'ready', ref: 'auth', user: USER }));
     client.connect();
     await sockets[0].onopen();
@@ -439,5 +439,74 @@ for (const [where, lib] of IMPLEMENTATIONS) {
     await second;
     assert.deepEqual(sockets[2].sent.map((m) => m.type), ['auth']);
     client.close();
+  });
+
+  // The chat server's own lookup failed (its database): nothing about the member.
+  const serverError = JSON.stringify({ type: 'error', ref: 'auth', code: 'server_error', message: 'Something went wrong.' });
+
+  test('server_error to its token: a new connection each time, further apart, and never "signed out"', async () => {
+    const { client, sockets, delays, ready, retry, open } = await droppedWhileSending(async () => 'token');
+    const refused = [];
+    client.on('unauthorized', (msg) => refused.push(msg));
+    let closed = 0;
+    for (let i = 0; i < 3; i += 1) {
+      retry();
+      const { close } = sockets.at(-1);
+      sockets.at(-1).close = function () {
+        closed += 1;
+        close.call(this);
+      };
+      await open();
+      client.handle(serverError);
+      assert.equal(client.status, 'offline');
+    }
+    assert.deepEqual([closed, refused, delays], [3, [], [500, 1000, 2000, 5000]]);
+    retry();
+    await open();
+    ready();
+    assert.equal(client.status, 'ready');
+    assert.equal(sockets.at(-1).sent.filter((m) => m.type === 'send').length, 1, 'what was waiting goes');
+  });
+
+  test('server_error, and a socket slow to close: it doesn’t wait for it, or listen to it any more', async () => {
+    const { client, sockets, delays, retry, open } = await droppedWhileSending(async () => 'token');
+    retry();
+    sockets[1].close = () => {};
+    await open();
+    sockets[1].onmessage({ data: serverError });
+    assert.deepEqual([client.status, delays], ['offline', [500, 1000]]);
+    retry();
+    sockets[1].onmessage?.({ data: JSON.stringify({ type: 'ready', ref: 'auth', user: USER }) });
+    sockets[1].onclose();
+    assert.deepEqual([client.status, delays.length], ['connecting', 2]);
+    client.close();
+  });
+
+  test('a refused token still ends it', async () => {
+    const { client, delays, retry, open } = await droppedWhileSending(async () => 'token');
+    retry();
+    await open();
+    client.handle(JSON.stringify({ type: 'error', ref: 'auth', code: 'bad_token', message: 'Sign in again.' }));
+    assert.deepEqual([client.status, delays], ['unauthorized', [500]]);
+  });
+
+  test('the waits are spread, from half to one and a half times each, so a deploy doesn’t bring everyone back at once', async () => {
+    const waits = [500, 1000, 2000, 5000, 10000, 20000, 20000];
+    const delaysAt = async (random) => {
+      const { client, delays, retry, open } = await droppedWhileSending(async () => {
+        throw new Error('502');
+      }, random);
+      while (delays.length < waits.length) {
+        retry();
+        await open();
+      }
+      client.close();
+      return delays;
+    };
+    assert.deepEqual(await delaysAt(() => 0), waits.map((ms) => ms / 2));
+    assert.deepEqual(await delaysAt(() => 0.9), waits.map((ms) => ms * 1.4));
+    // As it's used: Math.random.
+    const real = await delaysAt(Math.random);
+    real.forEach((ms, i) => assert.ok(ms >= waits[i] / 2 && ms <= waits[i] * 1.5, `${ms}`));
   });
 }

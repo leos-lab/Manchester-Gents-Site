@@ -74,6 +74,7 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { friendlyError } from '@/lib/friendlyError';
 import { openTarget } from '@/lib/webNotify';
 import { askChatToken, untilAnswered } from '@/lib/chatTokenRequest';
+import { offlineLine } from '@/lib/chatOfflineLine';
 import { EMAIL_UNVERIFIED, verifyEmailHref } from '@/lib/emailCheck';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
@@ -116,9 +117,10 @@ const SESSION_ENDED = 'Your session has ended. Sign in again to keep chatting.';
 
 // Whether something covers the conversation, or at least its foot: New
 // message, New group (inert), chat info where there's no room beside
-// (hidden, CSS), a phone's Message info or search, or a photo.
+// (hidden, CSS), a phone's Message info, search or emoji picker, or a photo.
 const COVERS = 'dialog[open][data-sheet], dialog[open][data-covers]';
-const covered = (el) => Boolean(el.closest('[inert]') || document.querySelector(COVERS)) || getComputedStyle(el).visibility === 'hidden';
+const PHONE_COVERS = `${COVERS}, dialog[open].${styles.emojiSheet}`;
+const covered = (el) => Boolean(el.closest('[inert]') || document.querySelector(narrowScreen() ? PHONE_COVERS : COVERS)) || getComputedStyle(el).visibility === 'hidden';
 
 // A list just opened at a message: photos above it have no height until they
 // load, so it's put back in the middle as they do, for a moment or until the
@@ -1344,8 +1346,9 @@ export default function ChatApp({ me, initialOpen }) {
   }, [searchable, openSearch]);
 
   const [photo, setPhoto] = useState(null); // open full screen (PhotoViewer)
-  // What came under a panel or a photo (`covered`) is on screen now.
-  useEffect(() => lookRef.current(), [panel, photo]);
+  // What came under a panel, a photo or the emoji picker (`covered`) is on
+  // screen now.
+  useEffect(() => lookRef.current(), [panel, photo, picking]);
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('active');
   const [attaching, setAttaching] = useState(false);
@@ -1923,6 +1926,14 @@ export default function ChatApp({ me, initialOpen }) {
     tools.toggleAttribute('data-above', !fits);
   };
 
+  // Not connected, but trying (signed out, it isn't).
+  const waiting = status !== 'ready' && status !== 'unauthorized';
+  // For a while now, not just a blip: the line over the message box.
+  const [offline, setOffline] = useState(false);
+  const [line] = useState(() => offlineLine({ onChange: setOffline }));
+  useEffect(() => line.set(waiting), [line, waiting]);
+  useEffect(() => () => line.stop(), [line]);
+
   if (!configured) {
     return (
       <main className={styles.unavailable}>
@@ -1932,8 +1943,6 @@ export default function ChatApp({ me, initialOpen }) {
     );
   }
 
-  // Not connected, but trying (signed out, it isn't).
-  const waiting = status !== 'ready' && status !== 'unauthorized';
   const errorLine = (className) =>
     error ? (
       <p className={className} role="alert">
@@ -2431,11 +2440,10 @@ export default function ChatApp({ me, initialOpen }) {
                 </button>
               ) : null}
             </div>
-            {waiting ? (
-              <p className={styles.reconnecting} role="status">
-                Reconnecting… messages will send when you’re back online.
-              </p>
-            ) : null}
+            {/* Always there, as a screen reader only says what changes in it. */}
+            <div role="status">
+              {waiting && offline ? <p className={styles.reconnecting}>Reconnecting… messages will send when you’re back online.</p> : null}
+            </div>
             {open.canPost ? (
               <form className={styles.composer} onSubmit={send}>
                 <ComposerStrip mode={mode} myId={me.id} onCancel={() => changeMode(null)} />
