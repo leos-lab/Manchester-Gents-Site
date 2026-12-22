@@ -87,10 +87,12 @@ export function paneInsets({ outer, local, width, listEnd, detailStart }) {
 //   go back to the list, which shows the item in its detail pane ('collapse').
 // The list screen pushes once it's focused (it might be under another screen
 // or on another tab when the device folds), so `pending` carries the fold over.
-export function listFoldStep({ wasSplit, split, selected, focused, pending }) {
+// `byItself`: the selected item was opened to fill the pane, not chosen, so
+// folding goes back to the list the member was on.
+export function listFoldStep({ wasSplit, split, selected, byItself = false, focused, pending }) {
   let wait = pending;
   if (split) wait = false;
-  else if (wasSplit && selected) wait = true;
+  else if (wasSplit && selected && !byItself) wait = true;
   if (wait && focused && selected && !split) return { push: true, pending: false };
   return { push: false, pending: wait };
 }
@@ -138,6 +140,25 @@ export function keptDistance({ y, inset, scrolling, kept }) {
   if (scrolling || distance <= 1) return distance;
   return kept ?? 0;
 }
+
+// What a list's top rests under in this layout, learned from the offsets iOS
+// gives it while nobody is touching it at the top. `known` is what's been
+// learned so far, `changed` whether the device has folded or unfolded since
+// the list opened.
+//   - Opening, it settles in steps (the bar, then the large title): the
+//     furthest is the one.
+//   - Unfolding, the bars get shorter and iOS brings the list along: the last.
+//   - Folding, they get taller and iOS leaves the list where it was, behind
+//     them: nothing to learn (useKeptScroll puts it right).
+export function restingInset({ y, known, split, changed }) {
+  if (!changed) return Math.max(known ?? 0, -y);
+  return split ? -y : known;
+}
+
+// After folding or unfolding: whether to put the list back where it was. At
+// the top, iOS sees to unfolding itself (above), unless we know just where the
+// top is (`solid`: under a solid header, 0).
+export const putBack = ({ split, solid, kept }) => !split || solid || !keptAtTop(kept);
 
 // At the top, or as good as.
 export const keptAtTop = (kept) => kept == null || kept < 24;

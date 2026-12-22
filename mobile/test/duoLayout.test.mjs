@@ -5,7 +5,7 @@
 // ordinary iPhones and iPads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canSplit, chatPane, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, defaultDetailStep, forgetDetail, keptAtTop, keptDistance, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
+import { canSplit, chatPane, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, defaultDetailStep, forgetDetail, keptAtTop, keptDistance, putBack, restingInset, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
 
 test('splits only where two phone-sized panes fit', () => {
   // iPhone Duo folded (outer display), portrait and landscape, rail on a side.
@@ -115,6 +115,16 @@ test('folding while the list is hidden pushes when it comes back', () => {
   assert.deepEqual(listFoldStep({ wasSplit: false, split: true, selected, focused: false, pending: true }), { push: false, pending: false });
 });
 
+test('folding back from a night that opened by itself stays on the list (Duo N4)', () => {
+  const selected = { id: 'e1' };
+  const folded = listFoldStep({ wasSplit: true, split: false, selected, byItself: true, focused: true, pending: false });
+  assert.deepEqual(folded, { push: false, pending: false });
+  // Nor does it turn up later, on coming back to the tab.
+  assert.deepEqual(listFoldStep({ wasSplit: false, split: false, selected, byItself: true, focused: true, pending: folded.pending }), { push: false, pending: false });
+  // Tapped in the list: chosen, so it's pushed.
+  assert.equal(listFoldStep({ wasSplit: true, split: false, selected: { id: 'e1' }, byItself: false, focused: true, pending: false }).push, true);
+});
+
 test('nothing is pushed without a selection or on first render', () => {
   assert.deepEqual(listFoldStep({ wasSplit: true, split: false, selected: null, focused: true, pending: false }), { push: false, pending: false });
   // Opening the tab folded with an old selection doesn't push it.
@@ -194,4 +204,25 @@ test('folding: only the member’s own scrolling counts as scrolled', () => {
   assert.equal(keptAtTop(undefined), true);
   assert.equal(keptAtTop(23), true);
   assert.equal(keptAtTop(24), false);
+});
+
+test('where a list rests is learned from the layout that settles it (Duo N1)', () => {
+  // Opening: the bar, then the large title.
+  const bar = restingInset({ y: -116, known: undefined, split: false, changed: false });
+  assert.equal(bar, 116);
+  assert.equal(restingInset({ y: -168, known: bar, split: false, changed: false }), 168);
+  // Unfolding: iOS brings it up from the folded top, the last is the one.
+  const passing = restingInset({ y: -168, known: undefined, split: true, changed: true });
+  assert.equal(restingInset({ y: -62, known: passing, split: true, changed: true }), 62);
+  // Folding: left at the open top, behind the taller bars. Not a resting place.
+  assert.equal(restingInset({ y: -62, known: 168, split: false, changed: true }), 168);
+  assert.equal(restingInset({ y: -62, known: undefined, split: false, changed: true }), undefined);
+});
+
+test('a list is put back after folding, and after unfolding unless iOS does it', () => {
+  assert.equal(putBack({ split: false, solid: false, kept: 0 }), true);
+  assert.equal(putBack({ split: false, solid: false, kept: 300 }), true);
+  assert.equal(putBack({ split: true, solid: false, kept: 0 }), false);
+  assert.equal(putBack({ split: true, solid: false, kept: 300 }), true);
+  assert.equal(putBack({ split: true, solid: true, kept: 0 }), true);
 });

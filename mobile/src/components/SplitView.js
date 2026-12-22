@@ -66,7 +66,9 @@ function Panes({ split, outer, list, detail }) {
 
   return (
     <View ref={ref} style={styles.fill} onLayout={measure}>
-      <View style={panes ? [styles.pane, { left: 0, width: panes.listEnd, top: 0, bottom: 0 }] : styles.fill}>
+      {/* A real view either way (collapsable): left out when folded, the list
+          was taken off the screen and put back, and the bar lost track of it. */}
+      <View collapsable={false} style={panes ? [styles.pane, { left: 0, width: panes.listEnd, top: 0, bottom: 0 }] : styles.fill}>
         <SafeAreaInsetsContext.Provider value={insets ? insets.list : outer}>{list}</SafeAreaInsetsContext.Provider>
       </View>
       {panes ? (

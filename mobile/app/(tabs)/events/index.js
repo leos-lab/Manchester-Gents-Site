@@ -13,6 +13,7 @@ import { EventDetail } from '../../../src/screens/EventDetail';
 import { useDefaultSelection, useFoldToStack, useKeptScroll, useSelection, useSplit } from '../../../src/lib/duo';
 import { CoverShelf, NightBand, NightStrip } from '../../../src/components/night';
 import { nightWhen, nightWhere, shelfDate, shelfDetail, stripStatus } from '../../../src/lib/nights';
+import { listHeaderOptions } from '../../../src/navigation';
 import { useNights } from '../../../src/lib/useNights';
 import { addNightToCalendar, galleryHref } from '../../../src/lib/useNightActions';
 
@@ -29,7 +30,7 @@ export default function Events() {
   const [selected, select] = useSelection('events');
   const eventHref = (s) => ({ pathname: '/events/event/[id]', params: { id: s.id, pane: 'events' } });
   useFoldToStack({ split, selected, href: eventHref });
-  const kept = useKeptScroll('events', split);
+  const kept = useKeptScroll('events', split, { solid: true });
   const large = useLargeTitle('What’s on', !split);
   const { overview, error, reload } = useNights();
   const [refreshing, setRefreshing] = useState(false);
@@ -58,7 +59,6 @@ export default function Events() {
     <Gutter base={space.lg}>
       {(gutter) => (
         <ScrollView
-          key={kept.listKey}
           ref={kept.ref}
           {...kept.scrollProps}
           onScroll={(e) => {
@@ -135,9 +135,7 @@ export default function Events() {
 
   return (
     <>
-      {/* A large title would change the header's height as the list scrolls,
-          moving the pane beside it. */}
-      <Stack.Screen options={{ headerLargeTitle: !split, ...large.options }} />
+      <Stack.Screen options={{ ...listHeaderOptions(split), ...large.options }} />
       <NotificationToolbar />
       <SplitView
         split={split}

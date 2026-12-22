@@ -1,11 +1,11 @@
 // Hooks for the list + detail layout (see src/lib/duoLayout.js for the rules
 // and src/components/SplitView.js for the layout itself).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { canSplit, defaultDetailStep, forgetDetail, keptAtTop, keptDistance, listFoldStep, shouldCollapseDetail } from './duoLayout';
+import { canSplit, defaultDetailStep, forgetDetail, keptAtTop, keptDistance, listFoldStep, putBack, restingInset, shouldCollapseDetail } from './duoLayout';
 import { colors } from '../theme';
 
 // Whether this window has room for list and detail side by side. Call it from
@@ -49,15 +49,24 @@ export function useSelection(key) {
   return [value, select];
 }
 
+// A selection the app made to fill the pane, not one the member chose. The
+// same item tapped in the list is a new value, so it counts as chosen.
+const byItself = new WeakSet();
+export function openedByItself(value) {
+  byItself.add(value);
+  return value;
+}
+
 // On the list screen: when the window folds (split -> single) with an item
-// open in the detail pane, push it, so the folded phone keeps showing it.
-// `href(selected)` gives the route to push.
+// open in the detail pane, push it, so the folded phone keeps showing it
+// (unless it opened by itself: then the member was on the list, and stays
+// there). `href(selected)` gives the route to push.
 export function useFoldToStack({ split, selected, href }) {
   const router = useRouter();
   const focused = useIsFocused();
   const state = useRef({ wasSplit: split, pending: false });
   useEffect(() => {
-    const step = listFoldStep({ ...state.current, split, selected, focused });
+    const step = listFoldStep({ ...state.current, split, selected, byItself: Boolean(selected) && byItself.has(selected), focused });
     state.current = { wasSplit: split, pending: step.pending };
     if (step.push) router.push(href(selected));
     // href is a plain formatter; re-running for a new function would push twice.
@@ -125,13 +134,21 @@ export function CollapsingPlaceholder() {
 // list, outside the layout. After `split` changes it puts the same distance
 // back once the layout has settled, with the new layout's inset (the header
 // height until it has been seen).
-//   const kept = useKeptScroll('events', split);
-//   <ScrollView key={kept.listKey} ref={kept.ref} {...kept.scrollProps} scrollEventThrottle={32} …/>
+//
+// It has to stay the same list throughout. The navigation bar follows the
+// scroll view it found when the screen opened; given a new one after folding,
+// it kept the old one's state, a large title pinned over a lighter band, until
+// the app was restarted (Duo N1).
+//
+// `solid`: the header is solid while split (listHeaderOptions in
+// navigation.js), so the list starts below it and rests at 0.
+//   const kept = useKeptScroll('events', split, { solid: true });
+//   <ScrollView ref={kept.ref} {...kept.scrollProps} scrollEventThrottle={32} …/>
 const keptScroll = new Map();
 const LARGE_TITLE_BAND = 52;
 const restingInsets = new Map(); // `${key}:${split}` -> the inset seen at rest
 
-export function useKeptScroll(key, split) {
+export function useKeptScroll(key, split, { solid = false } = {}) {
   const headerHeight = useHeaderHeight();
   const header = useRef(headerHeight);
   header.current = headerHeight;
@@ -146,16 +163,16 @@ export function useKeptScroll(key, split) {
   // A finger is scrolling it, or it's still gliding from one.
   const scrolling = useRef(false);
 
-  // At the top when the layout changes: a new list, which iOS places at rest
-  // under its own title. The old one could be left where the other layout's
-  // top was, with its first rows behind the header.
-  const [shown, setShown] = useState({ layout, fresh: 0 });
-  if (shown.layout !== layout) setShown({ layout, fresh: shown.fresh + (keptAtTop(keptScroll.get(key)) ? 1 : 0) });
+  // Folded or unfolded since the list opened.
+  const changed = useRef(false);
+  const solidRef = useRef(false);
+  solidRef.current = solid && split;
 
   // Not seen yet: the header, plus the large title's band in one pane (the
   // lists using this show a large title only when not split), which
   // useHeaderHeight() leaves out (round 3 M1: "Coming up" landed under it).
-  const inset = () => restingInsets.get(layoutRef.current) ?? header.current + (layoutRef.current.endsWith(':single') ? LARGE_TITLE_BAND : 0);
+  const inset = () =>
+    solidRef.current ? 0 : (restingInsets.get(layoutRef.current) ?? header.current + (layoutRef.current.endsWith(':single') ? LARGE_TITLE_BAND : 0));
 
   const onScroll = useCallback(
     (event) => {
@@ -170,8 +187,13 @@ export function useKeptScroll(key, split) {
         return;
       }
       if (!touched.current && !restoring.current && y <= 0 && keptAtTop(keptScroll.get(key))) {
-        // It can settle in steps (the bar, then the large title): the last is the furthest.
-        restingInsets.set(layoutRef.current, Math.max(restingInsets.get(layoutRef.current) ?? 0, -y));
+        const seen = restingInset({
+          y,
+          known: restingInsets.get(layoutRef.current),
+          split: layoutRef.current.endsWith(':split'),
+          changed: changed.current
+        });
+        if (seen != null) restingInsets.set(layoutRef.current, seen);
       }
       keptScroll.set(key, keptDistance({ y, inset: inset(), scrolling: scrolling.current, kept: keptScroll.get(key) }));
     },
@@ -210,9 +232,9 @@ export function useKeptScroll(key, split) {
     touched.current = false;
     scrolling.current = false;
     restoring.current = false;
-    const saved = keptScroll.get(key);
-    // At (or within a few points of) the top: a new list, at rest already.
-    if (keptAtTop(saved)) return undefined;
+    changed.current = true;
+    const saved = keptScroll.get(key) ?? 0;
+    if (!putBack({ split, solid: solidRef.current, kept: saved })) return undefined;
     // Two frames: the header and insets settle after the new layout (and
     // iOS's own settling event, if any, teaches this layout's inset).
     let frame = requestAnimationFrame(() => {
@@ -232,7 +254,6 @@ export function useKeptScroll(key, split) {
   return {
     ref,
     onScroll,
-    listKey: `${key}:${shown.fresh}`,
     scrollProps: {
       onScroll,
       onScrollBeginDrag,
@@ -260,6 +281,6 @@ export function useDefaultSelection({ key, split, selected, select, candidate })
     // The store as it is now: `selected` is from the last render.
     const step = defaultDetailStep({ split, focused, current: selections.get(key), candidate: id, done: defaulted.has(key) });
     if (step) defaulted.add(key);
-    if (step === 'open') select(JSON.parse(id));
+    if (step === 'open') select(openedByItself(JSON.parse(id)));
   }, [key, split, focused, selected, select, id]);
 }
