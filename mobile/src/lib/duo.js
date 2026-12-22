@@ -262,6 +262,16 @@ export function useKeptScroll(key, split, { solid = false, largeTitle = true } =
     if (y <= 0 && (known == null || Math.abs(-y - known) < 120)) restingInsets.set(layoutRef.current, -y);
   }, [settle]);
 
+  // A tap on the clock, once it has arrived: scroll events are throttled, so
+  // the last one can be short of the top. It also cuts off a glide.
+  const onScrollToTop = useCallback(
+    (event) => {
+      scrolling.current = false;
+      onScroll(event);
+    },
+    [onScroll]
+  );
+
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -300,6 +310,7 @@ export function useKeptScroll(key, split, { solid = false, largeTitle = true } =
       onScrollEndDrag,
       onMomentumScrollBegin,
       onMomentumScrollEnd,
+      onScrollToTop,
       // Near the top the offset is negative (the list runs under the bar),
       // and without this iOS puts the list at 0 instead, behind the header.
       scrollToOverflowEnabled: true

@@ -66,7 +66,7 @@ function Panes({ split, outer, list, detail, scrolls }) {
   const detailTop = local.top;
   const detailBottom = scrolls ? 0 : local.bottom;
   const pane = panes
-    ? { width: width - panes.detailStart, top: (box?.y ?? 0) + detailTop, gap: panes.gap, measured: panes.measured }
+    ? { width: width - panes.detailStart, height: height - detailTop - detailBottom, top: (box?.y ?? 0) + detailTop, gap: panes.gap, measured: panes.measured }
     : null;
 
   return (
