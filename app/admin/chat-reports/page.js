@@ -11,6 +11,7 @@ import { ago, shortDate, londonDateLabel, dateAndTime, countWords } from '@/lib/
 import { reportedBody, asReported } from '@/lib/chatReportHistory';
 import { clockTime } from '@/lib/tonight';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Chat reports | Manchester Gents admin' };
@@ -39,6 +40,7 @@ const person = (u) => (u ? { ...personFor(u), banned: Boolean(u.chatBannedAt) } 
 const list = (names) => (names.length <= 1 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 export default async function ChatReportsPage(props) {
+  await requireAdminPage();
   const searchParams = await props.searchParams;
   const now = new Date();
   const [open, resolved, banned] = await Promise.all([

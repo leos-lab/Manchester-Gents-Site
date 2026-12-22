@@ -16,6 +16,7 @@ import SectionHeading from '@/components/ui/SectionHeading';
 import EmptyState from '@/components/ui/EmptyState';
 import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Nights | Manchester Gents admin' };
@@ -80,6 +81,7 @@ function Row({ event, cover, now }) {
 }
 
 export default async function AdminNightsPage(props) {
+  await requireAdminPage();
   const searchParams = await props.searchParams;
   const show = SHOWS.some(([key]) => key === searchParams?.show) ? searchParams.show : 'upcoming';
   const q = typeof searchParams?.q === 'string' ? searchParams.q.trim() : '';

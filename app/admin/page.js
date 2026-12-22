@@ -16,6 +16,7 @@ import SectionHeading from '@/components/ui/SectionHeading';
 import ActionList from '@/components/ui/ActionList';
 import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Overview | Manchester Gents admin' };
@@ -55,6 +56,7 @@ function nightLine(event, phase, counts, lastReminder, now) {
 }
 
 export default async function AdminOverviewPage() {
+  await requireAdminPage();
   const now = new Date();
   const [events, reports, betaRequests, newMembers] = await Promise.all([
     prisma.event.findMany({

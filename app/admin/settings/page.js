@@ -4,6 +4,7 @@ import SettingsPanel from '@/components/admin/SettingsPanel';
 import { getComingSoonConfig } from '@/lib/comingSoonConfig';
 import { photoNoticeStats, personFor, PERSON_SELECT } from '@/lib/adminData';
 import { countWords } from '@/lib/adminTime';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Settings | Manchester Gents admin' };
@@ -11,6 +12,7 @@ export const metadata = { title: 'Settings | Manchester Gents admin' };
 // Settings (was Security): who can get in, the photography notice, the club's
 // share card, and logging everyone out.
 export default async function AdminSettingsPage() {
+  await requireAdminPage();
   const [comingSoon, notice, requests, approvedCount] = await Promise.all([
     getComingSoonConfig(),
     photoNoticeStats(),

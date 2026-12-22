@@ -18,9 +18,11 @@ import { photoSrc } from '@/lib/memberPhotoRef';
 import { fullDate, londonDateLabel, countWords } from '@/lib/adminTime';
 import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(props) {
+  await requireAdminPage();
   const params = await props.params;
   const member = await getMember(params.handle).catch(() => null);
   return { title: `${member ? personFor(member).name : 'Member'} | Manchester Gents admin` };
@@ -62,6 +64,7 @@ const getMember = cache(async (identifier) => {
 });
 
 export default async function MemberDetailPage(props) {
+  await requireAdminPage();
   const params = await props.params;
   const [member, session, notice] = await Promise.all([getMember(params.handle), getSession(), getPhotoNoticeConfig()]);
   if (!member) notFound();

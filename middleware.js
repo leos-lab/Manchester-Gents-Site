@@ -286,6 +286,16 @@ async function gateRequest(req) {
 
   const isAdmin = validToken?.role === 'ADMIN';
 
+  // A first lock on the admin pages; each page checks again (lib/adminPage.js),
+  // which is where a stale sign-in is caught.
+  if (/^\/admin(\/|$)/i.test(pathname) && token?.role !== 'ADMIN' && !comingSoonActive) {
+    const redirectUrl = req.nextUrl.clone();
+    redirectUrl.pathname = token ? '/' : '/login';
+    redirectUrl.search = '';
+    if (!token) redirectUrl.searchParams.set('redirect', '/admin');
+    return NextResponse.redirect(redirectUrl);
+  }
+
   // The app keeps working for everyone while the website shows coming soon.
   const isAppApi = isApi && isAppApiRequest(req, pathname);
 

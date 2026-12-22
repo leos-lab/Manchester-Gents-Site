@@ -2,6 +2,7 @@ import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import PageHeader from '@/components/ui/PageHeader';
 import PhotoCurator from '@/components/admin/PhotoCurator';
 import { photoNights } from '@/lib/adminPhotos';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Photos | Manchester Gents admin' };
@@ -9,6 +10,7 @@ export const metadata = { title: 'Photos | Manchester Gents admin' };
 // Photos: each night's gallery by its cover. Feature the best, hide what
 // shouldn't be seen, use any photo as a night's cover.
 export default async function AdminPhotosPage(props) {
+  await requireAdminPage();
   const searchParams = await props.searchParams;
   const { nights, coverTargets } = await photoNights();
   const initial = nights.some((n) => n.id === searchParams?.night) ? searchParams.night : nights[0]?.id;

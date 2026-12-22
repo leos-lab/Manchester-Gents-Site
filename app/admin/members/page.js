@@ -12,6 +12,7 @@ import { isNewMember } from '@/lib/memberCounts';
 import { shortDate, countWords } from '@/lib/adminTime';
 import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
+import { requireAdminPage } from '@/lib/adminPage';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Members | Manchester Gents admin' };
@@ -34,6 +35,7 @@ const SORTS = [
 const PLATFORM = { IOS: 'iPhone', ANDROID: 'Android' };
 
 export default async function AdminMembersPage(props) {
+  await requireAdminPage();
   const searchParams = await props.searchParams;
   const show = SHOWS.some(([k]) => k === searchParams?.show) ? searchParams.show : 'everyone';
   const sort = SORTS.some(([k]) => k === searchParams?.sort) ? searchParams.sort : 'newest';
