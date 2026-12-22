@@ -6,7 +6,7 @@ import BadgePreview from '@/components/support/BadgePreview';
 import SupportEmblem from '@/components/support/SupportEmblem';
 import SupportOffer from '@/components/support/SupportOffer';
 import SupporterBadge from '@/components/support/SupporterBadge';
-import SupporterPanel from '@/components/support/SupporterPanel';
+import YourSupport from '@/components/support/YourSupport';
 import Avatar from '@/components/ui/Avatar';
 import PageShell from '@/components/ui/PageShell';
 import { USUAL, cash, netPence } from '@/lib/support/money';
@@ -76,13 +76,9 @@ export default function SupportPage({ board, support, me, publishableKey, thanks
             </div>
           ) : null}
           <p className={styles.under}>{summary.line}</p>
-          <div className={styles.act}>
-            {support ? (
-              <SupporterPanel support={support} name={me.name} avatarUrl={me.avatarUrl} justJoined={justJoined} />
-            ) : (
-              <SupportOffer publishableKey={publishableKey} />
-            )}
-          </div>
+          <YourSupport support={support} name={me.name} avatarUrl={me.avatarUrl} justJoined={justJoined}>
+            <SupportOffer publishableKey={publishableKey} />
+          </YourSupport>
         </section>
 
         {named.length ? (

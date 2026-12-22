@@ -93,18 +93,21 @@ How the count works *(call)*:
 The page and the profile section show the same thing:
 
 ```
-You're a supporter. Thank you.
-Since January 2027. Next payment £4.99 on 14 February.
+You're a supporter.
+Since January 2027. Your next payment of £4.99 is on 14 February.
+
+[ Change amount ]  [ Card and payments ]
+Cancel my support
 
 Show that I'm a supporter                             [ on ]
-[ Change amount ]  [ Manage or cancel ]
 ```
 
 - **"Change amount"** opens the same choice on our page. The new amount starts with the next payment, with nothing extra charged or refunded now *(call)*.
-- **Cancelling** happens on this page (approved by Leo 2026-12-22; its look is waiting for his yes). One short step says when it ends and that they won't be charged again. No reasons asked, no persuading. Until it ends, "Change your mind" undoes it in one click. If their last payment failed, cancelling ends it at once, because Stripe would otherwise keep trying the card.
-- "Card and payments" opens Stripe's own page: change card, see receipts. Cancelling there still works too.
-- **Cancelling** stops the next payment; the badge stays until the end of the month already paid for. The page then says "Your support ends on 14 February", with a way to carry on.
-- **A failed payment:** the badge stays while Stripe retries. The page says "Your last payment didn't go through" with a link to update the card. If every retry fails, the subscription ends and so does the badge.
+- **"Card and payments"** opens Stripe's own page: change card, see receipts. Cancelling there still works too.
+- **"Cancel my support"** is a small link under the buttons (approved by Leo 2026-12-22, `documentation/mockups/support-cancel.html`). It opens one short step in its place: "Cancel your support?", when it ends and that they won't be charged again, then "Cancel my support" and "Keep it going". No reasons asked, no persuading.
+- **Cancelling** stops the next payment; the badge stays until the end of the month already paid for. The page then says "Your support is ending." with the date, and the buttons are "Change your mind", which undoes it in one click, and "Card and payments".
+- **It ends at once** if their last payment failed, because Stripe would otherwise keep trying the card, or if this month's payment hasn't been taken yet. The step says so first. Afterwards a line above the offer says it has ended and what happened to that payment.
+- **A failed payment:** the badge stays while Stripe retries. The page says "Your last payment didn't go through", with one gold button, "Update your card", and "Cancel my support" under it. If every retry fails, the subscription ends and so does the badge.
 - **Coming back later** works. "Since" is the start of the current run *(call)*.
 
 ### The badge

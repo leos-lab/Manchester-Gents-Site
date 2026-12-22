@@ -1,6 +1,13 @@
 /* What a member does about supporting the club (documentation/mockups/
-   support-window.html): the offer, the amounts, the supporter's panel, the
-   emblem and the payment window. Used on /support-the-club and the profile. */
+   support-window.html and support-cancel.html): the offer, the amounts, the
+   supporter's panel, cancelling, the emblem and the payment window. Used on /support-the-club and the profile. */
+
+/* On the page, under what the club gets together. */
+.act {
+  margin-top: 28px;
+  padding-top: 28px;
+  border-top: 1px solid var(--night-faint);
+}
 
 /* Two columns: what to do, and what it means. */
 .two {
@@ -211,15 +218,52 @@
   margin-top: 20px;
 }
 
-/* All that's left of it once they're not a supporter. */
+/* The link that opens the step for cancelling, in line with the words above. */
+.stop {
+  width: fit-content;
+  margin: 18px 0 0 -10px;
+}
+
+.step {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(247, 244, 237, 0.18);
+}
+
+.step :is(h3, h4) {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Only there to be read out: it isn't something to press. */
+.step :is(h3, h4):focus {
+  outline: none;
+}
+
+.two .said {
+  margin-top: 16px;
+  color: var(--night-mute);
+}
+
+/* Their support has just ended. Above what everyone else sees. */
 .over {
-  margin: 14px 0 0;
+  margin: 26px 0 0;
+  padding: 14px 18px;
+  border-radius: 6px;
+  background: rgba(247, 244, 237, 0.08);
   color: var(--night-cream);
   font-size: 16px;
+  line-height: 1.5;
 }
 
 .over:focus:not(:focus-visible) {
   outline: none;
+}
+
+/* The profile's link under it. */
+.over + .below {
+  margin-top: 18px;
 }
 
 .two .setting {

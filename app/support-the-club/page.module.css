@@ -132,12 +132,6 @@
   text-wrap: pretty;
 }
 
-.act {
-  margin-top: 28px;
-  padding-top: 28px;
-  border-top: 1px solid var(--night-faint);
-}
-
 /* The thank-you wall: portraits, as on the members page, on a darker band the
    width of the window. */
 .thanks {

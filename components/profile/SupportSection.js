@@ -1,4 +1,4 @@
-import SupporterPanel from '@/components/support/SupporterPanel';
+import YourSupport from '@/components/support/YourSupport';
 import Button from '@/components/ui/Button';
 import Section from '@/components/ui/Section';
 
@@ -9,13 +9,11 @@ import Section from '@/components/ui/Section';
 export default function SupportSection({ support, name, avatarUrl }) {
   return (
     <Section id="supporting" title="Supporting the club" intro={support ? null : 'It’s optional, and nothing changes if you’d rather not.'}>
-      {support ? (
-        <SupporterPanel support={support} name={name} avatarUrl={avatarUrl} inSection />
-      ) : (
+      <YourSupport support={support} name={name} avatarUrl={avatarUrl} inSection>
         <Button href="/support-the-club" variant="line" size="sm">
           Support the club
         </Button>
-      )}
+      </YourSupport>
     </Section>
   );
 }

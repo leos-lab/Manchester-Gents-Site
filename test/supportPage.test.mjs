@@ -82,7 +82,7 @@ test('a supporter: the thank-you, never the ask; next payment “£7.50 is on 14
   await chippers(2);
   await chipsIn('me', { amountPence: 750 });
   const markup = await html();
-  has(markup, 'Thank you for looking after the club.', 'You’re a supporter.', 'Since January 2027. Your next payment of £7.50 is on 14 February.', 'Change amount', 'Manage or cancel');
+  has(markup, 'Thank you for looking after the club.', 'You’re a supporter.', 'Since January 2027. Your next payment of £7.50 is on 14 February.', 'Change amount', 'Card and payments', 'Cancel my support');
   hasNot(markup, 'If the club means something to you', 'Chip in', 'Stripe has emailed');
   assert.match(markup, /role="switch"[^>]*aria-checked="true"/);
 });
@@ -92,23 +92,23 @@ test('dates are London’s: a payment due at 23:30 UTC in summer is the next day
   has(await html(), 'is on 15 July.');
 });
 
-test('cancelled: “It ends on 14 February…”, no “Change amount”, button “Change your mind”', async () => {
+test('cancelled: “It ends on 14 February…”, nothing more to cancel, button “Change your mind”', async () => {
   await chipsIn('me', { endsAt: FEB14 });
   const markup = await html();
-  has(markup, 'Your support is ending.', 'It ends on 14 February, and your badge stays until then. You won’t be charged again. Thank you for everything you’ve put in.', 'Change your mind');
-  hasNot(markup, 'Change amount', 'Manage or cancel');
+  has(markup, 'Your support is ending.', 'It ends on 14 February, and your badge stays until then. You won’t be charged again. Thank you for everything you’ve put in.', 'Change your mind', 'Card and payments');
+  hasNot(markup, 'Change amount', 'Cancel my support');
 });
 
 test('failed payment: “Your last payment didn’t go through.” and “Update your card”', async () => {
   await chipsIn('me', { status: 'past_due' });
   const markup = await html();
-  has(markup, 'You’re a supporter.', 'Your last payment didn’t go through. Stripe will try again over the next few days, and your badge stays while it does.', 'Update your card');
-  hasNot(markup, 'Change amount', 'Your next payment');
+  has(markup, 'You’re a supporter.', 'Your last payment didn’t go through. Stripe will try again over the next few days, and your badge stays while it does.', 'Update your card', 'Cancel my support');
+  hasNot(markup, 'Card and payments', 'Change amount', 'Your next payment');
 
   // Already set to end: never "You won't be charged again" while Stripe may still try.
   await db.supporter.update({ where: { userId: 'me' }, data: { endsAt: FEB14 } });
   const ending = await html();
-  has(ending, 'You’re a supporter.', 'Your last payment didn’t go through. Stripe may try again until your support ends on 14 February.', 'Update your card');
+  has(ending, 'You’re a supporter.', 'Your last payment didn’t go through. Stripe may try again until your support ends on 14 February.', 'Update your card', 'Cancel my support');
   hasNot(ending, 'You won’t be charged again', 'Change your mind', 'Change amount');
 });
 
