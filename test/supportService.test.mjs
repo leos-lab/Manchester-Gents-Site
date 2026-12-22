@@ -13,6 +13,7 @@ const { SupportError, changeAmount, endSupport, openPortal, setShown, startSuppo
 const JAN14 = Date.UTC(2027, 0, 14) / 1000;
 const FEB14 = Date.UTC(2027, 1, 14) / 1000;
 const HOUR = 60 * 60 * 1000;
+const JAN14_10AM = Date.UTC(2027, 0, 14, 10);
 const CAL = { id: 'cal', email: 'cal@example.com' };
 const DOWN = stripeError('StripeConnectionError', { message: 'An error occurred with our connection to Stripe.' });
 
@@ -63,11 +64,11 @@ beforeEach(reset);
 // Joining
 
 test('starting: makes a customer once, then a monthly Checkout for exactly the amount', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-01-14T10:00:00Z') });
+  t.mock.timers.enable({ apis: ['Date'], now: JAN14_10AM });
   assert.deepEqual(await startSupport(CAL, 750), { url: 'https://checkout.stripe.test/cs_1' });
 
   assert.deepEqual(argsOf('customers.create'), [
-    [{ email: 'cal@example.com', metadata: { userId: 'cal', stage: 'prod' } }, { idempotencyKey: 'mg-prod-customer-cal-new' }]
+    [{ email: 'cal@example.com', metadata: { userId: 'cal', stage: 'prod' } }, { idempotencyKey: `mg-prod-customer-cal-new-${JAN14_10AM / HOUR}` }]
   ]);
   assert.deepEqual(argsOf('checkout.sessions.create'), [
     [
@@ -91,6 +92,18 @@ test('starting: makes a customer once, then a monthly Checkout for exactly the a
   const [, [second]] = argsOf('checkout.sessions.create');
   assert.equal(second.customer, 'cus_1');
   assert.equal(second.line_items[0].price_data.unit_amount, 300);
+});
+
+test('starting again after a failure: the same key within the hour, a new one in the next', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: JAN14_10AM });
+  stripe.failOn['customers.create'] = DOWN;
+  for (const wait of [0, HOUR - 1, 1]) {
+    t.mock.timers.tick(wait);
+    await assert.rejects(startSupport(CAL, 750), (error) => error === DOWN);
+  }
+  const [first, sameHour, nextHour] = argsOf('customers.create').map(([, { idempotencyKey }]) => idempotencyKey);
+  assert.equal(sameHour, first);
+  assert.notEqual(nextHour, first);
 });
 
 test('starting twice: the first Stripe page is closed before the second opens', async () => {
@@ -154,12 +167,13 @@ test('starting again after an earlier run ended', async () => {
   assert.deepEqual(await startSupport(CAL, 750), { url: 'https://checkout.stripe.test/cs_1' });
 });
 
-test('the customer was deleted in Stripe: a new one is made and saved', async () => {
+test('the customer was deleted in Stripe: a new one is made and saved', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: JAN14_10AM });
   await member({ ...LIVE, shown: false });
   stripe.deleted.add('cus_cal');
   assert.deepEqual(await startSupport(CAL, 750), { url: 'https://checkout.stripe.test/cs_1' });
   assert.deepEqual(argsOf('customers.create'), [
-    [{ email: 'cal@example.com', metadata: { userId: 'cal', stage: 'prod' } }, { idempotencyKey: 'mg-prod-customer-cal-cus_cal' }]
+    [{ email: 'cal@example.com', metadata: { userId: 'cal', stage: 'prod' } }, { idempotencyKey: `mg-prod-customer-cal-cus_cal-${JAN14_10AM / HOUR}` }]
   ]);
   const { checkoutAt } = saved();
   assert.ok(checkoutAt);
