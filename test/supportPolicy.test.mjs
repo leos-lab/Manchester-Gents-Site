@@ -42,6 +42,6 @@ test('/delete-account says what stays at Stripe, and points nobody to paying', a
   const page = renderToStaticMarkup(await DeleteAccount());
   const kept = page.slice(page.indexOf('id="kept"'));
   assert.match(kept, /Monthly payments made on the website end when you delete your account/);
-  assert.match(kept, /records of payments stay at Stripe, which takes the payments, for six years for tax, with your email address/);
+  assert.match(kept, /Records of payments you’ve made stay at Stripe, which takes them, for six years for tax\. Those include your email address/);
   assert.doesNotMatch(page, POINTS_TO_PAYING);
 });

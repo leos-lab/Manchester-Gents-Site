@@ -14,6 +14,8 @@ import { requestHost, stageFromHost } from '@/lib/stage';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { generateFallbackHandle } from '@/lib/instagramHandle';
 import { registerValidationError } from '@/lib/registerErrors';
+import { signOutForGood } from '@/lib/sessionVersion';
+import { dropCustomer } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -109,11 +111,14 @@ export async function POST(request) {
     };
 
     let user;
+    let earlierSupport = null;
     if (existingHandleUser?.isPlaceholder) {
-      // Whoever had this account before may have supported the club. Their Stripe
-      // customer shows their card and receipts, so it isn't passed on. Payments
-      // ended when they became a placeholder.
-      [user] = await prisma.$transaction([
+      // Before it's theirs, so that nothing of whoever had this account works on it.
+      await signOutForGood(existingHandleUser.id);
+      // They may also have supported the club. Their Stripe customer shows their
+      // card and receipts, so it isn't passed on.
+      [earlierSupport, user] = await prisma.$transaction([
+        prisma.supporter.findUnique({ where: { userId: existingHandleUser.id } }),
         prisma.user.update({
           where: { id: existingHandleUser.id },
           data: {
@@ -170,6 +175,10 @@ export async function POST(request) {
     await sendEmailConfirmation({ ...user, firstName: data.firstName, preferredName }).catch((error) =>
       console.error('Confirmation email failed:', error?.message || error)
     );
+
+    // Payments ended when they became a placeholder, unless Stripe was down then.
+    // Last, as it can take a few seconds.
+    if (earlierSupport) await dropCustomer(earlierSupport.stripeCustomerId);
 
     return Response.json({ user }, { status: 201 });
   } catch (error) {

@@ -104,6 +104,12 @@ test('failed payment: “Your last payment didn’t go through.” and “Update
   const markup = await html();
   has(markup, 'You’re a supporter.', 'Your last payment didn’t go through. Stripe will try again over the next few days, and your badge stays while it does.', 'Update your card');
   hasNot(markup, 'Change amount', 'Your next payment');
+
+  // Already set to end: never "You won't be charged again" while Stripe may still try.
+  await db.supporter.update({ where: { userId: 'me' }, data: { endsAt: FEB14 } });
+  const ending = await html();
+  has(ending, 'You’re a supporter.', 'Your last payment didn’t go through. Stripe may try again until your support ends on 14 February.', 'Update your card');
+  hasNot(ending, 'You won’t be charged again', 'Change your mind', 'Change amount');
 });
 
 test('a hidden badge: the preview and the switch say so', async () => {
@@ -184,6 +190,7 @@ test('the thank-you wall: linked, in order, and right however many would rather 
   const all = await html();
   has(all, 'To the members who help look after the club.');
   hasNot(all, 'rather not be named');
+  assert.match(all, /<a (?=[^>]*href="\/members\/m1")[^>]*aria-label="Member1, Supporter"/);
   assert.deepEqual([...all.matchAll(/href="\/members\/(m\d)"/g)].map(([, id]) => id), ['m1', 'm2', 'm3', 'm4']);
   await hide('m2');
   const one = await html();

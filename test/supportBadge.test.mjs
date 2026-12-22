@@ -129,5 +129,5 @@ test('the app never hears about it: nothing of the app’s reads lib/support', (
   // deletion needs, and it says nothing back.
   assert.deepEqual(found, ['app/api/v1/me/route.js → lib/support/service']);
   const source = readFileSync(path.join(root, 'app/api/v1/me/route.js'), 'utf8');
-  assert.match(source, /^import \{ endSupport \} from '@\/lib\/support\/service';$/m);
+  assert.match(source, /^import \{ paymentsEnded \} from '@\/lib\/support\/service';$/m);
 });

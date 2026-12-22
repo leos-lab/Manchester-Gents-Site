@@ -4,13 +4,13 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import Stripe from 'stripe';
-import { db, load, reset, stripe, stripeError } from './helpers/site.mjs';
+import { alerts, db, load, reset, stripe, stripeError } from './helpers/site.mjs';
 
 Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_madeup', STRIPE_WEBHOOK_SECRET: 'whsec_madeup', STRIPE_PRODUCT_ID: 'prod_club' });
 
 const { SupportError, cancelSupport, changeAmount, endSupport, openPortal, resumeSupport, setShown, startSupport, updateSupporterEmail } =
   await load('lib/support/service.js');
-const { syncMember } = await load('lib/support/rows.js');
+const { UnknownCustomerError, syncMember } = await load('lib/support/rows.js');
 const { handleEvent } = await load('lib/support/messages.js');
 
 const JAN14 = Date.UTC(2027, 0, 14) / 1000;
@@ -70,7 +70,12 @@ const refused = (status, code) => (error) => {
 
 const LIST_PAGES = ['checkout.sessions.list', { customer: 'cus_cal', status: 'open', limit: 100 }];
 const LIST_SUBS = ['subscriptions.list', { customer: 'cus_cal', status: 'all', limit: 100 }];
+const RETRIEVE = ['customers.retrieve', 'cus_cal'];
+const EVER_PAID = ['invoices.list', { customer: 'cus_cal', status: 'paid', limit: 1 }];
 const cancelled = (id) => ['subscriptions.cancel', id, { invoice_now: false, prorate: false }];
+
+const paidAtStripe = (customer = 'cus_cal') => stripe.invoices.rows.push({ id: `in_${customer}`, customer, status: 'paid' });
+const lines = (errors) => errors.mock.calls.map((c) => c.arguments.map(String).join(' ')).join('\n');
 
 beforeEach(reset);
 
@@ -192,8 +197,9 @@ test('the customer was deleted in Stripe: a new one is made and saved', async (t
   assert.deepEqual(saved(), row({ stripeCustomerId: 'cus_1', shown: false, checkoutAt }));
 });
 
-test('the customer was deleted, and only Checkout says so: one new customer, one more try', async () => {
+test('the customer was deleted, and only Checkout says so: one new customer, one more try', async (t) => {
   await member();
+  t.mock.method(stripe.customers, 'retrieve', async (id) => ({ id, object: 'customer', ...(id === 'cus_cal' ? { deleted: true } : {}) }));
   const gone = stripeError('StripeInvalidRequestError', { code: 'resource_missing', param: 'customer' });
   stripe.failOn['checkout.sessions.create'] = ({ customer }) => customer === 'cus_cal' && gone;
   assert.deepEqual(await startSupport(CAL, 750), { clientSecret: 'cs_1_secret_madeup' });
@@ -201,11 +207,16 @@ test('the customer was deleted, and only Checkout says so: one new customer, one
   assert.equal(saved().stripeCustomerId, 'cus_1');
 
   // Still refused with the new one: give up rather than go round again.
+  await db.supporter.update({ where: { userId: 'cal' }, data: { stripeCustomerId: 'cus_cal' } });
   stripe.calls.length = 0;
   stripe.failOn['checkout.sessions.create'] = gone;
   await assert.rejects(startSupport(CAL, 750), (error) => error === gone);
   assert.equal(argsOf('customers.create').length, 1);
   assert.equal(argsOf('checkout.sessions.create').length, 2);
+  // And one who isn't deleted isn't replaced at all.
+  stripe.calls.length = 0;
+  await assert.rejects(startSupport(CAL, 750), (error) => error === gone);
+  assert.deepEqual(argsOf('customers.create'), []);
 });
 
 test('something else missing at Stripe, like the product, doesn’t cost them their customer', async () => {
@@ -231,6 +242,52 @@ test('an amount outside £2 to £100, or not whole pence, is refused before Stri
   assert.deepEqual(stripe.calls, []);
   assert.deepEqual(saved(), row(LIVE));
   for (const amount of [200, 10000]) assert.equal((await changeAmount('cal', amount)).amountPence, amount);
+});
+
+test('a customer our key doesn’t know isn’t a deleted one: nothing is made, wiped or taken for ended', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const unknown = (error) => {
+    assert.ok(error instanceof UnknownCustomerError, `${error}`);
+    assert.match(error.message, /cus_cal/);
+    assert.doesNotMatch(error.message, /sk_/);
+    return true;
+  };
+  for (const work of [() => startSupport(CAL, 750), () => changeAmount('cal', 1000), () => syncMember('cal'), () => endSupport('cal'), () => handleEvent(subMessage())]) {
+    reset();
+    await member(LIVE);
+    stripe.unknown.add('cus_cal');
+    await assert.rejects(work(), unknown);
+    assert.deepEqual(saved(), row(LIVE));
+    assert.deepEqual(names().filter((name) => !/\.(list|retrieve)$/.test(name)), []);
+  }
+  // Only Checkout says so.
+  reset();
+  await member();
+  stripe.failOn['checkout.sessions.create'] = () => {
+    stripe.unknown.add('cus_cal');
+    return stripeError('StripeInvalidRequestError', { code: 'resource_missing', param: 'customer' });
+  };
+  await assert.rejects(startSupport(CAL, 750), unknown);
+  assert.deepEqual(argsOf('customers.create'), []);
+
+  // A message about a new customer, while the row's own can't be found.
+  reset();
+  await joined();
+  await member(LIVE);
+  stripe.unknown.add('cus_cal');
+  atStripe(sub({ id: 'sub_2', customer: 'cus_new' }));
+  await assert.rejects(handleEvent(subMessage({ id: 'sub_2', customer: 'cus_new' })), unknown);
+  assert.deepEqual(saved(), row(LIVE));
+});
+
+test('Stripe says a customer is missing, then finds them, or can’t be asked: its own error, and the row stays', async () => {
+  const missing = stripeError('StripeInvalidRequestError', { code: 'resource_missing', param: 'customer' });
+  await member(LIVE);
+  stripe.failOn['subscriptions.list'] = missing;
+  await assert.rejects(syncMember('cal'), (error) => error === missing);
+  stripe.failOn['customers.retrieve'] = DOWN;
+  await assert.rejects(syncMember('cal'), (error) => error === DOWN);
+  assert.deepEqual(saved(), row(LIVE));
 });
 
 // Keeping our copy right
@@ -568,7 +625,32 @@ test('a change that’s done stays done when asking Stripe again fails: Stripe�
     stripe.failOn['subscriptions.list'] = () => names().filter((name) => name === 'subscriptions.list').length > 1 && DOWN;
     assert.deepEqual(await work(), reply);
     assert.deepEqual(saved(), row(wanted));
-    assert.deepEqual(errors.mock.calls.map((c) => c.arguments), [['Couldn’t ask Stripe again about member cal: StripeConnectionError']]);
+    assert.deepEqual(errors.mock.calls.map((c) => c.arguments), [['Couldn’t check member cal’s support a second time: StripeConnectionError']]);
+  }
+});
+
+test('Stripe made the change but our database fails: the reply shows what Stripe has', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const { update } = db.supporter;
+  t.after(() => { db.supporter.update = update; });
+  const down = async () => { throw Object.assign(new Error('Can’t save cal@example.com'), { code: 'P1001' }); };
+  for (const [work, atStripeNow, reply] of [
+    [() => changeAmount('cal', 1000), {}, { ...VIEW, amountPence: 1000, shown: false }],
+    [() => resumeSupport('cal'), AT_PERIOD_END, { ...VIEW, shown: false }],
+    [cancelLater, {}, { support: { ...ENDING, shown: false }, payment: null }]
+  ]) {
+    for (const [breakIt, code] of [[() => { db.supporter.update = down; }, 'P1001'], [() => { db.supporter.rows.length = 0; }, 'P2025']]) {
+      reset();
+      db.supporter.update = update;
+      errors.mock.resetCalls();
+      await member({ ...LIVE, shown: false });
+      atStripe(sub(atStripeNow));
+      stripe.failOn['subscriptions.update'] = breakIt;
+      assert.deepEqual(await work(), reply, code);
+      assert.equal(errors.mock.callCount(), 1);
+      assert.match(lines(errors), new RegExp(`member cal: ${code}`));
+      assert.doesNotMatch(lines(errors), /@/);
+    }
   }
 });
 
@@ -622,49 +704,83 @@ test('ending: closes open Stripe pages first, then cancels every live subscripti
     sub({ id: 'sub_4', ...older }),
     sub({ id: 'sub_5', ...older, status: 'incomplete_expired' })
   );
+  paidAtStripe();
   assert.equal(await endSupport('cal'), undefined);
   assert.deepEqual(stripe.calls, [
+    RETRIEVE,
     LIST_PAGES,
     ['checkout.sessions.expire', 'cs_open'],
     LIST_SUBS,
     cancelled('sub_3'),
     cancelled('sub_2'),
-    cancelled('sub_1')
+    cancelled('sub_1'),
+    EVER_PAID
   ]);
   assert.deepEqual(saved(), row({ ...LIVE, subscriptionId: 'sub_2', status: 'canceled', since: new Date(FEB14 * 1000) }));
 });
 
-test('ending: never asks Stripe for a member with no row, or with nothing live and no page opened in the last hour', async () => {
-  // Even with no key: most members who leave never paid.
+test('ending: never asks Stripe for a member with no row, even with no key', async () => {
   const key = process.env.STRIPE_SECRET_KEY;
   delete process.env.STRIPE_SECRET_KEY;
   try {
     await endSupport('cal');
-    for (const status of [null, 'canceled', 'incomplete_expired']) {
-      for (const checkoutAt of [null, new Date(Date.now() - HOUR - 1000)]) {
-        reset();
-        await member({ status, checkoutAt });
-        await endSupport('cal');
-        assert.deepEqual(stripe.calls, [], `${status} ${checkoutAt}`);
-        assert.deepEqual(saved(), row({ status, checkoutAt }));
-      }
-    }
   } finally {
     process.env.STRIPE_SECRET_KEY = key;
   }
+  assert.deepEqual(stripe.calls, []);
 });
 
-test('ending: asks Stripe for any other status, or a page opened in the last hour', async () => {
+const LONG_AGO = new Date(Date.now() - HOUR - 1000);
+
+test('ending: asks Stripe about every customer on a row, and deletes one who never paid only once nothing is live', async () => {
   for (const extra of [
-    ...['active', 'past_due', 'unpaid', 'incomplete', 'paused', 'trialing'].map((status) => ({ status })),
-    { checkoutAt: new Date(Date.now() - HOUR + 60000) },
-    { status: 'canceled', checkoutAt: new Date() }
+    ...[null, 'canceled', 'incomplete_expired', 'active', 'past_due', 'unpaid', 'incomplete', 'paused', 'trialing'].map((status) => ({ status })),
+    { checkoutAt: LONG_AGO },
+    { checkoutAt: new Date() }
+  ]) {
+    for (const paid of [false, true]) {
+      reset();
+      await member(extra);
+      openPage('cs_open');
+      atStripe(sub({ status: 'incomplete' }));
+      if (paid) paidAtStripe();
+      // Another member's payment says nothing about this one.
+      paidAtStripe('cus_other');
+      await endSupport('cal');
+      const wanted = [RETRIEVE, LIST_PAGES, ['checkout.sessions.expire', 'cs_open'], LIST_SUBS, cancelled('sub_1'), EVER_PAID];
+      assert.deepEqual(stripe.calls, paid ? wanted : [...wanted, ['customers.del', 'cus_cal']], JSON.stringify(extra));
+      assert.equal(saved().status, 'canceled');
+    }
+  }
+});
+
+test('ending: only a customer who may be paying stops it when Stripe can’t be reached', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  for (const [extra, blocks] of [
+    ...['active', 'past_due', 'unpaid', 'incomplete', 'paused', 'trialing'].map((status) => [{ status }, true]),
+    [{ checkoutAt: new Date(Date.now() - HOUR + 60000) }, true],
+    [{ status: 'canceled', checkoutAt: new Date() }, true],
+    ...[null, 'canceled', 'incomplete_expired'].flatMap((status) => [[{ status }, false], [{ status, checkoutAt: LONG_AGO }, false]])
   ]) {
     reset();
+    errors.mock.resetCalls();
     await member(extra);
-    await endSupport('cal');
-    assert.deepEqual(stripe.calls, [LIST_PAGES, LIST_SUBS], JSON.stringify(extra));
+    stripe.fail = DOWN;
+    const why = JSON.stringify(extra);
+    if (blocks) await assert.rejects(endSupport('cal'), (error) => error === DOWN, why);
+    else await endSupport('cal');
+    assert.deepEqual(saved(), row(extra), why);
+    assert.equal(errors.mock.callCount(), blocks ? 0 : 1, why);
+    if (!blocks) assert.match(lines(errors), /cus_cal.*StripeConnectionError/, why);
   }
+});
+
+test('ending: Stripe says they are paying and our database can’t save that: still not let go', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  await member();
+  atStripe(sub());
+  t.mock.method(db.supporter, 'update', async () => { throw new Error('The database is down.'); });
+  await assert.rejects(endSupport('cal'), /database is down/);
 });
 
 test('ending: someone paying at that moment is still caught', async () => {
@@ -672,6 +788,7 @@ test('ending: someone paying at that moment is still caught', async () => {
   await member({ checkoutAt });
   openPage('cs_paid');
   paysFirst();
+  paidAtStripe();
   await endSupport('cal');
   assert.deepEqual(argsOf('checkout.sessions.retrieve'), [['cs_paid']]);
   assert.deepEqual(argsOf('subscriptions.cancel').map(([id]) => id), ['sub_1']);
@@ -679,7 +796,7 @@ test('ending: someone paying at that moment is still caught', async () => {
 });
 
 test('ending: Stripe can’t be reached → throws, row unchanged', async () => {
-  for (const name of ['checkout.sessions.list', 'checkout.sessions.expire', 'subscriptions.list', 'subscriptions.cancel']) {
+  for (const name of ['customers.retrieve', 'checkout.sessions.list', 'checkout.sessions.expire', 'subscriptions.list', 'subscriptions.cancel']) {
     reset();
     await member(LIVE);
     openPage('cs_open');
@@ -735,8 +852,7 @@ test('ending: already gone at Stripe counts as ended', async () => {
 });
 
 test('a page Stripe refuses to close is only passed over once Stripe says it isn’t open', async () => {
-  const works = [() => startSupport(CAL, 750), () => endSupport('cal')];
-  for (const work of works) {
+  for (const [work, first] of [[() => startSupport(CAL, 750), []], [() => endSupport('cal'), ['customers.retrieve']]]) {
     // Still open: someone could yet pay on it.
     reset();
     await member({ ...LIVE, status: 'past_due' });
@@ -744,7 +860,7 @@ test('a page Stripe refuses to close is only passed over once Stripe says it isn
     atStripe(sub());
     stripe.failOn['checkout.sessions.expire'] = NOT_OPEN;
     await assert.rejects(work(), (error) => error === NOT_OPEN);
-    assert.deepEqual(names(), ['checkout.sessions.list', 'checkout.sessions.expire', 'checkout.sessions.retrieve']);
+    assert.deepEqual(names(), [...first, 'checkout.sessions.list', 'checkout.sessions.expire', 'checkout.sessions.retrieve']);
     assert.deepEqual(saved(), row({ ...LIVE, status: 'past_due' }));
 
     // Can't find out.
@@ -873,6 +989,13 @@ test('a message that isn’t ours to act on: ignored, and Stripe isn’t asked',
   assert.deepEqual(stripe.calls, [], 'not even with a row');
 });
 
+// Someone has to look: it may mean a refund. No name, amount or email.
+const LEFT_PAYING = {
+  title: 'Payments ended after someone left',
+  body: 'A former member still had a monthly payment, which has now ended. Please check in Stripe if customer cus_cal is owed a refund.',
+  path: '/admin/members'
+};
+
 test('our member, but their account is gone: all that could still charge them is cancelled at once, and logged', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
   atStripe(sub(), sub({ id: 'sub_2', status: 'unpaid' }), sub({ id: 'sub_3', status: 'canceled' }), sub({ id: 'sub_other', customer: 'cus_other' }));
@@ -882,12 +1005,14 @@ test('our member, but their account is gone: all that could still charge them is
   const lines = errors.mock.calls.map((c) => c.arguments.join(' '));
   assert.equal(lines.length, 2);
   lines.forEach((line, i) => assert.match(line, new RegExp(`cal.*sub_${i + 1}.*cus_cal`)));
+  assert.deepEqual(alerts, [LEFT_PAYING]);
 
   // The message our own cancelling sets off.
   stripe.calls.length = 0;
   assert.equal(await handleEvent(subMessage({ status: 'canceled' }, 'customer.subscription.deleted')), 'ignored');
   assert.deepEqual(stripe.calls, [LIST_SUBS, LOOK]);
   assert.equal(errors.mock.callCount(), 2);
+  assert.equal(alerts.length, 1);
 });
 
 test('their account is gone and one couldn’t be cancelled: throws, but the one that was is already logged', async (t) => {
@@ -897,6 +1022,7 @@ test('their account is gone and one couldn’t be cancelled: throws, but the one
   await assert.rejects(handleEvent(subMessage()), (error) => error === DOWN);
   assert.equal(errors.mock.callCount(), 1);
   assert.match(errors.mock.calls[0].arguments.join(' '), /sub_1/);
+  assert.deepEqual(alerts, [LEFT_PAYING], 'the admins too, as that one won’t be found again');
 
   stripe.failOn = {};
   assert.equal(await handleEvent(subMessage()), 'ended');
@@ -921,7 +1047,7 @@ test('our member, still here, with no row, and nothing live on the message’s c
     if (old === 'deleted') stripe.deleted.add('cus_cal');
     else atStripe(sub({ status: old === 'ended' ? 'canceled' : 'unpaid' }));
     assert.equal(await handleEvent(subMessage()), 'ignored', old);
-    assert.deepEqual(stripe.calls, [LIST_SUBS], old);
+    assert.deepEqual(stripe.calls, old === 'deleted' ? [LIST_SUBS, RETRIEVE] : [LIST_SUBS], old);
     assert.equal(saved(), null, old);
   }
 });
@@ -930,7 +1056,11 @@ test('our member, still here, with no row, and nothing live on the message’s c
 const OLD = { stripeCustomerId: 'cus_old', subscriptionId: 'sub_old' };
 const oldPage = () => stripe.checkout.sessions.rows.push({ id: 'cs_old', customer: 'cus_old', status: 'open' });
 const oldPagesListed = ['checkout.sessions.list', { customer: 'cus_old', status: 'open', limit: 100 }];
-const SWITCHED = [LIST_SUBS, listOf('cus_old'), oldPagesListed, listOf('cus_old'), LIST_SUBS, LIST_SUBS];
+const oldFound = ['customers.retrieve', 'cus_old'];
+const oldPaid = ['invoices.list', { customer: 'cus_old', status: 'paid', limit: 1 }];
+// The old one is left as anyone leaving is, once the row has the new one.
+const OLD_DROPPED = [oldFound, oldPagesListed, listOf('cus_old'), oldPaid, ['customers.del', 'cus_old']];
+const SWITCHED = [LIST_SUBS, listOf('cus_old'), oldPagesListed, listOf('cus_old'), ...OLD_DROPPED, LIST_SUBS, LIST_SUBS];
 
 test('our member, still here, with another customer on their row and nothing live there: the live one replaces it', async () => {
   for (const before of ['nothing', 'ended', 'deleted']) {
@@ -942,7 +1072,8 @@ test('our member, still here, with another customer on their row and nothing liv
     if (before === 'deleted') stripe.deleted.add('cus_old');
     atStripe(sub());
     assert.equal(await handleEvent(subMessage()), 'synced', before);
-    assert.deepEqual(stripe.calls, SWITCHED, before);
+    if (before === 'deleted') assert.ok(!names().includes('customers.del'));
+    else assert.deepEqual(stripe.calls, SWITCHED, before);
     assert.deepEqual(saved(), row({ ...LIVE, shown: false }), before);
   }
 });
@@ -959,7 +1090,7 @@ test('a late message about an old customer with nothing live: the row and its op
     else stripe.deleted.add('cus_cal');
     // The message is from when it was still live.
     assert.equal(await handleEvent(subMessage()), 'ignored', old);
-    assert.deepEqual(stripe.calls, [LIST_SUBS], old);
+    assert.deepEqual(stripe.calls, old === 'deleted' ? [LIST_SUBS, RETRIEVE] : [LIST_SUBS], old);
     assert.deepEqual(saved(), row(before), old);
     assert.equal(stripe.checkout.sessions.rows[0].status, 'open', old);
   }
@@ -976,7 +1107,7 @@ test('switching customer: the old one’s open page is closed first', async () =
     during = saved().stripeCustomerId;
   };
   assert.equal(await handleEvent(subMessage()), 'synced');
-  assert.deepEqual(stripe.calls, [LIST_SUBS, listOf('cus_old'), oldPagesListed, ['checkout.sessions.expire', 'cs_old'], listOf('cus_old'), LIST_SUBS, LIST_SUBS]);
+  assert.deepEqual(stripe.calls, [LIST_SUBS, listOf('cus_old'), oldPagesListed, ['checkout.sessions.expire', 'cs_old'], listOf('cus_old'), ...OLD_DROPPED, LIST_SUBS, LIST_SUBS]);
   assert.equal(during, 'cus_old');
   assert.equal(stripe.checkout.sessions.rows[0].status, 'expired');
   assert.deepEqual(saved(), row(LIVE));
@@ -991,6 +1122,27 @@ test('switching customer: a page that couldn’t be closed stops it, and the row
   stripe.failOn['checkout.sessions.expire'] = DOWN;
   await assert.rejects(handleEvent(subMessage()), (error) => error === DOWN);
   assert.deepEqual(saved(), row(before));
+});
+
+test('switching customer: an old one who paid is kept, whatever else of theirs could still charge ends, and trouble with it changes nothing', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  for (const failing of [null, 'customers.retrieve', 'customers.del', 'subscriptions.cancel']) {
+    reset();
+    errors.mock.resetCalls();
+    await joined();
+    await member({ ...OLD, status: 'canceled' });
+    atStripe(sub({ id: 'sub_old', customer: 'cus_old', status: 'unpaid' }), sub());
+    if (failing !== 'customers.del') paidAtStripe('cus_old');
+    if (failing) stripe.failOn[failing] = DOWN;
+    assert.equal(await handleEvent(subMessage()), 'synced', failing);
+    assert.deepEqual(saved(), row(LIVE), failing);
+    assert.ok(!stripe.deleted.size);
+    assert.equal(stripe.subscriptions.rows[0].status, ['customers.retrieve', 'subscriptions.cancel'].includes(failing) ? 'unpaid' : 'canceled');
+    assert.equal(stripe.subscriptions.rows[1].status, 'active');
+    assert.equal(errors.mock.callCount(), failing ? 1 : 0);
+    if (failing) assert.match(lines(errors), /cus_old.*StripeConnectionError/);
+  }
+  assert.deepEqual(alerts, []);
 });
 
 // Every id Leo needs to sort it out by hand.
@@ -1016,6 +1168,46 @@ test('our member, still here, with another customer that’s live too: both left
     assert.deepEqual(saved(), row(before));
     bothLogged(errors);
   }
+});
+
+test('paying on two customers: the admins are told once, not at every message', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  await joined();
+  await member({ stripeCustomerId: 'cus_first' });
+  atStripe(sub({ id: 'sub_a', customer: 'cus_first' }), sub({ id: 'sub_b', customer: 'cus_second' }));
+  const event = subMessage({ id: 'sub_b', customer: 'cus_second' });
+  for (let n = 0; n < 3; n += 1) assert.equal(await handleEvent(event), 'ignored');
+  assert.deepEqual(alerts, [
+    {
+      title: 'A member is paying twice',
+      body: 'They have two Stripe customers, cus_first and cus_second. Neither was cancelled. Please sort it out in Stripe.',
+      path: '/admin/member/cal',
+      from: 'cal'
+    }
+  ]);
+});
+
+test('two messages about a new customer at once: the second finds it done, and nobody is told they pay twice', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  await joined();
+  atStripe(sub());
+  const find = db.supporter.findUnique;
+  t.mock.method(db.supporter, 'findUnique', async (query) => {
+    const found = await find(query);
+    if (query.where.stripeCustomerId) await member();
+    return found;
+  }, { times: 1 });
+  assert.equal(await handleEvent(subMessage()), 'synced');
+  assert.deepEqual(saved(), row(LIVE));
+  assert.deepEqual([errors.mock.callCount(), alerts, stripe.deleted.size], [0, [], 0]);
+});
+
+test('an alert that fails never fails what it’s about', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const { notifyAdmins } = await load('lib/adminAlerts.js?real');
+  t.mock.method(db.user, 'findMany', async () => { throw new Error('The database is down.'); });
+  assert.equal(await notifyAdmins(LEFT_PAYING), undefined);
+  assert.equal(errors.mock.callCount(), 1);
 });
 
 test('switching customer while they pay on the old one’s page: both are live, so both are left and logged', async (t) => {
@@ -1110,6 +1302,9 @@ test('the real client: needs a key when called, and is set up for Workers', asyn
   assert.equal(client.getApiField('timeout'), 10000);
   assert.equal(client.getApiField('maxNetworkRetries'), 2);
   assert.equal(client.getApiField('httpClient').getClientName(), 'fetch');
+  // Someone signing up doesn't wait half a minute for a clean-up that isn't theirs.
+  const quick = getStripe({ quick: true });
+  assert.deepEqual([quick.getApiField('timeout'), quick.getApiField('maxNetworkRetries')], [3000, 0]);
 });
 
 test('Stripe’s messages: a correctly signed one is read, a wrong signature is refused', async () => {

@@ -47,7 +47,11 @@ Each stage needs all four settings. Without any one of them support is off for e
 
 On a local copy all four go in `.env`. If no messages are forwarded to it, `STRIPE_WEBHOOK_SECRET` can be any made-up value.
 
-**Removing a setting doesn't stop payments.** It turns support off on the site, but Stripe carries on taking existing payments, nobody can cancel on the site, and Stripe's messages get a 404. Without the secret key, someone who may be paying can't delete their account either. To stop payments, cancel the subscriptions in Stripe first.
+**Removing a setting doesn't stop payments.** It turns support off on the site, but Stripe carries on taking existing payments, nobody can cancel on the site, and Stripe's messages get a 404. Without the secret key, or with another account's, someone who may be paying can't delete their account, be removed or be made a placeholder. Anyone else still can, and the log gives their Stripe customer id to look up by hand. To stop payments, cancel the subscriptions in Stripe first.
+
+**After support has been off for more than about three days**, Stripe has given up on some messages. Before trusting the badges and the total, resend the missed ones from the webhook's page in Stripe's dashboard.
+
+**Once anyone pays, don't roll the site back past this feature.** The old code deletes accounts without ending their payments, and has no address for Stripe's messages.
 
 The club has its own Stripe accounts, separate from PinstripeHQ's:
 
@@ -61,7 +65,11 @@ The stage comes from the host in `NEXTAUTH_URL` (`lib/stage.js`), and `lib/suppo
 - **Prod:** the secret key must start `sk_live_` or `rk_live_`, and the publishable key `pk_live_`.
 - **Dev, UAT and local:** the publishable key must start `pk_test_`, and the secret key must not be a live one.
 
-With the wrong kind, support is off and the log says so. It doesn't check that the keys, product and webhook secret belong to the same account.
+With the wrong kind, support is off and the log says so, once for each running copy of the site. It doesn't check that the keys, product and webhook secret belong to the same account.
+
+If the log says "Stripe has no customer cus_…", the secret key is another account's, or the row is from an account used before. Nothing is changed or wiped, but that member can't join, change or cancel, or leave if they may be paying, until the right key is back. Rows left on dev or UAT from an old sandbox can be deleted.
+
+With a restricted key, the site writes customers (deleting included), Checkout sessions, subscriptions, refunds and customer portal sessions, and reads invoices and invoice payments. That's from the code's calls: try the key in the sandbox first. Without the right to read customers, nobody who's paying can leave.
 
 **Webhook:** each deployed stage has its own, at `<site>/api/support/webhook` (for example `https://dev.manchestergents.com/api/support/webhook`), with its own signing secret. Use API version `2026-12-16.endive`, the one the code's `stripe` library uses. It needs six events:
 
@@ -81,6 +89,14 @@ A local copy counts as dev, so test payments locally with dev's own database. Wi
 
 **Six years, then delete.** The privacy policy says records of payments are kept for six years, and nothing deletes Stripe's records by itself. Once a year, someone goes through the live account in Stripe's dashboard for customers who aren't paying and whose last payment was over six years ago, deletes each one, and redacts their personal data ([Stripe's redaction tool](https://docs.stripe.com/privacy/redaction)). Deleting a customer alone keeps their past payments.
 
-**Before this code is deployed to a stage**, run the migration `20261223090000_supporters` on its database, even with support off: deleting an account reads the `Supporter` table.
+**Who's still in Stripe.** When someone leaves, or a placeholder is claimed, the site ends what could still charge them. It then deletes their customer if Stripe has no paid invoice for them, and keeps it if there is one. If Stripe can't do that, they still leave, and the log has the customer id: look it up in Stripe, end anything live, and delete it if they never paid.
+
+**Alerts to admins' phones**, each with the Stripe customer or invoice id to look up:
+
+- a refund didn't go through
+- payments ended after someone had already left (they may be owed a refund)
+- a member is paying on two Stripe customers (neither is cancelled; it can come again later, as each running copy of the site only remembers its own)
+
+**Before this code is deployed to a stage**, run the migration `20261223090000_supporters` on its database, even with support off. Without the `Supporter` table, deleting an account, removing a member, making one a placeholder and claiming a placeholder all fail. Running the migration before the deploy is harmless: the old code doesn't use the table.
 
 **Copying live data:** empty the `Supporter` table in the copy (`DELETE FROM "Supporter";`). Its rows point at real people's Stripe customers, which dev or UAT must never act on.

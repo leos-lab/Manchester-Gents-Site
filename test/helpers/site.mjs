@@ -104,7 +104,7 @@ function matchesOne(value, wanted) {
 function table(defaults = () => ({})) {
   const rows = [];
   let n = 0;
-  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => matchesOne(row[k], v));
+  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : matchesOne(row[k], v)));
   const find = (where) => rows.find((row) => matches(row, where)) || null;
   return {
     rows,
@@ -124,7 +124,8 @@ function table(defaults = () => ({})) {
     update: async ({ where, data }) => {
       const row = find(where);
       if (!row) throw Object.assign(new Error('No row to update.'), { code: 'P2025' });
-      return Object.assign(row, data);
+      const plain = Object.entries(data).map(([k, v]) => [k, v?.increment ? row[k] + v.increment : v]);
+      return Object.assign(row, Object.fromEntries(plain));
     },
     upsert: async function ({ where, create, update }) {
       return find(where) ? this.update({ where, data: update }) : this.create({ data: create });
@@ -153,6 +154,8 @@ export const db = {
   user: table(() => ({ sessionVersion: 0, role: 'MEMBER', isPlaceholder: false })),
   emailVerificationToken: table(),
   passwordResetToken: table(),
+  pushToken: table(),
+  webPushSubscription: table(),
   globalSetting: table(),
   userBlock: table(),
   supporter: table(() => ({ stripeCustomerId: null, subscriptionId: null, status: null, amountPence: null, since: null, paidUntil: null, endsAt: null, shown: true, checkoutAt: null })),
@@ -165,11 +168,13 @@ export const db = {
   }
 };
 // A link comes with its member, as the queries ask (`include: { user }`).
-const plainFind = db.emailVerificationToken.findUnique;
-db.emailVerificationToken.findUnique = async (query) => {
-  const row = await plainFind(query);
-  return row && { ...row, user: { ...db.user.rows.find((u) => u.id === row.userId) } };
-};
+for (const links of [db.emailVerificationToken, db.passwordResetToken]) {
+  const plainFind = links.findUnique;
+  links.findUnique = async (query) => {
+    const row = await plainFind(query);
+    return row && { ...row, user: { ...db.user.rows.find((u) => u.id === row.userId) } };
+  };
+}
 
 // An error as Stripe's library throws it. `type` is the class's name.
 export const stripeError = (type, details = {}) => Object.assign(new Error(details.message || type), { type, ...details });
@@ -181,6 +186,8 @@ const missing = (what, param) => stripeError('StripeInvalidRequestError', { code
 // unnoticed. Add one only after finding it in the types.
 const STRIPE_PARAMS = {
   'customers.create': ['email', 'metadata'],
+  'customers.del': [],
+  'customers.retrieve': [],
   'customers.update': ['email'],
   'checkout.sessions.create': [
     'allowed_payment_method_types',
@@ -202,7 +209,7 @@ const STRIPE_PARAMS = {
   'subscriptions.update': ['cancel_at', 'cancel_at_period_end', 'items', 'proration_behavior'],
   'subscriptions.retrieve': ['expand'],
   'subscriptions.cancel': ['cancellation_details', 'invoice_now', 'prorate'],
-  'invoices.list': ['subscription'],
+  'invoices.list': ['customer', 'limit', 'status', 'subscription'],
   'invoicePayments.list': ['invoice', 'status'],
   'refunds.create': ['metadata', 'payment_intent'],
   'billingPortal.sessions.create': ['customer', 'return_url']
@@ -210,14 +217,15 @@ const STRIPE_PARAMS = {
 
 // A Stripe account in memory. Every call lands in `calls` as [name, ...what was
 // passed]. A test sets it up through the `rows` of `subscriptions`, `invoices`
-// (oldest first), `invoicePayments` and `checkout.sessions`, deletes a customer by adding its id to `deleted`, and
-// breaks it with `fail = error` (every call) or `failOn['subscriptions.cancel']
+// (oldest first), `invoicePayments` and `checkout.sessions`, deletes a customer
+// by adding its id to `deleted`, makes one that the key doesn't know (another
+// account's) by adding it to `unknown`, and breaks it with `fail = error` (every call) or `failOn['subscriptions.cancel']
 // = error` (that call; a function gets the arguments and returns an error or
 // nothing).
 function fakeStripe() {
   const byKey = new Map(); // customers by idempotency key
   let customers = 0;
-  const account = { calls: [], deleted: new Set(), fail: null, failOn: {} };
+  const account = { calls: [], deleted: new Set(), unknown: new Set(), fail: null, failOn: {} };
   const call = (name, work) => async (...args) => {
     account.calls.push([name, ...structuredClone(args)]);
     // They come first, or after an id.
@@ -229,8 +237,9 @@ function fakeStripe() {
     if (error) throw error;
     return structuredClone(work(...args));
   };
+  // The same error for both: only customers.retrieve tells them apart.
   const needsCustomer = (id, param = 'customer') => {
-    if (account.deleted.has(id)) throw missing('customer', param);
+    if (account.deleted.has(id) || account.unknown.has(id)) throw missing('customer', param);
   };
 
   const subs = [];
@@ -259,6 +268,17 @@ function fakeStripe() {
       update: call('customers.update', (id, params) => {
         needsCustomer(id, 'id');
         return { id, ...params };
+      }),
+      // A deleted one is still found, as this and nothing more.
+      retrieve: call('customers.retrieve', (id) => {
+        if (account.unknown.has(id)) throw missing('customer', 'id');
+        return { id, object: 'customer', ...(account.deleted.has(id) ? { deleted: true } : {}) };
+      }),
+      del: call('customers.del', (id) => {
+        needsCustomer(id, 'id');
+        account.deleted.add(id);
+        for (const sub of subs) if (sub.customer === id) sub.status = 'canceled';
+        return { id, object: 'customer', deleted: true };
       })
     },
     checkout: {
@@ -311,9 +331,11 @@ function fakeStripe() {
     },
     invoices: {
       rows: invoices,
-      list: call('invoices.list', ({ subscription }) => ({
-        data: invoices.filter((i) => i.parent.subscription_details.subscription === subscription).reverse() // newest first
-      }))
+      list: call('invoices.list', ({ subscription, customer, status, limit }) => {
+        needsCustomer(customer);
+        const theirs = (i) => (!subscription || i.parent.subscription_details.subscription === subscription) && (!customer || i.customer === customer);
+        return { data: invoices.filter((i) => theirs(i) && (!status || i.status === status)).reverse().slice(0, limit) }; // newest first
+      })
     },
     invoicePayments: {
       rows: payments,
@@ -366,7 +388,9 @@ export let stripe = (site.stripe = fakeStripe()); // a new account after each re
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  for (const t of [db.user, db.emailVerificationToken, db.passwordResetToken, db.globalSetting, db.userBlock, db.supporter]) t.rows.length = 0;
+  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter];
+  // A test file may have put its own in place of one.
+  for (const t of tables) if (t.rows) t.rows.length = 0;
   mail.length = 0;
   notices.length = 0;
   alerts.length = 0;

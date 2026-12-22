@@ -28,12 +28,20 @@ const SAYS = {
     const next = `Your next payment of ${cash(amountPence)} is on ${dayOf(nextPayment)}.`;
     return ['You’re a supporter.', justJoined ? `${next} Stripe has emailed your receipt.` : `Since ${monthOf(since)}. ${next}`];
   },
-  failed: () => ['You’re a supporter.', 'Your last payment didn’t go through. Stripe will try again over the next few days, and your badge stays while it does.'],
+  failed: ({ endsAt }) => [
+    'You’re a supporter.',
+    endsAt
+      ? `Your last payment didn’t go through. Stripe may try again until your support ends on ${dayOf(endsAt)}.`
+      : 'Your last payment didn’t go through. Stripe will try again over the next few days, and your badge stays while it does.'
+  ],
   ending: ({ endsAt }) => [
     'Your support is ending.',
     `It ends on ${dayOf(endsAt)}, and your badge stays until then. You won’t be charged again. Thank you for everything you’ve put in.`
   ]
 };
+
+// One function for good, so React calls it once: when what it's on appears.
+const takeFocus = (element) => element?.focus();
 
 // A supporter's own panel, on /support-the-club and their profile: what they
 // give and when, changing or stopping it, and whether it shows.
@@ -48,6 +56,11 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
   // the page's own.
   const [answer, setAnswer] = useState(undefined);
   const view = answer === undefined ? support : answer;
+  // Their support is over. In a section, the refreshed page would take this panel
+  // away without a word, and the keyboard's place with it, so it stays and says so.
+  const refresh = (over) => {
+    if (!over || !inSection) router.refresh();
+  };
   const [busy, setBusy] = useState(null); // 'amount', 'shown', 'resume' or 'portal'
   const [problem, setProblem] = useState(null); // { at: one of those, words }
   const [changing, setChanging] = useState(false);
@@ -86,8 +99,9 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
           setChanging(false);
           mainButton.current?.focus();
         }
-        setAnswer(undefined);
-        router.refresh();
+        const over = error.code === 'not_supporter';
+        setAnswer(over ? null : undefined);
+        refresh(over);
       }
     }
   };
@@ -101,7 +115,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
         changeButton.current?.focus();
       }
       // The wall, the count and the total are the server's.
-      router.refresh();
+      refresh(!reply.support);
     });
   // Stays busy: the page is on its way out.
   const openPortal = () =>
@@ -125,8 +139,13 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
     event.currentTarget.elements.own.focus();
   };
 
-  // It ended meanwhile: the refreshed page takes over.
-  if (!view) return null;
+  if (!view) {
+    return (
+      <p ref={takeFocus} tabIndex={-1} className={styles.over}>
+        You’re not a supporter at the moment.
+      </p>
+    );
+  }
 
   const { state } = view;
   const [heading, line] = SAYS[state](view, justJoined);

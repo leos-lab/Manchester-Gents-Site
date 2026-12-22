@@ -91,11 +91,10 @@ test('open only with all four settings, and only with the right kind of keys', a
     [DEV, 'sk_test_secret', 'sk_test_secret'],
     [PROD, 'sk_live_secret', 'sk_live_secret']
   ]) {
-    errors.mock.resetCalls();
-    assert.equal(await open(settings(url, key, publishable)), false, `${url} ${key} ${publishable}`);
-    assert.equal(errors.mock.callCount(), 1);
-    assert.doesNotMatch(errors.mock.calls[0].arguments.join(' '), /_(live|test)_/, 'a key is never logged');
+    for (let n = 0; n < 2; n += 1) assert.equal(await open(settings(url, key, publishable)), false, `${url} ${key} ${publishable}`);
   }
+  // Once for each stage, not for each page anyone opens.
+  assert.deepEqual(errors.mock.calls.map((c) => c.arguments), ['dev', 'uat', 'prod'].map((stage) => [`Supporting the club is off: a Stripe key is the wrong kind for ${stage}.`]));
 
   errors.mock.resetCalls();
   for (const missing of ['STRIPE_SECRET_KEY', 'STRIPE_PUBLISHABLE_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRODUCT_ID']) {
@@ -174,9 +173,10 @@ test('what they see', () => {
   const next = '2027-02-14T00:00:00.000Z';
   assert.deepEqual(supportView(row()), { state: 'active', amountPence: 750, since, nextPayment: next, endsAt: null, shown: true });
   assert.deepEqual(supportView(row({ status: 'past_due', shown: false })), { state: 'failed', amountPence: 750, since, nextPayment: null, endsAt: null, shown: false });
-  for (const status of ['active', 'past_due']) {
-    assert.deepEqual(supportView(row({ status, endsAt: new Date(FEB14 * 1000) })), { state: 'ending', amountPence: 750, since, nextPayment: null, endsAt: next, shown: true });
-  }
+  const ends = { amountPence: 750, since, nextPayment: null, endsAt: next, shown: true };
+  assert.deepEqual(supportView(row({ endsAt: new Date(FEB14 * 1000) })), { state: 'ending', ...ends });
+  // Stripe may still try the card until then, so this isn't "you won't be charged again".
+  assert.deepEqual(supportView(row({ status: 'past_due', endsAt: new Date(FEB14 * 1000) })), { state: 'failed', ...ends });
   assert.equal(supportView(row({ status: 'canceled' })), null);
   assert.equal(supportView(null), null);
 });

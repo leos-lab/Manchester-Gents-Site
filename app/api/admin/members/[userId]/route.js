@@ -5,7 +5,8 @@ import { forgetMemberPreviews } from '@/lib/linkPreview';
 import { requireAuth } from '@/lib/auth';
 import { friendlyError } from '@/lib/friendlyError';
 import { findMemberByEmail } from '@/lib/memberEmail';
-import { endSupport, updateSupporterEmail } from '@/lib/support/service';
+import { signOutForGood } from '@/lib/sessionVersion';
+import { paymentsEnded, updateSupporterEmail } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -27,19 +28,6 @@ const updateSchema = z.object({
 
 const EMAIL_TAKEN = 'Another member already uses that email.';
 const GONE = 'That member no longer exists.';
-
-// Nobody may go on paying once they're no longer a member. False if that can't
-// be confirmed: then nothing may be changed.
-async function paymentsEnded(userId) {
-  try {
-    await endSupport(userId);
-    return true;
-  } catch (error) {
-    // Not the message: Stripe's can quote an email address or part of a key.
-    console.error(`Couldn’t end payments of member ${userId}: ${error?.code || error?.type || error?.name}`);
-    return false;
-  }
-}
 
 export async function PATCH(request, props) {
   const params = await props.params;
@@ -101,9 +89,11 @@ export async function PATCH(request, props) {
       }
     });
     if (newEmail) await updateSupporterEmail(userId);
-    // Made a placeholder: their page has no card any more (ownPagePreview
-    // skips placeholders), so drop the stored ones now.
+    // Made a placeholder: whoever had the account can't use it any more, and
+    // their page has no card (ownPagePreview skips placeholders), so drop the
+    // stored ones now. Each time one is saved: if this fails, saving again does it.
     if (updated.isPlaceholder) {
+      await signOutForGood(userId);
       await forgetMemberPreviews(userId).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));
     }
 

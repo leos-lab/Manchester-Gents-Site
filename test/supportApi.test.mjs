@@ -256,6 +256,21 @@ test('Stripe down: 503 in our words, with nothing of Stripe’s in the reply, or
   assert.match(logged(errors), /email_invalid.*req_1/);
 });
 
+test('a key from another account: the same words as Stripe being down, and the log says which customer', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  signIn();
+  await supporter();
+  stripe.unknown.add('cus_cal');
+  for (const [name, ask] of Object.entries(CALLS)) {
+    errors.mock.resetCalls();
+    const { status, json } = await ask();
+    assert.deepEqual([status, json], [503, { error: 'Couldn’t reach Stripe just now. Please try again.' }], name);
+    if (name !== 'manage') assert.match(logged(errors), /no customer cus_cal/, name);
+    assert.doesNotMatch(logged(errors), /sk_test_x|@/);
+  }
+  assert.equal(db.supporter.rows[0].status, 'active');
+});
+
 test('our own fault isn’t blamed on Stripe', async (t) => {
   t.mock.method(console, 'error', () => {});
   signIn();

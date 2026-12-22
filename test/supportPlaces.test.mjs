@@ -151,7 +151,7 @@ test('the profile: support off, nothing at all, and no supporter is read', async
 // The panel, clicked through: `screen()` renders it, `press` uses what's there.
 function panel(support) {
   globalThis.__panel = { cells: [], at: 0, refreshed: 0 };
-  const props = { support, name: 'Mo', avatarUrl: null };
+  const props = { support, name: 'Mo', avatarUrl: null, inSection: true };
   const all = (node) => (Array.isArray(node) ? node.flatMap(all) : node?.props ? [node, ...all(node.props.children)] : []);
   const screen = () => {
     globalThis.__panel.at = 0;
@@ -182,6 +182,43 @@ test('their support is ending when they save an amount: the form closes, and sta
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(view.button('Change amount'));
   assert.equal(view.form(), undefined);
+});
+
+test('the profile: it turns out they’re not a supporter. One line says so, with the keyboard on it, and nothing takes it away', async (t) => {
+  const active = { state: 'active', amountPence: 499, since: JAN.toISOString(), nextPayment: FEB.toISOString(), endsAt: null, shown: true };
+  const none = () => Response.json({ error: 'You’re not a supporter at the moment.', code: 'not_supporter' }, { status: 409 });
+  const press = {
+    'managing': (view) => view.button('Manage or cancel').props.onClick(),
+    'changing the amount': (view) => {
+      view.button('Change amount').props.onClick();
+      view.form().props.onSubmit({ preventDefault() {} });
+    }
+  };
+  // Refused, or the change itself found that it had ended.
+  for (const [what, act] of Object.entries(press)) {
+    for (const answer of [none, () => Response.json({ support: null, url: '#' })]) {
+      if (what === 'managing' && answer !== none) continue;
+      const view = panel(active);
+      t.mock.method(globalThis, 'fetch', async () => answer());
+      act(view);
+      await new Promise((resolve) => setImmediate(resolve));
+      const line = view.screen();
+      assert.equal(line.props.children, 'You’re not a supporter at the moment.', what);
+      let focused = 0;
+      line.props.ref({ focus: () => (focused += 1) });
+      line.props.ref(null);
+      assert.deepEqual([focused, line.props.tabIndex], [1, -1], what);
+      assert.equal(view.screen().props.ref, line.props.ref, 'the same each time, so it only takes the keyboard once');
+      assert.equal(globalThis.__panel.refreshed, 0, what);
+    }
+  }
+  // On the support page the rest of the page changes too.
+  const view = panel(active);
+  view.props.inSection = false;
+  t.mock.method(globalThis, 'fetch', async () => none());
+  press.managing(view);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(globalThis.__panel.refreshed, 1);
 });
 
 const source = (dir) =>

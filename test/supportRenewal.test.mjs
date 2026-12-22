@@ -33,7 +33,7 @@ const sub = ({ id = 'sub_1', ...extra } = {}) => ({
 });
 // The newest invoice of a subscription, paid by card once it's `paid`.
 const invoice = (id, status, { of = 'sub_1', billing_reason = CYCLE } = {}) => {
-  const made = { id, status, billing_reason, parent: { subscription_details: { subscription: of, metadata: { userId: 'cal', stage: 'prod' } } } };
+  const made = { id, customer: 'cus_cal', status, billing_reason, parent: { subscription_details: { subscription: of, metadata: { userId: 'cal', stage: 'prod' } } } };
   stripe.invoices.rows.push(made);
   stripe.invoicePayments.rows.push({ id: `inpay_${id}`, invoice: id, status: status === 'paid' ? 'paid' : 'open', payment: { type: 'payment_intent', payment_intent: `pi_${id}` } });
   stripe.subscriptions.rows.find((s) => s.id === of).latest_invoice = id;
@@ -118,14 +118,16 @@ test('nobody agrees to one thing and gets another', async () => {
     ends_now_failed: 'Your last payment didn’t go through, so if you cancel now your support ends today.',
     ends_later: 'Your support won’t end today. If you cancel, it lasts until the end of the month you’ve paid for.'
   };
-  for (const [renewal, status, now, code] of [
+  for (const [renewal, status, now, code, extra] of [
+    // Set to end already: still "today", as Stripe would go on trying until then.
+    ['open', 'past_due', false, 'ends_now_failed', { cancel_at_period_end: true, cancel_at: MAR14 }],
     ['draft', 'active', false, 'ends_now_renewal'],
     ['open', 'active', false, 'ends_now_renewal'],
     ['open', 'past_due', false, 'ends_now_failed'],
     ['paid', 'active', true, 'ends_later']
   ]) {
     reset();
-    await supporter(renewal, { status });
+    await supporter(renewal, { status, ...extra });
     await assert.rejects(cancel(now), (error) => {
       assert.ok(error instanceof SupportError);
       assert.deepEqual([error.status, error.code, error.message], [409, code, refusals[code]]);

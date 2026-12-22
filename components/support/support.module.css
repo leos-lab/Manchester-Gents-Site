@@ -211,6 +211,17 @@
   margin-top: 20px;
 }
 
+/* All that's left of it once they're not a supporter. */
+.over {
+  margin: 14px 0 0;
+  color: var(--night-cream);
+  font-size: 16px;
+}
+
+.over:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .two .setting {
   gap: 20px;
   margin-top: 20px;

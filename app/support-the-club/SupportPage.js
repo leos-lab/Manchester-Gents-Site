@@ -95,7 +95,7 @@ export default function SupportPage({ board, support, me, publishableKey, thanks
             <ul className={styles.wall}>
               {named.map((member) => (
                 <li key={member.id}>
-                  <Link href={`/members/${member.id}`}>
+                  <Link href={`/members/${member.id}`} aria-label={`${member.name}, Supporter`}>
                     <Avatar shape="portrait" src={member.avatarUrl} name={member.name} className={styles.portrait} />
                     <span className={member.name.startsWith('@') ? `${styles.nameRow} ${styles.handleRow}` : styles.nameRow}>
                       <b title={member.name}>{member.name}</b> <SupporterBadge />

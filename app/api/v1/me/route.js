@@ -13,7 +13,7 @@ import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
 import { isLinkSent } from '@/lib/emailVerification';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
-import { endSupport } from '@/lib/support/service';
+import { paymentsEnded } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -200,6 +200,9 @@ export const PATCH = v1(async ({ request, user }) => {
   return { me: await loadMe(user.id) };
 });
 
+// Not thrown: v1 replaces the words of a 503.
+const tryAgain = (error) => Response.json({ error }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+
 // In-app account deletion (required by the App Store). Signups, chat
 // memberships, push tokens and blocks cascade; chat messages stay but show
 // no author. Any payments to the club end first, then their photos (avatar +
@@ -216,18 +219,13 @@ export const DELETE = v1(async ({ request, user }) => {
   }
   // Nobody may go on paying after they've left: if that can't be confirmed,
   // nothing is deleted.
+  if (!(await paymentsEnded(user.id))) return tryAgain('Couldn’t delete your account just now. Please try again.');
   try {
-    await endSupport(user.id);
+    await deleteAllMemberPhotos(user.id);
   } catch (error) {
-    // Not the message: Stripe's can quote an email address or part of a key.
-    console.error(`Couldn’t end payments before member ${user.id} deleted their account: ${error?.code || error?.type || error?.name}`);
-    // Not thrown: v1 replaces the words of a 503.
-    return Response.json({ error: 'Couldn’t delete your account just now. Please try again.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-  }
-  await deleteAllMemberPhotos(user.id).catch((error) => {
     console.error('Deleting member photos failed', error);
-    throw new ApiError('Could not delete your photos just now. Please try again.', 503);
-  });
+    return tryAgain('Couldn’t delete your photos just now, so your account is still here. Trying again is all that’s needed.');
+  }
   await prisma.user.delete({ where: { id: user.id } });
   // Link cards for their page in chats go now, not when the link is next posted.
   await forgetMemberPreviews(user.id).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));
