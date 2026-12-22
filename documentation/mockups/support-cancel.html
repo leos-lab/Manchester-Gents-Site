@@ -469,7 +469,7 @@ const STATES = {
   ended: { gives: [4.99, 3, 10, 2], over: 'Your support has ended, and this month’s payment won’t be taken. Thank you for everything you’ve put in.' },
   refunded: { gives: [4.99, 3, 10, 2], over: 'Your support has ended. This month’s payment had just gone through, so we’ve refunded it in full. It can take a few days to reach you. Thank you for everything you’ve put in.' },
   renewed: { gives: [4.99, 3, 10, 2], mine: () => `Since January 2027. Your next payment of ${cash(giving)} is on 14 March.`, stopping: true, renewed: true },
-  failed: { gives: [4.99, 3, 10], mine: () => 'Your last payment didn’t go through. Stripe will try again over the next few days, and your badge stays while it does.', failed: true },
+  failed: { gives: [4.99, 3, 10], mine: () => 'Your last payment didn’t go through. Stripe will try again over the next two weeks, and your badge stays while it does.', failed: true },
   ending: { gives: [4.99, 3, 10, 2], mine: () => 'It ends on 14 February, and your badge stays until then. You won’t be charged again. Thank you for everything you’ve put in.', ending: true }
 };
 

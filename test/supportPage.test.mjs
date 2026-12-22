@@ -102,7 +102,7 @@ test('cancelled: “It ends on 14 February…”, nothing more to cancel, button
 test('failed payment: “Your last payment didn’t go through.” and “Update your card”', async () => {
   await chipsIn('me', { status: 'past_due' });
   const markup = await html();
-  has(markup, 'You’re a supporter.', 'Your last payment didn’t go through. Stripe will try again over the next few days, and your badge stays while it does.', 'Update your card', 'Cancel my support');
+  has(markup, 'You’re a supporter.', 'Your last payment didn’t go through. Stripe will try again over the next two weeks, and your badge stays while it does.', 'Update your card', 'Cancel my support');
   hasNot(markup, 'Card and payments', 'Change amount', 'Your next payment');
 
   // Already set to end: never "You won't be charged again" while Stripe may still try.

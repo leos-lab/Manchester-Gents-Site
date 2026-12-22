@@ -168,15 +168,11 @@ async function moveClock(clock, to) {
   throw new Error('Stripe’s test clock took too long.');
 }
 
-// A cancel ends the subscription at once, but Stripe only stops collecting its
-// unpaid invoice some seconds later (up to 12 when tried, 2026-12-22). Moving
-// the clock before then would let it take the payment after all.
-async function collectionStopped(invoiceId) {
-  for (let tries = 0; tries < 60; tries += 1) {
-    if (!(await stripe.invoices.retrieve(invoiceId)).auto_advance) return;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-  throw new Error(`Stripe is still collecting ${invoiceId} a minute after the cancel.`);
+// Nothing of theirs can be paid any more, and only their first month ever was.
+async function nothingTaken(member, status) {
+  assert.equal((await subscriptionOf(member)).status, 'canceled');
+  assert.deepEqual((await invoicesOf(member)).map((invoice) => invoice.status), [status, 'paid']);
+  assert.equal((await chargesOf(member)).length, 1, 'charged after it ended');
 }
 
 // Stripe's own record of a message, once it has one.
@@ -440,14 +436,19 @@ test('Stripe’s messages alone keep us right, repeated and out of order', { ski
   for (const event of [updated, deleted]) assert.deepEqual(await send(event), [200, 'ignored']);
 });
 
+// What the site writes on a subscription it cancels in a renewal's first hour
+// (lib/support/renewal.js).
+const NOTE = 'Cancelled on the website before this month’s payment was taken';
+
 test('the hour after a renewal: cancelling or leaving stops the payment, and one that still goes through is refunded', { skip: skipMessages || noAdmin }, async () => {
-  const clock = await newClock();
+  const [clock, second] = [await newClock(), await newClock()];
   const cancels = await joinOnClock(clock, 'hour');
   const late = await joinOnClock(clock, 'hourlate');
   const leaves = await joinOnClock(clock, 'hourleave');
-  await moveClock(clock, cancels.monthEnds + 5 * 60);
+  const begun = await joinOnClock(second, 'hourbegun');
+  await Promise.all([moveClock(clock, cancels.monthEnds + 5 * 60), moveClock(second, begun.monthEnds + 5 * 60)]);
   const renewals = new Map();
-  for (const member of [cancels, late, leaves]) {
+  for (const member of [cancels, late, leaves, begun]) {
     const [renewal] = await invoicesOf(member);
     assert.deepEqual([renewal.billing_reason, renewal.status], ['subscription_cycle', 'draft']);
     renewals.set(member, renewal.id);
@@ -455,43 +456,74 @@ test('the hour after a renewal: cancelling or leaving stops the payment, and one
 
   const wrongWords = await support(cancels, { ending: true, now: false });
   assert.deepEqual([wrongWords.status, wrongWords.json.code], [409, 'ends_now_renewal']);
-  assert.deepEqual(await support(cancels, { ending: true, now: true }), { status: 200, json: { support: null, payment: 'stopped' } });
+  const stopped = { status: 200, json: { support: null, payment: 'stopped' } };
+  assert.deepEqual(await support(cancels, { ending: true, now: true }), stopped);
 
   await leave(leaves);
 
-  // Their payment has started by the time they cancel, and goes through after.
+  // Stripe is about to take this one.
+  await stripe.invoices.finalizeInvoice(renewals.get(begun));
+  assert.deepEqual(await support(begun, { ending: true, now: true }), stopped);
+  await assert.rejects(stripe.invoices.pay(renewals.get(begun)), { type: 'StripeInvalidRequestError' });
+
+  // It goes through just after the site's cancel, before the site can void it.
   await stripe.invoices.finalizeInvoice(renewals.get(late));
-  assert.deepEqual(await support(late, { ending: true, now: true }), { status: 200, json: { support: null, payment: 'refund_due' } });
+  await stripe.subscriptions.cancel(late.sub.id, { invoice_now: false, prorate: false, cancellation_details: { comment: NOTE } });
   assert.equal((await stripe.invoices.pay(renewals.get(late))).status, 'paid');
   const paid = await stripeEvent(late, 'invoice.paid', (invoice) => invoice.id === renewals.get(late));
   for (const event of [paid, paid, await stripeEvent(late, 'customer.subscription.deleted')]) assert.deepEqual(await send(event), [200, 'refunded']);
   const [taken, first] = await chargesOf(late);
   assert.deepEqual([taken.amount_refunded, first.amount_refunded], [499, 0]);
 
-  for (const member of [cancels, leaves]) await collectionStopped(renewals.get(member));
-  await moveClock(clock, cancels.monthEnds + 3 * DAY);
-  for (const member of [cancels, leaves]) {
-    assert.equal((await subscriptionOf(member)).status, 'canceled');
-    assert.equal((await stripe.invoices.retrieve(renewals.get(member))).status, 'draft');
-    assert.equal((await chargesOf(member)).length, 1, 'charged after they cancelled');
-  }
+  await Promise.all([moveClock(clock, cancels.monthEnds + 3 * DAY), moveClock(second, begun.monthEnds + 3 * DAY)]);
+  for (const member of [cancels, leaves]) await nothingTaken(member, 'draft');
+  await nothingTaken(begun, 'void');
 });
 
-test('a renewal whose card fails: still a supporter, and cancelling ends it at once', { skip }, async () => {
+// Their renewal fails, and then their card works again. Stripe goes on trying
+// for some seconds after a cancel, so nothing here waits before moving the clock.
+async function failsOnClock(clock, words) {
+  const failing = [];
+  for (const word of words) failing.push(await joinOnClock(clock, word));
+  for (const member of failing) await useCard(member, 'pm_card_chargeCustomerFail');
+  await moveClock(clock, failing[0].monthEnds + 2 * HOUR);
+  for (const member of failing) {
+    assert.deepEqual((await invoicesOf(member)).map((invoice) => invoice.status), ['open', 'paid']);
+    await useCard(member, 'pm_card_visa');
+  }
+  return failing;
+}
+
+test('a renewal whose card fails: still a supporter, and cancelling ends it at once, with nothing left to pay', { skip }, async () => {
   const clock = await newClock();
-  const member = await joinOnClock(clock, 'fails');
-  await useCard(member, 'pm_card_chargeCustomerFail');
-  await moveClock(clock, member.monthEnds + 2 * HOUR);
+  const [member] = await failsOnClock(clock, ['fails']);
   assert.ok((await member.page('/support-the-club?back=1')).includes('Your last payment didn’t go through.'));
   assert.equal(await hasBadge(member), true);
 
   const wrongWords = await support(member, { ending: true, now: false });
   assert.deepEqual([wrongWords.status, wrongWords.json.code], [409, 'ends_now_failed']);
   assert.deepEqual(await support(member, { ending: true, now: true }), { status: 200, json: { support: null, payment: null } });
-  assert.equal(await hasBadge(member), false);
-
-  const [{ id, attempt_count: tries }] = await invoicesOf(member);
-  await collectionStopped(id);
   await moveClock(clock, member.monthEnds + 20 * DAY);
-  assert.equal((await stripe.invoices.retrieve(id)).attempt_count, tries, 'the card was tried again');
+  await nothingTaken(member, 'void');
+  assert.equal(await hasBadge(member), false);
+});
+
+test('a renewal whose card fails, and the account is removed: nothing left to pay', { skip: skip || noAdmin }, async () => {
+  const clock = await newClock();
+  const [member] = await failsOnClock(clock, ['failsleave']);
+  await leave(member);
+  await moveClock(clock, member.monthEnds + 20 * DAY);
+  await nothingTaken(member, 'void');
+});
+
+test('a renewal whose card fails, and it’s ended at Stripe: the message leaves nothing to pay', { skip: skipMessages || noAdmin }, async () => {
+  const [stays, left] = await failsOnClock(await newClock(), ['failsstripe', 'failsgone']);
+  for (const member of [stays, left]) await stripe.subscriptions.cancel(member.sub.id);
+  await leave(left);
+  for (const [member, result] of [[stays, 'synced'], [left, 'ignored']]) {
+    assert.equal((await invoicesOf(member))[0].status, 'open');
+    const deleted = await stripeEvent(member, 'customer.subscription.deleted');
+    for (const event of [deleted, deleted]) assert.deepEqual(await send(event), [200, result]);
+    await nothingTaken(member, 'void');
+  }
 });

@@ -588,6 +588,18 @@ test('changing their mind: “Your support carries on. Thank you.”, until they
   hides('Your support carries on.');
 });
 
+test('they change their mind, then cancel in another tab: it doesn’t say both', async () => {
+  await open(ending);
+  api({ support: active });
+  await press('Change your mind');
+  await arrive(active);
+  shows('Your support carries on. Thank you.');
+  await refreshElsewhere();
+  await arrive(ending);
+  shows('Your support is ending.');
+  hides('Your support carries on.');
+});
+
 test('it ended at once: what became of the payment, above what non-supporters see, with the keyboard on it', async () => {
   const rows = {
     null: 'Your support has ended, and we won’t try your card again.',

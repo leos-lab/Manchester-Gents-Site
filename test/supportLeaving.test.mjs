@@ -51,6 +51,7 @@ const PASSWORD = 'a good password';
 const passwordHash = await bcrypt.hash(PASSWORD, 4);
 const PHOTOS = 'photos DELETE /api/sites/manchestergents/members/cal';
 const PAYMENTS_END = ['customers.retrieve', 'checkout.sessions.list', 'subscriptions.list', 'subscriptions.cancel'];
+const UNPAID = 'invoices.list'; // what's left to pay of the one that has ended
 const EVER_PAID = 'invoices.list';
 
 const person = (id, extra) =>
@@ -128,7 +129,7 @@ beforeEach(fresh);
 test('deleting your own account: payments end, then photos, then the account', async () => {
   const user = await supporter();
   assert.deepEqual(reply(await leave(user)), [200, { deleted: true }]);
-  assert.deepEqual(log, [...PAYMENTS_END, EVER_PAID, PHOTOS, 'user.delete']);
+  assert.deepEqual(log, [...PAYMENTS_END, UNPAID, EVER_PAID, PHOTOS, 'user.delete']);
   assert.equal(found(), undefined);
 });
 
@@ -164,7 +165,7 @@ test('an admin removing a member: payments end first; Stripe down → 503 “Cou
   log.length = 0;
   delete stripe.failOn['subscriptions.cancel'];
   assert.deepEqual(reply(await remove()), [200, { success: true }]);
-  assert.deepEqual(log, [...PAYMENTS_END, EVER_PAID, 'user.delete']);
+  assert.deepEqual(log, [...PAYMENTS_END, UNPAID, EVER_PAID, 'user.delete']);
   assert.equal(found(), undefined);
 });
 
@@ -189,7 +190,7 @@ test('made a placeholder: payments end first; Stripe down → 503, still not a p
   delete stripe.failOn['subscriptions.cancel'];
   assert.equal((await patch({ isPlaceholder: true })).status, 200);
   // Their row goes last of all that's theirs at Stripe; the second update signs them out.
-  assert.deepEqual(log, [...PAYMENTS_END, EVER_PAID, 'supporter.delete', 'user.update', 'user.update']);
+  assert.deepEqual(log, [...PAYMENTS_END, UNPAID, EVER_PAID, 'supporter.delete', 'user.update', 'user.update']);
   assert.deepEqual([found().isPlaceholder, db.supporter.rows], [true, []]);
   assert.deepEqual(at('customers.del'), [], 'their paid records stay');
 });
@@ -412,6 +413,32 @@ test('a key from another account: nobody who’s paying can leave, and nothing i
     assert.deepEqual(db.supporter.rows, before, way);
     assert.match(linesOf(errors), /member cal.*no customer cus_cal/, way);
     assert.doesNotMatch(linesOf(errors), /@|sk_/, way);
+  }
+});
+
+test('their last payment failed: nothing is left to pay, and trouble with that never keeps them here', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  for (const [way, { go, done }] of Object.entries(WAYS)) {
+    for (const down of [false, true]) {
+      fresh();
+      errors.mock.resetCalls();
+      await supporter();
+      stripe.subscriptions.rows[0].status = 'past_due';
+      stripe.invoices.rows.push({ id: 'in_2', customer: 'cus_cal', status: 'open', parent: { subscription_details: { subscription: 'sub_1' } } });
+      if (down) stripe.failOn['invoices.voidInvoice'] = DOWN;
+      assert.equal((await go()).status, 200, way);
+      assert.ok(done(), way);
+      assert.deepEqual([stripe.subscriptions.rows[0].status, stripe.invoices.rows[1].status], ['canceled', down ? 'open' : 'void'], way);
+      assert.equal(errors.mock.callCount(), down ? 1 : 0, way);
+      if (!down) continue;
+      assert.match(linesOf(errors), /sub_1.*StripeConnectionError/);
+      assert.doesNotMatch(linesOf(errors), /@|sk_/);
+
+      // Stripe's message finishes it, though they've gone.
+      stripe.failOn = {};
+      await handleEvent({ type: 'customer.subscription.deleted', data: { object: { ...stripe.subscriptions.rows[0], metadata: { userId: 'cal', stage: 'prod' } } } });
+      assert.equal(stripe.invoices.rows[1].status, 'void', way);
+    }
   }
 });
 

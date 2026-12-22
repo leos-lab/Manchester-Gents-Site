@@ -35,7 +35,7 @@ const SAYS = {
     'You’re a supporter.',
     endsAt
       ? `Your last payment didn’t go through. Stripe may try again until your support ends on ${dayOf(endsAt)}.`
-      : 'Your last payment didn’t go through. Stripe will try again over the next few days, and your badge stays while it does.'
+      : 'Your last payment didn’t go through. Stripe will try again over the next two weeks, and your badge stays while it does.'
   ],
   ending: ({ endsAt }) => [
     'Your support is ending.',
@@ -230,7 +230,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
             Cancel my support
           </button>
         )}
-        <FormMessage className={styles.said}>{resumed ? 'Your support carries on. Thank you.' : null}</FormMessage>
+        <FormMessage className={styles.said}>{resumed && state !== 'ending' ? 'Your support carries on. Thank you.' : null}</FormMessage>
       </div>
       <div>
         <BadgePreview name={name} avatarUrl={avatarUrl} badge={support.shown}>

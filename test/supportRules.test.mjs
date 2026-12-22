@@ -158,6 +158,16 @@ test('two subscriptions: the oldest live one; none live: the newest', () => {
   assert.equal(pickSubscription([]), null);
 });
 
+test('two that go on: one that’s paid for before one that’s failing, then the oldest', () => {
+  const failing = sub({ id: 'failing', status: 'past_due', start_date: JAN14 - 100 });
+  const older = sub({ id: 'older' });
+  const newer = sub({ id: 'newer', start_date: FEB14 });
+  for (const subs of [[failing, older, newer], [newer, older, failing]]) assert.equal(pickSubscription(subs).id, 'older');
+  // One that's ending still comes last.
+  const ending = sub({ id: 'ending', start_date: JAN14 - 200, cancel_at_period_end: true });
+  for (const subs of [[failing, ending], [ending, failing]]) assert.equal(pickSubscription(subs).id, 'failing');
+});
+
 test('the subscription that counts: one that will charge them again before one that’s ending', () => {
   const renewing = sub({ id: 'renewing', start_date: FEB14 });
   for (const ending of [{ cancel_at_period_end: true, cancel_at: FEB14 }, { cancel_at_period_end: true }, { cancel_at: FEB14 }]) {

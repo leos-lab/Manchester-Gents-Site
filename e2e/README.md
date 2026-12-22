@@ -60,7 +60,7 @@ If the settings file is missing, every test that uses A, B or the admin is skipp
 
 ## Supporting the club
 
-`support.e2e.test.mjs` joins, changes the amount, hides the badge, cancels and leaves, and checks each at Stripe. On Stripe's test clocks it goes through a renewal's first hour and a failing card. It takes about three minutes, and also runs alone:
+`support.e2e.test.mjs` joins, changes the amount, hides the badge, cancels and leaves, and checks each at Stripe. On Stripe's test clocks it goes through a renewal's first hour and a failing card. It takes about five minutes, and also runs alone:
 
 ```bash
 bash e2e/run-local.sh --serve

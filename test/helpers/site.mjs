@@ -210,6 +210,8 @@ const STRIPE_PARAMS = {
   'subscriptions.retrieve': ['expand'],
   'subscriptions.cancel': ['cancellation_details', 'invoice_now', 'prorate'],
   'invoices.list': ['customer', 'limit', 'status', 'subscription'],
+  'invoices.retrieve': [],
+  'invoices.voidInvoice': [],
   'invoicePayments.list': ['invoice', 'status'],
   'refunds.create': ['metadata', 'payment_intent'],
   'billingPortal.sessions.create': ['customer', 'return_url']
@@ -224,7 +226,7 @@ const STRIPE_PARAMS = {
 // nothing). `quickCalls` has the names of those made by the client that gives up
 // soon.
 function fakeStripe() {
-  const byKey = new Map(); // customers by idempotency key
+  const byKey = new Map(); // customers, and what was asked, by idempotency key
   let customers = 0;
   const account = { calls: [], deleted: new Set(), unknown: new Set(), created: {}, quickCalls: [], fail: null, failOn: {} };
   const call = (name, work) => async (...args) => {
@@ -250,6 +252,11 @@ function fakeStripe() {
     return sub;
   };
   const invoices = [];
+  const findInvoice = (id) => {
+    const invoice = invoices.find((i) => i.id === id);
+    if (!invoice) throw missing('invoice', 'id');
+    return invoice;
+  };
   const payments = [];
   const refunds = [];
   const refundAnswers = new Map(); // by idempotency key
@@ -274,8 +281,11 @@ function fakeStripe() {
   return Object.assign(account, {
     customers: {
       create: call('customers.create', (params, { idempotencyKey } = {}) => {
-        if (!byKey.has(idempotencyKey)) byKey.set(idempotencyKey, { id: `cus_${(customers += 1)}`, ...params });
-        return byKey.get(idempotencyKey);
+        const asked = JSON.stringify(params);
+        if (!byKey.has(idempotencyKey)) byKey.set(idempotencyKey, { asked, customer: { id: `cus_${(customers += 1)}`, ...params } });
+        const before = byKey.get(idempotencyKey);
+        if (before.asked !== asked) throw stripeError('StripeIdempotencyError', { message: 'Keys can only be used with the same parameters.' });
+        return before.customer;
       }),
       update: call('customers.update', (id, params) => {
         needsCustomer(id, 'id');
@@ -337,7 +347,8 @@ function fakeStripe() {
         if (!sub) throw missing('subscription', 'id');
         return expand.includes('latest_invoice') ? { ...sub, latest_invoice: invoices.find((i) => i.id === sub.latest_invoice) || null } : sub;
       }),
-      // Its invoices stay as they are: a draft is a draft for good.
+      // Its invoices stay as they are: a draft is a draft for good, and an open
+      // one can still be paid.
       cancel: call('subscriptions.cancel', (id, { cancellation_details: { comment = null } = {} } = {}) =>
         Object.assign(liveSub(id), { status: 'canceled', cancellation_details: { comment, feedback: null, reason: 'cancellation_requested' } })
       )
@@ -346,8 +357,20 @@ function fakeStripe() {
       rows: invoices,
       list: call('invoices.list', ({ subscription, customer, status, limit }) => {
         needsCustomer(customer);
-        const theirs = (i) => (!subscription || i.parent.subscription_details.subscription === subscription) && (!customer || i.customer === customer);
+        const theirs = (i) => (!subscription || i.parent?.subscription_details.subscription === subscription) && (!customer || i.customer === customer);
         return { data: invoices.filter((i) => theirs(i) && (!status || i.status === status)).reverse().slice(0, limit) }; // newest first
+      }),
+      retrieve: call('invoices.retrieve', (id) => findInvoice(id)),
+      // As the sandbox answered on 2026-12-22, without any `code`. A failing
+      // subscription that hasn't been cancelled has nothing left unpaid then, so
+      // it's active again.
+      voidInvoice: call('invoices.voidInvoice', (id) => {
+        const invoice = findInvoice(id);
+        if (invoice.status === 'paid') throw stripeError('StripeInvalidRequestError', { message: 'Invoices with `paid` payments cannot be voided.' });
+        if (!['open', 'uncollectible'].includes(invoice.status)) throw stripeError('StripeInvalidRequestError', { message: 'You can only pass in open invoices. This invoice isn’t open.' });
+        const sub = subs.find((s) => s.id === invoice.parent?.subscription_details.subscription);
+        if (sub?.status === 'past_due') sub.status = 'active';
+        return Object.assign(invoice, { status: 'void' });
       })
     },
     invoicePayments: {

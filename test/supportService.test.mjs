@@ -3,6 +3,7 @@
 // stand-in from helpers/site.mjs; nothing here ever reaches the real one.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import { alerts, db, load, reset, stripe, stripeError } from './helpers/site.mjs';
 
@@ -18,6 +19,7 @@ const FEB14 = Date.UTC(2027, 1, 14) / 1000;
 const HOUR = 60 * 60 * 1000;
 const JAN14_10AM = Date.UTC(2027, 0, 14, 10);
 const CAL = { id: 'cal', email: 'cal@example.com' };
+const CAL_HASH = createHash('sha256').update(CAL.email).digest('hex');
 const NOT_OPEN = stripeError('StripeInvalidRequestError', { message: 'Only Checkout Sessions with a status in ["open"] can be expired.' });
 const DOWN = stripeError('StripeConnectionError', { message: 'An error occurred with our connection to Stripe.' });
 
@@ -72,7 +74,9 @@ const LIST_PAGES = ['checkout.sessions.list', { customer: 'cus_cal', status: 'op
 const LIST_SUBS = ['subscriptions.list', { customer: 'cus_cal', status: 'all', limit: 100 }];
 const RETRIEVE = ['customers.retrieve', 'cus_cal'];
 const EVER_PAID = ['invoices.list', { customer: 'cus_cal', status: 'paid', limit: 1 }];
-const cancelled = (id) => ['subscriptions.cancel', id, { invoice_now: false, prorate: false }];
+const LEFT_TO_PAY = (id) => ['invoices.list', { subscription: id, status: 'open', limit: 100 }];
+// And then what it leaves unpaid.
+const cancelled = (id) => [['subscriptions.cancel', id, { invoice_now: false, prorate: false }], LEFT_TO_PAY(id)];
 
 const paidAtStripe = (customer = 'cus_cal') => stripe.invoices.rows.push({ id: `in_${customer}`, customer, status: 'paid' });
 const lines = (errors) => errors.mock.calls.map((c) => c.arguments.map(String).join(' ')).join('\n');
@@ -86,7 +90,7 @@ test('starting: makes a customer once, then a monthly Checkout for exactly the a
   assert.deepEqual(await startSupport(CAL, 750), { clientSecret: 'cs_1_secret_madeup' });
 
   assert.deepEqual(argsOf('customers.create'), [
-    [{ email: 'cal@example.com', metadata: { userId: 'cal', stage: 'prod' } }, { idempotencyKey: `mg-prod-customer-cal-new-${JAN14_10AM / HOUR}` }]
+    [{ email: 'cal@example.com', metadata: { userId: 'cal', stage: 'prod' } }, { idempotencyKey: `mg-prod-customer-cal-new-${CAL_HASH}-${JAN14_10AM / HOUR}` }]
   ]);
   assert.deepEqual(argsOf('checkout.sessions.create'), [
     [
@@ -124,6 +128,18 @@ test('starting again after a failure: the same key within the hour, a new one in
   const [first, sameHour, nextHour] = argsOf('customers.create').map(([, { idempotencyKey }]) => idempotencyKey);
   assert.equal(sameHour, first);
   assert.notEqual(nextHour, first);
+});
+
+test('joining twice at once makes one customer; again with a new address in the same hour, their row gone: another, not an error', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: JAN14_10AM });
+  await Promise.all([startSupport(CAL, 750), startSupport(CAL, 750)]);
+  assert.equal(argsOf('customers.create').length, 2);
+  assert.equal(saved().stripeCustomerId, 'cus_1');
+
+  db.supporter.rows.length = 0;
+  await startSupport({ ...CAL, email: 'new@example.com' }, 750);
+  assert.equal(saved().stripeCustomerId, 'cus_2');
+  for (const [, { idempotencyKey }] of argsOf('customers.create')) assert.doesNotMatch(idempotencyKey, /@|example/);
 });
 
 test('starting twice: the first Stripe page is closed before the second opens', async () => {
@@ -190,7 +206,7 @@ test('the customer was deleted in Stripe: a new one is made and saved', async (t
   stripe.deleted.add('cus_cal');
   assert.deepEqual(await startSupport(CAL, 750), { clientSecret: 'cs_1_secret_madeup' });
   assert.deepEqual(argsOf('customers.create'), [
-    [{ email: 'cal@example.com', metadata: { userId: 'cal', stage: 'prod' } }, { idempotencyKey: `mg-prod-customer-cal-cus_cal-${JAN14_10AM / HOUR}` }]
+    [{ email: 'cal@example.com', metadata: { userId: 'cal', stage: 'prod' } }, { idempotencyKey: `mg-prod-customer-cal-cus_cal-${CAL_HASH}-${JAN14_10AM / HOUR}` }]
   ]);
   const { checkoutAt } = saved();
   assert.ok(checkoutAt);
@@ -439,7 +455,7 @@ test('cancelling with a failed payment: ends at once, so Stripe stops trying the
     await member(LIVE); // only Stripe knows it failed
     atStripe(sub({ status: 'past_due', ...extra }));
     assert.deepEqual(await cancelToday(), TODAY);
-    assert.deepEqual(stripe.calls, [LIST_SUBS, cancelled('sub_1'), LIST_SUBS]);
+    assert.deepEqual(stripe.calls, [LIST_SUBS, ...cancelled('sub_1'), LIST_SUBS]);
     assert.equal(saved().status, 'canceled');
   }
 });
@@ -456,7 +472,18 @@ test('cancelling also ends anything else that could still charge them', async ()
   await member(LIVE);
   atStripe(sub(), sub({ id: 'sub_2', status: 'past_due' }), sub({ id: 'sub_3', status: 'unpaid' }), sub({ id: 'sub_4', status: 'incomplete' }));
   assert.deepEqual(await cancelLater(), LATER);
-  assert.deepEqual(stripe.calls, [LIST_SUBS, LIST_INVOICES('sub_1'), cancelled('sub_3'), cancelled('sub_4'), cancelled('sub_2'), updated('sub_1', { cancel_at_period_end: true }), LIST_SUBS]);
+  assert.deepEqual(stripe.calls, [LIST_SUBS, LIST_INVOICES('sub_1'), ...cancelled('sub_3'), ...cancelled('sub_4'), ...cancelled('sub_2'), updated('sub_1', { cancel_at_period_end: true }), LIST_SUBS]);
+});
+
+test('an older one failing and a newer one paid for: they see the paid one, and cancelling ends both', async (t) => {
+  t.mock.method(console, 'error', () => {}); // two live ones are logged
+  await member({ ...LIVE, status: 'past_due' });
+  atStripe(sub({ status: 'past_due', start_date: JAN14 - 100 }), sub({ id: 'sub_2' }));
+  await syncMember('cal');
+  assert.deepEqual(saved(), row({ ...LIVE, subscriptionId: 'sub_2' }));
+  await assert.rejects(cancelToday(), refused(409, 'ends_later'));
+  assert.deepEqual(await cancelLater(), LATER);
+  assert.deepEqual(stripe.subscriptions.rows.map((s) => [s.status, s.cancel_at_period_end]), [['canceled', false], ['active', true]]);
 });
 
 test('cancelling twice: nothing more is sent, same answer', async () => {
@@ -711,9 +738,9 @@ test('ending: closes open Stripe pages first, then cancels every live subscripti
     LIST_PAGES,
     ['checkout.sessions.expire', 'cs_open'],
     LIST_SUBS,
-    cancelled('sub_3'),
-    cancelled('sub_2'),
-    cancelled('sub_1'),
+    ...cancelled('sub_3'),
+    ...cancelled('sub_2'),
+    ...cancelled('sub_1'),
     EVER_PAID
   ]);
   assert.deepEqual(saved(), row({ ...LIVE, subscriptionId: 'sub_2', status: 'canceled', since: new Date(FEB14 * 1000) }));
@@ -747,7 +774,7 @@ test('ending: asks Stripe about every customer on a row, and deletes one who nev
       // Another member's payment says nothing about this one.
       paidAtStripe('cus_other');
       await endSupport('cal');
-      const wanted = [RETRIEVE, LIST_PAGES, ['checkout.sessions.expire', 'cs_open'], LIST_SUBS, cancelled('sub_1'), EVER_PAID];
+      const wanted = [RETRIEVE, LIST_PAGES, ['checkout.sessions.expire', 'cs_open'], LIST_SUBS, ...cancelled('sub_1'), EVER_PAID];
       assert.deepEqual(stripe.calls, paid ? wanted : [...wanted, ['customers.del', 'cus_cal']], JSON.stringify(extra));
       assert.equal(saved().status, 'canceled');
     }
@@ -1090,7 +1117,7 @@ test('our member, but their account is gone: all that could still charge them is
   const errors = t.mock.method(console, 'error', () => {});
   atStripe(sub(), sub({ id: 'sub_2', status: 'unpaid' }), sub({ id: 'sub_3', status: 'canceled' }), sub({ id: 'sub_other', customer: 'cus_other' }));
   assert.equal(await handleEvent(subMessage({}, 'customer.subscription.created')), 'ended');
-  assert.deepEqual(stripe.calls, [LIST_SUBS, cancelled('sub_1'), cancelled('sub_2')]);
+  assert.deepEqual(stripe.calls, [LIST_SUBS, ...cancelled('sub_1'), ...cancelled('sub_2')]);
   assert.equal(saved(), null);
   const lines = errors.mock.calls.map((c) => c.arguments.join(' '));
   assert.equal(lines.length, 2);
@@ -1100,7 +1127,7 @@ test('our member, but their account is gone: all that could still charge them is
   // The message our own cancelling sets off.
   stripe.calls.length = 0;
   assert.equal(await handleEvent(subMessage({ status: 'canceled' }, 'customer.subscription.deleted')), 'ignored');
-  assert.deepEqual(stripe.calls, [LIST_SUBS, LOOK]);
+  assert.deepEqual(stripe.calls, [LIST_SUBS, LEFT_TO_PAY('sub_1'), LOOK]);
   assert.equal(errors.mock.callCount(), 2);
   assert.equal(alerts.length, 1);
 });

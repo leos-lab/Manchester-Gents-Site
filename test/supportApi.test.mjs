@@ -353,7 +353,7 @@ test('our member, but their account is gone: cancelled at once and logged', asyn
   stripe.subscriptions.rows.push(sub());
   const { status, json } = await deliver(event(sub()));
   assert.deepEqual([status, json], [200, { result: 'ended' }]);
-  assert.deepEqual(stripe.calls.map(([name]) => name), ['subscriptions.list', 'subscriptions.cancel']);
+  assert.deepEqual(stripe.calls.map(([name]) => name), ['subscriptions.list', 'subscriptions.cancel', 'invoices.list']);
   assert.match(logged(errors), /sub_1/);
 });
 
