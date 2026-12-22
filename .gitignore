@@ -27,3 +27,6 @@ public/uploads
 .wrangler/
 .dev.vars*
 .env*.cf-hidden
+
+# The app update signing key lives in ~/.config/mg-ota and 1Password, never here
+private-key.pem

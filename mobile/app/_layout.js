@@ -3,6 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
+import * as Updates from 'expo-updates';
 import { useFonts } from 'expo-font';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -14,6 +15,7 @@ import { DialogHost } from '../src/components/DialogHost';
 import { registerForPush, notificationPath } from '../src/lib/push';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
+import { UrgentUpdates } from '../src/components/UrgentUpdates';
 import { useMaintenanceRecoveries } from '../src/lib/maintenance';
 import { chatScreenOptions, fitSheetOptions, stackScreenOptions, sheetOptions } from '../src/navigation';
 
@@ -147,6 +149,8 @@ export default function RootLayout() {
               <StatusBar style="light" />
               <Navigator key={recoveries} />
               <MaintenanceOverlay />
+              {/* Over-the-air updates marked urgent apply on return to the app (docs/ota-updates.md). */}
+              {Updates.isEnabled ? <UrgentUpdates /> : null}
               {process.env.EXPO_OS !== 'ios' ? <ActionSheetHost /> : null}
               {process.env.EXPO_OS === 'android' ? <DialogHost /> : null}
             </ChatProvider>

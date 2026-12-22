@@ -10,6 +10,9 @@ export function setDraft(key, text) {
   else drafts.delete(key);
 }
 
+// Whether any chat has unsent text (an urgent update waits until there's none).
+export const hasDrafts = () => drafts.size > 0;
+
 export function clearDrafts() {
   drafts.clear();
 }

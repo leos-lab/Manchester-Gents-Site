@@ -21,6 +21,11 @@ const IS_DEV = VARIANT === 'development';
 const IS_UAT = VARIANT === 'uat';
 const ICON_SUFFIX = IS_DEV ? '-dev' : IS_UAT ? '-uat' : '';
 const BUNDLE_ID = IS_DEV ? 'com.manchestergents.app.dev' : IS_UAT ? 'com.manchestergents.app.uat' : 'com.manchestergents.app';
+// Over-the-air JS updates (docs/ota-updates.md): one self-hosted server for
+// all builds; each build asks for its own channel. OTA_URL overrides the
+// server (e.g. a local copy while testing).
+const UPDATES_CHANNEL = IS_DEV ? 'development' : IS_UAT ? 'uat' : 'production';
+const UPDATES_URL = process.env.OTA_URL || 'https://updates.manchestergents.com/manifest';
 // Android push needs Firebase's google-services.json (download from Firebase).
 const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
 
@@ -51,6 +56,20 @@ module.exports = ({ config }) => ({
   userInterfaceStyle: 'dark',
   backgroundColor: '#1c2837',
   newArchEnabled: true,
+  // An update only reaches builds with exactly the same native code.
+  runtimeVersion: { policy: 'fingerprint' },
+  // Checked on every launch, downloaded in the background and used from the
+  // next cold start. Updates are signed (scripts/ota/publish.mjs) and the app
+  // only runs ones that match this certificate.
+  updates: {
+    url: UPDATES_URL,
+    enabled: true,
+    checkAutomatically: 'ON_LOAD',
+    fallbackToCacheTimeout: 0,
+    codeSigningCertificate: './certs/ota-certificate.pem',
+    codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
+    requestHeaders: { 'expo-channel-name': UPDATES_CHANNEL }
+  },
   ios: {
     bundleIdentifier: BUNDLE_ID,
     supportsTablet: true,
