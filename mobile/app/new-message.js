@@ -39,7 +39,8 @@ export default function NewMessage() {
 
   const open = (member) => {
     router.back();
-    router.push(`/chat/new?userId=${encodeURIComponent(member.id)}`);
+    // In the Chats tab, so the tab bar stays as it does from the list.
+    router.push(`/chats/chat/new?userId=${encodeURIComponent(member.id)}`);
   };
 
   const gutter = useSheetPadding(space.lg);

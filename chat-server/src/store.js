@@ -988,18 +988,23 @@ export function createStore(pool, { log = console } = {}) {
       const mentioned = hasMentions ? `msg."mentions" @> jsonb_build_array(jsonb_build_object('userId', $2::text))` : 'false';
       // The whole statement sees the database as it was, so "before" is their
       // last read position. A site admin who isn't going to a night has only
-      // mentions to read there.
+      // mentions to read there. With nothing sent since a read that already
+      // counts, the position stays put: "Read 9.41pm" is when they first saw
+      // it, not when they last looked in.
       const row = await one(
         `WITH before AS (
            SELECT GREATEST(cm."lastReadAt", ${VISIBLE_FROM}) AS "from",
-                  r."kind" <> 'EVENT' OR s."id" IS NOT NULL AS "countsAll"
-             FROM "ChatRoom" r JOIN "User" me ON me."id" = $2
+                  r."kind" <> 'EVENT' OR s."id" IS NOT NULL AS "countsAll",
+                  ${countedRead('$3', 'cm."lastReadAt"')} AND NOT EXISTS (
+                    SELECT 1 FROM "ChatMessage" newer WHERE newer."roomId" = r."id" AND newer."createdAt" > cm."lastReadAt") AS "seenAll"
+             FROM "ChatRoom" r JOIN "User" me ON me."id" = $2 JOIN "User" u ON u."id" = me."id"
              LEFT JOIN "ChatRoomMember" cm ON cm."roomId" = r."id" AND cm."userId" = $2
              LEFT JOIN "EventSignup" s ON s."eventId" = r."eventId" AND s."userId" = $2
             WHERE r."id" = $1
          ), m AS (
            INSERT INTO "ChatRoomMember" ("roomId", "userId", "lastReadAt", "createdAt") VALUES ($1, $2, ${NOW}, ${NOW})
-           ON CONFLICT ("roomId", "userId") DO UPDATE SET "lastReadAt" = ${NOW}
+           ON CONFLICT ("roomId", "userId") DO UPDATE
+             SET "lastReadAt" = CASE WHEN (SELECT "seenAll" FROM before) THEN "ChatRoomMember"."lastReadAt" ELSE ${NOW} END
            RETURNING "userId", "lastReadAt"
          )
          SELECT m."lastReadAt" AS "at", ${countedRead('$3')} AND ${IN_RECEIPTS} AS "counted",

@@ -71,6 +71,14 @@ export function linkTarget(preview, { apiUrl } = {}) {
   return external;
 }
 
+// One of our own pages, whether or not the app has a screen for it: those the
+// app doesn't have open over the chat, not in another app.
+export function isOwnLink(url, apiUrl) {
+  const link = parse(url);
+  const own = parse(apiUrl);
+  return Boolean(link && own && bare(link.hostname) === bare(own.hostname));
+}
+
 // The night's id from its slug: the app's screens take ids, the website's
 // links carry slugs. The night route accepts a slug (so does an updated
 // server); an older server answers 404, so then the upcoming nights, then the

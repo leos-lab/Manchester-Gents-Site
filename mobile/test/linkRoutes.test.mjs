@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardLabel, findNightId, imageSource, linkTarget, siteLabel } from '../src/lib/linkRoutes.js';
+import { cardLabel, findNightId, imageSource, isOwnLink, linkTarget, siteLabel } from '../src/lib/linkRoutes.js';
 
 const API = 'https://www.manchestergents.com';
 // Every target carries the link as it was parsed (url); the in-app ones are
@@ -147,4 +147,12 @@ test('findNightId asks the night route with the slug first, falling back to the 
   };
   assert.equal(await findNightId('b', older), 'e2');
   assert.equal(await findNightId('nope', older), null);
+});
+
+test('our own pages are known, with or without www, and nobody else’s', () => {
+  assert.equal(isOwnLink('https://manchestergents.com/privacy', API), true);
+  assert.equal(isOwnLink('https://www.manchestergents.com/events/latest', API), true);
+  for (const url of ['https://manchestergents.com.evil.com/', 'https://evilmanchestergents.com/', 'https://example.com', 'javascript:alert(1)', null]) {
+    assert.equal(isOwnLink(url, API), false, String(url));
+  }
 });

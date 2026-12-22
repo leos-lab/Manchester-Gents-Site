@@ -629,6 +629,27 @@ test('read receipts: a read before the launch time does not count; one after doe
   assert.equal(alex.last('joined').readStates.length, 1, 'never the viewer’s own read');
 });
 
+test('read receipts: looking in again doesn’t move when it was read; something new does', async () => {
+  const { alex, sam, say, roomId } = await dmWithAlexMessage();
+  const at = () => iso(readStatesOf(alex).at(-1)?.at);
+  await sql(`UPDATE "ChatMessage" SET "createdAt" = '2026-12-02 11:00' WHERE "roomId" = '${roomId}'`);
+  await say(sam, { type: 'read', roomId });
+  await setRead('sam', '2026-12-02 12:00');
+  await say(sam, { type: 'read', roomId });
+  assert.equal(at(), '2026-12-02T12:00:00.000Z', 'when it was first read');
+
+  // A read from before they turned receipts on doesn't count: this one does.
+  await sql(`UPDATE "User" SET "readReceiptsOnAt" = '2026-12-02 13:00' WHERE "id" = 'sam'`);
+  await say(sam, { type: 'read', roomId });
+  assert.ok(at() > '2026-12-02T13:00', at());
+
+  await sql(`UPDATE "User" SET "readReceiptsOnAt" = NULL WHERE "id" = 'sam'`);
+  await setRead('sam', '2026-12-02 12:00');
+  await say(alex, { type: 'send', roomId, clientId: 'later', body: 'And another' });
+  await say(sam, { type: 'read', roomId });
+  assert.ok(at() > '2026-12-02T13:00', at());
+});
+
 test('read receipts: a read tells everyone else in the chat, not the reader’s own phones', async () => {
   const { alex, alexPhone2, sam, say, connect, roomId } = await dmWithAlexMessage();
   const samPhone2 = await connect('sam');

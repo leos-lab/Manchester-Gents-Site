@@ -6,6 +6,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
+import * as WebBrowser from 'expo-web-browser';
 import * as Haptics from 'expo-haptics';
 import { COMPATIBLE_PHOTOS } from '../lib/filePart';
 import { launchPhotos } from '../lib/pickImage';
@@ -13,7 +14,7 @@ import * as Location from 'expo-location';
 import { useChat } from '../context/ChatContext';
 import { api } from '../lib/api';
 import { API_URL } from '../config';
-import { findNightId, linkTarget } from '../lib/linkRoutes';
+import { findNightId, isOwnLink, linkTarget } from '../lib/linkRoutes';
 import { Avatar } from '../components/Avatar';
 import { useAuth } from '../context/AuthContext';
 import { setActiveRoom } from '../lib/push';
@@ -106,7 +107,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // Profiles and other chats open inside the tab this chat is in (N10).
   const href = useTabHref();
   const insets = useSafeAreaInsets();
-  const { client, status, refreshRooms, readRoom, configured, user: chatUser } = useChat();
+  const { client, status, refreshRooms, readRoom, configured, rooms, user: chatUser } = useChat();
   const { user } = useAuth();
   const [room, setRoom] = useState(null); // joined reply
   // Where the others have read up to (newest first): the joined reply's,
@@ -945,7 +946,13 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const target = linkTarget(preview, { apiUrl: API_URL });
     if (!target) return;
     // The link as parsed (linkTarget), never the preview's own string.
-    const browser = () => Linking.openURL(target.url).catch(() => Alert.alert('Couldn’t open that link'));
+    const outside = () => Linking.openURL(target.url).catch(() => Alert.alert('Couldn’t open that link'));
+    // A page of ours that the app has no screen for opens over the chat, so a
+    // link to the club never throws you out of its app.
+    const browser = () =>
+      isOwnLink(target.url, API_URL)
+        ? WebBrowser.openBrowserAsync(target.url, { toolbarColor: colors.navy, controlsColor: colors.gold }).catch(outside)
+        : outside();
     try {
       if (target.type === 'member') return router.push(href(`/member/${encodeURIComponent(target.id)}`));
       if (target.type === 'screen') return router.push(target.path);
@@ -1278,7 +1285,9 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   // Group, community and event chats: who's in it, and (for its admins) settings.
   const openInfo = () => router.push(`/chat-info?roomId=${encodeURIComponent(roomId)}`);
-  const title = isDm ? other?.name || 'Message' : room ? roomTitle(room) : 'Chat';
+  // Until it's joined, the name the list has for it.
+  const listed = room ? null : rooms?.find((r) => r.id === params.roomId);
+  const title = isDm ? other?.name || 'Message' : room || listed ? roomTitle(room || listed) : 'Chat';
   const openSearch = () => router.push({ pathname: '/chat-search', params: { roomId, kind: room.kind } });
   // At the newest end, a new message scrolls in when you're there. Further
   // back that would carry you along with each page that loads, so it's off,

@@ -71,7 +71,10 @@ export default function NewGroup() {
       } else {
         const reply = await client.request('create_group', { title: title.trim(), userIds, eventId });
         refreshRooms();
-        router.replace(`/chat/${reply.roomId}`);
+        // In the Chats tab, as from its list: the tab bar stays, and on an
+        // unfolded iPhone Duo it goes beside the list (`pane`).
+        router.back();
+        router.push({ pathname: '/chats/chat/[roomId]', params: { roomId: reply.roomId, pane: 'chats' } });
       }
     } catch (e) {
       Alert.alert(adding ? 'Couldn’t add people' : 'Couldn’t create the group', e.message);

@@ -553,6 +553,7 @@ test('ownPagePreview: a night has its name, date and cover', async () => {
   });
   const photos = await ownPagePreview(new URL('https://dev.manchestergents.com/events/january-social/photos'), deps);
   assert.equal(photos?.kind, 'night');
+  assert.equal(photos.description, 'Photos · Thursday 14 January 2027, from 7pm');
 });
 
 test('ownPagePreview: a night with no cover has no picture; a missing or unpublished night has no card', async () => {
