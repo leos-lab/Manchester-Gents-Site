@@ -25,14 +25,14 @@ export function SearchIcon() {
 // field and the results, Enter opens one, Escape closes it, and ChatApp gives
 // focus back to whatever opened it.
 //
-//   client, roomId, roomKind, myId
+//   client, roomId, myId
 //   sheet    fills the screen (phones)
 //   when     how a time is shown (as in the chats list)
 //   onPick   (result) opens the chat at it
 //   onClose
 //   ref      { focus, hasFocus, drop }: the field, and taking out results
 //            that are gone (deleted, or from someone just blocked)
-export default function SearchPanel({ ref, client, roomId, roomKind, myId, sheet, when, onPick, onClose }) {
+export default function SearchPanel({ ref, client, roomId, myId, sheet, when, onPick, onClose }) {
   const dialogRef = useRef(null);
   const bodyRef = useRef(null);
   const listRef = useRef(null);
@@ -144,8 +144,6 @@ export default function SearchPanel({ ref, client, roomId, roomKind, myId, sheet
       <p className={styles.searchNote}>
         <b>No messages found</b>
         Nothing here matches “{foundFor}”.
-        {/* Search starts where they joined, though they can scroll back further. */}
-        {roomKind === 'DIRECT' ? null : ' Messages from before you joined aren’t searched.'}
       </p>
     );
   } else if (status === 'idle') {

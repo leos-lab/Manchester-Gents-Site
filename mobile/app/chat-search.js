@@ -74,9 +74,7 @@ export default function ChatSearchScreen() {
   } else if (status === 'loading') {
     empty = <ActivityIndicator color={colors.gold} style={styles.loading} accessibilityLabel="Searching" />;
   } else if (status === 'done') {
-    // Search starts where they joined, though they can scroll back further.
-    const since = kind && kind !== 'DIRECT' ? ' Messages from before you joined aren’t searched.' : '';
-    empty = <EmptyState symbol="magnifyingglass" title="No messages found" message={`Nothing here matches “${foundFor}”.${since}`} />;
+    empty = <EmptyState symbol="magnifyingglass" title="No messages found" message={`Nothing here matches “${foundFor}”.`} />;
   } else {
     empty = <EmptyState symbol="magnifyingglass" title="Search this chat" message="Type at least two characters of a message." />;
   }
