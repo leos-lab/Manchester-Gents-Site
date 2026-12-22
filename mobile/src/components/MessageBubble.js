@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
   pending: { opacity: 0.6 },
   body: { ...type.callout, lineHeight: 21, color: colors.text },
   bodyMine: { color: colors.bubbleMineText },
-  deleted: { fontStyle: 'italic', opacity: 0.6 },
+  deleted: { fontStyle: 'italic', opacity: 0.7 }, // 4.8:1 on your own gold bubble
   time: { ...type.caption, color: colors.textFaint, marginTop: 3, marginHorizontal: space.xs, fontVariant: ['tabular-nums'] },
   timeMine: { textAlign: 'right' },
   tight: { height: space.xxs },

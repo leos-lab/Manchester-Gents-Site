@@ -404,14 +404,15 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     };
   }, [client, shownOnce, params.roomId, params.eventId, params.userId, updateWindow, embedded]);
 
-  // DMs: load the other member for the header.
+  // DMs: load the other member for the header, and whether it's you who
+  // blocked them (again when that may have changed).
   useEffect(() => {
     if (room?.kind !== 'DIRECT' || !room.otherUserId) return;
     api
       .member(room.otherUserId)
       .then(({ member }) => setOther(member))
       .catch(() => {});
-  }, [room?.kind, room?.otherUserId]);
+  }, [room?.kind, room?.otherUserId, room?.canPost]);
 
   useEffect(() => {
     if (!client || !roomId) return undefined;
@@ -512,9 +513,16 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
       // with whether you can post.
       client.on('block_changed', ({ userId, blocked }) => {
         if (blocked) setReadStates((list) => dropReadState(list, userId));
+        setOther((o) => (o?.id === userId ? { ...o, blockedByMe: blocked } : o));
         // A DM with them: no message box or receipts now.
         if (blocked && isWith(roomRef.current, userId)) {
           setRoom((r) => afterBlocking(r, userId));
+          return;
+        }
+        // Unblocked: their messages are back too (`rejoined`). Out of sight,
+        // it's joined again on coming back.
+        if (!blocked && client.isLive(roomId)) {
+          client.rejoin(roomId);
           return;
         }
         client
@@ -1250,6 +1258,12 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
       }
     ]);
 
+  const unblock = (member) =>
+    client
+      .request('unblock', { userId: member.id })
+      .then(() => client.emit('block_changed', { userId: member.id, blocked: false }))
+      .catch((e) => Alert.alert('Couldn’t unblock', plainError(e)));
+
   // The keyboard is put away first: after the menu and the alert closed,
   // iOS gave the message field back its focus and the keyboard came up again.
   const remove = (message) => {
@@ -1478,6 +1492,8 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
 
   const isDm = room?.kind === 'DIRECT';
   const isGroup = room?.kind === 'GROUP';
+  // Not when they've blocked you: that's never said.
+  const youBlocked = Boolean(isDm && !room.canPost && other?.blockedByMe);
 
   // Group, community and event chats: who's in it, and (for its admins) settings.
   const openInfo = () => router.push(`/chat-info?roomId=${encodeURIComponent(roomId)}`);
@@ -1548,7 +1564,11 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
               onPress: () => router.push(reportHref({ kind: 'member', targetId: other.id, name: other.name }))
             }
           : null,
-        isDm && other ? { key: 'block', label: `Block ${other.name}`, icon: 'nosign', onPress: () => block(other) } : null,
+        isDm && other
+          ? youBlocked
+            ? { key: 'block', label: `Unblock ${other.name}`, icon: 'nosign', onPress: () => unblock(other) }
+            : { key: 'block', label: `Block ${other.name}`, icon: 'nosign', onPress: () => block(other) }
+          : null,
         isGroup
           ? {
               key: 'report',
@@ -1800,6 +1820,13 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
                   style={styles.closedButton}
                 >
                   <Text style={styles.closedButtonText}>Go to the community chat</Text>
+                </Pressable>
+              </View>
+            ) : youBlocked ? (
+              <View style={styles.closed}>
+                <Text style={styles.readOnly}>You’ve blocked {other.name}.</Text>
+                <Pressable onPress={() => unblock(other)} accessibilityRole="button" style={styles.closedButton}>
+                  <Text style={styles.closedButtonText}>Unblock</Text>
                 </Pressable>
               </View>
             ) : (

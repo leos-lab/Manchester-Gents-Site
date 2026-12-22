@@ -58,7 +58,7 @@ export const colors = {
   // Chat.
   bubbleMine: '#ffd460',
   bubbleMineText: '#1c2837',
-  bubbleMineMeta: 'rgba(28, 40, 55, 0.6)',
+  bubbleMineMeta: 'rgba(28, 40, 55, 0.7)', // 4.8:1 on the gold
   bubbleTheirs: 'rgba(255, 255, 255, 0.09)',
   bubbleTheirsSolid: '#303b49', // bubbleTheirs over navy, for the lifted bubble in a context menu
   // A reply's quote inside its bubble: a slightly darker strip with a bar.
