@@ -48,7 +48,8 @@ Checked in the code 2026-12-22:
 - [ ] **Leo:** Play Console, the **Data safety** form, the content rating questionnaire and target audience (18+).
 - [ ] **Leo:** store listings: name "Manchester Gents", screenshots (6.9" iPhone, and Android phone), description, support URL and privacy policy URL.
 - [ ] **Leo:** the production App Store Connect record and Play app (`com.manchestergents.app`; only the UAT ones exist).
-- ✅ App Store uploads use the key Expo has stored since October (2026-12-22).
+- ✅ App Store uploads use the key Expo has stored since October (2026-12-22). UAT build 7 went to TestFlight that way.
+- [ ] **Production app builds:** `mobile/package-lock.json` isn't in git, so Expo would pick newer package versions than the ones tested. Build from a clean worktree with the tested lockfile copied in, and an `.easignore` that is `.gitignore` without its `package-lock.json` line plus `mobile/.gitignore`'s lines.
 - [ ] **Leo:** a new Play upload key file (steps in `STORE-RECORDS.md`, section 5).
 - [ ] **Leo:** check in Play Console whether the **14-day test with 12 people** applies. If it does, Android can't be public before about 12 January.
 - [ ] **Google child safety standards:** Social apps need a public page. Suggested wording is in `STORE-RECORDS.md`, section 3.3.
