@@ -6,7 +6,7 @@
 - **Database:** Hosted PostgreSQL (Neon or similar), accessed via Prisma Client.
 - **Authentication:** NextAuth with credential-based login (email or Instagram handle + password).
 - **Styling:** Global styles in `app/globals.css`, component-level CSS Modules for server-rendered pages, and minimal `styled-jsx` for client components.
-- **Media storage:** Everything goes through the self-hosted Pinstripe API: event galleries, public avatars (hosted on ImgBB), and private member reference photos (home server disk only, served via `/api/member-photos/:id` to the member and admins). User rows store private photos as `pinstripe:<photoId>`; see `lib/memberPhotoRef.js` and `lib/pinstripeMedia.js`.
+- **Media storage:** Everything goes through the self-hosted Pinstripe API: event galleries, public avatars (gallery and avatar sizes come through its CDN, `cdn.pinstripehq.com`), and private member reference photos (home server disk only, served via `/api/member-photos/:id` to the member and admins). User rows store private photos as `pinstripe:<photoId>`; see `lib/memberPhotoRef.js` and `lib/pinstripeMedia.js`.
 
 ## Key Modules
 | Area | Location | Purpose |

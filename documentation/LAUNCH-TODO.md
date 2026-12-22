@@ -20,7 +20,10 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 - **Blocking on the website too.**
 - **Photo service:** put the fixes live.
 - **Test photos** in dev's galleries are fine, as long as none are in production.
-- **ImgBB:** Leo thinks it can go. Every photo has its own sizes on R2 already; the plan is waiting for his yes.
+- **ImgBB dropped** (his yes, "just make sure we don't lose pics"). All 1,667 photos were checked on R2 first and the one missing live photo was copied over.
+- **Photos through Cloudflare's cache**, at `cdn.pinstripehq.com`.
+- **All genders are welcome:** nothing should say the club is just for men.
+- **PinstripeHQ Ltd owns and runs the website and app.** Manchester Gents itself is an Instagram group, not a legal entity, so the company is the data controller and the name on the store accounts.
 
 ## Close before launch
 
@@ -29,7 +32,9 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 - ✅ **Mute a chat**, per chat, synced across devices. No pushes while muted; mentions still come through (as WhatsApp and iMessage do). On dev and UAT since 2026-12-22.
 - ✅ **@mentions in group chats:** a picker as you type `@`, highlighted in the bubble, and a push even when the chat is muted. On dev and UAT since 2026-12-22.
 - ✅ **Search inside a chat:** find a message and jump to it (app and website). On dev and UAT since 2026-12-22.
-- [ ] **Leo:** the blanks in the privacy policy, in [square brackets] on <https://dev.manchestergents.com/privacy> (`lib/consentContent.js`): who runs the club, their address, MXroute's country, the Vercel and ImgBB lines. The hosting lines were updated on 2026-12-22 (the database is in Germany now).
+- [ ] **Leo:** the blanks in the privacy policy, in [square brackets] on <https://dev.manchestergents.com/privacy> (`lib/consentContent.js`): PinstripeHQ Ltd's company number and registered office (and its exact registered name), MXroute's country, and the Vercel line. The hosting lines were updated on 2026-12-22 (the database is in Germany now).
+- [ ] **Leo:** check PinstripeHQ Ltd pays the ICO's data protection fee (£52 a year for a small company, <https://ico.org.uk/fee-guide>), as it decides how members' information is used.
+- [ ] **ImgBB's old copies:** 1,317 photo copies and 8 profile photos are still on ImgBB. Nothing uses them. Deleting them needs Leo's yes, and not before the release: production's one cover still loads from there until migration `20261222180000_covers_on_cdn` runs.
 - ✅ **Photo service:** no more ImgBB delete links in public lists, admin pages closed, and only the websites' servers can make a gallery (2026-12-22). Still open: anyone who knows a gallery's address can list its photos and get an upload token without signing in.
 
 ## Store requirements
@@ -62,7 +67,7 @@ Checked in the code 2026-12-22:
 - [ ] UAT is on its Worker (2026-12-22), and all four platforms were tested there that night. A rehearsal of the launch itself is still to do.
 - [ ] Prod Worker `mg-site`: Hyperdrive, VAPID key and 6 of 7 secrets are set, and a trial build works (2026-12-22). Missing: `NEXTAUTH_SECRET` (a new one signs everyone out of the website once). `NEXT_PUBLIC_COMING_SOON` is `false` in `cloudflare/prod.build.env`, but production's own setting (Admin, Security) comes first: it's **on with no end date** (checked 2026-12-22). So the deploy doesn't launch the site; turning that off does.
 - [ ] `main` no longer auto-deploys to Vercel. Until launch keep prod's coming-soon page on: `main` still has the admin-page hole fixed on dev and UAT on 2026-12-22.
-- [ ] chat-prod on the VPS (`/opt/mg-chat/.env.prod` is started: still needs the database URLs, the Expo token and the tunnel token); the migration on the prod DB; the read-receipt start date.
+- [ ] chat-prod on the VPS (`/opt/mg-chat/.env.prod` is started: still needs the database URLs, the Expo token and the tunnel token); the migrations on the prod DB just before the new site goes up (`20261222180000_covers_on_cdn` moves the last cover off ImgBB; the old site can't draw that night's share card from it, so don't leave a gap); the read-receipt start date.
 - [ ] Live failover drill (Leo around).
 - [ ] Production app builds with update signing.
 

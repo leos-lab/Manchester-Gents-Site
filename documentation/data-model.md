@@ -20,7 +20,7 @@ Stores member identity, authentication, and consent preferences.
 | `phoneNumber` | `String?` | Optional contact number. |
 | `profilePhotoUrl` | `String?` | `pinstripe:<id>` — cropped private reference photo (400×400 PNG), shown only to the member and admins. |
 | `profilePhotoOriginalUrl` | `String?` | `pinstripe:<id>` — full-resolution private reference photo for the admin team. |
-| `avatarUrl` / `avatarPhotoId` | `String?` | Public profile picture (Pinstripe → ImgBB) shown on member profiles and in chat. |
+| `avatarUrl` / `avatarPhotoId` | `String?` | Public profile picture (Pinstripe, through its CDN) shown on member profiles and in chat. |
 | `generalPhotoConsent` | `Boolean?` | Consent for any media capture (may be `null` for placeholders or when not set). |
 | `groupFaceConsent` | `Boolean?` | Consent for including face in group shots (nullable for placeholders). |
 | `otherFaceConsent` | `Boolean?` | Consent for close-ups / individual shots (nullable). |
