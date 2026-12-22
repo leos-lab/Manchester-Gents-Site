@@ -44,9 +44,8 @@
   "env": {
     "uat": {
       "name": "mg-site-uat",
-      // Environments inherit the top-level routes unless they set their own:
-      // without this, deploying UAT takes over dev.manchestergents.com.
-      "routes": [],
+      // Environments inherit the top-level routes unless they set their own.
+      "routes": [{ "pattern": "uat.manchestergents.com", "custom_domain": true }],
       "workers_dev": false,
       "preview_urls": false,
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "8d77fe4456c14694b1436eadb1f89c8d", "localConnectionString": "postgresql://localhost:5432/manchester_gents_uat" }],
