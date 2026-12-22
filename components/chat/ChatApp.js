@@ -787,6 +787,8 @@ export default function ChatApp({ me, initialOpen }) {
   // nothing of the focus going.
   useEffect(() => {
     fitRef.current?.();
+    // What came under it is on screen now.
+    lookRef.current();
   }, [panel]);
 
   // Escape closes an open message menu first, then a panel. A click outside
@@ -1122,7 +1124,8 @@ export default function ChatApp({ me, initialOpen }) {
   // scrolled, and as the list or its place changes (a message, a photo).
   const look = () => {
     const el = listRef.current;
-    if (!el || !seen.current || finding.current) return;
+    // Nor under New message or New group, which cover it.
+    if (!el || !seen.current || finding.current || el.closest('[inert]')) return;
     setScrolledUp(toEnd(el) > el.clientHeight * 1.5);
     const before = belowRef.current || unseen(winRef.current, seen.current, me.id);
     const foot = el.getBoundingClientRect().bottom + 1;
@@ -1249,6 +1252,7 @@ export default function ChatApp({ me, initialOpen }) {
   const endJump = () => {
     finding.current = null;
     setShowFinding(false);
+    look();
     if (openRef.current) markRead(openRef.current.roomId);
   };
   // One you've blocked can't be opened.
