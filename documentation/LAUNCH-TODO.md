@@ -65,9 +65,11 @@ Checked in the code 2026-12-22:
 ## Release (see the KB article for the steps)
 
 - [ ] UAT is on its Worker (2026-12-22), and all four platforms were tested there that night. A rehearsal of the launch itself is still to do.
-- [ ] Prod Worker `mg-site`: Hyperdrive, VAPID key and 6 of 7 secrets are set, and a trial build works (2026-12-22). Missing: `NEXTAUTH_SECRET` (a new one signs everyone out of the website once). `NEXT_PUBLIC_COMING_SOON` is `false` in `cloudflare/prod.build.env`, but production's own setting (Admin, Security) comes first: it's **on with no end date** (checked 2026-12-22). So the deploy doesn't launch the site; turning that off does.
-- [ ] `main` no longer auto-deploys to Vercel. Until launch keep prod's coming-soon page on: `main` still has the admin-page hole fixed on dev and UAT on 2026-12-22.
-- [ ] chat-prod on the VPS (`/opt/mg-chat/.env.prod` is started: still needs the database URLs, the Expo token and the tunnel token); the migrations on the prod DB just before the new site goes up (`20261222180000_covers_on_cdn` has nothing left to change on prod: its one cover already comes from our own storage); the read-receipt start date.
+- ✅ **The new site is live behind "coming soon"** (2026-12-22, 12:06 UTC, Leo's go-ahead): Worker `mg-site` on www and the bare domain, the 20 waiting migrations run, live chat up, 134 members' profile photos moved off Cloudinary (0 failed). Everyone was signed out of the website once. The deploy doesn't launch the site: turning "coming soon" off (Admin, Security) does.
+- [ ] **Leo:** sign in on the live site (<https://www.manchestergents.com/login?admin=1>) and send a chat message: no test member exists there, so signed-in pages haven't been tried on live.
+- [ ] **Before "coming soon" goes off: shut the old copy of the site** at `mg-new.vercel.app`. It still reads the live database, and only "coming soon" keeps its admin pages closed.
+- [ ] `main` no longer auto-deploys to Vercel (needs Leo). Harmless meanwhile: www no longer points there.
+- ✅ chat-prod on the VPS (`chat-prod` in `/opt/mg-chat/compose.yml`, same image as chat-uat). Read receipts count from 2026-12-22 on live. Still to do: a stopped copy on the N100 for failover.
 - [ ] Live failover drill (Leo around).
 - [ ] Production app builds with update signing.
 
