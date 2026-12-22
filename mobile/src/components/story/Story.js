@@ -1,0 +1,244 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { Easing, FadeIn, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
+import { useGutter } from '../../lib/layout';
+import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../../theme';
+import { Letter } from '../Avatar';
+import { Button } from '../Button';
+import { ClubMark } from '../ClubMark';
+import { Icon } from '../Icon';
+import { Lights } from './Lights';
+
+// A tap this short turns the page; longer is a hold, which pauses.
+const TAP_MS = 260;
+const STAGE_MAX = 620;
+const NIGHT = 'radial-gradient(90% 60% at 70% 38%, rgba(62,88,123,0.62), transparent 70%), linear-gradient(180deg, #141d29, #1a2636 46%, #1c2837)';
+
+function useScreenReader() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isScreenReaderEnabled().then(setOn).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setOn);
+    return () => sub.remove();
+  }, []);
+  return on;
+}
+
+function useInFront() {
+  const [front, setFront] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => setFront(state === 'active'));
+    return () => sub.remove();
+  }, []);
+  return front;
+}
+
+// The "what's new" story (documentation/mockups/whats-new-story.html). Slides
+// move on by themselves; tap right or left to turn, hold to pause. With Reduce
+// Motion or a screen reader on, it waits, with Back and Next buttons instead.
+//   slides   src/lib/story.js; the photo question, if it's there, is the last
+//   mine, referencePhoto   what the pictures show (Lights.js)
+//   busy     which photo answer is being saved, or null
+export function Story({ slides, mine, referencePhoto, busy, onClose, onUseReference, onChoose, onNoPhoto }) {
+  const [at, setAt] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);
+  const reduced = useReducedMotion();
+  const reader = useScreenReader();
+  const inFront = useInFront();
+  const { width, height, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const gutter = useGutter(space.gutter);
+  const [view, setView] = useState(null); // the room for the picture
+
+  const slide = slides[at];
+  const last = at === slides.length - 1;
+  const byHand = reduced || reader;
+  const waits = last || slide.secs === 0;
+  const running = !waits && !byHand && !paused && !held && inFront;
+
+  const turn = useCallback((by) => setAt((now) => Math.max(0, Math.min(slides.length - 1, now + by))), [slides.length]);
+  // From the clock: only if it's still the slide it was timing.
+  const timeUp = useCallback((from) => setAt((now) => (now === from ? now + 1 : now)), []);
+
+  // The clock fills this slide's bar, then turns the page. Stopped, it keeps
+  // its place.
+  const filled = useSharedValue(0);
+  useEffect(() => {
+    filled.set(waits || byHand ? 1 : 0);
+  }, [at, byHand, filled, waits]);
+  useEffect(() => {
+    if (!running) return undefined;
+    const left = Math.max(0, 1 - filled.get()) || 1;
+    filled.set(
+      withTiming(1, { duration: left * slide.secs * 1000, easing: Easing.linear }, (finished) => {
+        'worklet';
+        if (finished) scheduleOnRN(timeUp, at);
+      })
+    );
+    return () => cancelAnimation(filled);
+  }, [at, filled, running, slide.secs, timeUp]);
+  const fill = useAnimatedStyle(() => ({ transform: [{ scaleX: filled.get() }] }));
+
+  useEffect(() => {
+    if (reader) AccessibilityInfo.announceForAccessibility(`${slide.title} ${slide.text}`);
+  }, [reader, slide]);
+
+  // Side by side on an open iPhone Duo, a tablet or a phone on its side.
+  const wide = width > height && width >= 600;
+  const short = height < 640;
+  const big = wide && !short;
+  const titleSize = big ? type.displayL : short ? type.displayS : DISPLAY_M;
+  // Titles keep to about 17 letters a line, so no word is left on its own.
+  const titleRoom = titleSize.fontSize * 5.7 * Math.min(fontScale, DISPLAY_MAX_SCALE);
+  const size = view ? Math.floor(Math.min(view.width, view.height, STAGE_MAX)) : 0;
+
+  const tap = {
+    accessible: false,
+    onPress: (event) => turn(event.nativeEvent.pageX < width * 0.32 ? -1 : 1),
+    onPressIn: () => setHeld(true),
+    onPressOut: () => setHeld(false),
+    // Long enough to be a hold: letting go doesn't turn the page.
+    delayLongPress: TAP_MS,
+    onLongPress: () => {},
+    disabled: Boolean(busy)
+  };
+
+  return (
+    <View style={styles.story} accessibilityViewIsModal>
+      <View style={[styles.top, gutter, { paddingTop: insets.top + space.md }]}>
+        {slides.length > 1 ? (
+          <View style={styles.bars} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            {slides.map(({ key }, n) => (
+              <View key={key} style={styles.bar}>
+                {n === at ? <Animated.View style={[styles.fill, fill]} /> : n < at ? <View style={styles.fill} /> : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+        <View style={styles.tools}>
+          <ClubMark size={28} />
+          <Text style={styles.name} maxFontSizeMultiplier={DISPLAY_MAX_SCALE} numberOfLines={1}>
+            Manchester Gents
+          </Text>
+          {waits || byHand ? null : (
+            <Pressable onPress={() => setPaused(!paused)} style={styles.tool} accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'}>
+              <Icon name={paused ? 'play.fill' : 'pause.fill'} size={18} color={colors.cream} />
+            </Pressable>
+          )}
+          {last ? null : (
+            <Pressable onPress={onClose} style={styles.tool} accessibilityRole="button">
+              <Text style={styles.skip} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
+                Skip
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      <View style={wide ? styles.sides : styles.stacked}>
+        <Pressable {...tap} style={[styles.view, wide ? { paddingRight: gutter.paddingRight, paddingBottom: insets.bottom + space.lg } : gutter]}>
+          <View style={styles.room} onLayout={({ nativeEvent: { layout } }) => setView({ width: layout.width, height: layout.height })}>
+            {size ? <Lights scene={slide.scene} size={size} mine={mine} referencePhoto={referencePhoto} still={reduced} /> : null}
+          </View>
+        </Pressable>
+        <ScrollView
+          // Room for the longest slide, so the picture never changes size; more for large text.
+          style={wide ? styles.wordsBeside : { flexGrow: 0, height: `${Math.min(74, (short ? 58 : 47) * Math.max(1, fontScale * 0.9))}%` }}
+          contentContainerStyle={styles.wordsRoom}
+          alwaysBounceVertical={false}
+          key={slide.key}
+        >
+          <Pressable
+            {...tap}
+            style={[
+              styles.words,
+              wide && styles.wordsMiddle,
+              { paddingLeft: gutter.paddingLeft + (big ? space.xl : 0), paddingRight: wide ? space.xl : gutter.paddingRight, paddingBottom: insets.bottom + space.lg }
+            ]}
+          >
+            <Animated.View entering={at || byHand ? FadeIn.duration(350).delay(reduced ? 0 : 150) : undefined} style={{ gap: short ? space.sm : space.md }}>
+              <Text accessibilityRole="header" style={[titleSize, styles.title, { maxWidth: titleRoom }]} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
+                {slide.title}
+              </Text>
+              <Text style={[short ? type.subhead : type.body, styles.text]}>{slide.text}</Text>
+              {slide.key === 'photo' ? (
+                <View style={[styles.act, { marginTop: short ? space.xs : space.sm }]}>
+                  {referencePhoto ? (
+                    <Button title="Use this photo" size="sm" onPress={onUseReference} loading={busy === 'reference'} disabled={Boolean(busy)} />
+                  ) : null}
+                  <Button
+                    title={referencePhoto ? 'Choose another' : 'Choose a photo'}
+                    size="sm"
+                    variant={referencePhoto ? 'outline' : 'primary'}
+                    onPress={onChoose}
+                    loading={busy === 'upload'}
+                    disabled={Boolean(busy)}
+                  />
+                  <Pressable
+                    onPress={onNoPhoto}
+                    disabled={Boolean(busy)}
+                    style={({ pressed }) => [styles.quiet, (pressed || busy) && styles.dimmed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Not now, show my initial, ${mine.initial}`}
+                    accessibilityState={{ disabled: Boolean(busy), busy: busy === 'none' }}
+                  >
+                    <View style={styles.initial}>
+                      <Letter text={mine.initial} size={INITIAL} style={styles.letter} />
+                    </View>
+                    <Text style={styles.quietText}>Not now, show my initial</Text>
+                  </Pressable>
+                </View>
+              ) : last ? (
+                <View style={styles.act}>
+                  <Button title="Have a look round" size="sm" onPress={onClose} />
+                </View>
+              ) : byHand ? (
+                <View style={styles.act}>
+                  <Button title="Next" size="sm" onPress={() => turn(1)} />
+                  {at ? <Button title="Back" size="sm" variant="outline" onPress={() => turn(-1)} /> : null}
+                </View>
+              ) : null}
+            </Animated.View>
+          </Pressable>
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+// The initial beside "Not now". Thelorin's letters are slim, so at this size
+// the letter fills more of its circle than on a portrait.
+const INITIAL = 42;
+// Between the ramp's displayM and displayL: the mock-up's size on a phone.
+const DISPLAY_M = { ...type.displayM, fontSize: 38, lineHeight: 39 };
+
+const styles = StyleSheet.create({
+  story: { flex: 1, backgroundColor: colors.navyDeep, backgroundImage: NIGHT },
+  top: { gap: space.xs },
+  bars: { flexDirection: 'row', gap: 5 },
+  bar: { flex: 1, height: 3, borderRadius: radius.xxs, backgroundColor: colors.hairline, overflow: 'hidden' },
+  fill: { flex: 1, backgroundColor: colors.gold, transformOrigin: 'left' },
+  tools: { flexDirection: 'row', alignItems: 'center', minHeight: 48 },
+  name: { ...type.displayS, flex: 1, fontSize: 18, lineHeight: 22, marginLeft: space.sm, color: colors.gold },
+  tool: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  skip: { ...type.subhead, fontWeight: '600', color: colors.cream },
+  stacked: { flex: 1 },
+  sides: { flex: 1, flexDirection: 'row-reverse' },
+  view: { flex: 1 },
+  room: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  wordsBeside: { width: '46%', flexGrow: 0, flexShrink: 0 },
+  wordsRoom: { flexGrow: 1 },
+  words: { flexGrow: 1, paddingTop: space.md, justifyContent: 'flex-start' },
+  wordsMiddle: { justifyContent: 'center', paddingTop: 0 },
+  title: { color: colors.cream },
+  text: { color: colors.textSoft, maxWidth: 480 },
+  act: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md },
+  quiet: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingRight: space.sm },
+  quietText: { ...type.callout, fontWeight: '600', color: colors.cream, flexShrink: 1 },
+  dimmed: { opacity: 0.5 },
+  letter: { fontSize: 28, lineHeight: 31, paddingTop: 3 },
+  initial: { width: INITIAL, height: INITIAL, borderRadius: radius.pill, backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 0 1.5px ${colors.goldRing}` }
+});

@@ -14,6 +14,7 @@ import { ActionSheetHost } from '../src/components/ActionSheetHost';
 import { DialogHost } from '../src/components/DialogHost';
 import { registerForPush, notificationPath } from '../src/lib/push';
 import { needsEmailCheck } from '../src/lib/emailCheck';
+import { whatsNewStep } from '../src/lib/story';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
 import { UrgentUpdates } from '../src/components/UrgentUpdates';
@@ -27,7 +28,7 @@ function Navigator() {
   // Signed in with a confirmed email: everything's open.
   const ready = signedIn && !emailPending;
   const router = useRouter();
-  const askedAboutAvatar = useRef(false);
+  const offeredWhatsNew = useRef(false);
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync().catch(() => {});
@@ -54,17 +55,17 @@ function Navigator() {
     return () => sub.remove();
   }, [ready, router]);
 
-  // Once per member: what's new in the app, and choose a public avatar.
+  // Once per member: the "what's new" story, and choosing a public photo.
   useEffect(() => {
     if (!ready) {
-      askedAboutAvatar.current = false;
+      offeredWhatsNew.current = false;
       return;
     }
-    if (askedAboutAvatar.current) return;
-    askedAboutAvatar.current = true;
+    if (offeredWhatsNew.current) return;
+    offeredWhatsNew.current = true;
     refreshMe()
       .then((me) => {
-        if (!needsEmailCheck(me) && !me.avatarPromptDoneAt) setTimeout(() => router.push('/whats-new'), 600);
+        if (!needsEmailCheck(me) && whatsNewStep(me)) setTimeout(() => router.push('/whats-new'), 600);
       })
       .catch(() => {});
   }, [ready, refreshMe, router]);
@@ -92,7 +93,8 @@ function Navigator() {
         <Stack.Screen name="gallery/[eventId]" options={{ title: 'Photos' }} />
         <Stack.Screen name="edit-profile" options={{ ...sheetOptions, title: 'Edit profile' }} />
         <Stack.Screen name="new-message" options={{ ...sheetOptions, title: 'New message', sheetAllowedDetents: [0.6, 1] }} />
-        <Stack.Screen name="whats-new" options={{ presentation: 'modal', headerShown: false }} />
+        {/* Full screen, and only its own buttons (or Android's back) close it. */}
+        <Stack.Screen name="whats-new" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false, headerShown: false }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="new-group" options={{ ...sheetOptions, title: 'New group' }} />
         <Stack.Screen name="rsvp" options={{ ...formSheetOptions, title: 'Before you come' }} />

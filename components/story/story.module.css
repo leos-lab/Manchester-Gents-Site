@@ -469,19 +469,21 @@
   color: var(--night-gold);
 }
 
+/* Thelorin's letters are slim: at this size the letter fills more of its
+   circle than on a portrait. */
 .initial {
   flex: none;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  padding-top: 2px;
+  width: 42px;
+  height: 42px;
+  padding-top: 3px;
   border-radius: 50%;
   background: var(--night-steel);
   box-shadow: 0 0 0 1.5px rgba(255, 212, 96, 0.3);
   color: var(--night-cream);
   font-family: var(--night-heading);
-  font-size: 17px;
+  font-size: 28px;
   font-style: normal;
   font-weight: 400;
   line-height: 1;

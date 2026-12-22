@@ -148,6 +148,9 @@ export const api = {
   removePushToken: (token) => request('/api/v1/push-tokens', { method: 'DELETE', body: { token }, token: null }),
 
   // Avatar: get a direct-upload target, send the image to Pinstripe, then confirm.
+  // What the "what's new" story shows that's theirs (app/whats-new.js):
+  // { firstName, initial, night, met, photos }.
+  whatsNew: () => request('/api/v1/me/whats-new'),
   avatarUploadTarget: () => request('/api/v1/me/avatar', { method: 'POST' }),
   setAvatar: (photoId) => request('/api/v1/me/avatar', { method: 'PUT', body: { photoId } }),
   removeAvatar: () => request('/api/v1/me/avatar', { method: 'DELETE' }),
