@@ -1097,6 +1097,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     if (finding.current) jumpDone(finding.current.id);
     const mine = { id };
     finding.current = mine;
+    noted.current = null; // where it was: no place to be held to after this
     const current = () => onScreen(epoch) && finding.current === mine;
     if (messagesRef.current.some((m) => m.id === id)) {
       setJump({ id });
@@ -1178,6 +1179,8 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     follow.scrolled(scrolled.current.offset, { live: isLive() });
     lookRef.current();
     markReadRef.current();
+    // However it ended, where it is now: none was noted on the way.
+    notePlace();
   };
   // One you've blocked can't be opened.
   const openQuote = (message) => {
@@ -1523,7 +1526,13 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     clearTimeout(landingTimer.current);
     endJump(finding.current.id);
   };
-  const onDragEnd = () => follow.touched(false);
+  // One already on the list as a place or a jump landed: theirs too.
+  const onDragEnd = (event) => {
+    const held = hold.holding;
+    hold.release();
+    follow.touched(false);
+    if (held) onScroll(event);
+  };
   const onScrollDone = (event) => {
     follow.touched(false); // the drag's own end can go missing
     onScroll(event);
@@ -1531,7 +1540,10 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   const arrived = (target, at) => {
     // After a fold, before the jump ends, as for a place (`placed`).
     const folded = justFolded();
-    if (folded) hold.hold(target.id, footGap(at), { steady: true });
+    // If the screen turns before the list has moved again, it's held to this.
+    const gap = footGap(at);
+    noted.current = gap === null ? null : { id: target.id, gap };
+    if (folded) hold.hold(target.id, gap, { steady: true });
     endJump(target.id);
     if (!folded) keepHere(target.id, at);
     // A screen reader says what was found.
