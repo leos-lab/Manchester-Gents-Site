@@ -11,6 +11,7 @@ import { Avatar } from '../src/components/Avatar';
 import { Button } from '../src/components/Button';
 import { EmptyState } from '../src/components/EmptyState';
 import { Icon } from '../src/components/Icon';
+import { SearchField, searchPageOptions } from '../src/components/SearchField';
 import { colors, MAX_CONTENT_WIDTH, ripple, space, type } from '../src/theme';
 
 // Search inside one chat, from its menu or chat info (`from=info`). Opened as
@@ -40,16 +41,15 @@ export default function ChatSearchScreen() {
   useEffect(() => () => search.stop(), [search]);
   useEffect(() => client?.on('ready', () => search.online()), [client, search]);
 
-  // Ready to type: Android focuses the field itself (autoFocus), iOS once the
-  // screen has slid in.
-  const searchBar = useRef(null);
+  // Ready to type, once the screen has slid in.
+  const [text, setText] = useState('');
+  const field = useRef(null);
   useEffect(() => {
-    if (process.env.EXPO_OS !== 'ios') return undefined;
     let focused = false;
     return navigation.addListener('transitionEnd', (event) => {
       if (focused || event.data?.closing) return;
       focused = true;
-      searchBar.current?.focus();
+      field.current?.focus();
     });
   }, [navigation]);
 
@@ -82,26 +82,16 @@ export default function ChatSearchScreen() {
   }
 
   return (
-    <>
-      <Stack.Screen
-        options={{
-          title: 'Search',
-          // As the members wall's (app/members.js).
-          headerSearchBarOptions: {
-            placeholder: 'Search messages',
-            ref: searchBar,
-            autoFocus: true,
-            onChangeText: (e) => search.type(e.nativeEvent.text),
-            onCancelButtonPress: () => search.type(''),
-            onClose: () => search.type(''),
-            barTintColor: colors.card,
-            hideWhenScrolling: false,
-            placement: 'stacked',
-            tintColor: colors.gold,
-            textColor: colors.text,
-            headerIconColor: colors.textMuted,
-            autoCapitalize: 'none'
-          }
+    <View style={styles.screen}>
+      <Stack.Screen options={{ title: 'Search', ...searchPageOptions }} />
+      <SearchField
+        label="Search messages"
+        placeholder="Search messages"
+        inputRef={field}
+        value={text}
+        onChangeText={(value) => {
+          setText(value);
+          search.type(value);
         }}
       />
       <FlatList
@@ -129,7 +119,7 @@ export default function ChatSearchScreen() {
           ) : null
         }
       />
-    </>
+    </View>
   );
 }
 
