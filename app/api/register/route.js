@@ -152,7 +152,9 @@ export async function POST(request) {
     // Public profile photo, best effort: they can set it later from their profile.
     const avatarSource = data.avatarChoice === 'reference' ? data.profilePhotoUrl : avatarUpload;
     if (avatarSource) {
-      await avatarFromPhoto(user.id, pinstripeRefId(avatarSource))
+      // A page from before the crops were square may still be open somewhere.
+      const originalId = data.avatarChoice === 'reference' ? pinstripeRefId(data.profilePhotoOriginalUrl) : null;
+      await avatarFromPhoto(user.id, pinstripeRefId(avatarSource), { originalId })
         .then(() => avatarUpload && deleteMemberPhoto(pinstripeRefId(avatarUpload)))
         .catch((error) => console.error('Setting the sign-up avatar failed', error));
     }
