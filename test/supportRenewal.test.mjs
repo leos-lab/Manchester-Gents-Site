@@ -1,0 +1,382 @@
+// Unit tests for cancelling just after a renewal (npm run test:unit). Stripe
+// takes a renewal's payment about an hour after the month turns: cancelled in
+// that hour, it's stopped, or refunded if it went through at that very moment.
+// Stripe is the stand-in from helpers/site.mjs.
+import { beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { alerts, db, load, reset, stripe, stripeError } from './helpers/site.mjs';
+
+Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_madeup' });
+
+const { SupportError, cancelSupport, endSupport, handleEvent } = await load('lib/support/service.js');
+
+const FEB14 = Date.UTC(2027, 1, 14) / 1000;
+const MAR14 = Date.UTC(2027, 2, 14) / 1000;
+const NOTE = 'Cancelled on the website before this month’s payment was taken';
+const DOWN = stripeError('StripeConnectionError', { message: 'No answer about cal@example.com' });
+const DISPUTED = stripeError('StripeInvalidRequestError', { code: 'charge_disputed', message: 'cal@example.com disputed £7.50' });
+const CYCLE = 'subscription_cycle';
+
+const sub = ({ id = 'sub_1', ...extra } = {}) => ({
+  id,
+  customer: 'cus_cal',
+  status: 'active',
+  start_date: FEB14,
+  cancel_at: null,
+  cancel_at_period_end: false,
+  cancellation_details: { comment: null },
+  latest_invoice: null,
+  metadata: { userId: 'cal', stage: 'prod' },
+  items: { data: [{ id: `si_${id}`, current_period_end: MAR14, price: { unit_amount: 750 } }] },
+  ...extra
+});
+// The newest invoice of a subscription, paid by card once it's `paid`.
+const invoice = (id, status, { of = 'sub_1', billing_reason = CYCLE } = {}) => {
+  const made = { id, status, billing_reason, parent: { subscription_details: { subscription: of, metadata: { userId: 'cal', stage: 'prod' } } } };
+  stripe.invoices.rows.push(made);
+  stripe.invoicePayments.rows.push({ id: `inpay_${id}`, invoice: id, status: status === 'paid' ? 'paid' : 'open', payment: { type: 'payment_intent', payment_intent: `pi_${id}` } });
+  stripe.subscriptions.rows.find((s) => s.id === of).latest_invoice = id;
+  return made;
+};
+const pay = (id) => {
+  stripe.invoices.rows.find((i) => i.id === id).status = 'paid';
+  stripe.invoicePayments.rows.find((p) => p.invoice === id).status = 'paid';
+};
+// A supporter whose renewal, in_2, is like this. The first month, in_1, is paid.
+async function supporter(renewal, extra) {
+  await db.supporter.create({ data: { userId: 'cal', stripeCustomerId: 'cus_cal', subscriptionId: 'sub_1', status: 'active', amountPence: 750 } });
+  stripe.subscriptions.rows.push(sub(extra));
+  invoice('in_1', 'paid', { billing_reason: 'subscription_create' });
+  if (renewal) invoice('in_2', renewal);
+}
+// The payment goes through between our check and Stripe's cancel.
+const paidMeanwhile = () => { stripe.failOn['subscriptions.cancel'] = () => { pay('in_2'); }; };
+
+const cancel = (now = true) => cancelSupport('cal', { now });
+const message = (type, object) => handleEvent({ id: 'evt_1', type, data: { object: structuredClone(object) } });
+const endedMessage = (id = 'sub_1') => message('customer.subscription.deleted', stripe.subscriptions.rows.find((s) => s.id === id));
+const paidMessage = (id = 'in_2') => message('invoice.paid', stripe.invoices.rows.find((i) => i.id === id));
+
+const argsOf = (name) => stripe.calls.filter((c) => c[0] === name).map(([, ...args]) => args);
+const CHANGES = ['subscriptions.update', 'subscriptions.cancel', 'refunds.create'];
+const changes = () => stripe.calls.map(([name]) => name).filter((name) => CHANGES.includes(name));
+const REFUND = [
+  { payment_intent: 'pi_in_2', metadata: { stage: 'prod', userId: 'cal', invoice: 'in_2' } },
+  { idempotencyKey: 'mg-prod-refund-in_2' }
+];
+const TOLD = {
+  title: 'Refund didn’t go through',
+  body: 'Stripe couldn’t refund invoice in_2. Please sort it out in Stripe.',
+  path: '/admin/member/cal',
+  from: 'cal'
+};
+const quiet = (t) => t.mock.method(console, 'error', () => {});
+const lines = (errors) => errors.mock.calls.map((c) => c.arguments.join(' ')).join('\n');
+const loggedSafely = (errors) => assert.doesNotMatch(lines(errors), /@|£|sk_|7\.50|750/);
+
+beforeEach(reset);
+
+test('in a renewal’s first hour, cancelling ends it at once and the payment isn’t taken', async () => {
+  await supporter('draft');
+  assert.deepEqual(await cancel(), { support: null, payment: 'stopped' });
+  assert.deepEqual(argsOf('subscriptions.cancel'), [['sub_1', { invoice_now: false, prorate: false, cancellation_details: { comment: NOTE } }]]);
+  assert.deepEqual(changes(), ['subscriptions.cancel']);
+  assert.equal(db.supporter.rows[0].status, 'canceled');
+
+  // The message it sets off changes nothing more.
+  await endedMessage();
+  assert.deepEqual(changes(), ['subscriptions.cancel']);
+});
+
+test('also when it was already set to end, as that wouldn’t stop this payment', async () => {
+  await supporter('draft', { cancel_at_period_end: true, cancel_at: MAR14 });
+  assert.deepEqual(await cancel(), { support: null, payment: 'stopped' });
+});
+
+test('at any other time, it ends with the period they’ve paid for, as before', async () => {
+  for (const renewal of [null, 'paid']) {
+    reset();
+    await supporter(renewal);
+    const { support, payment } = await cancel(false);
+    assert.deepEqual([support.state, support.endsAt, payment], ['ending', '2027-03-14T00:00:00.000Z', null]);
+    assert.deepEqual(changes(), ['subscriptions.update']);
+  }
+});
+
+test('an old renewal that was never paid doesn’t count once a later one is', async () => {
+  await supporter('open');
+  invoice('in_3', 'paid');
+  const { support, payment } = await cancel(false);
+  assert.deepEqual([support.state, payment], ['ending', null]);
+  assert.deepEqual(changes(), ['subscriptions.update']);
+});
+
+test('nobody agrees to one thing and gets another', async () => {
+  const refusals = {
+    ends_now_renewal: 'This month’s payment hasn’t been taken yet. If you cancel now, it won’t be, and your support ends today.',
+    ends_now_failed: 'Your last payment didn’t go through, so if you cancel now your support ends today.',
+    ends_later: 'Your support won’t end today. If you cancel, it lasts until the end of the month you’ve paid for.'
+  };
+  for (const [renewal, status, now, code] of [
+    ['draft', 'active', false, 'ends_now_renewal'],
+    ['open', 'active', false, 'ends_now_renewal'],
+    ['open', 'past_due', false, 'ends_now_failed'],
+    ['paid', 'active', true, 'ends_later']
+  ]) {
+    reset();
+    await supporter(renewal, { status });
+    await assert.rejects(cancel(now), (error) => {
+      assert.ok(error instanceof SupportError);
+      assert.deepEqual([error.status, error.code, error.message], [409, code, refusals[code]]);
+      return true;
+    });
+    assert.deepEqual(changes(), [], code);
+    assert.equal(db.supporter.rows[0].status, status, 'our row says what Stripe says');
+  }
+});
+
+test('two subscriptions: it ends today only if neither goes on', async (t) => {
+  quiet(t); // two live ones are logged
+  const two = async (other) => {
+    reset();
+    await supporter('draft');
+    stripe.subscriptions.rows.push(sub({ id: 'sub_2', ...other }));
+  };
+  // The other one's month is paid for. This one's payment is still stopped.
+  await two();
+  await assert.rejects(cancel(true), { code: 'ends_later' });
+  assert.deepEqual(changes(), []);
+  const { support, payment } = await cancel(false);
+  assert.deepEqual([support.state, payment], ['ending', 'stopped']);
+  assert.deepEqual(argsOf('subscriptions.cancel').map(([id]) => id), ['sub_1']);
+  assert.deepEqual(argsOf('subscriptions.update').map(([id]) => id), ['sub_2']);
+
+  await two({ status: 'past_due' });
+  await assert.rejects(cancel(false), { code: 'ends_now_renewal' });
+  assert.deepEqual(await cancel(true), { support: null, payment: 'stopped' });
+  assert.deepEqual(argsOf('subscriptions.cancel').map(([id, params]) => [id, Boolean(params.cancellation_details)]), [['sub_2', false], ['sub_1', true]]);
+
+  // Both in their first hour, and one was paid: the reply is about the refund.
+  await two();
+  invoice('in_other', 'draft', { of: 'sub_2' });
+  paidMeanwhile();
+  assert.deepEqual(await cancel(true), { support: null, payment: 'refunded' });
+  assert.equal(argsOf('refunds.create').length, 1);
+});
+
+test('the payment went through as they cancelled: refunded in full, once', async () => {
+  await supporter('open');
+  paidMeanwhile();
+  assert.deepEqual(await cancel(), { support: null, payment: 'refunded' });
+  assert.deepEqual(argsOf('refunds.create'), [REFUND]);
+  assert.deepEqual(argsOf('invoicePayments.list'), [[{ invoice: 'in_2', status: 'paid' }]]);
+
+  // The same message twice, and both messages.
+  for (const again of [endedMessage, endedMessage, paidMessage, paidMessage]) assert.equal(await again(), 'refunded');
+  assert.equal(stripe.refunds.rows.length, 1);
+  assert.deepEqual(alerts, []);
+});
+
+test('already refunded, by hand say: counts as done', async () => {
+  await supporter('open');
+  paidMeanwhile();
+  stripe.refunds.rows.push({ id: 're_hand', payment_intent: 'pi_in_2', status: 'succeeded' });
+  assert.deepEqual(await cancel(), { support: null, payment: 'refunded' });
+  assert.equal(await endedMessage(), 'refunded');
+  assert.equal(stripe.refunds.rows.length, 1);
+  assert.deepEqual(alerts, []);
+});
+
+test('the payment is still going through: “refund_due”, and Stripe’s message about it does the refund', async () => {
+  await supporter('open');
+  assert.deepEqual(await cancel(), { support: null, payment: 'refund_due' });
+  await endedMessage();
+  assert.deepEqual(argsOf('refunds.create'), []);
+
+  pay('in_2');
+  assert.equal(await paidMessage(), 'refunded');
+  assert.deepEqual(argsOf('refunds.create'), [REFUND]);
+});
+
+test('Stripe stopped answering after the cancel: “refund_due”, and the message about the cancellation does the refund', async (t) => {
+  const errors = quiet(t);
+  for (const failing of ['subscriptions.retrieve', 'invoicePayments.list', 'refunds.create']) {
+    reset();
+    errors.mock.resetCalls();
+    await supporter('open');
+    paidMeanwhile();
+    stripe.failOn[failing] = DOWN;
+    assert.deepEqual(await cancel(), { support: null, payment: 'refund_due' }, failing);
+    assert.equal(db.supporter.rows[0].status, 'canceled');
+    assert.match(lines(errors), /sub_1.*StripeConnectionError/);
+    loggedSafely(errors);
+
+    stripe.failOn = {};
+    assert.equal(await endedMessage(), 'refunded', failing);
+    assert.equal(stripe.refunds.rows.length, 1);
+  }
+});
+
+test('the reply to the cancel itself was lost: the message still does the refund', async () => {
+  await supporter('open');
+  paidMeanwhile();
+  const { cancel: real } = stripe.subscriptions;
+  stripe.subscriptions.cancel = async (...args) => {
+    await real(...args);
+    throw DOWN;
+  };
+  await assert.rejects(cancel(), (error) => error === DOWN);
+  assert.equal(await endedMessage(), 'refunded');
+  assert.equal(db.supporter.rows[0].status, 'canceled');
+});
+
+test('refunded even when their row, or their account, has gone', async () => {
+  for (const accountToo of [false, true]) {
+    reset();
+    await supporter('open');
+    if (!accountToo) await db.user.create({ data: { id: 'cal' } });
+    await cancel();
+    pay('in_2');
+    db.supporter.rows.length = 0;
+    assert.equal(await endedMessage(), 'refunded');
+    assert.equal(await paidMessage(), 'refunded');
+    assert.equal(stripe.refunds.rows.length, 1);
+  }
+});
+
+test('the row is brought up to date before the refund is tried', async () => {
+  await supporter('open');
+  await cancel();
+  pay('in_2');
+  db.supporter.rows[0].status = 'active'; // our copy is behind
+  stripe.failOn['refunds.create'] = DOWN;
+  await assert.rejects(endedMessage(), (error) => error === DOWN);
+  assert.equal(db.supporter.rows[0].status, 'canceled');
+});
+
+test('Stripe refuses the refund: “refund_failed”, a line in the log, and the admins are told', async (t) => {
+  const errors = quiet(t);
+  const refusals = [
+    DISPUTED,
+    stripeError('StripeCardError', { code: 'card_declined' }),
+    stripeError('StripePermissionError')
+  ];
+  for (const refusal of refusals) {
+    reset();
+    errors.mock.resetCalls();
+    await supporter('open');
+    paidMeanwhile();
+    stripe.failOn['refunds.create'] = refusal;
+    assert.deepEqual(await cancel(), { support: null, payment: 'refund_failed' });
+    assert.match(lines(errors), new RegExp(`in_2.*sub_1.*cal.*${refusal.code || refusal.type}`));
+    loggedSafely(errors);
+    // Left to the message every cancel brings, so they aren't told twice.
+    assert.deepEqual(alerts, []);
+    assert.equal(await endedMessage(), 'refund_failed'); // sending it again wouldn't help
+    assert.deepEqual(alerts, [TOLD]);
+  }
+});
+
+test('a refund that comes back failed or cancelled, or a payment that can’t be found: “refund_failed”', async (t) => {
+  const errors = quiet(t);
+  for (const why of ['failed', 'canceled', 'no payment']) {
+    reset();
+    errors.mock.resetCalls();
+    await supporter('open');
+    paidMeanwhile();
+    if (why === 'no payment') stripe.invoicePayments.list = async () => ({ data: [] });
+    else stripe.refunds.create = async () => ({ id: 're_1', status: why });
+    assert.deepEqual(await cancel(), { support: null, payment: 'refund_failed' }, why);
+    assert.match(lines(errors), new RegExp(why));
+    assert.equal(await endedMessage(), 'refund_failed');
+    assert.deepEqual(alerts, [TOLD]);
+  }
+});
+
+test('a “refund.failed” message about one of ours: logged, and the admins are told; anyone else’s is ignored', async (t) => {
+  const errors = quiet(t);
+  const failed = (metadata) => message('refund.failed', { id: 're_1', status: 'failed', failure_reason: 'expired_or_canceled_card', amount: 750, metadata });
+  assert.equal(await failed(REFUND[0].metadata), 'refund_failed');
+  assert.deepEqual(alerts, [TOLD]);
+  assert.match(lines(errors), /re_1.*in_2.*cal.*expired_or_canceled_card/);
+  loggedSafely(errors);
+
+  errors.mock.resetCalls();
+  for (const metadata of [{}, null, { ...REFUND[0].metadata, stage: 'uat' }]) assert.equal(await failed(metadata), 'ignored');
+  assert.equal(alerts.length, 1);
+  assert.equal(errors.mock.callCount(), 0);
+  assert.deepEqual(stripe.calls, []);
+});
+
+test('Stripe can’t be reached for the refund during a message: it throws, so Stripe sends it again', async (t) => {
+  quiet(t);
+  await supporter('open');
+  await cancel();
+  pay('in_2');
+  for (const type of ['StripeConnectionError', 'StripeAPIError', 'StripeRateLimitError', 'StripeIdempotencyError', 'StripeAuthenticationError']) {
+    stripe.failOn['refunds.create'] = stripeError(type);
+    for (const send of [endedMessage, paidMessage]) await assert.rejects(send(), { type });
+  }
+  assert.deepEqual(alerts, []);
+  stripe.failOn = {};
+  assert.equal(await endedMessage(), 'refunded');
+});
+
+test('never refunded', async (t) => {
+  quiet(t);
+  const cases = {
+    'cancelled later in the month': async () => {
+      await supporter('paid');
+      await cancel(false);
+      stripe.subscriptions.rows[0].status = 'canceled'; // the month ran out
+    },
+    'cancelled after a failed payment, which then went through': async () => {
+      await supporter('open', { status: 'past_due' });
+      assert.deepEqual(await cancel(), { support: null, payment: null });
+      pay('in_2');
+    },
+    'account deleted in the first hour': async () => {
+      await supporter('draft');
+      await endSupport('cal');
+      assert.deepEqual(argsOf('subscriptions.cancel'), [['sub_1', { invoice_now: false, prorate: false }]]);
+      pay('in_2');
+    },
+    'account deleted after the payment': async () => {
+      await supporter('paid');
+      await endSupport('cal');
+    },
+    'ended in the dashboard': async () => {
+      await supporter('paid', { status: 'canceled', cancellation_details: { comment: 'Asked by email' } });
+    },
+    'still going': async () => {
+      await supporter('paid');
+    },
+    'another stage’s': async () => {
+      await supporter('paid', { status: 'canceled', cancellation_details: { comment: NOTE }, metadata: { userId: 'cal', stage: 'uat' } });
+      db.supporter.rows.length = 0;
+    },
+    'a first payment': async () => {
+      await supporter(null, { status: 'canceled', cancellation_details: { comment: NOTE } });
+    }
+  };
+  for (const [why, setUp] of Object.entries(cases)) {
+    reset();
+    await setUp();
+    stripe.calls.length = 0;
+    await endedMessage();
+    for (const { id } of stripe.invoices.rows) assert.equal(await paidMessage(id), 'ignored', why);
+    assert.deepEqual(changes(), [], why);
+    assert.deepEqual(stripe.refunds.rows, [], why);
+    assert.deepEqual(alerts, [], why);
+  }
+});
+
+// The stand-in itself
+
+test('the stand-in answers a refund’s key as Stripe does', async () => {
+  const ask = (payment_intent, idempotencyKey) => stripe.refunds.create({ payment_intent }, { idempotencyKey });
+  const first = await ask('pi_1', 'a');
+  assert.deepEqual(await ask('pi_1', 'a'), first);
+  await assert.rejects(ask('pi_2', 'a'), { type: 'StripeIdempotencyError' });
+  await assert.rejects(ask('pi_1', 'b'), { code: 'charge_already_refunded' });
+});

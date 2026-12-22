@@ -42,7 +42,7 @@ const LIVE = { subscriptionId: 'sub_1', status: 'active', amountPence: 750, sinc
 const join = (body = { amountPence: 750 }, options) => call(POST, { body, ...options });
 const change = (body = { amountPence: 1000 }, options) => call(PATCH, { method: 'PATCH', body, ...options });
 const manage = (options) => call(PORTAL, options);
-const cancel = (options) => change({ ending: true }, options);
+const cancel = (options, now = false) => change({ ending: true, now }, options); // now: "ends today"
 const carryOn = (options) => change({ ending: false }, options);
 const CALLS = { join: (options) => join(undefined, options), change: (options) => change(undefined, options), cancel, carryOn, manage };
 
@@ -146,20 +146,34 @@ test('cancelling, and changing their mind: the reply and the row say what Stripe
   signIn();
   await supporter();
   const ended = await cancel();
-  assert.deepEqual([ended.status, ended.json, ended.headers.get('cache-control')], [200, { support: ENDING }, 'no-store']);
+  assert.deepEqual([ended.status, ended.json, ended.headers.get('cache-control')], [200, { support: ENDING, payment: null }, 'no-store']);
   assert.deepEqual(db.supporter.rows[0].endsAt, new Date(FEB14 * 1000));
   assert.deepEqual((await carryOn()).json, { support: VIEW });
   assert.equal(db.supporter.rows[0].endsAt, null);
 
   stripe.subscriptions.rows[0].status = 'past_due';
-  const atOnce = await cancel();
-  assert.deepEqual([atOnce.status, atOnce.json], [200, { support: null }]);
+  const atOnce = await cancel(undefined, true);
+  assert.deepEqual([atOnce.status, atOnce.json], [200, { support: null, payment: null }]);
   assert.equal(db.supporter.rows[0].status, 'canceled');
-  assert.deepEqual(stripe.calls.filter(([name]) => name !== 'subscriptions.list'), [
+  assert.deepEqual(stripe.calls.filter(([name]) => !name.endsWith('.list')), [
     ['subscriptions.update', 'sub_1', { cancel_at_period_end: true }],
     ['subscriptions.update', 'sub_1', { cancel_at_period_end: false }],
     ['subscriptions.cancel', 'sub_1', { invoice_now: false, prorate: false }]
   ]);
+});
+
+test('cancelling just after a renewal: 409 with the right words first, then it ends today and the payment is stopped', async () => {
+  signIn();
+  await supporter();
+  stripe.invoices.rows.push({ id: 'in_2', status: 'draft', billing_reason: 'subscription_cycle', parent: { subscription_details: { subscription: 'sub_1' } } });
+  stripe.subscriptions.rows[0].latest_invoice = 'in_2';
+  const asked = await cancel();
+  assert.deepEqual([asked.status, asked.json], [
+    409,
+    { error: 'This month’s payment hasn’t been taken yet. If you cancel now, it won’t be, and your support ends today.', code: 'ends_now_renewal' }
+  ]);
+  const { status, json } = await cancel(undefined, true);
+  assert.deepEqual([status, json], [200, { support: null, payment: 'stopped' }]);
 });
 
 test('an unconfirmed email can still cancel and change their mind; the app can’t', async () => {
@@ -169,7 +183,7 @@ test('an unconfirmed email can still cancel and change their mind; the app can�
   assert.deepEqual(stripe.calls, []);
 
   signIn(false);
-  assert.deepEqual((await cancel()).json, { support: ENDING });
+  assert.deepEqual((await cancel()).json, { support: ENDING, payment: null });
   assert.deepEqual((await carryOn()).json, { support: VIEW });
 });
 
@@ -182,7 +196,7 @@ test('a placeholder can’t start paying, but can still cancel', async () => {
   assert.deepEqual(db.supporter.rows, []);
 
   await supporter();
-  assert.deepEqual((await cancel()).json, { support: ENDING });
+  assert.deepEqual((await cancel()).json, { support: ENDING, payment: null });
 });
 
 test('bad amounts: 400 with words', async () => {
@@ -201,7 +215,7 @@ test('bad amounts: 400 with words', async () => {
 test('changing takes an amount, whether to show the badge or whether to end, one at a time', async () => {
   signIn();
   await supporter();
-  for (const body of [undefined, null, {}, [], 'shown', { amountPence: 1000, shown: false }, { shown: 'false' }, { shown: null }, { ending: 'true' }, { ending: 1 }, { ending: null }, { ending: true, shown: false }, { ending: false, amountPence: 1000 }, { shown: false, userId: 'bob' }, { status: 'active' }]) {
+  for (const body of [undefined, null, {}, [], 'shown', { amountPence: 1000, shown: false }, { shown: 'false' }, { shown: null }, { ending: 'true' }, { ending: 1 }, { ending: null }, { ending: true }, { ending: true, now: 'true' }, { ending: true, now: null }, { ending: true, now: true, shown: false }, { ending: false, now: false }, { amountPence: 1000, now: true }, { shown: false, now: false }, { now: true }, { ending: true, shown: false }, { ending: false, amountPence: 1000 }, { shown: false, userId: 'bob' }, { status: 'active' }]) {
     const { status, json } = await call(PATCH, { method: 'PATCH', body });
     assert.deepEqual([status, json], [400, { error: 'Send one thing: a new amount, whether to show your badge, or whether to end your support.' }], JSON.stringify(body));
   }

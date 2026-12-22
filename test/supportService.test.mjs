@@ -358,12 +358,18 @@ const AT_PERIOD_END = { cancel_at_period_end: true, cancel_at: FEB14 }; // Strip
 const VIEW = { state: 'active', amountPence: 750, since: '2027-01-14T00:00:00.000Z', nextPayment: '2027-02-14T00:00:00.000Z', endsAt: null, shown: true };
 const ENDING = { ...VIEW, state: 'ending', nextPayment: null, endsAt: '2027-02-14T00:00:00.000Z' };
 const updated = (id, params) => ['subscriptions.update', id, params];
+// They agreed to "ends on…", or to "ends today".
+const cancelLater = () => cancelSupport('cal', { now: false });
+const cancelToday = () => cancelSupport('cal', { now: true });
+const LATER = { support: ENDING, payment: null };
+const TODAY = { support: null, payment: null };
+const LIST_INVOICES = (id) => ['invoices.list', { subscription: id }]; // is a renewal being paid?
 
 test('cancelling: ends with the period they’ve paid for', async () => {
   await member(LIVE);
   atStripe(sub());
-  assert.deepEqual(await cancelSupport('cal'), ENDING);
-  assert.deepEqual(stripe.calls, [LIST_SUBS, updated('sub_1', { cancel_at_period_end: true }), LIST_SUBS]);
+  assert.deepEqual(await cancelLater(), LATER);
+  assert.deepEqual(stripe.calls, [LIST_SUBS, LIST_INVOICES('sub_1'), updated('sub_1', { cancel_at_period_end: true }), LIST_SUBS]);
   assert.deepEqual(saved(), row({ ...LIVE, endsAt: ENDS }));
 });
 
@@ -373,7 +379,7 @@ test('cancelling with a failed payment: ends at once, so Stripe stops trying the
     reset();
     await member(LIVE); // only Stripe knows it failed
     atStripe(sub({ status: 'past_due', ...extra }));
-    assert.equal(await cancelSupport('cal'), null);
+    assert.deepEqual(await cancelToday(), TODAY);
     assert.deepEqual(stripe.calls, [LIST_SUBS, cancelled('sub_1'), LIST_SUBS]);
     assert.equal(saved().status, 'canceled');
   }
@@ -382,23 +388,23 @@ test('cancelling with a failed payment: ends at once, so Stripe stops trying the
 test('cancelling covers every live subscription, if there are two', async () => {
   await member(LIVE);
   atStripe(sub({ id: 'sub_2', start_date: FEB14 }), sub(), sub({ id: 'sub_0', status: 'canceled' }));
-  assert.deepEqual(await cancelSupport('cal'), ENDING);
-  assert.deepEqual(stripe.calls, [LIST_SUBS, updated('sub_2', { cancel_at_period_end: true }), updated('sub_1', { cancel_at_period_end: true }), LIST_SUBS]);
+  assert.deepEqual(await cancelLater(), LATER);
+  assert.deepEqual(stripe.calls, [LIST_SUBS, LIST_INVOICES('sub_2'), LIST_INVOICES('sub_1'), updated('sub_2', { cancel_at_period_end: true }), updated('sub_1', { cancel_at_period_end: true }), LIST_SUBS]);
   assert.deepEqual(saved(), row({ ...LIVE, endsAt: ENDS }));
 });
 
 test('cancelling also ends anything else that could still charge them', async () => {
   await member(LIVE);
   atStripe(sub(), sub({ id: 'sub_2', status: 'past_due' }), sub({ id: 'sub_3', status: 'unpaid' }), sub({ id: 'sub_4', status: 'incomplete' }));
-  assert.deepEqual(await cancelSupport('cal'), ENDING);
-  assert.deepEqual(stripe.calls, [LIST_SUBS, cancelled('sub_3'), cancelled('sub_4'), cancelled('sub_2'), updated('sub_1', { cancel_at_period_end: true }), LIST_SUBS]);
+  assert.deepEqual(await cancelLater(), LATER);
+  assert.deepEqual(stripe.calls, [LIST_SUBS, LIST_INVOICES('sub_1'), cancelled('sub_3'), cancelled('sub_4'), cancelled('sub_2'), updated('sub_1', { cancel_at_period_end: true }), LIST_SUBS]);
 });
 
 test('cancelling twice: nothing more is sent, same answer', async () => {
   await member(LIVE);
   atStripe(sub());
-  const first = await cancelSupport('cal');
-  assert.deepEqual(await cancelSupport('cal'), first);
+  const first = await cancelLater();
+  assert.deepEqual(await cancelLater(), first);
   assert.equal(argsOf('subscriptions.update').length, 1);
   assert.deepEqual(argsOf('subscriptions.cancel'), []);
 
@@ -406,25 +412,25 @@ test('cancelling twice: nothing more is sent, same answer', async () => {
   reset();
   await member(LIVE);
   atStripe(sub({ cancel_at: FEB14 }));
-  assert.deepEqual(await cancelSupport('cal'), ENDING);
-  assert.deepEqual(new Set(names()), new Set(['subscriptions.list']));
+  assert.deepEqual(await cancelLater(), LATER);
+  assert.deepEqual(new Set(names()), new Set(['subscriptions.list', 'invoices.list']));
 });
 
 test('cancelling when it’s set to end after more payments: ends with this period instead', async () => {
   await member(LIVE);
   atStripe(sub({ cancel_at: FEB14 + 90 * 24 * 60 * 60 }));
-  assert.deepEqual(await cancelSupport('cal'), ENDING);
+  assert.deepEqual(await cancelLater(), LATER);
   assert.deepEqual(argsOf('subscriptions.update'), [['sub_1', { cancel_at_period_end: true }]]);
 });
 
 test('cancelling with nothing live: 409, nothing sent, and the row is put right', async () => {
-  await assert.rejects(cancelSupport('cal'), refused(409, 'not_supporter'));
+  for (const cancel of [cancelLater, cancelToday]) await assert.rejects(cancel(), refused(409, 'not_supporter'));
   assert.deepEqual(stripe.calls, []);
 
   await member(LIVE);
   atStripe(sub({ status: 'canceled' }));
-  await assert.rejects(cancelSupport('cal'), refused(409, 'not_supporter'));
-  assert.deepEqual(stripe.calls, [LIST_SUBS, LIST_SUBS]);
+  for (const cancel of [cancelLater, cancelToday]) await assert.rejects(cancel(), refused(409, 'not_supporter'));
+  assert.deepEqual(new Set(names()), new Set(['subscriptions.list']));
   assert.deepEqual(saved(), row({ ...LIVE, status: 'canceled' }));
 });
 
@@ -432,12 +438,12 @@ test('cancelling: one of two couldn’t be → throws, row unchanged; trying aga
   await member(LIVE);
   atStripe(sub(), sub({ id: 'sub_2', start_date: FEB14 }));
   stripe.failOn['subscriptions.update'] = (id) => id === 'sub_2' && DOWN;
-  await assert.rejects(cancelSupport('cal'), (error) => error === DOWN);
+  await assert.rejects(cancelLater(), (error) => error === DOWN);
   assert.deepEqual(saved(), row(LIVE));
 
   stripe.failOn = {};
   stripe.calls.length = 0;
-  assert.deepEqual(await cancelSupport('cal'), ENDING);
+  assert.deepEqual(await cancelLater(), LATER);
   assert.deepEqual(argsOf('subscriptions.update').map(([id]) => id), ['sub_2']);
 });
 
@@ -450,12 +456,12 @@ test('cancelling a failed payment and another that could still charge, and one c
         const subs = [sub({ status: 'past_due' }), sub({ id: 'sub_2', status })];
         atStripe(...(flip ? subs.reverse() : subs));
         stripe.failOn['subscriptions.cancel'] = (id) => (fails === 'the other one' ? id === 'sub_2' : argsOf('subscriptions.cancel').length > 1) && DOWN;
-        await assert.rejects(cancelSupport('cal'), (error) => error === DOWN);
+        await assert.rejects(cancelToday(), (error) => error === DOWN);
         // Still a supporter, even after a message in between, so the page still lets them cancel.
         assert.equal((await syncMember('cal')).status, 'past_due');
 
         stripe.failOn = {};
-        assert.equal(await cancelSupport('cal'), null, `${status}, ${fails} failed`);
+        assert.deepEqual(await cancelToday(), TODAY, `${status}, ${fails} failed`);
         assert.deepEqual(stripe.subscriptions.rows.map((s) => s.status), ['canceled', 'canceled']);
       }
     }
@@ -479,7 +485,7 @@ test('one ending and one renewing: they see the one that renews, changing their 
     assert.deepEqual(argsOf('subscriptions.update'), []);
     assert.deepEqual(saved(), row(theirs));
 
-    assert.deepEqual(await cancelSupport('cal'), ENDING);
+    assert.deepEqual(await cancelLater(), LATER);
     assert.deepEqual(argsOf('subscriptions.update'), [['sub_2', { cancel_at_period_end: true }]]);
     assert.deepEqual(saved(), row({ ...LIVE, endsAt: ENDS }));
 
@@ -528,9 +534,10 @@ test('changing their mind when it isn’t ending: nothing sent; when it’s alre
 
 test('cancelling or changing their mind with Stripe down: its own error, row unchanged', async () => {
   for (const [work, before, atStripeNow, failing] of [
-    [cancelSupport, LIVE, {}, 'subscriptions.list'],
-    [cancelSupport, LIVE, {}, 'subscriptions.update'],
-    [cancelSupport, LIVE, { status: 'past_due' }, 'subscriptions.cancel'],
+    [cancelLater, LIVE, {}, 'subscriptions.list'],
+    [cancelLater, LIVE, {}, 'invoices.list'],
+    [cancelLater, LIVE, {}, 'subscriptions.update'],
+    [cancelToday, LIVE, { status: 'past_due' }, 'subscriptions.cancel'],
     [resumeSupport, { ...LIVE, endsAt: ENDS }, AT_PERIOD_END, 'subscriptions.list'],
     [resumeSupport, { ...LIVE, endsAt: ENDS }, AT_PERIOD_END, 'subscriptions.update']
   ]) {
@@ -547,8 +554,8 @@ test('cancelling or changing their mind with Stripe down: its own error, row unc
 test('a change that’s done stays done when asking Stripe again fails: Stripe’s answer to it is the reply', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
   for (const [work, atStripeNow, reply, wanted] of [
-    [() => cancelSupport('cal'), {}, ENDING, { ...LIVE, endsAt: ENDS }],
-    [() => cancelSupport('cal'), { status: 'past_due' }, null, { ...LIVE, status: 'canceled' }],
+    [cancelLater, {}, LATER, { ...LIVE, endsAt: ENDS }],
+    [cancelToday, { status: 'past_due' }, TODAY, { ...LIVE, status: 'canceled' }],
     [() => resumeSupport('cal'), AT_PERIOD_END, VIEW, LIVE],
     [() => changeAmount('cal', 1000), {}, { ...VIEW, amountPence: 1000 }, { ...LIVE, amountPence: 1000 }]
   ]) {
@@ -572,7 +579,7 @@ test('a member’s change with another right behind it: the row and the reply sa
     stripe.subscriptions.rows[0].status = 'canceled'; // in the dashboard, say
     return reply;
   });
-  assert.equal(await cancelSupport('cal'), null);
+  assert.deepEqual(await cancelLater(), TODAY);
   assert.equal(saved().status, 'canceled');
 });
 
@@ -753,6 +760,7 @@ const message = (type, object) => ({ id: 'evt_1', type, data: { object } });
 const ours = { userId: 'cal', stage: 'prod' };
 const subMessage = (extra, type = 'customer.subscription.updated') => message(type, sub({ metadata: ours, ...extra }));
 const paidMessage = (customer) => message('checkout.session.completed', { id: 'cs_1', customer, metadata: {} });
+const LOOK = ['subscriptions.retrieve', 'sub_1', { expand: ['latest_invoice'] }];
 const joined = () => db.user.create({ data: { id: 'cal', email: 'cal@example.com' } });
 const listOf = (customer) => ['subscriptions.list', { customer, status: 'all', limit: 100 }];
 
@@ -765,7 +773,9 @@ test('a message about a customer on a row: that member is synced, whatever the m
     await member({ shown: false });
     atStripe(sub());
     assert.equal(await handleEvent(event), 'synced');
-    assert.deepEqual(stripe.calls, [LIST_SUBS, LIST_SUBS]);
+    const wanted = [LIST_SUBS, LIST_SUBS];
+    if (event.type === 'customer.subscription.deleted') wanted.push(LOOK); // for a payment to give back
+    assert.deepEqual(stripe.calls, wanted);
     assert.deepEqual(saved(), row({ ...LIVE, shown: false }));
   }
 });
@@ -843,7 +853,7 @@ test('a message for a member deleted while it’s being handled: fails, so Strip
 test('a message that isn’t ours to act on: ignored, and Stripe isn’t asked', async () => {
   atStripe(sub());
   for (const [why, event] of [
-    ['another kind of message', message('invoice.paid', { id: 'in_1', customer: 'cus_cal', metadata: ours })],
+    ['a payment that isn’t for a subscription', message('invoice.paid', { id: 'in_1', customer: 'cus_cal', metadata: ours })],
     ['a payment page with no row', message('checkout.session.completed', { id: 'cs_1', customer: 'cus_cal', metadata: ours })],
     ['a payment page with no customer', paidMessage(null)],
     ['another copy’s member', subMessage({ metadata: { userId: 'cal', stage: 'uat' } })],
@@ -874,7 +884,7 @@ test('our member, but their account is gone: all that could still charge them is
   // The message our own cancelling sets off.
   stripe.calls.length = 0;
   assert.equal(await handleEvent(subMessage({ status: 'canceled' }, 'customer.subscription.deleted')), 'ignored');
-  assert.deepEqual(stripe.calls, [LIST_SUBS]);
+  assert.deepEqual(stripe.calls, [LIST_SUBS, LOOK]);
   assert.equal(errors.mock.callCount(), 2);
 });
 

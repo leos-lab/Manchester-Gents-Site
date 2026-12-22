@@ -17,7 +17,7 @@ const stand = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
 const STANDINS = {
   [`${ROOT}lib/prisma.js`]: stand('export default globalThis.__site.db;'),
   [`${ROOT}lib/auth.js`]: stand('export const authOptions = {}; export const requireAuth = async () => globalThis.__site.cookie.admin || Response.json({ error: "Not authenticated" }, { status: 401 });'),
-  [`${ROOT}lib/adminAlerts.js`]: stand('export const notifyAdmins = async () => {};'),
+  [`${ROOT}lib/adminAlerts.js`]: stand('export const notifyAdmins = async (alert) => { globalThis.__site.alerts.push(alert); };'),
   [`${ROOT}lib/makeWebhook.js`]: stand(
     'export const sendMakeWebhook = async () => {}; export const buildMemberSignupPayload = () => ({}); export const buildEventSignupPayload = () => ({});'
   ),
@@ -200,13 +200,17 @@ const STRIPE_PARAMS = {
   'checkout.sessions.expire': [],
   'subscriptions.list': ['customer', 'limit', 'status'],
   'subscriptions.update': ['cancel_at', 'cancel_at_period_end', 'items', 'proration_behavior'],
-  'subscriptions.cancel': ['invoice_now', 'prorate'],
+  'subscriptions.retrieve': ['expand'],
+  'subscriptions.cancel': ['cancellation_details', 'invoice_now', 'prorate'],
+  'invoices.list': ['subscription'],
+  'invoicePayments.list': ['invoice', 'status'],
+  'refunds.create': ['metadata', 'payment_intent'],
   'billingPortal.sessions.create': ['customer', 'return_url']
 };
 
 // A Stripe account in memory. Every call lands in `calls` as [name, ...what was
-// passed]. A test sets it up through `subscriptions.rows` and
-// `checkout.sessions.rows`, deletes a customer by adding its id to `deleted`, and
+// passed]. A test sets it up through the `rows` of `subscriptions`, `invoices`
+// (oldest first), `invoicePayments` and `checkout.sessions`, deletes a customer by adding its id to `deleted`, and
 // breaks it with `fail = error` (every call) or `failOn['subscriptions.cancel']
 // = error` (that call; a function gets the arguments and returns an error or
 // nothing).
@@ -235,6 +239,10 @@ function fakeStripe() {
     if (!sub) throw missing('subscription', 'id');
     return sub;
   };
+  const invoices = [];
+  const payments = [];
+  const refunds = [];
+  const refundAnswers = new Map(); // by idempotency key
   const pages = [];
   const findPage = (id) => {
     const page = pages.find((p) => p.id === id);
@@ -290,7 +298,48 @@ function fakeStripe() {
         if (atPeriodEnd !== undefined) Object.assign(sub, { cancel_at_period_end: atPeriodEnd, cancel_at: atPeriodEnd ? sub.items.data[0].current_period_end : null });
         return sub;
       }),
-      cancel: call('subscriptions.cancel', (id) => Object.assign(liveSub(id), { status: 'canceled' }))
+      // Unlike the other two, it also finds one that has ended.
+      retrieve: call('subscriptions.retrieve', (id, { expand = [] } = {}) => {
+        const sub = subs.find((s) => s.id === id);
+        if (!sub) throw missing('subscription', 'id');
+        return expand.includes('latest_invoice') ? { ...sub, latest_invoice: invoices.find((i) => i.id === sub.latest_invoice) || null } : sub;
+      }),
+      // Its invoices stay as they are: a draft is a draft for good.
+      cancel: call('subscriptions.cancel', (id, { cancellation_details: { comment = null } = {} } = {}) =>
+        Object.assign(liveSub(id), { status: 'canceled', cancellation_details: { comment, feedback: null, reason: 'cancellation_requested' } })
+      )
+    },
+    invoices: {
+      rows: invoices,
+      list: call('invoices.list', ({ subscription }) => ({
+        data: invoices.filter((i) => i.parent.subscription_details.subscription === subscription).reverse() // newest first
+      }))
+    },
+    invoicePayments: {
+      rows: payments,
+      list: call('invoicePayments.list', ({ invoice, status }) => ({ data: payments.filter((p) => p.invoice === invoice && p.status === status) }))
+    },
+    refunds: {
+      rows: refunds,
+      // A key's first answer is given again, even a refusal, and the key is
+      // refused with anything else asked.
+      create: call('refunds.create', (params, { idempotencyKey } = {}) => {
+        const asked = JSON.stringify(params);
+        const before = refundAnswers.get(idempotencyKey);
+        if (before && before.asked !== asked) throw stripeError('StripeIdempotencyError', { message: 'Keys can only be used with the same parameters.' });
+        const answer = before || { asked };
+        if (!before) {
+          if (refunds.some((r) => r.payment_intent === params.payment_intent && r.status !== 'failed')) {
+            answer.error = stripeError('StripeInvalidRequestError', { code: 'charge_already_refunded', message: 'This charge has already been refunded.' });
+          } else {
+            answer.refund = { id: `re_${refunds.length + 1}`, status: 'succeeded', ...params };
+            refunds.push(answer.refund);
+          }
+          if (idempotencyKey) refundAnswers.set(idempotencyKey, answer);
+        }
+        if (answer.error) throw answer.error;
+        return answer.refund;
+      })
     },
     billingPortal: {
       sessions: {
@@ -306,8 +355,9 @@ function fakeStripe() {
 export const mail = []; // what was sent: { to, subject, text, html }
 export const cookie = { session: null, token: null, admin: null }; // admin: for requireAuth('ADMIN')
 export const notices = []; // what the chat server was told (lib/chatNotify.js)
+export const alerts = []; // what admins were told (lib/adminAlerts.js)
 export const workerEnv = {}; // the Worker's bindings, such as a rate limit
-const site = { db, cookie, notices, workerEnv, createElement, mailFails: false, sendMail: (m) => {
+const site = { db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
   if (site.mailFails) throw new Error('SMTP is down');
   mail.push(m);
 } };
@@ -319,6 +369,7 @@ export function reset() {
   for (const t of [db.user, db.emailVerificationToken, db.passwordResetToken, db.globalSetting, db.userBlock, db.supporter]) t.rows.length = 0;
   mail.length = 0;
   notices.length = 0;
+  alerts.length = 0;
   for (const name of Object.keys(workerEnv)) delete workerEnv[name];
   site.mailFails = false;
   stripe = site.stripe = fakeStripe();
