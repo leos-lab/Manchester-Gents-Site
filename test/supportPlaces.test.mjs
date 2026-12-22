@@ -1,5 +1,6 @@
-// The two ways to /support-the-club (npm run test:unit): the member's menu and
-// their profile. Nowhere else mentions it. The database and sign-in are the
+// The ways to /support-the-club (npm run test:unit): the member's menu and
+// their profile, and the home page's invitation (supportHome.test.mjs). Nowhere
+// else mentions it. The database and sign-in are the
 // stand-ins from helpers/site.mjs. The panel is clicked through in
 // supportCancelStep.test.mjs.
 import { beforeEach, test } from 'node:test';
@@ -132,11 +133,11 @@ const source = (dir) =>
     .filter((file) => file.endsWith('.js'))
     .map((file) => `${dir}/${file}`);
 
-test('the sitemap, footer, home page and public pages don’t mention it', () => {
+test('the sitemap, footer and public pages don’t mention it', () => {
   const mentions = [...source('app'), ...source('components')].filter((path) =>
     /support-the-club|Support the club|SupportSection/.test(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'))
   );
-  // The page itself and its parts, and the two places for signed-in members.
-  const allowed = /^(app\/support-the-club\/|components\/support\/|components\/NavBar\.js$|components\/profile\/SupportSection\.js$|app\/profile\/page\.js$)/;
+  // The page itself and its parts, and the places for signed-in members.
+  const allowed = /^(app\/support-the-club\/|components\/support\/|components\/NavBar\.js$|components\/home\/SupportInvite\.js$|components\/profile\/SupportSection\.js$|app\/profile\/page\.js$)/;
   assert.deepEqual(mentions.filter((path) => !allowed.test(path)), []);
 });

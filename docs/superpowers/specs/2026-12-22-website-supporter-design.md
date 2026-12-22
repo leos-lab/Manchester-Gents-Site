@@ -57,7 +57,8 @@ A wins because the badge has to follow the payments without anyone looking after
 ### Where it's found
 - **Your menu** on the website (signed in): "Support the club", under "Profile and settings".
 - **Your profile:** a "Supporting the club" section above "Your account".
-- **Not** in the footer, on the home page, on public pages or in the sitemap. The footer is on the guidelines and delete-account pages, which the store listings link to.
+- **The home page** (Leo, 2026-12-22): a closing section above the footer, only for signed-in members who aren't supporters. Mock-up: `documentation/mockups/support-home-section.html`, design A.
+- **Not** in the footer, on public pages (the home page for visitors included) or in the sitemap. The footer is on the guidelines and delete-account pages, which the store listings link to.
 
 ### `/support-the-club` (signed-in members with a confirmed email)
 

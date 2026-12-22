@@ -1,0 +1,102 @@
+/* The home page's closing scene: the support page's lights and lettering. */
+
+.scene {
+  composes: tokens from '../night/night.module.css';
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--night-deep);
+  color: var(--night-cream);
+}
+
+.lights {
+  --night-bokeh: 1.35px;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+
+/* Darker behind the words. */
+.lights::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(20, 29, 41, 0.78) 0%, rgba(20, 29, 41, 0.45) 45%, rgba(20, 29, 41, 0) 80%);
+}
+
+.in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px clamp(24px, 6vw, 96px);
+  align-items: center;
+  padding: 64px var(--night-gutter) 68px;
+}
+
+.in h2 {
+  margin: 0;
+  font-family: var(--night-heading);
+  font-size: clamp(2.1rem, 1.5rem + 2.3vw, 3.4rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+.in h2 span {
+  display: block;
+  text-wrap: balance;
+}
+
+.words {
+  max-width: 34rem;
+  margin: 18px 0 0;
+  font-size: 17px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  margin-top: 26px;
+}
+
+.count {
+  margin: 0;
+  font-size: 15px;
+  color: var(--night-mute);
+}
+
+.emblem {
+  display: block;
+  width: clamp(130px, 15vw, 190px);
+  height: auto;
+  margin-right: clamp(0px, 4vw, 60px);
+  filter: drop-shadow(0 0 26px rgba(255, 212, 96, 0.3));
+}
+
+@media (max-width: 640px) {
+  .in {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 34px var(--night-gutter) 36px;
+  }
+
+  .in h2 {
+    font-size: 30px;
+  }
+
+  .words {
+    margin-top: 12px;
+    font-size: 16px;
+  }
+
+  .act {
+    gap: 12px 16px;
+    margin-top: 20px;
+  }
+
+  .emblem {
+    display: none;
+  }
+}
