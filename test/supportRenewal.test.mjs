@@ -616,6 +616,46 @@ test('Stripe won’t void it, and it’s still open: logged, and the message thr
   assert.equal(db.supporter.rows[0].status, 'canceled');
 });
 
+test('one of theirs can’t be voided: the others still are, and the first error is the one thrown', async (t) => {
+  quiet(t);
+  const refusal = stripeError('StripeInvalidRequestError');
+  for (const [why, failOn] of [
+    ['no answer', { 'invoices.voidInvoice': (id) => id === 'in_3' && DOWN }],
+    ['refused, and no answer on why', { 'invoices.voidInvoice': (id) => id === 'in_3' && refusal, 'invoices.retrieve': DOWN }],
+    ['two of them', { 'invoices.voidInvoice': (id) => ({ in_3: DOWN, in_4: refusal })[id] }]
+  ]) {
+    reset();
+    await failing();
+    invoice('in_4', 'open');
+    invoice('in_3', 'open'); // the newest, so it's tried first
+    Object.assign(stripe.failOn, failOn);
+    await cancel();
+    assert.deepEqual(argsOf('invoices.voidInvoice'), [['in_3'], ['in_4'], ['in_2']], why);
+    assert.deepEqual([statusOf('in_3'), statusOf('in_2')], ['open', 'void'], why);
+    await assert.rejects(endedMessage(), (error) => error === DOWN, why);
+  }
+});
+
+test('an older month can’t be voided, and this month’s was paid as they cancelled: the message refunds it all the same, once, and throws', async (t) => {
+  quiet(t);
+  await supporter('open');
+  invoice('in_3', 'open');
+  stripe.failOn = { 'subscriptions.cancel': () => { pay('in_3'); }, 'invoices.voidInvoice': DOWN, 'refunds.create': DOWN };
+  assert.deepEqual(await cancel(), { support: null, payment: 'refund_due' });
+  // Neither works yet.
+  await assert.rejects(endedMessage(), (error) => error === DOWN);
+  assert.equal(stripe.refunds.rows.length, 0);
+
+  delete stripe.failOn['refunds.create'];
+  for (let times = 0; times < 2; times += 1) {
+    await assert.rejects(endedMessage(), (error) => error === DOWN);
+    assert.deepEqual(stripe.refunds.rows.map((refund) => refund.payment_intent), ['pi_in_3']);
+  }
+  stripe.failOn = {};
+  assert.equal(await endedMessage(), 'refunded');
+  assert.deepEqual([statusOf('in_2'), stripe.refunds.rows.length, alerts], ['void', 1, []]);
+});
+
 test('the cancel itself fails: nothing is voided, as they’d be active again', async () => {
   await failing();
   stripe.failOn['subscriptions.cancel'] = DOWN;

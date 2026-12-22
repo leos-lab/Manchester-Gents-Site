@@ -71,6 +71,7 @@ E2E_BASE_URL=http://localhost:3000 node --test e2e/support.e2e.test.mjs   # in a
 - The key must be the sandbox's full secret key: the test makes cards, subscriptions and test clocks, which a limited key for the site can't.
 - A script can't fill in Stripe's form. The test opens it, then makes the same subscription through Stripe's API with a test card. Try the form itself by hand.
 - No webhook is needed: it reads Stripe's own events, signs them with `STRIPE_WEBHOOK_SECRET` and sends them to the site. That only works on a local site, so those tests are skipped against a deployed one. All of them are skipped where support is off.
+- **Once dev's Stripe webhook is on, the deployed dev site also acts on these members**, wherever the test runs: Stripe tells it about everyone in the sandbox with stage `dev`. So its database and its alerts are involved, and real admins could be alerted about a test member.
 - It makes its own members (`e2e-support-…@example.com`), and removes them and their Stripe customers and clocks at the end. If a run is stopped half way, a later run removes what's over an hour old. Stripe keeps the invoices, ended subscriptions and events of deleted customers.
 - Deleting your own account can't finish locally without `PINSTRIPE_MANAGEMENT_TOKEN`, because the photos can't be deleted. The test then only checks that the payments ended. The other leaving tests remove the member as the admin.
 

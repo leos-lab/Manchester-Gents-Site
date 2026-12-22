@@ -69,7 +69,7 @@ With the wrong kind, support is off and the log says so, once for each running c
 
 If the log says "Stripe has no customer cus_…", the secret key is another account's, or the row is from an account used before. Nothing is changed or wiped, but that member can't join, change or cancel, or leave if they may be paying, until the right key is back. Rows left on dev or UAT from an old sandbox can be deleted.
 
-With a restricted key, the site writes customers (deleting included), Checkout sessions, subscriptions, invoices, refunds and customer portal sessions, and reads invoice payments. That's from the code's calls: try the key in the sandbox first. Without the right to read customers, nobody who's paying can leave. Without the right to write invoices, a failed payment can still be paid after its subscription has ended, or even be taken for some seconds: the site voids it then.
+With a restricted key, the site writes customers (deleting included), Checkout sessions, subscriptions, invoices, refunds and customer portal sessions, and reads invoice payments. That's from the code's calls: try the key in the sandbox first. Without the right to read customers, nobody who's paying can leave. Without the right to write invoices, the site can't void what's unpaid when a subscription ends: the invoice stays open and can still be paid, and each `customer.subscription.deleted` message about a subscription with an open invoice fails, so Stripe sends it again.
 
 **The live account needs two of Stripe's settings**, as in the sandbox, before support opens:
 

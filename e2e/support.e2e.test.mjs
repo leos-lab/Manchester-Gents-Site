@@ -9,9 +9,9 @@
 //
 // It makes its own members in the site's database (DATABASE_URL in .env, whose
 // name must end in _dev or _uat), and removes them and everything of theirs at
-// Stripe at the end. Nobody is alerted or emailed. The deployed dev site may
-// hear from Stripe about them too, so nothing here counts on a site not knowing
-// something yet.
+// Stripe at the end. The site it tests alerts and emails nobody, but the
+// deployed dev site may hear from Stripe about them too (e2e/README.md). So
+// nothing here counts on a site not knowing something yet.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
