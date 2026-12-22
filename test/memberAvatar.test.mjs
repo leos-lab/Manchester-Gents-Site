@@ -40,6 +40,19 @@ test('a see-through circle: the original goes instead', async () => {
   assert.equal((await db.user.findUnique({ where: { id: 'me' } })).avatarPhotoId, 'new');
 });
 
+test('it doesn’t wait for the unused crop to stop downloading', { timeout: 2000 }, async (t) => {
+  // Next keeps a second copy of each download, so stopping one can take a minute.
+  types = { crop: 'image/png', whole: 'image/jpeg' };
+  await me({ profilePhotoUrl: 'pinstripe:crop', profilePhotoOriginalUrl: 'pinstripe:whole' });
+  const plain = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const res = await plain(url, init);
+    if (idIn(url) === 'crop') res.body.cancel = () => new Promise(() => {});
+    return res;
+  });
+  assert.equal((await use()).status, 200);
+});
+
 test('a square crop goes as it is', async () => {
   types = { crop: 'image/jpeg', whole: 'image/jpeg' };
   await me({ profilePhotoUrl: 'pinstripe:crop', profilePhotoOriginalUrl: 'pinstripe:whole' });
