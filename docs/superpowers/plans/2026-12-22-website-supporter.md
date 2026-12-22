@@ -211,7 +211,7 @@ test('badges: only shown, live supporters; nobody at all when support is off', a
 stripe.checkout.sessions.create({
   mode: 'subscription',
   customer,
-  payment_method_types: ['card'], // cards, with Apple Pay and Google Pay
+  allowed_payment_method_types: ['card'], // cards, with Apple Pay and Google Pay
   locale: 'en-GB',
   line_items: [{ quantity: 1, price_data: { currency: 'gbp', product: process.env.STRIPE_PRODUCT_ID, recurring: { interval: 'month' }, unit_amount: amountPence } }],
   subscription_data: { metadata: { userId, stage: supportStage() } },

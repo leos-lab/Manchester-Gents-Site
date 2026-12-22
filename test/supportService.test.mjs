@@ -15,6 +15,7 @@ const FEB14 = Date.UTC(2027, 1, 14) / 1000;
 const HOUR = 60 * 60 * 1000;
 const JAN14_10AM = Date.UTC(2027, 0, 14, 10);
 const CAL = { id: 'cal', email: 'cal@example.com' };
+const NOT_OPEN = stripeError('StripeInvalidRequestError', { message: 'Only Checkout Sessions with a status in ["open"] can be expired.' });
 const DOWN = stripeError('StripeConnectionError', { message: 'An error occurred with our connection to Stripe.' });
 
 function sub({ id = 'sub_1', customer = 'cus_cal', status = 'active', start_date = JAN14, amount = 750, ...extra } = {}) {
@@ -32,6 +33,15 @@ function sub({ id = 'sub_1', customer = 'cus_cal', status = 'active', start_date
 
 const atStripe = (...subs) => stripe.subscriptions.rows.push(...subs);
 const openPage = (id, status = 'open') => stripe.checkout.sessions.rows.push({ id, customer: 'cus_cal', status, url: `https://checkout.stripe.test/${id}` });
+
+// They pay on their open page just before we close it.
+const paysFirst = () => {
+  stripe.failOn['checkout.sessions.expire'] = () => {
+    stripe.checkout.sessions.rows[0].status = 'complete';
+    atStripe(sub());
+    return NOT_OPEN;
+  };
+};
 
 const NOTHING = { subscriptionId: null, status: null, amountPence: null, since: null, paidUntil: null, endsAt: null };
 const LIVE = { subscriptionId: 'sub_1', status: 'active', amountPence: 750, since: new Date(JAN14 * 1000), paidUntil: new Date(FEB14 * 1000), endsAt: null };
@@ -75,7 +85,7 @@ test('starting: makes a customer once, then a monthly Checkout for exactly the a
       {
         mode: 'subscription',
         customer: 'cus_1',
-        payment_method_types: ['card'],
+        allowed_payment_method_types: ['card'],
         locale: 'en-GB',
         line_items: [{ quantity: 1, price_data: { currency: 'gbp', product: 'prod_club', recurring: { interval: 'month' }, unit_amount: 750 } }],
         subscription_data: { metadata: { userId: 'cal', stage: 'prod' } },
@@ -144,10 +154,7 @@ test('starting when already a supporter: 409, no Checkout, and the row is put ri
 test('starting while they pay on the first page: the payment is seen, no second Checkout', async () => {
   await member();
   openPage('cs_paid');
-  stripe.failOn['checkout.sessions.expire'] = () => {
-    atStripe(sub()); // it went through just before we closed the page
-    return stripeError('StripeInvalidRequestError');
-  };
+  paysFirst();
   await assert.rejects(startSupport(CAL, 750), refused(409, 'already_supporter'));
   assert.deepEqual(argsOf('checkout.sessions.create'), []);
   assert.deepEqual(saved(), row(LIVE));
@@ -423,11 +430,9 @@ test('ending: someone paying at that moment is still caught', async () => {
   const checkoutAt = new Date();
   await member({ checkoutAt });
   openPage('cs_paid');
-  stripe.failOn['checkout.sessions.expire'] = () => {
-    atStripe(sub());
-    return stripeError('StripeInvalidRequestError', { message: 'This Session is not open.' });
-  };
+  paysFirst();
   await endSupport('cal');
+  assert.deepEqual(argsOf('checkout.sessions.retrieve'), [['cs_paid']]);
   assert.deepEqual(argsOf('subscriptions.cancel').map(([id]) => id), ['sub_1']);
   assert.deepEqual(saved(), row({ ...LIVE, status: 'canceled', checkoutAt }));
 });
@@ -488,6 +493,27 @@ test('ending: already gone at Stripe counts as ended', async () => {
   assert.deepEqual(saved(), row({ ...LIVE, status: 'canceled' }));
 });
 
+test('a page Stripe refuses to close is only passed over once Stripe says it isn’t open', async () => {
+  const works = [() => startSupport(CAL, 750), () => endSupport('cal')];
+  for (const work of works) {
+    // Still open: someone could yet pay on it.
+    reset();
+    await member({ ...LIVE, status: 'past_due' });
+    openPage('cs_open');
+    atStripe(sub());
+    stripe.failOn['checkout.sessions.expire'] = NOT_OPEN;
+    await assert.rejects(work(), (error) => error === NOT_OPEN);
+    assert.deepEqual(names(), ['checkout.sessions.list', 'checkout.sessions.expire', 'checkout.sessions.retrieve']);
+    assert.deepEqual(saved(), row({ ...LIVE, status: 'past_due' }));
+
+    // Can't find out.
+    stripe.calls.length = 0;
+    stripe.failOn['checkout.sessions.retrieve'] = DOWN;
+    await assert.rejects(work(), (error) => error === DOWN);
+    assert.equal(names().at(-1), 'checkout.sessions.retrieve');
+  }
+});
+
 // A new email address
 
 test('a new email address goes to Stripe, read from the database', async () => {
@@ -511,6 +537,18 @@ test('a new email address Stripe won’t take: logged without the address, never
   assert.equal(lines.length, 2);
   assert.match(lines[0], /cal.*email_invalid/);
   assert.ok(lines.every((line) => !line.includes('new@example.com')));
+});
+
+// The stand-in itself
+
+test('the stand-in refuses a name Stripe doesn’t know, like the old payment_method_types', async () => {
+  const unknown = (param) => ({ type: 'StripeInvalidRequestError', code: 'parameter_unknown', param });
+  await assert.rejects(stripe.checkout.sessions.create({ mode: 'subscription', customer: 'cus_cal', payment_method_types: ['card'] }), unknown('payment_method_types'));
+  assert.deepEqual(stripe.checkout.sessions.rows, []);
+  // Also when an id comes first.
+  atStripe(sub());
+  await assert.rejects(stripe.subscriptions.cancel('sub_1', { prorated: false }), unknown('prorated'));
+  assert.equal(stripe.subscriptions.rows[0].status, 'active');
 });
 
 // The real library, never a real call

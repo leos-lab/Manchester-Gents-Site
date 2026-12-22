@@ -171,6 +171,23 @@ db.emailVerificationToken.findUnique = async (query) => {
 export const stripeError = (type, details = {}) => Object.assign(new Error(details.message || type), { type, ...details });
 const missing = (what, param) => stripeError('StripeInvalidRequestError', { code: 'resource_missing', param, message: `No such ${what}` });
 
+// The names each call may be given: the ones we send, each checked against the
+// types of the installed version (node_modules/stripe/esm/resources). Anything
+// else is refused, as Stripe does, so a name that a new version drops can't go
+// unnoticed. Add one only after finding it in the types.
+const STRIPE_PARAMS = {
+  'customers.create': ['email', 'metadata'],
+  'customers.update': ['email'],
+  'checkout.sessions.create': ['allowed_payment_method_types', 'cancel_url', 'customer', 'expires_at', 'line_items', 'locale', 'mode', 'subscription_data', 'success_url'],
+  'checkout.sessions.list': ['customer', 'limit', 'status'],
+  'checkout.sessions.retrieve': [],
+  'checkout.sessions.expire': [],
+  'subscriptions.list': ['customer', 'limit', 'status'],
+  'subscriptions.update': ['items', 'proration_behavior'],
+  'subscriptions.cancel': ['invoice_now', 'prorate'],
+  'billingPortal.sessions.create': ['customer', 'return_url']
+};
+
 // A Stripe account in memory. Every call lands in `calls` as [name, ...what was
 // passed]. A test sets it up through `subscriptions.rows` and
 // `checkout.sessions.rows`, deletes a customer by adding its id to `deleted`, and
@@ -183,6 +200,10 @@ function fakeStripe() {
   const account = { calls: [], deleted: new Set(), fail: null, failOn: {} };
   const call = (name, work) => async (...args) => {
     account.calls.push([name, ...structuredClone(args)]);
+    // They come first, or after an id.
+    const params = typeof args[0] === 'string' ? args[1] : args[0];
+    const unknown = Object.keys(params || {}).find((param) => !STRIPE_PARAMS[name].includes(param));
+    if (unknown) throw stripeError('StripeInvalidRequestError', { code: 'parameter_unknown', param: unknown, message: `Received unknown parameter: ${unknown}` });
     const planned = account.failOn[name];
     const error = account.fail || (typeof planned === 'function' ? planned(...args) : planned);
     if (error) throw error;
@@ -199,6 +220,11 @@ function fakeStripe() {
     return sub;
   };
   const pages = [];
+  const findPage = (id) => {
+    const page = pages.find((p) => p.id === id);
+    if (!page) throw missing('checkout.session', 'session');
+    return page;
+  };
 
   return Object.assign(account, {
     customers: {
@@ -224,9 +250,10 @@ function fakeStripe() {
           needsCustomer(customer);
           return { data: pages.filter((p) => p.customer === customer && (!status || p.status === status)) };
         }),
+        retrieve: call('checkout.sessions.retrieve', (id) => findPage(id)),
         expire: call('checkout.sessions.expire', (id) => {
-          const page = pages.find((p) => p.id === id);
-          if (page?.status !== 'open') throw stripeError('StripeInvalidRequestError', { message: 'Only open sessions can be expired.' });
+          const page = findPage(id);
+          if (page.status !== 'open') throw stripeError('StripeInvalidRequestError', { message: 'Only open sessions can be expired.' });
           return Object.assign(page, { status: 'expired' });
         })
       }
