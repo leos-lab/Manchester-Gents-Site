@@ -23,7 +23,7 @@ import { showActions } from '../lib/actionSheet';
 import { roomTitle } from '../lib/chatNames';
 import { reportHref } from '../lib/report';
 import { chatScreenOptions } from '../navigation';
-import { getDraft, setDraft } from '../lib/drafts';
+import { getDraft, getEdit, restoreMode, setDraft, setEdit, setMode } from '../lib/drafts';
 import { MessageBubble } from '../components/MessageBubble';
 import { ReactionBar } from '../components/chat/ReactionBar';
 import { ComposerStrip } from '../components/chat/ComposerStrip';
@@ -141,9 +141,15 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // The composer keeps its own text (typing doesn't re-render the messages).
   const composerRef = useRef(null);
   // Replying to or editing a message: { kind: 'reply' | 'edit', message }.
-  const [mode, setMode] = useState(null);
+  // Kept per chat too (src/lib/drafts.js): folding an iPhone Duo mid-edit
+  // carries on where it was.
+  const [mode, setModeState] = useState(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const changeMode = useCallback((next) => {
+    setMode(roomRef.current?.roomId, next);
+    setModeState(next);
+  }, []);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   // A message just jumped to, from a quote or a search (its row is washed
@@ -288,7 +294,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         }
         setRoom(reply);
         setReadStates(reply.readStates || []);
-        setMode(null);
+        const allowed = (m) => (m.kind === 'edit' ? canEdit(m.message, client.user?.id, reply) : canReplyTo(m.message, reply));
+        setModeState(restoreMode(reply.roomId, reply.messages, allowed));
         setError(null);
       })
       .catch((e) => !cancelled && setError(e.message));
@@ -348,6 +355,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           const next = applyEdit(list, message);
           return applyQuotedChange(next, next.find((m) => m.id === message.id) || message);
         });
+        // Saved by the other copy of this chat as the iPhone was folded.
+        if (modeRef.current?.kind === 'edit' && getEdit(roomId, message.id)?.text.trim() === (message.body || '')) changeMode(null);
       }),
       // A message's link card arrived, changed or was removed.
       client.on('preview', (event) => event.roomId === roomId && setMessages((list) => applyPreview(list, event))),
@@ -360,7 +369,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
           )
         );
         // Replying to or editing it: not any more.
-        if (modeRef.current?.message.id === messageId) setMode(null);
+        if (modeRef.current?.message.id === messageId) changeMode(null);
       }),
       // Muted or unmuted, here, in the Chats list or on another device.
       client.on('muted', ({ roomId: r, muted }) => r === roomId && setRoom((now) => (now ? { ...now, muted } : now))),
@@ -456,7 +465,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
       // Screen closed (or on another chat): stop live updates for this room.
       client.leave(roomId, { hidden: hiddenRooms.current.delete(roomId) });
     };
-  }, [client, roomId, router, refreshRooms, navigation, setMessages, updateWindow]);
+  }, [client, roomId, router, refreshRooms, navigation, setMessages, updateWindow, changeMode]);
 
   // Marks the chat read, only while it's on screen (src/lib/chatPresence.js)
   // with its newest messages: not further back after a jump, or on the way
@@ -607,7 +616,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // The message being replied to, if any (taken when it's sent).
   const replyingTo = () => (modeRef.current?.kind === 'reply' ? modeRef.current.message : undefined);
   const endReply = (message) => {
-    if (message && modeRef.current?.kind === 'reply' && modeRef.current.message.id === message.id) setMode(null);
+    if (message && modeRef.current?.kind === 'reply' && modeRef.current.message.id === message.id) changeMode(null);
   };
 
   // body and mentions: the draft as trimDraft gives it.
@@ -663,7 +672,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const saveEdit = async (message, { body, mentions }) => {
     const latest = messagesRef.current.find((m) => m.id === message.id) || message;
     if (editUnchanged(latest, body) && sameMentions(latest.mentions, mentions)) {
-      setMode(null);
+      changeMode(null);
       return;
     }
     if (!canSaveEdit(latest, body) || savingRef.current) return;
@@ -673,7 +682,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     try {
       await client.edit(message.id, body, mentions);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      if (modeRef.current?.kind === 'edit' && modeRef.current.message.id === message.id) setMode(null);
+      if (modeRef.current?.kind === 'edit' && modeRef.current.message.id === message.id) changeMode(null);
     } catch (e) {
       Alert.alert('Couldn’t save your edit', editError(e));
     } finally {
@@ -850,14 +859,14 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // whom, and the next message sent quotes it.
   const startReply = (message) => {
     if (!canReplyTo(message, room)) return;
-    setMode({ kind: 'reply', message });
+    changeMode({ kind: 'reply', message });
   };
   // Edit: the message box fills with its words (a photo's caption) until it's
   // saved or cancelled, then the draft comes back.
   const startEdit = (message) => {
     if (!canEdit(message, myId, room)) return;
     setAnnounce(false);
-    setMode({ kind: 'edit', message });
+    changeMode({ kind: 'edit', message });
   };
   // Takes the link card off your own message at once; it comes back if the
   // server says no.
@@ -1036,7 +1045,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
               client.emit('block_changed', { userId: sender.id, blocked: true });
               if (isDm) close();
               else setMessages((list) => list.filter((m) => m.sender?.id !== sender.id));
-              if (modeRef.current?.message.sender?.id === sender.id) setMode(null);
+              if (modeRef.current?.message.sender?.id === sender.id) changeMode(null);
             })
             .catch((e) => Alert.alert('Couldn’t block', e.message))
       }
@@ -1497,7 +1506,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                 draftKeys={[roomId, draftKey(params)]}
                 mode={mode}
                 myId={myId}
-                onCancelMode={() => setMode(null)}
+                onCancelMode={() => changeMode(null)}
                 saving={saving}
                 announce={announce}
                 canAnnounce={Boolean(client?.user?.isAdmin && room.kind !== 'DIRECT')}
@@ -1605,7 +1614,10 @@ function Composer({
   };
   const keep = (value, caret = null) => {
     show(value, caret);
-    if (draftBeforeEdit.current !== null) return; // an edit isn't a draft
+    if (draftBeforeEdit.current !== null) {
+      if (editing) setEdit(key, editing.id, value); // an edit isn't a draft
+      return;
+    }
     setDraft(key, value);
     if (fallbackKey && fallbackKey !== key) setDraft(fallbackKey, EMPTY_DRAFT);
   };
@@ -1637,7 +1649,7 @@ function Composer({
   useEffect(() => {
     if (editingId) {
       if (draftBeforeEdit.current === null) draftBeforeEdit.current = draftRef.current;
-      show(draftOf(editing));
+      show(getEdit(key, editingId) || draftOf(editing));
     } else if (draftBeforeEdit.current !== null) {
       const before = draftBeforeEdit.current;
       draftBeforeEdit.current = null;
@@ -1650,7 +1662,10 @@ function Composer({
   // Replying or editing puts the cursor in the field (after the menu that
   // started it has gone).
   const modeKey = mode ? `${mode.kind}:${mode.message.id}` : null;
+  const openedIn = useRef(modeKey); // carried on from before: no keyboard until it's tapped
   useEffect(() => {
+    if (openedIn.current === modeKey) return undefined;
+    openedIn.current = null;
     if (!modeKey) return undefined;
     const timer = setTimeout(() => inputRef.current?.focus(), 50);
     return () => clearTimeout(timer);

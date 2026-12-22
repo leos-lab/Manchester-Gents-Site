@@ -15,10 +15,11 @@ import { Glass } from '../Glass';
 export function MentionPicker({ people, onPick }) {
   const { height } = useWindowDimensions();
   // Typing goes on in the field, so VoiceOver and TalkBack are told that the
-  // list opened, and who's in it as that changes.
+  // list opened, and who's in it as that changes: at once, over the letter
+  // just typed, as a list that's changed since isn't worth hearing.
   const says = pickerSays(people);
   useEffect(() => {
-    if (says) AccessibilityInfo.announceForAccessibilityWithOptions(says, { queue: true });
+    if (says) AccessibilityInfo.announceForAccessibilityWithOptions(says, { queue: false });
   }, [says]);
   if (!people.length) return null;
   return (
