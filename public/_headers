@@ -1,12 +1,13 @@
 # Served by Workers Static Assets (before the Worker runs), so these files
-# get the same security headers as pages. Keep in step with lib/securityHeaders.cjs.
+# get their security headers here. Keep in step with lib/securityHeaders.cjs
+# (STATIC_FILE_HEADERS): the same as pages, but the CSP can't know the stage.
 /*
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=()
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.pinstripehq.com wss://*.manchestergents.com; media-src 'self' blob: https://*.pinstripehq.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
 
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable

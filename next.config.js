@@ -41,8 +41,9 @@ const allowedOriginsEnv = Array.from(new Set([primaryOrigin, ...(parsedOrigins.l
 // Ensure NextAuth sees a single canonical host (helps when NEXTAUTH_URL is comma-separated)
 process.env.NEXTAUTH_URL = primaryOrigin;
 
-// Kept in CommonJS form for next.config.js; see lib/securityHeaders.js.
-const { SECURITY_HEADERS } = require('./lib/securityHeaders.cjs');
+// Without the CSP, which only middleware.js sends (it depends on the stage, and
+// on OpenNext a header set here would win over the middleware's).
+const { BASE_HEADERS } = require('./lib/securityHeaders.cjs');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -58,7 +59,7 @@ const nextConfig = {
   // Test copies (dev, UAT, *.workers.dev) must not be indexed by search engines.
   async headers() {
     return [
-      { source: '/:path*', headers: SECURITY_HEADERS },
+      { source: '/:path*', headers: BASE_HEADERS },
       // Hashed build files never change.
       { source: '/_next/static/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
       // The service worker is checked with the server on every visit, so a fix reaches everyone (public/_headers on Workers).

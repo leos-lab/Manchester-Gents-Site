@@ -1,6 +1,7 @@
-// End-to-end: round 1 review fixes (2026-12-01). Security headers, the
-// open-redirect and sign-in enumeration fixes, the cross-site write check,
-// chat tokens, reports about members, email opt-out and unsubscribe links.
+// End-to-end: round 1 review fixes (2026-12-01). Security headers (CSP
+// enforced since 2026-12-22), the open-redirect and sign-in enumeration fixes,
+// the cross-site write check, chat tokens, reports about members, email
+// opt-out and unsubscribe links.
 // Uses members A and B and the admin test member (dev/UAT only).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,17 +56,51 @@ after(async () => {
   }
 });
 
+// The headers every response carries, whichever part of the site sends it.
+function assertSecurityHeaders(res, what) {
+  const h = res.headers;
+  assert.match(h.get('strict-transport-security') || '', /max-age=\d+; includeSubDomains/, `${what}: HSTS`);
+  assert.equal(h.get('x-frame-options'), 'DENY', `${what}: X-Frame-Options`);
+  assert.equal(h.get('x-content-type-options'), 'nosniff', `${what}: nosniff`);
+  assert.equal(h.get('referrer-policy'), 'strict-origin-when-cross-origin', `${what}: Referrer-Policy`);
+  assert.match(h.get('permissions-policy') || '', /geolocation=\(self\)/, `${what}: Permissions-Policy`);
+  // Enforced, not report-only (unless the CSP_REPORT_ONLY rollback switch is on).
+  assert.match(h.get('content-security-policy') || '', /frame-ancestors 'none'/, `${what}: CSP`);
+  assert.equal(h.get('content-security-policy-report-only'), null, `${what}: CSP report-only`);
+  assert.equal(h.get('x-powered-by'), null, `${what}: X-Powered-By`);
+}
+
+// The stage's CSP: the chat server it may connect to.
+const chatInCsp = /connect-src 'self' wss?:\/\/[^ ;]+/;
+
 test('security headers on pages and API replies', async () => {
-  for (const path of ['/', '/login', '/api/health']) {
+  for (const path of ['/', '/login', '/api/health', '/api/v1/me']) {
     const res = await fetch(`${s.baseUrl}${path}`, { redirect: 'manual' });
-    const h = res.headers;
-    assert.match(h.get('strict-transport-security') || '', /max-age=\d+/, `${path}: HSTS`);
-    assert.equal(h.get('x-frame-options'), 'DENY', `${path}: X-Frame-Options`);
-    assert.equal(h.get('x-content-type-options'), 'nosniff', `${path}: nosniff`);
-    assert.equal(h.get('referrer-policy'), 'strict-origin-when-cross-origin', `${path}: Referrer-Policy`);
-    assert.match(h.get('content-security-policy-report-only') || h.get('content-security-policy') || '', /frame-ancestors 'none'/, `${path}: CSP`);
-    assert.equal(h.get('x-powered-by'), null, `${path}: X-Powered-By`);
+    assertSecurityHeaders(res, path);
+    assert.match(res.headers.get('content-security-policy'), chatInCsp, `${path}: chat server`);
   }
+});
+
+test('security headers on a reply the middleware makes itself, and on a static file', async () => {
+  const refused = await fetch(`${s.baseUrl}/api/v1/reports`, {
+    method: 'POST',
+    headers: { cookie: 'next-auth.session-token=x', Origin: 'https://evil.example' },
+    redirect: 'manual'
+  });
+  assert.equal(refused.status, 403);
+  assertSecurityHeaders(refused, 'cross-site refusal');
+  assert.match(refused.headers.get('content-security-policy'), chatInCsp);
+
+  const file = await fetch(`${s.baseUrl}/icons/apple-touch-icon-180x180.png`);
+  assert.equal(file.status, 200);
+  assertSecurityHeaders(file, 'static file');
+});
+
+test('the CSP allows the chat server the app is told to use', { skip }, async () => {
+  const res = await fetch(`${s.baseUrl}/login`, { redirect: 'manual' });
+  const chat = new URL(ctx.a.chatUrl);
+  const csp = res.headers.get('content-security-policy') || '';
+  assert.ok(csp.includes(` ${chat.protocol}//${chat.host}`), `${ctx.a.chatUrl} not in: ${csp}`);
 });
 
 test('sign-in: unknown account and wrong password give the same answer', { skip }, async () => {
