@@ -15,7 +15,8 @@ export async function POST(request) {
   try {
     event = await readEvent(await request.text(), request.headers.get('stripe-signature'));
   } catch {
-    // Not logged: the error holds the whole message.
+    // The error holds the whole message, so nothing of it is logged.
+    console.error('Support: a message to the webhook wasn’t signed by Stripe.');
     return Response.json({ error: 'Bad signature.' }, { status: 400 });
   }
 

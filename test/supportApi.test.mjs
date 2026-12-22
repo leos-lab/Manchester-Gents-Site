@@ -35,13 +35,16 @@ const sub = (extra) => ({
   ...extra
 });
 const VIEW = { state: 'active', amountPence: 750, since: '2027-01-14T00:00:00.000Z', nextPayment: '2027-02-14T00:00:00.000Z', endsAt: null, shown: true };
+const ENDING = { ...VIEW, state: 'ending', nextPayment: null, endsAt: '2027-02-14T00:00:00.000Z' };
 const LIVE = { subscriptionId: 'sub_1', status: 'active', amountPence: 750, since: new Date(JAN14 * 1000), paidUntil: new Date(FEB14 * 1000), endsAt: null };
 
 // The three calls the page makes, each as it would send it.
 const join = (body = { amountPence: 750 }, options) => call(POST, { body, ...options });
 const change = (body = { amountPence: 1000 }, options) => call(PATCH, { method: 'PATCH', body, ...options });
 const manage = (options) => call(PORTAL, options);
-const CALLS = { join: (options) => join(undefined, options), change: (options) => change(undefined, options), manage };
+const cancel = (options) => change({ ending: true }, options);
+const carryOn = (options) => change({ ending: false }, options);
+const CALLS = { join: (options) => join(undefined, options), change: (options) => change(undefined, options), cancel, carryOn, manage };
 
 let cal;
 const signIn = (emailVerified = true) => {
@@ -139,6 +142,49 @@ test('an unconfirmed email can’t join, but a supporter with one can still chan
   assert.deepEqual([portal.status, portal.json], [200, { url: 'https://billing.stripe.test/cus_cal' }]);
 });
 
+test('cancelling, and changing their mind: the reply and the row say what Stripe says', async () => {
+  signIn();
+  await supporter();
+  const ended = await cancel();
+  assert.deepEqual([ended.status, ended.json, ended.headers.get('cache-control')], [200, { support: ENDING }, 'no-store']);
+  assert.deepEqual(db.supporter.rows[0].endsAt, new Date(FEB14 * 1000));
+  assert.deepEqual((await carryOn()).json, { support: VIEW });
+  assert.equal(db.supporter.rows[0].endsAt, null);
+
+  stripe.subscriptions.rows[0].status = 'past_due';
+  const atOnce = await cancel();
+  assert.deepEqual([atOnce.status, atOnce.json], [200, { support: null }]);
+  assert.equal(db.supporter.rows[0].status, 'canceled');
+  assert.deepEqual(stripe.calls.filter(([name]) => name !== 'subscriptions.list'), [
+    ['subscriptions.update', 'sub_1', { cancel_at_period_end: true }],
+    ['subscriptions.update', 'sub_1', { cancel_at_period_end: false }],
+    ['subscriptions.cancel', 'sub_1', { invoice_now: false, prorate: false }]
+  ]);
+});
+
+test('an unconfirmed email can still cancel and change their mind; the app can’t', async () => {
+  await supporter();
+  const app = { token: await appToken(cal) };
+  for (const ask of [cancel, carryOn]) assert.equal((await ask(app)).status, 404);
+  assert.deepEqual(stripe.calls, []);
+
+  signIn(false);
+  assert.deepEqual((await cancel()).json, { support: ENDING });
+  assert.deepEqual((await carryOn()).json, { support: VIEW });
+});
+
+test('a placeholder can’t start paying, but can still cancel', async () => {
+  signIn();
+  cal.isPlaceholder = true;
+  const { status, json } = await join();
+  assert.deepEqual([status, json], [403, { error: 'This account can’t support the club. Please get in touch with us.' }]);
+  assert.deepEqual(stripe.calls, []);
+  assert.deepEqual(db.supporter.rows, []);
+
+  await supporter();
+  assert.deepEqual((await cancel()).json, { support: ENDING });
+});
+
 test('bad amounts: 400 with words', async () => {
   signIn();
   await supporter();
@@ -152,12 +198,12 @@ test('bad amounts: 400 with words', async () => {
   assert.deepEqual(stripe.calls, []);
 });
 
-test('changing takes an amount or whether to show the badge, one at a time', async () => {
+test('changing takes an amount, whether to show the badge or whether to end, one at a time', async () => {
   signIn();
   await supporter();
-  for (const body of [undefined, null, {}, [], 'shown', { amountPence: 1000, shown: false }, { shown: 'false' }, { shown: null }, { shown: false, userId: 'bob' }, { status: 'active' }]) {
-    const { status } = await call(PATCH, { method: 'PATCH', body });
-    assert.equal(status, 400, JSON.stringify(body));
+  for (const body of [undefined, null, {}, [], 'shown', { amountPence: 1000, shown: false }, { shown: 'false' }, { shown: null }, { ending: 'true' }, { ending: 1 }, { ending: null }, { ending: true, shown: false }, { ending: false, amountPence: 1000 }, { shown: false, userId: 'bob' }, { status: 'active' }]) {
+    const { status, json } = await call(PATCH, { method: 'PATCH', body });
+    assert.deepEqual([status, json], [400, { error: 'Send one thing: a new amount, whether to show your badge, or whether to end your support.' }], JSON.stringify(body));
   }
   assert.deepEqual(stripe.calls, []);
   assert.equal(db.supporter.rows[0].shown, true);
@@ -165,7 +211,7 @@ test('changing takes an amount or whether to show the badge, one at a time', asy
 
 test('changing or managing without being a supporter: 409', async () => {
   signIn();
-  for (const ask of [change, () => change({ shown: false }), manage]) {
+  for (const ask of [change, () => change({ shown: false }), cancel, carryOn, manage]) {
     const { status, json } = await ask();
     assert.deepEqual([status, json], [409, { error: 'You’re not a supporter at the moment.', code: 'not_supporter' }]);
   }
@@ -226,19 +272,21 @@ test('a signed message: the row says what Stripe says now', async () => {
   assert.deepEqual({ subscriptionId, status: state, amountPence, since, paidUntil, endsAt }, LIVE);
 });
 
-test('a bad or missing signature: 400, nothing read or changed', async (t) => {
+test('a bad or missing signature: 400, nothing read or changed, and one line in the log', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
   await supporter();
   const reads = [t.mock.method(db.supporter, 'findUnique'), t.mock.method(db.user, 'findUnique')];
   const before = structuredClone(db.supporter.rows);
   const gone = event(sub({ status: 'canceled', metadata: { userId: 'nobody', stage: 'dev' } }), 'customer.subscription.deleted');
   for (const how of [{ secret: 'whsec_other' }, { signature: '' }, { signature: 't=1,v1=abc' }]) {
+    errors.mock.resetCalls();
     assert.equal((await deliver(gone, how)).status, 400, JSON.stringify(how));
+    // One fixed line, with nothing from the message in it.
+    assert.deepEqual(errors.mock.calls.map((c) => c.arguments), [['Support: a message to the webhook wasn’t signed by Stripe.']]);
   }
   for (const read of reads) assert.equal(read.mock.callCount(), 0);
   assert.deepEqual(stripe.calls, []);
   assert.deepEqual(db.supporter.rows, before);
-  assert.doesNotMatch(logged(errors), /cus_cal/, 'the message isn’t logged');
 });
 
 test('support off: Stripe’s messages get 404, signed or not', async () => {

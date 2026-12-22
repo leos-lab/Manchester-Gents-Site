@@ -121,7 +121,11 @@ function table(defaults = () => ({})) {
       rows.push(row);
       return row;
     },
-    update: async ({ where, data }) => Object.assign(find(where), data),
+    update: async ({ where, data }) => {
+      const row = find(where);
+      if (!row) throw Object.assign(new Error('No row to update.'), { code: 'P2025' });
+      return Object.assign(row, data);
+    },
     upsert: async function ({ where, create, update }) {
       return find(where) ? this.update({ where, data: update }) : this.create({ data: create });
     },
@@ -195,7 +199,7 @@ const STRIPE_PARAMS = {
   'checkout.sessions.retrieve': [],
   'checkout.sessions.expire': [],
   'subscriptions.list': ['customer', 'limit', 'status'],
-  'subscriptions.update': ['items', 'proration_behavior'],
+  'subscriptions.update': ['cancel_at', 'cancel_at_period_end', 'items', 'proration_behavior'],
   'subscriptions.cancel': ['invoice_now', 'prorate'],
   'billingPortal.sessions.create': ['customer', 'return_url']
 };
@@ -276,11 +280,14 @@ function fakeStripe() {
         needsCustomer(customer);
         return { data: subs.filter((s) => s.customer === customer && (status === 'all' || s.status !== 'canceled')) };
       }),
-      update: call('subscriptions.update', (id, { items }) => {
+      update: call('subscriptions.update', (id, { items = [], cancel_at: endsAt, cancel_at_period_end: atPeriodEnd }) => {
         const sub = liveSub(id);
         for (const { id: itemId, price_data: price } of items) {
           sub.items.data.find((item) => item.id === itemId).price = { unit_amount: price.unit_amount };
         }
+        if (endsAt === '') sub.cancel_at = null;
+        // Stripe fills in the date as well.
+        if (atPeriodEnd !== undefined) Object.assign(sub, { cancel_at_period_end: atPeriodEnd, cancel_at: atPeriodEnd ? sub.items.data[0].current_period_end : null });
         return sub;
       }),
       cancel: call('subscriptions.cancel', (id) => Object.assign(liveSub(id), { status: 'canceled' }))

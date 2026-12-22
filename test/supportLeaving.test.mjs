@@ -146,6 +146,32 @@ test('saving a placeholder again, or making one a member, leaves Stripe alone', 
   assert.deepEqual(log, ['user.update', 'user.update']);
 });
 
+test('signing up on a placeholder’s handle: the earlier person’s Stripe customer isn’t passed on', async () => {
+  const { POST } = await load('app/api/register/route.js');
+  await supporter();
+  await person('bob');
+  await db.supporter.create({ data: { userId: 'bob', stripeCustomerId: 'cus_bob' } });
+  assert.equal((await patch({ isPlaceholder: true })).status, 200);
+  assert.equal(db.supporter.rows[0].stripeCustomerId, 'cus_cal');
+
+  log.length = 0;
+  const { status, json } = await call(POST, {
+    body: {
+      ...Object.fromEntries(['termsConsentCulture', 'termsSafeSpace', 'termsNoHate', 'termsPrivacy', 'termsGuidelines', 'photoNoticeAgreed', 'ageConfirmed', 'shareFirstName'].map((name) => [name, true])),
+      email: 'new@example.com',
+      password: PASSWORD,
+      instagramHandle: 'cal',
+      firstName: 'New',
+      lastName: 'Gent',
+      profilePhotoUrl: 'pinstripe:1',
+      profilePhotoOriginalUrl: 'pinstripe:1'
+    }
+  });
+  assert.deepEqual([status, json.user?.id, found().isPlaceholder], [201, 'cal', false], json.error);
+  assert.deepEqual(db.supporter.rows.map((row) => row.userId), ['bob']);
+  assert.deepEqual(log, ['user.update'], 'Stripe isn’t asked');
+});
+
 test('a member who doesn’t exist: 404, and Stripe isn’t asked', async () => {
   assert.equal((await patch({ isPlaceholder: true }, 'nobody')).status, 404);
   assert.deepEqual(log, []);

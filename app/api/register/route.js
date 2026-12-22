@@ -110,18 +110,24 @@ export async function POST(request) {
 
     let user;
     if (existingHandleUser?.isPlaceholder) {
-      user = await prisma.user.update({
-        where: { id: existingHandleUser.id },
-        data: {
-          ...baseUserData,
-          createdAt: consentTimestamp
-        },
-        select: {
-          id: true,
-          email: true,
-          instagramHandle: true
-        }
-      });
+      // Whoever had this account before may have supported the club. Their Stripe
+      // customer shows their card and receipts, so it isn't passed on. Payments
+      // ended when they became a placeholder.
+      [user] = await prisma.$transaction([
+        prisma.user.update({
+          where: { id: existingHandleUser.id },
+          data: {
+            ...baseUserData,
+            createdAt: consentTimestamp
+          },
+          select: {
+            id: true,
+            email: true,
+            instagramHandle: true
+          }
+        }),
+        prisma.supporter.deleteMany({ where: { userId: existingHandleUser.id } })
+      ]);
     } else {
       user = await prisma.user.create({
         data: baseUserData,
