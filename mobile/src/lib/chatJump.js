@@ -21,3 +21,37 @@ export function pendingJump(roomId, now = Date.now()) {
 export function jumpDone(messageId) {
   if (wanted?.messageId === messageId) wanted = null;
 }
+
+// Whether a jump's scroll has got there. Asking a list to scroll isn't enough:
+// its rows may not be measured yet, and one that changes height, the keyboard
+// or a new message can carry it off again (1 jump in 6 on Android, N10). So
+// it's looked at every LANDING_MS until it stays put with the message in view:
+//   row, list  where they are in the window ({ top, height }), or null
+//   shows      whether the list itself counts the message as on screen
+// Gives 'there', 'wait' (still moving), 'again' (scroll to it again) or 'lost'
+// (it never got there).
+export const LANDING_MS = 100;
+const MOST_LOOKS = 20;
+const IN_VIEW = 0.9; // of the message, or of the list if that's shorter
+const LOOKS_SHOWN = 4; // long enough to believe the list over the measuring
+
+export function landing() {
+  let looks = 0;
+  let shown = 0;
+  let last = null;
+  return ({ row, list, shows }) => {
+    looks += 1;
+    const measured = row?.height > 0 && list?.height > 0;
+    const top = measured ? row.top - list.top : null;
+    const moving = measured && (last === null || Math.abs(top - last) > 1);
+    last = top;
+    const inView = measured ? (Math.min(top + row.height, list.height) - Math.max(top, 0)) / Math.min(row.height, list.height) : 0;
+    if (!moving) {
+      if (inView >= IN_VIEW) return 'there';
+      shown = shows ? shown + 1 : 0;
+      if (shown >= LOOKS_SHOWN) return 'there';
+    }
+    if (looks >= MOST_LOOKS) return inView > 0 || shows ? 'there' : 'lost';
+    return moving ? 'wait' : 'again';
+  };
+}

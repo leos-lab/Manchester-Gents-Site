@@ -45,7 +45,8 @@ import {
   refreshAround,
   rejoin as rejoinWindow
 } from '../lib/chatWindow';
-import { jumpDone, pendingJump } from '../lib/chatJump';
+import { START, countText, latestLabel, seenNow, unseen } from '../lib/chatBelow';
+import { LANDING_MS, jumpDone, landing, pendingJump } from '../lib/chatJump';
 import { chatRows } from '../lib/chatRows';
 import { useFootPadding } from '../lib/footPadding';
 import { askPhotos } from '../lib/photoPreview';
@@ -95,6 +96,26 @@ const reportLabel = (m) => {
 };
 
 const MAX_PHOTOS = 10; // sent at once
+
+// How near the newest end the list is for the newest message to be on screen,
+// and for a new one to scroll in by itself (`keepPlace`).
+const AT_END = 40;
+const FOLLOWS = 80;
+
+// Where a view is in the window, or null if it isn't drawn (or doesn't say).
+const placeInWindow = (view) =>
+  new Promise((resolve) => {
+    if (!view) return resolve(null);
+    setTimeout(() => resolve(null), LANDING_MS);
+    return view.measureInWindow((x, y, width, height) => resolve({ top: y, height }));
+  });
+// Keeps a row's view in `views` (a ref holding a Map) while it's drawn.
+const rowRef = (views, id) => (view) => {
+  views.current.set(id, view);
+  return () => {
+    if (views.current.get(id) === view) views.current.delete(id);
+  };
+};
 // Drafts are kept per chat (src/lib/drafts.js).
 const draftKey = (params) => (params.roomId && params.roomId !== 'new' ? params.roomId : `${params.userId || ''}:${params.eventId || ''}`);
 
@@ -214,11 +235,19 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // Where the list is: how far from the newest end, and how tall it is.
   const scrolled = useRef({ offset: 0, height: 0 });
   const [scrolledUp, setScrolledUp] = useState(false);
-  // The message in the middle of the screen.
+  // New messages below what's on screen, and the newest that has been on it
+  // (src/lib/chatBelow.js).
+  const [below, setBelow] = useState(0);
+  const belowRef = useRef(0);
+  const seen = useRef(null);
+  // The messages on screen, and the one in the middle.
+  const viewable = useRef(new Set());
   const inView = useRef(null);
   const [onViewable] = useState(() => ({ viewableItems }) => {
     const shown = viewableItems.filter((v) => v.item.type === 'message');
+    viewable.current = new Set(shown.map((v) => v.item.message.id));
     inView.current = shown[Math.floor(shown.length / 2)]?.item.message.id ?? null;
+    lookRef.current();
   });
   // On the way back to the newest messages from a jump.
   const toNewest = useRef(false);
@@ -284,8 +313,11 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     setGoingToNewest(false);
     setPlacing(null);
     setScrolledUp(false);
+    seen.current = null;
+    belowRef.current = 0;
+    setBelow(0);
     setJump(null);
-    clearTimeout(scrollRetryTimer.current);
+    clearTimeout(landingTimer.current);
     const target =
       params.roomId && params.roomId !== 'new' ? { roomId: params.roomId } : params.userId ? { userId: params.userId } : { eventId: params.eventId };
     client
@@ -295,6 +327,8 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         if (cancelled) return client.leave(reply.roomId);
         // With its photos that are still on their way (src/lib/photoQueue.js).
         updateWindow(() => photoSends.unsent(reply.roomId).reduce(receive, openLatest(EMPTY_WINDOW, reply)));
+        // It opens at its newest end.
+        seen.current = seenNow(winRef.current, START, () => true);
         // Out of sight before it opened (another screen pushed on top).
         if (!focusedRef.current) {
           hiddenRooms.current.add(reply.roomId);
@@ -335,7 +369,6 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
         if (message.roomId !== roomId) return;
         upsert(message);
         setTyping(null);
-        markReadRef.current();
       }),
       client.on('sent', ({ message }) => message.roomId === roomId && upsert(message)),
       client.on('send_failed', ({ clientId, roomId: r, message }) => {
@@ -488,9 +521,10 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
 
   // Marks the chat read, only while it's on screen (src/lib/chatPresence.js)
   // with its newest messages: not further back after a jump, or on the way
-  // there, as the new ones haven't been shown.
+  // there, or with new ones still below, as those haven't been shown.
   const markRead = () => {
     if (winRef.current.hasNewer || finding.current || pendingJump(roomId)) return;
+    if (unseen(winRef.current, seen.current, myId)) return;
     const allowed = canMarkRead({ focused: focusedRef.current, appState: AppState.currentState, status: client?.status, noteDue: noteDue(chatUser) });
     if (!client || !roomId || !allowed) return;
     readRoom(roomId).catch(() => {});
@@ -585,8 +619,24 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   const onScroll = ({ nativeEvent: { contentOffset, layoutMeasurement } }) => {
     scrolled.current = { offset: contentOffset.y, height: layoutMeasurement.height };
     setScrolledUp(contentOffset.y > layoutMeasurement.height * 1.5);
+    look();
     checkNewer();
   };
+  // How many new messages are below the part on screen. Once they've all been
+  // on it, the chat's read. Looked at as it's scrolled and as messages come:
+  // near enough to the end (`within`), the list scrolls to a new one itself.
+  const look = (within = AT_END) => {
+    if (!seen.current || finding.current) return;
+    const w = winRef.current;
+    const before = belowRef.current || unseen(w, seen.current, myId);
+    const atEnd = !w.hasNewer && scrolled.current.offset <= within;
+    seen.current = seenNow(w, seen.current, (m) => atEnd || viewable.current.has(m.id));
+    belowRef.current = unseen(w, seen.current, myId);
+    setBelow(belowRef.current);
+    if (before && !belowRef.current) markReadRef.current();
+  };
+  const lookRef = useRef(look);
+  lookRef.current = look;
 
   // To the newest messages: by scrolling, or from an older part of the chat,
   // where they're loaded first. Offline, it happens on reconnecting
@@ -602,7 +652,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     toNewest.current = true;
     setGoingToNewest(true);
     // A jump still on its way isn't wanted any more.
-    clearTimeout(scrollRetryTimer.current);
+    clearTimeout(landingTimer.current);
     if (finding.current) jumpDone(finding.current.id);
     finding.current = null;
     setPlacing(null);
@@ -649,6 +699,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   // There (the list was opened afresh, at its newest end).
   useEffect(() => {
     scrolled.current = { ...scrolled.current, offset: 0 };
+    viewable.current = new Set();
     setScrolledUp(false);
     if (toNewest.current) {
       endToNewest();
@@ -657,6 +708,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     // endToNewest only sets state
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [win.opened]);
+  useEffect(() => lookRef.current(FOLLOWS), [win]);
 
   // The message being replied to, if any (taken when it's sent).
   const replyingTo = () => (modeRef.current?.kind === 'reply' ? modeRef.current.message : undefined);
@@ -975,7 +1027,10 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const epoch = roomEpoch.current;
     if (!mounted.current || !client || !roomId || finding.current?.id === id) return;
     endToNewest();
-    clearTimeout(scrollRetryTimer.current);
+    clearTimeout(landingTimer.current);
+    // The list isn't wanted at a message just sent either.
+    clearTimeout(sentTimer.current);
+    sentTimer.current = null;
     if (finding.current) jumpDone(finding.current.id);
     const mine = { id };
     finding.current = mine;
@@ -1020,6 +1075,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     finding.current = null;
     setPlacing(null);
     jumpDone(id);
+    lookRef.current();
     markReadRef.current();
   };
   // One you've blocked can't be opened.
@@ -1223,36 +1279,61 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
   rowsRef.current = rows;
   const rowOf = (target) => rowsRef.current.findIndex((r) => r.type === 'message' && r.message.id === target.id);
   const highlightTimer = useRef(null);
-  const scrollRetryTimer = useRef(null);
-  const missedRow = useRef(false);
+  const landingTimer = useRef(null);
+  const listBox = useRef(null);
+  const rowViews = useRef(new Map()); // message id -> its row, for where it is
   useEffect(
     () => () => {
       clearTimeout(highlightTimer.current);
-      clearTimeout(scrollRetryTimer.current);
+      clearTimeout(landingTimer.current);
     },
     []
   );
-  // A row that hasn't been measured yet: go near it, then try again (with
-  // its place looked up again, as messages may have come in meanwhile).
+  // A row that hasn't been measured yet: go near it (goToMessage tries again).
   const onScrollToIndexFailed = ({ index, averageItemLength }) => {
-    missedRow.current = true;
     if (averageItemLength) listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
   };
-  const scrollToMessage = (target, { animated, tries = 0 }) => {
-    const index = rowOf(target);
-    missedRow.current = false;
-    if (index !== -1) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated });
-    if (missedRow.current && tries < 8) {
-      scrollRetryTimer.current = setTimeout(() => scrollToMessage(target, { animated, tries: tries + 1 }), 100);
-      return;
-    }
+  // Until it's there, or can't be (landing, src/lib/chatJump.js). Its place is
+  // looked up again each time, as messages may have come in meanwhile.
+  const goToMessage = (target, { animated }) => {
+    const mine = finding.current;
+    const step = landing();
+    const scroll = (smoothly) => {
+      const index = rowOf(target);
+      if (index !== -1) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: smoothly });
+      return index !== -1;
+    };
+    const lookAgain = () => {
+      landingTimer.current = setTimeout(async () => {
+        const [row, list] = await Promise.all([placeInWindow(rowViews.current.get(target.id)), placeInWindow(listBox.current)]);
+        if (!mounted.current || finding.current !== mine) return;
+        const now = step({ row, list, shows: viewable.current.has(target.id) });
+        if (now === 'there') arrived(target);
+        else if (now === 'lost' || (now === 'again' && !scroll(false))) lostJump(target.id);
+        else lookAgain();
+      }, LANDING_MS);
+    };
+    if (scroll(animated)) lookAgain();
+    else lostJump(target.id);
+  };
+  const lostJump = (id) => {
+    endJump(id);
+    Alert.alert('Couldn’t open that message', 'Try again in a moment.');
+  };
+  // Scrolled by hand on the way: it's theirs from here.
+  const onDrag = () => {
+    if (!finding.current || placing) return;
+    clearTimeout(landingTimer.current);
+    endJump(finding.current.id);
+  };
+  const arrived = (target) => {
     endJump(target.id);
     // A screen reader says what was found.
     AccessibilityInfo.announceForAccessibility(target.deleted ? 'That message was deleted' : `${target.sender?.name || 'Message'}: ${firstLine(target)}`);
     // Let the scroll settle before looking for more to load.
     clearTimeout(newerTimer.current);
     newerTimer.current = setTimeout(() => checkNewerRef.current(), 600);
-    if (target.deleted || index === -1) return;
+    if (target.deleted) return;
     clearTimeout(highlightTimer.current);
     setHighlight((h) => ({ id: target.id, n: (h?.n || 0) + 1 }));
     highlightTimer.current = setTimeout(() => setHighlight(null), HIGHLIGHT_MS + 100);
@@ -1262,11 +1343,11 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const target = messages.find((m) => m.id === jump.id);
     setJump(null);
     if (!target) {
-      endJump(jump.id);
+      lostJump(jump.id);
       return;
     }
-    clearTimeout(scrollRetryTimer.current);
-    scrollToMessage(target, { animated: !reduceMotion && !jump.straight });
+    clearTimeout(landingTimer.current);
+    goToMessage(target, { animated: !reduceMotion && !jump.straight });
     // only for a new jump: it reads the latest rows itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jump]);
@@ -1312,7 +1393,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     return () => clearTimeout(timer);
   }, [win.hasNewer]);
   const keepPlace = useMemo(
-    () => (following && !win.hasNewer ? { minIndexForVisible: 0, autoscrollToTopThreshold: 80 } : { minIndexForVisible: 0 }),
+    () => (following && !win.hasNewer ? { minIndexForVisible: 0, autoscrollToTopThreshold: FOLLOWS } : { minIndexForVisible: 0 }),
     [following, win.hasNewer]
   );
 
@@ -1474,7 +1555,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
               </Pressable>
             ) : null}
             {night && isTonight(night) ? <TonightBanner night={night} seed={nightId} /> : null}
-            <View style={styles.list}>
+            <View style={styles.list} ref={listBox} collapsable={false}>
               <FlatList
                 // Another part of the chat is another list, at its newest end.
                 key={win.opened}
@@ -1494,9 +1575,12 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                 // you're reading up the screen; at the newest, they scroll in.
                 maintainVisibleContentPosition={keepPlace}
                 onScroll={onScroll}
+                onScrollBeginDrag={onDrag}
+                onMomentumScrollEnd={onScroll}
                 onContentSizeChange={onListGrew}
                 onViewableItemsChanged={onViewable}
-                scrollEventThrottle={100}
+                // Android drops any that come sooner, the last one included.
+                scrollEventThrottle={32}
                 onEndReached={loadOlder}
                 onEndReachedThreshold={0.3}
                 ListFooterComponent={loadingOlder ? <ActivityIndicator color={colors.gold} style={styles.older} /> : null}
@@ -1521,28 +1605,30 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                   item.type === 'day' ? (
                     <Text style={styles.day}>{item.label}</Text>
                   ) : (
-                    <MessageBubble
-                      message={item.message}
-                      myId={myId}
-                      mine={item.message.sender?.id === myId}
-                      showSender={item.showSender}
-                      showName={!isDm}
-                      showTime={item.showTime}
-                      bubbleMax={bubbleMax}
-                      canReact={Boolean(room.canPost)}
-                      canReply={Boolean(room.canPost)}
-                      highlighted={highlight?.id === item.message.id ? highlight.n : 0}
-                      {...bubbleHandlers}
-                      footer={
-                        receipt?.messageId === item.message.id ? (
-                          <ReceiptLine
-                            text={receipt.text}
-                            announcement={item.message.kind === 'ANNOUNCEMENT'}
-                            onPress={() => handlers.current.openMessageInfo(item.message)}
-                          />
-                        ) : null
-                      }
-                    />
+                    <View ref={rowRef(rowViews, item.message.id)} collapsable={false}>
+                      <MessageBubble
+                        message={item.message}
+                        myId={myId}
+                        mine={item.message.sender?.id === myId}
+                        showSender={item.showSender}
+                        showName={!isDm}
+                        showTime={item.showTime}
+                        bubbleMax={bubbleMax}
+                        canReact={Boolean(room.canPost)}
+                        canReply={Boolean(room.canPost)}
+                        highlighted={highlight?.id === item.message.id ? highlight.n : 0}
+                        {...bubbleHandlers}
+                        footer={
+                          receipt?.messageId === item.message.id ? (
+                            <ReceiptLine
+                              text={receipt.text}
+                              announcement={item.message.kind === 'ANNOUNCEMENT'}
+                              onPress={() => handlers.current.openMessageInfo(item.message)}
+                            />
+                          ) : null
+                        }
+                      />
+                    </View>
                   )
                 }
               />
@@ -1551,16 +1637,23 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
                   <ActivityIndicator color={colors.gold} accessibilityLabel="Finding the message" />
                 </View>
               ) : null}
-              {(win.hasNewer || scrolledUp) && !placing ? (
+              {(win.hasNewer || scrolledUp || below > 0) && !placing ? (
                 <Pressable
                   onPress={goToNewest}
                   style={[styles.toNewest, { right: insets.right + space.md }]}
                   hitSlop={4}
                   accessibilityRole="button"
-                  accessibilityLabel="Go to the latest messages"
+                  accessibilityLabel={latestLabel(below)}
                   accessibilityState={{ busy: goingToNewest }}
                 >
                   {goingToNewest || loadingNewer ? <ActivityIndicator color={colors.gold} /> : <Icon name="chevron.down" size={18} color={colors.gold} />}
+                  {below ? (
+                    <View style={styles.newCount}>
+                      <Text style={styles.newCountText} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
+                        {countText(below)}
+                      </Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               ) : null}
             </View>
@@ -1897,6 +1990,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.steel,
     boxShadow: shadows.goldEdge
   },
+  newCount: { position: 'absolute', top: -space.sm, minWidth: 20, paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: colors.gold, alignItems: 'center' },
+  newCountText: { ...type.caption, lineHeight: 20, color: colors.navy, fontWeight: '700' },
   listContent: { paddingVertical: space.md, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   // Undo the inverted list's flip (Android flips both axes, iOS just vertically).
   flipped: { transform: process.env.EXPO_OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },

@@ -185,8 +185,14 @@ export function createPhotoQueue({ upload, setTimer = (fn, ms) => setTimeout(fn,
         // With what it says: a newer connection has never heard of it.
         if (connected) client.retry(clientId, job.payload);
       } else if (job.state === 'failed') {
-        job.tries = 0;
-        again(job);
+        // With any before it in the chat that wait for a connection: they'd go
+        // by themselves later, and arrive after it.
+        for (const other of jobs.values()) {
+          if (other !== job && !(other.state === 'failed' && other.offline && other.payload.roomId === job.payload.roomId)) continue;
+          other.tries = 0;
+          again(other);
+          if (other === job) break;
+        }
         next();
       }
       return true;

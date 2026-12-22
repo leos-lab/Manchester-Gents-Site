@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
   image: { width: 220, height: 220, backgroundColor: colors.steel, borderRadius: radius.md, borderCurve: 'continuous', marginBottom: space.xs },
   location: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 180, paddingVertical: space.xxs },
   locationText: { flexShrink: 1 },
-  locationHint: { ...type.footnote, opacity: 0.75 },
+  locationHint: { ...type.footnote, color: colors.text, opacity: 0.75 },
   row: { flexDirection: 'row', paddingHorizontal: space.md, marginVertical: space.xxs, alignItems: 'flex-end' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },

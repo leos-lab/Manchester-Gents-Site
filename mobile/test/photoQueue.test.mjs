@@ -401,6 +401,27 @@ test('words never replace a photo’s own, nor a quote another', () => {
   assert.deepEqual(says(queue, 'r1'), [['c', 'C', 'qc']]);
 });
 
+test('one tried again by hand takes with it the ones before it that wait for a connection', async () => {
+  const { queue, client, uploads } = setup();
+  const [a, b, c] = queue.add('r1', [photo('a'), photo('b'), photo('c')]);
+  const [d] = queue.add('r2', [photo('d')]);
+  for (let i = 0; i < 4; i += 1) {
+    uploads[i].fail(0);
+    await settle();
+  }
+  queue.retry(b.clientId);
+  assert.deepEqual(queue.unsent('r1').map((m) => m.status), ['pending', 'pending', 'failed']);
+  assert.equal(queue.unsent('r2')[0].status, 'failed', 'not another chat’s');
+  assert.equal(uploads.at(-1).uri, 'file:///a.jpg');
+  // Back online with that one still on its way up.
+  queue.connected(client);
+  for (const id of ['1', '2', '3', '4']) {
+    uploads.at(-1).done(id);
+    await settle();
+  }
+  assert.deepEqual([...client.outbox.keys()], [a, b, c, d].map((m) => m.clientId));
+});
+
 test('the bar isn’t full until the website has answered', () => {
   assert.deepEqual([shownProgress(0), shownProgress(1)], [0, 0.9]);
 });
