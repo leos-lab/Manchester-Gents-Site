@@ -13,8 +13,9 @@ cd "$(dirname "$0")/.."
 ACTION=${1:?build|deploy}; STAGE=${2:?dev|uat|prod}
 ENV_FILE="cloudflare/$STAGE.build.env"
 [ -f "$ENV_FILE" ] || { echo "No $ENV_FILE" >&2; exit 1; }
-if [ "$STAGE" = prod ] && grep -q '"HYPERDRIVE_ID_PROD"' wrangler.jsonc; then
-  echo "wrangler.jsonc still has the HYPERDRIVE_ID_PROD placeholder: create the prod Hyperdrive config first." >&2; exit 1
+# Deploying prod takes over www.manchestergents.com: only on purpose, at the cutover.
+if [ "$STAGE" = prod ] && [ "$ACTION" = deploy ] && [ "${CF_PROD_GO_LIVE:-}" != www.manchestergents.com ]; then
+  echo "This would put the new site live on www.manchestergents.com. With Leo's go-ahead: CF_PROD_GO_LIVE=www.manchestergents.com npm run cf:deploy:prod" >&2; exit 1
 fi
 if [ "$STAGE" = prod ] && [ "$ACTION" = deploy ] && ! npx wrangler secret list --env prod 2>/dev/null | grep -q '"APP_TOKEN_SECRET"'; then
   echo "The prod Worker has no APP_TOKEN_SECRET: set it first (app sign-in is off without it)." >&2; exit 1
