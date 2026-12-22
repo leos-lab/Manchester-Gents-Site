@@ -12,8 +12,8 @@ function galleryPath(g) {
 }
 
 // URLs from one asset: grid, full-screen viewing, and the original (saving
-// and sharing only). Pinstripe's own sizes are WebP; its 400px thumb suits the
-// grid, while ImgBB's thumb is a tiny crop, so its medium size is used.
+// and sharing only). Pinstripe's own sizes are WebP, and its 400px thumb suits
+// the grid.
 function urls(a) {
   if (!a) return { thumb: null, medium: null, full: null, original: null };
   const local = a.provider === 'local';
@@ -26,8 +26,8 @@ function urls(a) {
   };
 }
 
-// assets[0] is served by Pinstripe itself; assets[1] (ImgBB) is the backup if
-// that can't be reached.
+// assets[0] is on Pinstripe's CDN; assets[1] is the same files straight from
+// Pinstripe, the backup if the CDN can't be reached.
 export function normalise(photo) {
   const main = urls(photo.assets?.[0]);
   const backup = urls(photo.assets?.[1]);

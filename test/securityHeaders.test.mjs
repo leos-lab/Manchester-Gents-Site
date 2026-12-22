@@ -23,19 +23,22 @@ const directives = (csp) =>
 const valueOf = (list, key) => list.find((h) => h.key === key)?.value;
 
 const PINSTRIPE = 'https://api.pinstripehq.com';
-const config = { chatServerUrl: 'wss://chat-dev.manchestergents.com/ws', pinstripeApiUrl: PINSTRIPE };
+const CDN = 'https://cdn.pinstripehq.com';
+const config = { chatServerUrl: 'wss://chat-dev.manchestergents.com/ws', pinstripeApiUrl: PINSTRIPE, pinstripeCdnUrl: CDN };
 
-test('each stage may connect to its own chat server, Pinstripe and its photo backup, and no other', () => {
+test('each stage may connect to its own chat server, Pinstripe and its photo CDN, and no other', () => {
   const stages = {
     dev: [wrangler.vars, 'wss://chat-dev.manchestergents.com'],
     uat: [wrangler.env.uat.vars, 'wss://chat-uat.manchestergents.com'],
     prod: [wrangler.env.prod.vars, 'wss://chat.manchestergents.com']
   };
   for (const [stage, [vars, chat]] of Object.entries(stages)) {
-    const pinstripeApiUrl = read(`cloudflare/${stage}.build.env`).match(/^NEXT_PUBLIC_PINSTRIPE_API_URL=(.*)$/m)[1];
-    const csp = directives(buildCsp({ chatServerUrl: vars.CHAT_SERVER_URL, pinstripeApiUrl }));
-    assert.deepEqual(csp['connect-src'], ["'self'", chat, PINSTRIPE, 'https://i.ibb.co'], stage);
-    assert.deepEqual(csp['img-src'], ["'self'", 'data:', 'blob:', PINSTRIPE, 'https://i.ibb.co'], stage);
+    const env = read(`cloudflare/${stage}.build.env`);
+    const pinstripeApiUrl = env.match(/^NEXT_PUBLIC_PINSTRIPE_API_URL=(.*)$/m)[1];
+    const pinstripeCdnUrl = env.match(/^NEXT_PUBLIC_PINSTRIPE_CDN_URL=(.*)$/m)[1];
+    const csp = directives(buildCsp({ chatServerUrl: vars.CHAT_SERVER_URL, pinstripeApiUrl, pinstripeCdnUrl }));
+    assert.deepEqual(csp['connect-src'], ["'self'", chat, PINSTRIPE], stage);
+    assert.deepEqual(csp['img-src'], ["'self'", 'data:', 'blob:', PINSTRIPE, CDN], stage);
   }
 });
 
@@ -53,16 +56,15 @@ test('only the origin of a configured URL is allowed', () => {
   const csp = directives(
     buildCsp({ chatServerUrl: ' ws://localhost:8090/ws?x=1 ', pinstripeApiUrl: 'https://user:pw@files.example:8443/api/ ' })
   );
-  assert.deepEqual(csp['connect-src'], ["'self'", 'ws://localhost:8090', 'https://files.example:8443', 'https://i.ibb.co']);
+  assert.deepEqual(csp['connect-src'], ["'self'", 'ws://localhost:8090', 'https://files.example:8443']);
 });
 
 test('a missing or bad URL adds nothing', () => {
   const bad = [undefined, '', 'not a url', 'chat.manchestergents.com', 'ftp://example.com', 'javascript:alert(1)', '*'];
   for (const url of bad) {
-    const text = buildCsp({ chatServerUrl: url, pinstripeApiUrl: url });
+    const text = buildCsp({ chatServerUrl: url, pinstripeApiUrl: url, pinstripeCdnUrl: url });
     const csp = directives(text);
     assert.deepEqual(csp['connect-src'], ["'self'"], String(url));
-    // The photo backup is only for Pinstripe's photos.
     assert.deepEqual(csp['img-src'], ["'self'", 'data:', 'blob:'], String(url));
     assert.doesNotMatch(text, /undefined|null/, String(url));
   }

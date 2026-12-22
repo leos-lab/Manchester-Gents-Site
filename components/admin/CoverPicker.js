@@ -11,6 +11,7 @@ import { call, cx } from './request';
 import a from './admin.module.css';
 import styles from './NightEditor.module.css';
 import { friendlyError } from '@/lib/friendlyError';
+import { samePhoto } from '@/lib/photoUrls';
 
 // Frame shapes the cover is cropped to: the home page on a computer (about
 // 1440 × 640) and on a phone (about 390 × 700).
@@ -83,7 +84,7 @@ export default function CoverPicker({ eventId, title, location, startTime, cover
           const label = `${n.title}${venueShortName(location) ? ` at ${venueShortName(location)}` : ''}`;
           const own = n.coverImageUrl ? [{ id: `cover-${n.id}`, src: n.coverImageUrl, thumb: n.coverImageUrl, label: `the cover of ${label}` }] : [];
           const gallery = await fetchGallery(apiBase, siteSlug, n.gallerySlug, { limit: PER_NIGHT }).catch(() => []);
-          return [...own, ...gallery.filter((p) => p.src !== n.coverImageUrl).map((p) => ({ ...p, label: `${label}${p.uploader ? `, photo by ${p.uploader}` : ''}` }))];
+          return [...own, ...gallery.filter((p) => !samePhoto(p.src, n.coverImageUrl)).map((p) => ({ ...p, label: `${label}${p.uploader ? `, photo by ${p.uploader}` : ''}` }))];
         })
       ).then((lists) => lists.flat()),
       night
@@ -242,7 +243,7 @@ export default function CoverPicker({ eventId, title, location, startTime, cover
           phoneColumns={4}
           ratio="16 / 10"
           label="Photos to choose from"
-          selectedId={shown.find((p) => p.src === cover?.url)?.id}
+          selectedId={shown.find((p) => samePhoto(p.src, cover?.url))?.id}
           photos={shown.map((p) => ({ ...p, label: `Use ${p.label}` }))}
           onSelect={(photo) => onChange({ url: photo.src, focus: CENTRE, mobile: null, label: shown.find((p) => p.id === photo.id)?.label })}
         />

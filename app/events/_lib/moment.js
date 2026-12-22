@@ -100,7 +100,7 @@ export function nightMoment({
       }
     }
   } else if (phase === 'tonight') {
-    if (going > 0) sub = `${sub} ${going === 1 ? 'One gent is on his way.' : `${going} gents are on their way.`}`;
+    if (going > 0) sub = `${sub} ${going === 1 ? 'One gent is on the way.' : `${going} gents are on the way.`}`;
     if (canChat) actions.push({ label: 'Open the chat', href: links.chat, variant: 'gold' });
     else actions.push({ label: 'See the night', href: links.night, variant: 'gold' });
     if (links.directions) actions.push({ label: 'Directions', href: links.directions, variant: 'ghost', external: true });
