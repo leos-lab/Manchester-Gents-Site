@@ -16,6 +16,7 @@ import { sharePhoto } from '../src/lib/sharePhoto';
 import { explainSaveBlocked } from '../src/lib/saveBlocked';
 import { Icon } from '../src/components/Icon';
 import { colors, radius, space, type } from '../src/theme';
+import { plainError } from '../src/lib/plainError';
 
 // How far a photo is dragged down (or how fast) before letting go closes it,
 // as in the gallery (app/photos.js).
@@ -62,7 +63,7 @@ export default function ChatPhoto() {
       await MediaLibrary.Asset.create(file.uri);
       Alert.alert('Saved to Photos');
     } catch (e) {
-      Alert.alert('Couldn’t save the photo', e.message);
+      Alert.alert('Couldn’t save the photo', plainError(e));
     } finally {
       setBusy(null);
     }
@@ -75,7 +76,7 @@ export default function ChatPhoto() {
       const file = await download();
       await sharePhoto(file);
     } catch (e) {
-      Alert.alert('Couldn’t share the photo', e.message);
+      Alert.alert('Couldn’t share the photo', plainError(e));
     } finally {
       setBusy(null);
     }

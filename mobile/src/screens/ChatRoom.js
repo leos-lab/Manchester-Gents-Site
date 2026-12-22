@@ -10,7 +10,6 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Haptics from 'expo-haptics';
 import { COMPATIBLE_PHOTOS } from '../lib/filePart';
 import { launchPhotos } from '../lib/pickImage';
-import * as Location from 'expo-location';
 import { useChat } from '../context/ChatContext';
 import { api } from '../lib/api';
 import { API_URL } from '../config';
@@ -47,6 +46,8 @@ import {
 } from '../lib/chatWindow';
 import { START, countText, latestLabel, seenNow, unseen } from '../lib/chatBelow';
 import { lookBelow } from '../lib/chatLook';
+import { findLocation } from '../lib/findLocation';
+import { plainError } from '../lib/plainError';
 import { afterBlocking, isWith, withDetails } from '../lib/chatDetails';
 import { dropPlace, gapFor, holdPlace, placeNow, placing as placingStep, takePlace, windowAt } from '../lib/chatPlace';
 import { AT_END, createFollow, grewBelow, keepPlace, newestKey } from '../lib/chatFollow';
@@ -397,7 +398,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
         setModeState(restoreMode(reply.roomId, reply.messages, allowed));
         setError(null);
       })
-      .catch((e) => !cancelled && setError(e.message));
+      .catch((e) => !cancelled && setError(plainError(e)));
     return () => {
       cancelled = true;
     };
@@ -427,10 +428,10 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
         setTyping(null);
       }),
       client.on('sent', ({ message }) => message.roomId === roomId && upsert(message)),
-      client.on('send_failed', ({ clientId, roomId: r, message }) => {
+      client.on('send_failed', ({ clientId, roomId: r, message, code }) => {
         if (r !== roomId) return;
         setMessages((list) => list.map((m) => (m.clientId === clientId ? { ...m, status: 'failed' } : m)));
-        Alert.alert('Message not sent', message);
+        Alert.alert('Message not sent', plainError({ message, code }));
       }),
       // Someone's reaction, yours from another phone, or the server's answer
       // to your own: its summary replaces what's shown (optimistic included).
@@ -889,43 +890,29 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
       showSent();
     } else if (what === 'changed') updateWindow((w) => receive(w, message));
     else if (what === 'removed') setMessages((list) => list.filter((m) => m.clientId !== clientId));
-    else if (what === 'problem') Alert.alert('Couldn’t send the photo', problem.message);
+    else if (what === 'problem') Alert.alert('Couldn’t send the photo', plainError(problem));
   };
   const onPhotosRef = useRef(onPhotos);
   onPhotosRef.current = onPhotos;
   useEffect(() => photoSends.listen((event) => onPhotosRef.current(event)), []);
 
   const sendLocation = async () => {
-    const permission = await Location.requestForegroundPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Location is off', 'Allow location access for MCR Gents in Settings to share where you are.');
-      return;
-    }
     setAttaching(true);
     try {
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const { latitude, longitude } = position.coords;
-      const place = (await Location.reverseGeocodeAsync({ latitude, longitude }).catch(() => []))[0];
-      const name = place
-        ? [place.name, place.city]
-            .filter(Boolean)
-            .filter((v, i, a) => a.indexOf(v) === i)
-            .join(', ')
-        : null;
+      const location = await findLocation();
+      if (!location) return;
       const confirmed = await new Promise((resolve) =>
-        Alert.alert('Share your location?', name || 'Your current location', [
+        Alert.alert('Share your location?', location.name || 'Your current location', [
           { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
           { text: 'Share', onPress: () => resolve(true) }
         ])
       );
       if (!confirmed) return;
       const replyToMessage = replyingTo();
-      const optimistic = client.send(roomId, { location: { latitude, longitude, name }, replyToMessage });
+      const optimistic = client.send(roomId, { location, replyToMessage });
       updateWindow((w) => receive(w, optimistic));
       showSent();
       endReply(replyToMessage);
-    } catch (e) {
-      Alert.alert('Couldn’t get your location', e.message);
     } finally {
       setAttaching(false);
     }
@@ -953,7 +940,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
       // The `muted` event that follows changes the chat and the Chats list.
       await client.mute(roomId, !room.muted);
     } catch (e) {
-      Alert.alert('Couldn’t change notifications', e.message);
+      Alert.alert('Couldn’t change notifications', plainError(e));
     }
   };
 
@@ -1259,7 +1246,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
               else setMessages((list) => list.filter((m) => m.sender?.id !== sender.id));
               if (modeRef.current?.message.sender?.id === sender.id) changeMode(null);
             })
-            .catch((e) => Alert.alert('Couldn’t block', e.message))
+            .catch((e) => Alert.alert('Couldn’t block', plainError(e)))
       }
     ]);
 
@@ -1277,7 +1264,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
           client
             .request('delete', { messageId: message.id })
             .then(() => refreshRooms())
-            .catch((e) => Alert.alert('Couldn’t delete', e.message))
+            .catch((e) => Alert.alert('Couldn’t delete', plainError(e)))
       }
     ]);
   };

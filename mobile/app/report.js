@@ -15,6 +15,7 @@ import { SheetScrollView } from '../src/components/SheetScrollView';
 import { formSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
 import { colors, radius, space } from '../src/theme';
+import { plainError } from '../src/lib/plainError';
 
 const WHAT = {
   member: 'this member',
@@ -49,7 +50,7 @@ export default function Report() {
     const text = reportReason(reason, note);
     try {
       if (kind === 'message') {
-        if (!client) throw new Error('Chat isn’t connected. Try again in a moment.');
+        if (!client) throw Object.assign(new Error('Not connected.'), { code: 'disconnected' });
         await client.request('report', { messageId: targetId, reason: text });
       } else {
         await api.report({ kind, targetId, eventId, reason: text });
@@ -58,7 +59,7 @@ export default function Report() {
       thanks();
     } catch (e) {
       if (e.status === 409) thanks('You’ve already reported this. The team will look at it.');
-      else Alert.alert('Couldn’t send the report', e.message);
+      else Alert.alert('Couldn’t send the report', plainError(e));
     } finally {
       setBusy(false);
     }
