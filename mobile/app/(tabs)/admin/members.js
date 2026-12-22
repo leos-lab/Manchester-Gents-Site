@@ -254,6 +254,7 @@ export default function AdminMembers() {
       />
       <SplitView
         split={split}
+        scrolls
         list={list}
         detail={
           selected ? (

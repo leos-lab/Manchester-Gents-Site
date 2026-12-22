@@ -200,7 +200,7 @@ export default function Chats() {
 
   return (
     <>
-      <Stack.Screen options={{ ...listHeaderOptions(split), ...large.options }} />
+      <Stack.Screen options={{ ...listHeaderOptions(split, kept.largeTitle), ...large.options }} />
       <NotificationToolbar />
       {/* Once per member: the note about read receipts, with the switch. */}
       <ReadReceiptsNote />

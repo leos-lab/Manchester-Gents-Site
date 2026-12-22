@@ -1,11 +1,11 @@
 // Hooks for the list + detail layout (see src/lib/duoLayout.js for the rules
 // and src/components/SplitView.js for the layout itself).
-import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { canSplit, defaultDetailStep, forgetDetail, keptAtTop, keptDistance, listFoldStep, putBack, restingInset, shouldCollapseDetail } from './duoLayout';
+import { backAtTop, canSplit, defaultDetailStep, forgetDetail, keepsSmallTitle, keptAtTop, keptDistance, listFoldStep, putBack, restingInset, shouldCollapseDetail } from './duoLayout';
 import { colors } from '../theme';
 
 // Whether this window has room for list and detail side by side. Call it from
@@ -143,7 +143,11 @@ export function CollapsingPlaceholder() {
 // `solid`: the header is solid while split (listHeaderOptions in
 // navigation.js), so the list starts below it and rests at 0.
 // `largeTitle: false`: the list has a small title in one pane too (Admin's).
+// `kept.largeTitle`: whether the large title may show in one pane now; for
+// listHeaderOptions. Folded while scrolled, the title stays small until the
+// list is back at its top (keepsSmallTitle in duoLayout.js).
 //   const kept = useKeptScroll('events', split, { solid: true });
+//   <Stack.Screen options={listHeaderOptions(split, kept.largeTitle)} />
 //   <ScrollView ref={kept.ref} {...kept.scrollProps} scrollEventThrottle={32} …/>
 const keptScroll = new Map();
 const LARGE_TITLE_BAND = 52;
@@ -155,7 +159,14 @@ export function useKeptScroll(key, split, { solid = false, largeTitle = true } =
   header.current = headerHeight;
   const ref = useRef(null);
   const first = useRef(true);
-  const layout = `${key}:${split ? 'split' : 'single'}`;
+  // A page opened again starts at its top, wherever it was left last time.
+  useState(() => keptScroll.delete(key));
+  // Decided in the same render as the fold, so the large title never shows.
+  const [title, setTitle] = useState({ split, small: false });
+  if (title.split !== split) {
+    setTitle({ split, small: keepsSmallTitle({ split, largeTitle: largeTitle && process.env.EXPO_OS === 'ios', kept: keptScroll.get(key) }) });
+  }
+  const layout = `${key}:${split ? 'split' : title.small ? 'small' : 'single'}`;
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   // Until someone drags it, a scroll event is iOS settling the list at rest.
@@ -176,6 +187,23 @@ export function useKeptScroll(key, split, { solid = false, largeTitle = true } =
   const inset = () =>
     solidRef.current ? 0 : (restingInsets.get(layoutRef.current) ?? header.current + (layoutRef.current.endsWith(':single') ? band : 0));
 
+  // Back at the top under a small title: time for the large one. The list is
+  // then put back under it, as after folding (`layout` changes).
+  const offset = useRef(null);
+  const settle = useCallback(
+    (y) => {
+      offset.current = y;
+      if (!layoutRef.current.endsWith(':small') || !backAtTop({ y, inset: header.current, scrolling: scrolling.current })) return;
+      keptScroll.set(key, 0);
+      setTitle({ split: false, small: false });
+    },
+    [key]
+  );
+  // The bar can finish growing back after the list has stopped.
+  useEffect(() => {
+    if (offset.current != null) settle(offset.current);
+  }, [headerHeight, settle]);
+
   const onScroll = useCallback(
     (event) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -188,7 +216,9 @@ export function useKeptScroll(key, split, { solid = false, largeTitle = true } =
         ref.current?.scrollToEnd?.({ animated: false });
         return;
       }
-      if (!touched.current && !restoring.current && y <= 0 && keptAtTop(keptScroll.get(key))) {
+      // Under a small title the inset is the header's height: nothing to learn.
+      const small = layoutRef.current.endsWith(':small');
+      if (!small && !touched.current && !restoring.current && y <= 0 && keptAtTop(keptScroll.get(key))) {
         const seen = restingInset({
           y,
           known: restingInsets.get(layoutRef.current),
@@ -198,10 +228,11 @@ export function useKeptScroll(key, split, { solid = false, largeTitle = true } =
         if (seen != null) restingInsets.set(layoutRef.current, seen);
       }
       keptScroll.set(key, keptDistance({ y, inset: inset(), scrolling: scrolling.current, kept: keptScroll.get(key) }));
+      settle(y);
     },
     // inset() reads refs, and `largeTitle`, which doesn't change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key]
+    [key, settle]
   );
 
   const onScrollBeginDrag = useCallback(() => {
@@ -210,9 +241,13 @@ export function useKeptScroll(key, split, { solid = false, largeTitle = true } =
     scrolling.current = true;
   }, []);
   // Let go: over, unless it glides on.
-  const onScrollEndDrag = useCallback(() => {
-    scrolling.current = false;
-  }, []);
+  const onScrollEndDrag = useCallback(
+    (event) => {
+      scrolling.current = false;
+      settle(event.nativeEvent.contentOffset.y);
+    },
+    [settle]
+  );
   const onMomentumScrollBegin = useCallback(() => {
     if (touched.current) scrolling.current = true;
   }, []);
@@ -222,9 +257,10 @@ export function useKeptScroll(key, split, { solid = false, largeTitle = true } =
   const onMomentumScrollEnd = useCallback((event) => {
     scrolling.current = false;
     const y = event.nativeEvent.contentOffset.y;
+    if (layoutRef.current.endsWith(':small')) return settle(y);
     const known = restingInsets.get(layoutRef.current);
     if (y <= 0 && (known == null || Math.abs(-y - known) < 120)) restingInsets.set(layoutRef.current, -y);
-  }, []);
+  }, [settle]);
 
   useEffect(() => {
     if (first.current) {
@@ -241,21 +277,23 @@ export function useKeptScroll(key, split, { solid = false, largeTitle = true } =
     // iOS's own settling event, if any, teaches this layout's inset).
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
+        if (scrolling.current) return; // already being scrolled again
         restoring.current = true;
-        const offset = saved - inset();
+        const y = saved - inset();
         const list = ref.current;
-        if (list?.scrollToOffset) list.scrollToOffset({ offset, animated: false });
-        else list?.scrollTo?.({ y: offset, animated: false });
+        if (list?.scrollToOffset) list.scrollToOffset({ offset: y, animated: false });
+        else list?.scrollTo?.({ y, animated: false });
       });
     });
     return () => cancelAnimationFrame(frame);
-    // inset() reads refs only.
+    // inset() reads refs only; `layout` changes with `split` too.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, split]);
+  }, [key, layout]);
 
   return {
     ref,
     onScroll,
+    largeTitle: largeTitle && !title.small,
     scrollProps: {
       onScroll,
       onScrollBeginDrag,

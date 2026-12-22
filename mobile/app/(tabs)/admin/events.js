@@ -107,9 +107,10 @@ export default function AdminNights() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Nights', ...listHeaderOptions(split), headerLargeTitle: false }} />
+      <Stack.Screen options={{ title: 'Nights', ...listHeaderOptions(split, kept.largeTitle), headerBackTitle: 'Admin' }} />
       <SplitView
         split={split}
+        scrolls
         list={list}
         detail={
           selected ? (

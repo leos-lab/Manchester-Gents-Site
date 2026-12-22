@@ -162,3 +162,12 @@ export const putBack = ({ split, solid, kept }) => !split || solid || !keptAtTop
 
 // At the top, or as good as.
 export const keptAtTop = (kept) => kept == null || kept < 24;
+
+// Folding brings the large title back (listHeaderOptions in navigation.js).
+// iOS brings it back full size whatever the list under it is doing, and only
+// lets it go again when a finger scrolls the list, so on a list that's
+// scrolled it sat over the rows (Duo N1). Such a list keeps the small title...
+export const keepsSmallTitle = ({ split, largeTitle, kept }) => Boolean(largeTitle && !split && !keptAtTop(kept));
+
+// ...until it's back at its top and nobody is moving it.
+export const backAtTop = ({ y, inset, scrolling }) => !scrolling && Math.abs(y + inset) <= 1;

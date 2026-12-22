@@ -21,16 +21,20 @@ export const usePane = () => use(PaneContext);
 // bar, the Duo's side rail), and each pane gets insets for the edges it
 // touches. The split point comes from DuoProbe, so the panes stay either side
 // of the Duo's fold when it's partly folded.
-export function SplitView({ split, list, detail }) {
+//
+// `scrolls`: the detail is a page that scrolls, so it runs on under the bars
+// at the foot, as the list does, and isn't cut off above them. (A chat has
+// its message box there, so it stops short.)
+export function SplitView({ split, list, detail, scrolls = false }) {
   const outer = useSafeAreaInsets();
   return (
     <SafeAreaProvider style={styles.fill}>
-      <Panes split={split} outer={outer} list={list} detail={detail} />
+      <Panes split={split} outer={outer} list={list} detail={detail} scrolls={scrolls} />
     </SafeAreaProvider>
   );
 }
 
-function Panes({ split, outer, list, detail }) {
+function Panes({ split, outer, list, detail, scrolls }) {
   const local = useSafeAreaInsets();
   const windowSize = useWindowDimensions();
   const ref = useRef(null);
@@ -60,6 +64,7 @@ function Panes({ split, outer, list, detail }) {
     : null;
   const insets = panes ? paneInsets({ outer, local, width, ...panes }) : null;
   const detailTop = local.top;
+  const detailBottom = scrolls ? 0 : local.bottom;
   const pane = panes
     ? { width: width - panes.detailStart, top: (box?.y ?? 0) + detailTop, gap: panes.gap, measured: panes.measured }
     : null;
@@ -74,9 +79,9 @@ function Panes({ split, outer, list, detail }) {
       {panes ? (
         <>
           {panes.gap < 1 ? (
-            <View style={[styles.divider, { left: panes.listEnd, top: detailTop, bottom: local.bottom }]} />
+            <View style={[styles.divider, { left: panes.listEnd, top: detailTop, bottom: detailBottom }]} />
           ) : null}
-          <View style={[styles.pane, { left: panes.detailStart, right: 0, top: detailTop, bottom: local.bottom }]}>
+          <View style={[styles.pane, { left: panes.detailStart, right: 0, top: detailTop, bottom: detailBottom }]}>
             <SafeAreaInsetsContext.Provider value={insets.detail}>
               <PaneContext.Provider value={pane}>{detail}</PaneContext.Provider>
             </SafeAreaInsetsContext.Provider>
