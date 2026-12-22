@@ -65,13 +65,17 @@ Checked in the code 2026-12-22:
 
 ## Release (see the KB article for the steps)
 
-- [ ] UAT is on its Worker (2026-12-22), and all four platforms were tested there that night. A rehearsal of the launch itself is still to do.
+- ✅ UAT is on its Worker (2026-12-22), and all four platforms were tested there that night.
+- ✅ **Launch rehearsed on UAT** (2026-12-22): "coming soon" on, off by hand, and off by its own timer, checked as a visitor, member, admin and in the app. Visitors see a change within about 15 seconds, and the timer opened the site within 3 seconds of its time. Not covered: a member who isn't a beta tester (only test sites hold them back).
+- [ ] The admin page says signed-in members still get in during "coming soon". They don't, only admins do (the app works for everyone). Correct the wording.
 - ✅ **The new site is live behind "coming soon"** (2026-12-22, 12:06 UTC, Leo's go-ahead): Worker `mg-site` on www and the bare domain, the 20 waiting migrations run, live chat up, 134 members' profile photos moved off Cloudinary (0 failed). Everyone was signed out of the website once. The deploy doesn't launch the site: turning "coming soon" off (Admin, Security) does.
 - [ ] **Leo:** sign in on the live site (<https://www.manchestergents.com/login?admin=1>) and send a chat message: no test member exists there, so signed-in pages haven't been tried on live.
 - ✅ **The old copies of the site on Vercel are paused** (`mg-new`, `mg-uat`, `mg-dev`; 2026-12-22, Leo's go-ahead), and mcr.gent, which `mg-new` served, now redirects to www.
 - ✅ `main` is the new site and prod deploys from it on Cloudflare; Vercel `mg-new` is disconnected from GitHub (2026-12-22, Leo's go-ahead).
-- ✅ chat-prod on the VPS (`chat-prod` in `/opt/mg-chat/compose.yml`, same image as chat-uat). Read receipts count from 2026-12-22 on live. Still to do: a stopped copy on the N100 for failover.
-- [ ] Live failover drill (Leo around).
+- ✅ chat-prod on the VPS (`chat-prod` in `/opt/mg-chat/compose.yml`, same image as chat-uat). Read receipts count from 2026-12-22 on live. A stopped copy is on the N100 (`/opt/stacks/mg-chat-fallback`), checked the same day: same images and settings as live. It hasn't been started yet.
+- ✅ Live failover drill for the database and every site (2026-12-22, 12:18 UTC, passed). Not covered: chat running from the N100 copy, and losing the VPS altogether.
+- ✅ Uptime monitor deployed with the Cloudflare notes (2026-12-22).
+- [ ] The uptime monitor doesn't check the live chat (`chat.manchestergents.com/health`), only dev's and UAT's.
 - [ ] Production app builds with update signing.
 
 ## Known small things, for after launch unless Leo says otherwise
