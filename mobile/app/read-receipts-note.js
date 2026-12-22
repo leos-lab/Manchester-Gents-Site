@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ReadReceiptsNoteSheet } from '../src/components/chat/ReadReceiptsNote';
 import { SheetHeaderRow } from '../src/components/ShortSheetHeader';
+import { useGutter } from '../src/lib/layout';
 import { colors, space } from '../src/theme';
 
 // The one-time note about read receipts, a short sheet opened from the Chats
@@ -10,10 +11,11 @@ import { colors, space } from '../src/theme';
 // closing keeps what was chosen, as Done does.
 export default function ReadReceiptsNoteRoute() {
   const router = useRouter();
+  const gutter = useGutter(space.xl);
   if (process.env.EXPO_OS !== 'android') return <ReadReceiptsNoteSheet />;
   return (
     <View style={styles.sheet}>
-      <SheetHeaderRow title="Read receipts" label="Close" onPress={() => router.back()} style={styles.header} />
+      <SheetHeaderRow title="Read receipts" label="Close" onPress={() => router.back()} style={[styles.header, gutter]} />
       <ReadReceiptsNoteSheet />
     </View>
   );
@@ -21,5 +23,5 @@ export default function ReadReceiptsNoteRoute() {
 
 const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.navy },
-  header: { paddingHorizontal: space.xl, paddingTop: space.md }
+  header: { paddingTop: space.md }
 });

@@ -5,6 +5,7 @@ import { clearSession, loadSession, saveChatUrl, saveSession, saveUser } from '.
 import { unregisterPush } from '../lib/push';
 import { clearSelections } from '../lib/duo';
 import { clearDrafts } from '../lib/drafts';
+import { clearChatPhotos } from '../lib/chatPhotoFiles';
 import { forgetEvenings } from '../lib/evenings';
 import { CHAT_URL } from '../config';
 
@@ -24,6 +25,7 @@ export function AuthProvider({ children }) {
       clearSelections();
       clearDrafts();
       forgetEvenings();
+      clearChatPhotos();
       setState({ loading: false, token: null, user: null, chatUrl: null });
     })().finally(() => {
       signingOut.current = null;

@@ -40,7 +40,7 @@ export default function AddGuests() {
   const [busy, setBusy] = useState(false);
   // A pasted list or a gent typed in isn't thrown away without asking.
   const typed = Boolean(several?.trim() || newGuest?.instagramHandle.trim() || newGuest?.firstName.trim());
-  const leave = useDiscardGuard(typed, { title: 'Discard what you’ve typed?', message: 'No one has been added yet.' });
+  const leave = useDiscardGuard(typed, { busy, title: 'Discard what you’ve typed?', message: 'No one has been added yet.' });
 
   useEffect(() => {
     api.admin
@@ -109,7 +109,7 @@ export default function AddGuests() {
       const result = await api.admin.addGuests(eventId, ids);
       await moveToGoing(result);
       if (door) await markHere(ids);
-      router.back();
+      if (leave()) router.back();
     } catch (e) {
       Alert.alert('Couldn’t add them', e.message);
       setBusy(false);
@@ -127,8 +127,7 @@ export default function AddGuests() {
       const ids = [...(result.created || []), ...(result.skipped || [])].map((u) => u.id);
       await moveToGoing(result);
       if (door) await markHere(ids);
-      leave();
-      router.back();
+      if (leave()) router.back();
     } catch (e) {
       Alert.alert(`Couldn’t add @${handle}`, e.message);
       setBusy(false);
@@ -149,8 +148,7 @@ export default function AddGuests() {
       if (stats.already?.length) parts.push(`${stats.already.length} ${stats.already.length === 1 ? 'was' : 'were'} already on it.`);
       if (stats.skipped?.length) parts.push(`${stats.skipped.length} ${stats.skipped.length === 1 ? 'line was' : 'lines were'} skipped (no handle).`);
       Alert.alert('Done', parts.join(' '));
-      leave();
-      router.back();
+      if (leave()) router.back();
     } catch (e) {
       Alert.alert('Couldn’t add them', e.message);
       setBusy(false);

@@ -75,14 +75,14 @@ export default function ShareCard() {
 
   // Closing the sheet: ask first when there are unsaved words.
   const changed = Boolean(event && form) && FIELDS.some(([key]) => (form[key] || '').trim() !== (event[key] || ''));
-  const leave = useDiscardGuard(changed, { message: DISCARD });
+  const leave = useDiscardGuard(changed, { busy, message: DISCARD });
   const close = () => router.back();
 
   // The promo photos are a screen of their own: close this sheet first, so
   // they don't open hidden behind it (and Done doesn't then close them).
   const openPromo = () => {
     const open = () => {
-      leave();
+      if (!leave()) return;
       router.dismiss();
       router.push(`/gallery/${event.id}?assets=1`);
     };
@@ -156,7 +156,7 @@ export default function ShareCard() {
       ))}
       <Button title="Save the link preview" onPress={save} loading={busy} disabled={!changed} />
       <ListGroup title="Promo photos" footer="Photos for posters and posts about the night. Only admins see them, and one can be the cover.">
-        <ListRow symbol="photo.on.rectangle" title="Open the promo photos" onPress={openPromo} />
+        <ListRow symbol="photo.on.rectangle" title="Open the promo photos" onPress={busy ? undefined : openPromo} />
       </ListGroup>
       <Button title="Done" variant="ghost" onPress={close} disabled={busy} />
     </SheetScrollView>

@@ -4,9 +4,10 @@ import { Alert } from '../src/lib/alert';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Directory, File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { privateImage } from '../src/lib/api';
+import { chatPhotoFolder } from '../src/lib/chatPhotoFiles';
 import { clockTime, dayDivider } from '../src/lib/format';
 import { sharePhoto } from '../src/lib/sharePhoto';
 import { explainSaveBlocked } from '../src/lib/saveBlocked';
@@ -33,8 +34,7 @@ export default function ChatPhoto() {
 
   // The photo in the app's cache, for saving and sharing the picture itself.
   const download = async () => {
-    const dir = new Directory(Paths.cache, 'mg-chat-photos');
-    dir.create({ idempotent: true });
+    const dir = chatPhotoFolder();
     const name = `chat-${String(path || url)
       .replace(/[^a-z0-9]+/gi, '-')
       .slice(-60)}.jpg`;

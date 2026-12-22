@@ -41,7 +41,7 @@ export default function EditProfile() {
   // Cancel, the swipe down and Android's back all ask before throwing away
   // changes (the swipe down is held while there are any).
   const dirty = Boolean(photo) || Object.keys(initial).some((key) => form[key] !== initial[key]);
-  const leave = useDiscardGuard(dirty, { message: 'What you’ve changed won’t be saved.' });
+  const leave = useDiscardGuard(dirty, { busy, message: 'What you’ve changed won’t be saved.' });
 
   const changePhoto = async () => {
     const asset = await pickImage({
@@ -92,8 +92,7 @@ export default function EditProfile() {
       await updateUser(me);
       // Saved: close with a tick of haptics, no alert to dismiss first (L4).
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      leave();
-      router.back();
+      if (leave()) router.back();
     } catch (e) {
       Alert.alert('Couldn’t save', e.message);
     } finally {

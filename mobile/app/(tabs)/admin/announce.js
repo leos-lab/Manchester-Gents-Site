@@ -40,7 +40,7 @@ export default function Announce() {
   const [audience, setAudience] = useState('ALL');
   const [email, setEmail] = useState(false);
   const [busy, setBusy] = useState(false);
-  useDiscardGuard(Boolean(title.trim() || body.trim()), { title: 'Discard this message?', message: 'It hasn’t been sent.' });
+  useDiscardGuard(Boolean(title.trim() || body.trim()), { busy, title: 'Discard this message?', message: 'It hasn’t been sent.' });
   // Set before the count is looked up, so a second tap meanwhile doesn't
   // stack a second confirmation (state alone lands a render too late).
   const asking = useRef(false);

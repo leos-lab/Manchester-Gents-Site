@@ -118,7 +118,7 @@ export default function EventForm() {
   // Cancel, the swipe down and Android's back all ask first.
   const leave = useDiscardGuard(
     dirty,
-    id ? { message: 'The night keeps its saved details.' } : { title: 'Discard this night?', message: 'Nothing has been saved yet.' }
+    id ? { busy, message: 'The night keeps its saved details.' } : { busy, title: 'Discard this night?', message: 'Nothing has been saved yet.' }
   );
 
   // Each problem shows under its field, and the form scrolls to the first.
@@ -186,11 +186,10 @@ export default function EventForm() {
       };
       if (id) {
         await api.admin.updateEvent(id, fields);
-        leave();
-        router.back();
+        if (leave()) router.back();
       } else {
         const { event } = await api.admin.createEvent(fields);
-        leave();
+        if (!leave()) return; // closed already
         // With pane, the night's page moves beside the list when there's
         // room (useCollapseIntoSplit in app/(tabs)/admin/event/[id].js).
         router.replace({ pathname: '/admin/event/[id]', params: pane ? { id: event.id, pane } : { id: event.id } });
@@ -342,7 +341,7 @@ export default function EventForm() {
         </View>
 
         <Button title={id ? 'Save changes' : form.published ? 'Publish the night' : 'Save as a draft'} onPress={save} loading={busy} />
-        <Button title="Cancel" variant="ghost" onPress={close} disabled={busy} />
+        <Button title="Cancel" variant="ghost" onPress={() => router.back()} disabled={busy} />
       </SheetScrollView>
     </>
   );
