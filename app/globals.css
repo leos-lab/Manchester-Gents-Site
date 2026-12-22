@@ -1,5 +1,7 @@
 :root {
-  color-scheme: light dark;
+  /* One theme, dark. Set here, not by a script, so form controls and
+     scrollbars are dark from the first paint. */
+  color-scheme: dark;
   --color-gold-soft: #ffe293;
   --color-gold: #ffd460;
   --color-amber: #ffc62d;
