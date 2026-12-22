@@ -202,8 +202,8 @@ const APP_SLIDES = [
   { scene: 5, secs: 7, title: 'You’re one of the first on the app.', text: 'Thanks for getting in early. You’ll hear about new messages and nights right here, and everything’s on the website too, with the same email and password.' },
   photoSlide(false)
 ];
-// On the website the same photo slide comes before the app, waits for an
-// answer, and carries on with the story afterwards. Only for members without one.
+// On the website the same photo slide comes second to last: it waits for an
+// answer, then goes on to support (or ends the story if support isn't open). Only for members without one.
 const WEB_PHOTO = photoSlide(true);
 
 // Where each light is on each slide: x, y, width, height (% of the stage), colour, and the rest.
@@ -267,14 +267,14 @@ const lights = [...Array(9)].map((_, n) => {
   return el;
 });
 const PAUSE = '<svg viewBox="0 0 18 18" fill="currentColor"><path d="M4 3h3.4v12H4zM10.6 3H14v12h-3.4z"/></svg>', PLAY = '<svg viewBox="0 0 18 18" fill="currentColor"><path d="M4.5 2.5 15 9 4.5 15.5z"/></svg>';
-const shown = () => (state.app ? [...SLIDES.slice(0, 5), ...APP_SLIDES] : [...SLIDES.slice(0, 5), WEB_PHOTO, SLIDES[5], ...(state.support ? [SLIDES[6]] : [])]);
+const shown = () => (state.app ? [...SLIDES.slice(0, 5), ...APP_SLIDES] : [...SLIDES.slice(0, 6), WEB_PHOTO, ...(state.support ? [SLIDES[6]] : [])]);
 const val = (v) => (typeof v === 'function' ? v() : v || '');
 
 function build() {
   $('bars').innerHTML = shown().map(() => '<i></i>').join('');
   $('words').innerHTML = shown().map((s, i) => {
     let act = val(s.act);
-    if (i === shown().length - 1 && !state.app && !state.support) act += `<button class="btn ${state.stores ? 'line' : 'gold'}" data-go="The page they were going to: here, “Your evenings”.">See your evenings</button>`;
+    if (i === shown().length - 1 && !state.app && !state.support && !s.waits) act += `<button class="btn ${state.stores ? 'line' : 'gold'}" data-go="The page they were going to: here, “Your evenings”.">See your evenings</button>`;
     return `<div class="slide"><h2>${val(s.title)}</h2><p>${val(s.text)}</p>${act ? `<div class="act">${act}</div>` : ''}</div>`;
   }).join('');
   document.querySelectorAll('[data-name]').forEach((el) => (el.textContent = name()));
@@ -337,7 +337,7 @@ addEventListener('keydown', (e) => {
 $('next').onclick = () => show(state.i + 1); $('back').onclick = () => show(state.i - 1);
 $('pause').onclick = () => { state.paused = !state.paused; bars(); };
 $('skip').onclick = () => finish('Skipped. They go to the page they were going to, and won’t see this again.');
-$('words').addEventListener('click', (e) => { if (e.target.closest('[data-on]')) return show(state.i + 1); const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); finish(go.dataset.go); } });
+$('words').addEventListener('click', (e) => { if (e.target.closest('[data-on]')) return isLast() ? finish('The page they were going to: here, “Your evenings”.') : show(state.i + 1); const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); finish(go.dataset.go); } });
 $('again').onclick = restart; $('mRestart').onclick = restart;
 const flip = (id, key, words) => ($(id).onclick = () => { state[key] = !state[key]; $(id).setAttribute('aria-pressed', state[key]); if (words) $(id).textContent = words[Number(state[key])]; document.body.classList.toggle('still', state.still); $('mSupport').hidden = $('mStores').hidden = state.app; build(); $('end').hidden = true; show(key === 'app' ? 0 : state.i); });
 flip('mApp', 'app', ['On the website', 'In the app']); flip('mSupport', 'support', ['Support isn’t open', 'Support is open']); flip('mStores', 'stores', ['App isn’t in the stores', 'App is in the stores']); flip('mStill', 'still'); flip('mRef', 'ref', ['No reference photo', 'Has a reference photo']); flip('mPref', 'pref', ['Goes by Alfie', 'Prefers Freddie']);
