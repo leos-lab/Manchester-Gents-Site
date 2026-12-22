@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cdnPhoto, cdnPhotoUrl, photoIdOf, samePhoto } from '../lib/photoUrls.js';
+import { cdnPhoto, cdnPhotoUrl, photoIdOf, samePhoto, thumbPhotoUrl } from '../lib/photoUrls.js';
 import { ogImageCandidates } from '../lib/og.js';
 
 const on = { cdn: 'https://cdn.pinstripehq.com', api: 'https://api.pinstripehq.com' };
@@ -32,6 +32,13 @@ test('a home page photo: src and every size in srcSet, the rest kept', () => {
   assert.deepEqual(cdnPhoto(saved, on), { id: 'abc123', src: cdn('medium'), srcSet: `${cdn('medium')} 1080w, ${cdn('display')} 2048w`, width: 2048 });
   assert.equal(cdnPhoto(null, on), null);
   assert.deepEqual(cdnPhoto({ src: direct('thumb') }, on), { src: cdn('thumb') });
+});
+
+test('a small cover asks for the small photo, from either address', () => {
+  assert.equal(thumbPhotoUrl(cdn('display')), cdn('thumb'));
+  assert.equal(thumbPhotoUrl(direct('medium')), direct('thumb'));
+  assert.equal(thumbPhotoUrl('https://example.com/photo.jpg'), 'https://example.com/photo.jpg');
+  assert.equal(thumbPhotoUrl(null), null);
 });
 
 test('the chosen cover is found again whichever address was saved', () => {

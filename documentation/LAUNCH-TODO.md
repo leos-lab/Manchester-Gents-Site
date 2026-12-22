@@ -34,7 +34,7 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 - ✅ **Search inside a chat:** find a message and jump to it (app and website). On dev and UAT since 2026-12-22.
 - [ ] **Leo:** the blanks in the privacy policy, in [square brackets] on <https://dev.manchestergents.com/privacy> (`lib/consentContent.js`): PinstripeHQ Ltd's company number and registered office (and its exact registered name), MXroute's country, and the Vercel line. The hosting lines were updated on 2026-12-22 (the database is in Germany now).
 - [ ] **Leo:** check PinstripeHQ Ltd pays the ICO's data protection fee (£52 a year for a small company, <https://ico.org.uk/fee-guide>), as it decides how members' information is used.
-- [ ] **ImgBB's old copies:** 1,317 photo copies and 8 profile photos are still on ImgBB. Nothing uses them. Deleting them needs Leo's yes, and not before the release: production's one cover still loads from there until migration `20261222180000_covers_on_cdn` runs.
+- [ ] **ImgBB's old copies:** 1,317 photo copies and 8 profile photos are still on ImgBB. Nothing uses them. Deleting them needs Leo's yes. The privacy policy no longer mentions ImgBB, so **delete them before launch or put the line back** (`lib/consentContent.js`). Production's one cover is a separate ImgBB picture, not one of these: leave it until migration `20261222180000_covers_on_cdn` has run there.
 - ✅ **Photo service:** no more ImgBB delete links in public lists, admin pages closed, and only the websites' servers can make a gallery (2026-12-22). Still open: anyone who knows a gallery's address can list its photos and get an upload token without signing in.
 
 ## Store requirements

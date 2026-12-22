@@ -1,5 +1,6 @@
 import CoverImage from './CoverImage';
 import styles from './Cover.module.css';
+import { thumbPhotoUrl } from '@/lib/photoUrls';
 
 const SIZES = new Set(['hero', 'short', 'band', 'thumb']);
 
@@ -23,17 +24,11 @@ const SIZES = new Set(['hero', 'short', 'band', 'thumb']);
 // aside    the right-hand column (stacks under the words on a phone)
 // stackAside  stack it under the words below 1100px too (beside the admin sidebar)
 // children the words, bottom left
-// A thumbnail asks Pinstripe for its small version (v=thumb, about 20 KB)
-// rather than the page-width one.
+// A thumbnail asks for the photo's small version (about 20 KB) rather than the
+// page-width one.
 function thumbCover(cover) {
-  if (!cover?.url || cover.srcSet || !/\/api\/photos\/[^/]+\/file\b/.test(cover.url)) return cover;
-  try {
-    const url = new URL(cover.url);
-    url.searchParams.set('v', 'thumb');
-    return { ...cover, url: url.toString() };
-  } catch {
-    return cover;
-  }
+  if (!cover?.url || cover.srcSet) return cover;
+  return { ...cover, url: thumbPhotoUrl(cover.url) };
 }
 
 export default function Cover({

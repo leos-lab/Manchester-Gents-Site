@@ -57,7 +57,7 @@ function normalisePhoto(photo) {
     previewUrl,
     fullUrl,
     backupThumbUrl: backup?.mediumUrl || backup?.displayUrl || backup?.url || '',
-    backupFullUrl: backup?.url || backup?.displayUrl || '',
+    backupFullUrl: backup?.displayUrl || backup?.url || '',
     coverUrl,
     uploaderName: photo.uploaderName || '',
     dateTaken:
