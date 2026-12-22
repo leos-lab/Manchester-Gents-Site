@@ -2127,6 +2127,227 @@ a.linkCardMine:focus-visible {
   }
 }
 
+/* Search inside the open chat (components/chat/SearchPanel.js): a panel like
+   Message info; on a phone the whole screen, or the part the keyboard leaves
+   (--chat-top, --chat-height as in app/chat/page.module.css). */
+.searchPanel {
+  width: min(340px, 100%);
+}
+
+.searchPanel[data-sheet] {
+  inset: var(--chat-top, 0px) 0 auto;
+  width: 100%;
+  height: var(--chat-height, 100dvh);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.searchPanel[data-sheet] .messageInfoPanel {
+  max-height: none;
+  padding-top: env(safe-area-inset-top);
+}
+
+.searchField {
+  flex: none;
+  padding: 2px 16px 12px;
+}
+
+/* Smaller, and iPhones zoom the page in on it. */
+.searchPanel[data-sheet] input {
+  font-size: 16px;
+}
+
+.searchBody {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 20px;
+}
+
+.searchNote {
+  margin: 12px 16px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--night-mute);
+}
+
+.searchNote b {
+  display: block;
+  color: var(--night-cream);
+  overflow-wrap: anywhere;
+}
+
+.searchNote button {
+  margin-top: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--night-gold);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.searchResults {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.searchResults > li + li {
+  border-top: 1px solid var(--night-faint);
+}
+
+.searchResult {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--night-cream);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.searchResult:hover {
+  background: rgba(247, 244, 237, 0.06);
+}
+
+.searchResult:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: -2px;
+}
+
+/* The one the chat is showing. */
+.searchResult[aria-current] {
+  background: rgba(255, 212, 96, 0.1);
+}
+
+.searchWords {
+  flex: 1;
+  min-width: 0;
+}
+
+.searchTop {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.searchTop b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.searchTop span {
+  flex: none;
+  font-size: 13px;
+  color: var(--night-mute);
+}
+
+.searchSnippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--night-mute);
+}
+
+/* Bold too, so the match doesn't rest on colour alone. */
+.searchSnippet mark {
+  background: transparent;
+  color: var(--night-gold);
+  font-weight: 700;
+}
+
+.searchButton svg {
+  display: none;
+}
+
+/* Laptops: the search sits beside the conversation (ChatApp's roomBeside),
+   so what's picked is in view next to it. */
+@media (min-width: 1100px) {
+  .searchOpen .convBody {
+    margin-right: 340px;
+  }
+
+  .searchOpen .searchPanel {
+    box-shadow: inset 1px 0 0 var(--night-faint);
+  }
+}
+
+/* Over the end of the messages, taking no room: the way back to the latest
+   ones, and what a jump is doing. */
+.overList {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  height: 0;
+}
+
+.toNewest {
+  position: absolute;
+  right: 20px;
+  bottom: 14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--night-deep);
+  color: var(--night-gold);
+  box-shadow: inset 0 0 0 1px var(--night-ring), 0 8px 20px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.toNewest:hover {
+  color: var(--night-cream);
+}
+
+.toNewest:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
+/* Only once it has taken a moment. */
+.finding {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--night-deep);
+  box-shadow: inset 0 0 0 1px var(--night-faint), 0 8px 20px rgba(0, 0, 0, 0.35);
+  color: var(--night-cream);
+  font-size: 14px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: appear 0.15s 0.3s both;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 /* The one-time note about read receipts (components/chat/
    ReadReceiptsNote.js), as the site's confirmations look. */
 .note {
@@ -2294,6 +2515,19 @@ a.linkCardMine:focus-visible {
 
   .headButton {
     padding: 0 8px;
+  }
+
+  /* A magnifying glass, so the chat's name keeps its room. */
+  .searchButton svg {
+    display: block;
+  }
+
+  .searchButton span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
 
   .tonight {

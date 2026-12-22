@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatClient } from '@/lib/chatClient';
 import { awayTimer, canMarkRead } from '@/lib/chatPresence';
@@ -12,13 +12,13 @@ import {
   applyReaction,
   applyReadState,
   dropReadState,
-  insertMessage,
   optimisticReaction
 } from '@/lib/chatMerge';
 import { createDraftStore, putBack } from '@/lib/chatDraft';
 import { EMPTY_DRAFT, applyMuted, canMention, draftOf, isWaiting, sameMentions, trimDraft } from '@/lib/chatMentions';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
+import { isMac, isSearchKey } from '@/lib/chatSearchKeys';
 import {
   JUMP_PAGES,
   canEdit,
@@ -29,6 +29,17 @@ import {
   editUnchanged,
   removePreviewError
 } from '@/lib/chatReplies';
+import {
+  EMPTY_WINDOW,
+  addNewer,
+  addOlder,
+  changeMessages,
+  leave as leaveWindow,
+  openAround,
+  openLatest,
+  receive,
+  rejoin as rejoinWindow
+} from '@/lib/chatWindow';
 import { clockTime, londonParts, nightDateLabel, nightSentence, nightShortDate } from '@/lib/tonight';
 import Cover from '@/components/night/Cover';
 import CoverImage from '@/components/night/CoverImage';
@@ -49,6 +60,7 @@ import { ReactionPill } from './Reactions';
 import ReadReceiptsNote from './ReadReceiptsNote';
 import ReceiptLine from './ReceiptLine';
 import { ComposerStrip, ReplyQuote } from './ReplyQuote';
+import SearchPanel, { SearchIcon } from './SearchPanel';
 import styles from './ChatApp.module.css';
 import Button from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
@@ -58,7 +70,8 @@ import { openTarget } from '@/lib/webNotify';
 import { EMAIL_UNVERIFIED, verifyEmailHref } from '@/lib/emailCheck';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
-// How long a quoted message stays washed gold after a jump to it.
+// How long a message stays washed gold after a jump to it (from a quote or a
+// search).
 const HIGHLIGHT_MS = 1200;
 // Press and hold on a touch screen opens a message's menu.
 const LONG_PRESS_MS = 450;
@@ -78,10 +91,31 @@ const finePointer = () => typeof window !== 'undefined' && window.matchMedia('(p
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A phone-sized window: Message info is a sheet along the bottom there.
 const narrowScreen = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
+// Wide enough for the search to sit beside the conversation, which then makes
+// room for it (.searchOpen, CSS). Narrower, it's over the conversation, so it
+// closes once a result is picked.
+const roomBeside = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1100px)').matches;
 // Read means the chat was open and on screen: the tab is showing and the
 // window has focus (not just open behind another one), and the chat is
 // connected now (lib/chatPresence.js).
 const onScreenNow = (client) => canMarkRead({ visible: document.visibilityState === 'visible', focused: document.hasFocus(), status: client.status });
+
+// A list just opened at a message: photos above it have no height until they
+// load, so it's put back in the middle as they do, for a moment or until the
+// member scrolls. Returns what ends it.
+function holdInView(list, el) {
+  const again = (e) => e.target.tagName === 'IMG' && el.scrollIntoView({ block: 'center' });
+  const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  const end = () => {
+    clearTimeout(timer);
+    list.removeEventListener('load', again, true);
+    moves.forEach((move) => list.removeEventListener(move, end));
+  };
+  const timer = setTimeout(end, 2000);
+  list.addEventListener('load', again, true);
+  moves.forEach((move) => list.addEventListener(move, end, { passive: true }));
+  return end;
+}
 
 // The list's folders, as in the app (mobile/app/(tabs)/chats/index.js): a
 // night's chat moves to Archived 48 hours after the night (it's read-only by
@@ -260,14 +294,35 @@ export default function ChatApp({ me, initialOpen }) {
   const [configured, setConfigured] = useState(true);
   const [rooms, setRooms] = useState([]);
   const [open, setOpen] = useState(null); // joined reply
-  const [messages, setMessages] = useState([]);
+  // The part of the chat that's loaded (lib/chatWindow.js). The refs are the
+  // latest, for handlers that outlive a render and requests in a row.
+  const [win, setWin] = useState(EMPTY_WINDOW);
+  const winRef = useRef(win);
+  const { messages } = win; // oldest -> newest
+  const messagesRef = useRef(messages);
+  // The pages of older and newer messages being fetched, if any.
+  const olderRequest = useRef(null);
+  const newerRequest = useRef(null);
+  const updateWindow = useCallback((change) => {
+    const before = winRef.current;
+    const next = change(before);
+    if (next === before) return;
+    winRef.current = next;
+    messagesRef.current = next.messages;
+    setWin(next);
+    if (next.opened === before.opened) return;
+    // Another part of the chat: pages on their way are for the old one.
+    olderRequest.current = null;
+    newerRequest.current = null;
+  }, []);
+  const setMessages = useCallback((change) => updateWindow((w) => changeMessages(w, change)), [updateWindow]);
   // What's typed: only the message box follows it (typing doesn't re-render
   // the conversation).
   const [draftStore] = useState(createDraftStore);
   const [announce, setAnnounce] = useState(false);
   const [typing, setTyping] = useState(null);
   const [error, setError] = useState(null);
-  const [panel, setPanelState] = useState(null); // 'newChat' | 'newGroup' | 'info' | 'messageInfo'
+  const [panel, setPanelState] = useState(null); // 'newChat' | 'newGroup' | 'info' | 'messageInfo' | 'search'
   // The chat server's view of you: { id, name, readReceipts, readReceiptsNoteSeen }
   // (from `ready`, then the `me` events when a setting changes anywhere).
   const [chatUser, setChatUser] = useState(null);
@@ -303,8 +358,6 @@ export default function ChatApp({ me, initialOpen }) {
   const lastTyping = useRef(0);
   const openRef = useRef(null);
   openRef.current = open;
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
 
   // Which chat is on screen: goes up whenever another one opens (or none);
   // `mounted` is false once the page has gone. Work that outlives an await
@@ -319,11 +372,20 @@ export default function ChatApp({ me, initialOpen }) {
     };
   }, []);
 
-  // Earlier messages, one page at a time (refs: a scroll and a jump to a
-  // quote can both ask before a render).
-  const olderRequest = useRef(null);
-  const noMoreHistory = useRef(false);
-  const oldestLoaded = useRef(null);
+  // Search inside the open chat: whether this chat server has it, whether it
+  // takes the whole screen (a phone), and its field and results while open.
+  const [canSearch, setCanSearch] = useState(false);
+  const [searchSheet, setSearchSheet] = useState(false);
+  const searchRef = useRef(null);
+  // Finding a message to jump to: { id }. Nothing's marked read meanwhile.
+  const finding = useRef(null);
+  const [showFinding, setShowFinding] = useState(false);
+  // On the way back to the newest messages from an older part of the chat.
+  const toNewest = useRef(false);
+  const [scrolledUp, setScrolledUp] = useState(false);
+  // Ends holding a message just jumped to in view (holdInView).
+  const settling = useRef(null);
+  useEffect(() => () => settling.current?.(), []);
 
   // Replying to or editing a message: { kind: 'reply' | 'edit', message }.
   // While editing, the box holds the edit and what was typed before is put
@@ -353,8 +415,10 @@ export default function ChatApp({ me, initialOpen }) {
   // The full emoji picker, for this message id (loaded the first time).
   const [picking, setPicking] = useState(null);
   const [pickerWanted, setPickerWanted] = useState(false);
-  // A jump to a quoted message, and the gold wash on it afterwards.
+  // A jump to a message that's loaded, { id, at, straight }, the gold wash on
+  // it afterwards, and what a screen reader is told.
   const [jump, setJump] = useState(null);
+  const [jumpedTo, setJumpedTo] = useState('');
   const [highlight, setHighlight] = useState(null);
   const highlightTimer = useRef(null);
   useEffect(() => () => clearTimeout(highlightTimer.current), []);
@@ -367,12 +431,14 @@ export default function ChatApp({ me, initialOpen }) {
   }, []);
 
   // Marks a chat read, but only while it's really on screen (the spec: the
-  // website marks read only when the tab is visible and focused).
+  // website marks read only when the tab is visible and focused) with its
+  // newest messages: not further back after a jump, or on the way there, as
+  // the new ones haven't been shown.
   // `refresh: false` when the list is being fetched again anyway.
   const markRead = useCallback(
     (roomId, { refresh = true } = {}) => {
       const client = clientRef.current;
-      if (!client || !roomId || !onScreenNow(client)) return;
+      if (!client || !roomId || winRef.current.hasNewer || finding.current || !onScreenNow(client)) return;
       client
         .markRead(roomId)
         .then((reply) => reply && refresh && refreshRooms())
@@ -413,6 +479,7 @@ export default function ChatApp({ me, initialOpen }) {
       client.on('status', setStatus);
       client.on('ready', (user) => {
         setChatUser(user || null);
+        setCanSearch(client.canSearch);
         refreshRooms();
       });
       // A setting changed (here, another browser or the app); the client has
@@ -444,18 +511,20 @@ export default function ChatApp({ me, initialOpen }) {
       const client = clientRef.current;
       if (!client) return;
       if (openRef.current) client.leave(openRef.current.roomId);
-      // Another chat: earlier pages and searches are for the old one.
+      // Another chat: earlier pages and jumps are for the old one.
       roomEpoch.current += 1;
       olderRequest.current = null;
+      newerRequest.current = null;
+      finding.current = null;
+      toNewest.current = false;
+      setShowFinding(false);
       setPanel(null);
       setError(null);
       try {
         const reply = await client.join(target);
         setOpen(reply);
-        setMessages(reply.messages || []);
+        updateWindow((w) => openLatest({ ...EMPTY_WINDOW, opened: w.opened }, reply));
         setReadStates(reply.readStates || []);
-        noMoreHistory.current = (reply.messages || []).length < 50;
-        oldestLoaded.current = reply.messages?.[0]?.createdAt || null;
         setAnnounce(false);
         markRead(reply.roomId);
         const url = new URL(window.location.href);
@@ -465,7 +534,7 @@ export default function ChatApp({ me, initialOpen }) {
         setError(friendlyError(e));
       }
     },
-    [markRead, setPanel]
+    [markRead, setPanel, updateWindow]
   );
 
   // Back to the list: out of the chat's room on the server too, or it would
@@ -483,7 +552,11 @@ export default function ChatApp({ me, initialOpen }) {
   useEffect(() => {
     const client = clientRef.current;
     if (!client || !openRoomId) return undefined;
-    const away = awayTimer({ onAway: () => client.hide(openRoomId), onBack: () => client.show(openRoomId) });
+    const onAway = () => {
+      client.hide(openRoomId);
+      updateWindow(leaveWindow);
+    };
+    const away = awayTimer({ onAway, onBack: () => client.show(openRoomId) });
     const onChange = () => (document.visibilityState === 'hidden' ? away.hidden() : away.visible());
     onChange();
     document.addEventListener('visibilitychange', onChange);
@@ -492,7 +565,7 @@ export default function ChatApp({ me, initialOpen }) {
       // Another chat, or none: openRoom and closeRoom have left this one.
       away.cancel();
     };
-  }, [openRoomId]);
+  }, [openRoomId, updateWindow]);
 
   // A tapped notification, when this tab was already on chat: the service
   // worker (public/sw.js) focuses it and says which chat to open. Its link is
@@ -622,9 +695,12 @@ export default function ChatApp({ me, initialOpen }) {
     if (!client) return undefined;
     const roomId = open?.roomId;
     // A live message in its place by time, replacing its optimistic copy
-    // (by clientId) or an earlier copy (by id), never shown twice.
-    const upsert = (incoming) => setMessages((list) => insertMessage(list, incoming.status ? { ...incoming, status: undefined } : incoming));
+    // (by clientId) or an earlier copy (by id), never shown twice. While an
+    // older part of the chat is shown it waits (lib/chatWindow.js).
+    const upsert = (incoming) => updateWindow((w) => receive(w, incoming.status ? { ...incoming, status: undefined } : incoming));
     const offs = [
+      // Offline: messages may be missed until the chat is joined again.
+      client.on('status', (now) => now !== 'ready' && updateWindow(leaveWindow)),
       client.on('message', ({ message }) => {
         if (message.roomId === roomId) {
           upsert(message);
@@ -650,6 +726,7 @@ export default function ChatApp({ me, initialOpen }) {
         // Replying to or editing it, or its Message info open: not any more.
         if (modeRef.current?.message.id === messageId) changeMode(null);
         if (infoTargetRef.current?.messageId === messageId && panelRef.current === 'messageInfo') setPanel(null);
+        searchRef.current?.drop((m) => m.id === messageId);
       }),
       // Someone's reaction, yours from another device, or the server's answer
       // to your own: its summary replaces what's shown (optimistic included).
@@ -687,6 +764,13 @@ export default function ChatApp({ me, initialOpen }) {
       }),
       client.on('rejoined', (reply) => {
         if (reply.roomId !== roomId) return;
+        // Merge anything missed while offline; unsent messages and the earlier
+        // pages stay. Further back in the chat, only if you were on your way
+        // to the newest.
+        updateWindow((w) => {
+          const next = rejoinWindow(w, reply);
+          return toNewest.current && next.hasNewer ? openLatest(next, reply) : next;
+        });
         // Back online, or back in the tab: anything missed is read now (if
         // the chat is on screen).
         markRead(roomId, { refresh: false });
@@ -696,35 +780,32 @@ export default function ChatApp({ me, initialOpen }) {
             ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom, muted: reply.muted ?? o.muted }
             : o
         );
-        // Merge anything missed while offline; keep unsent messages and the
-        // earlier pages already loaded.
-        setMessages((list) => {
-          const unsent = list.filter((m) => m.status);
-          const seen = new Set(reply.messages.map((m) => m.clientId).filter(Boolean));
-          const older = list.filter((m) => !m.status && m.createdAt < (reply.messages[0]?.createdAt || ''));
-          return [...older, ...reply.messages, ...unsent.filter((m) => !seen.has(m.clientId))];
-        });
       }),
       client.on('removed', ({ roomId: r }) => {
         if (r !== roomId) return;
         setOpen(null);
-        setMessages([]);
+        updateWindow((w) => ({ ...EMPTY_WINDOW, opened: w.opened + 1 }));
         setError('You’ve left this chat because you gave your place at the night back.');
         refreshRooms();
       })
     ];
     return () => offs.forEach((off) => off());
-  }, [open?.roomId, refreshRooms, markRead, status, changeMode, setPanel]);
+  }, [open?.roomId, refreshRooms, markRead, status, changeMode, setPanel, setMessages, updateWindow]);
 
-  // Another chat, or none: a reply, an edit, a search for a quote or the
-  // emoji picker belong to the one before.
+  // Another chat, or none: a reply, an edit, a jump, a search or the emoji
+  // picker belong to the one before.
   useEffect(() => {
     roomEpoch.current += 1;
     olderRequest.current = null;
+    newerRequest.current = null;
+    finding.current = null;
+    toNewest.current = false;
+    setShowFinding(false);
     changeMode(null);
     setPicking(null);
     setJump(null);
-    if (panelRef.current === 'messageInfo') setPanel(null);
+    setJumpedTo('');
+    if (panelRef.current === 'messageInfo' || panelRef.current === 'search') setPanel(null);
     // What's typed stays in the box for the next chat, but as plain words:
     // its mentions were of people in the last one.
     if (open?.roomId && open.roomId !== draftRoom.current) {
@@ -739,14 +820,31 @@ export default function ChatApp({ me, initialOpen }) {
     }
   }, [open?.roomId, changeMode, setPanel, draftStore]);
 
-  // Keep the newest message in view.
+  // Where the list stays as a page goes in above it: { top, height, opened }
+  // from before. Set, not added to: the browser may have kept the place itself.
+  const keepPlace = useRef(null);
+  useLayoutEffect(() => {
+    const kept = keepPlace.current;
+    const el = listRef.current;
+    keepPlace.current = null;
+    if (kept && el && kept.opened === win.opened) el.scrollTop = kept.top + el.scrollHeight - kept.height;
+  }, [win]);
+  // A chat, or another part of it, opens at its newest end, unless it was
+  // opened for a message (the jump scrolls to that).
+  useLayoutEffect(() => {
+    if (listRef.current && !finding.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [open?.roomId, win.opened]);
+  // Keep the newest message in view, if you're near it or have just sent it.
+  // Not further back in the chat: each page that loads would carry you along.
+  const showNewest = useRef(false);
+  const wasNewest = useRef(true);
   useEffect(() => {
     const el = listRef.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 200) el.scrollTop = el.scrollHeight;
-  }, [messages]);
-  useEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [open?.roomId]);
+    const following = wasNewest.current && !win.hasNewer && !finding.current;
+    wasNewest.current = !win.hasNewer;
+    if (el && (showNewest.current || (following && el.scrollHeight - el.scrollTop - el.clientHeight < 200))) el.scrollTop = el.scrollHeight;
+    showNewest.current = false;
+  }, [messages, win.hasNewer]);
   // When the list gets shorter (the phone keyboard comes up, the site nav
   // steps aside), stay at the newest message if that's where you were,
   // rather than leaving the latest ones hidden under the composer.
@@ -761,10 +859,10 @@ export default function ChatApp({ me, initialOpen }) {
     let timer = null;
     const onScroll = () => {
       if (Date.now() - resizedAt < 600) return;
-      atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      atEnd = !winRef.current.hasNewer && el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     };
     const pin = () => {
-      if (atEnd) el.scrollTop = el.scrollHeight;
+      if (atEnd && !winRef.current.hasNewer) el.scrollTop = el.scrollHeight;
     };
     const onResize = () => {
       resizedAt = Date.now();
@@ -775,119 +873,258 @@ export default function ChatApp({ me, initialOpen }) {
     const observer = new ResizeObserver(onResize);
     el.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize);
+    // Photos have no height until they load, and would push the end down.
+    el.addEventListener('load', pin, true);
     observer.observe(el);
     return () => {
       el.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
+      el.removeEventListener('load', pin, true);
       observer.disconnect();
       clearTimeout(timer);
     };
   }, [open?.roomId]);
 
-  // The page before the oldest loaded; resolves with its messages, or null
-  // when there are no more or it failed (the next scroll tries again). One at
-  // a time: asking again while one is on its way gets the same answer, so a
-  // scroll and a jump to a quote never fetch the same page twice. The list
-  // keeps its place on screen as the page goes in above it.
-  const fetchOlder = () => {
-    if (olderRequest.current) return olderRequest.current;
+  // One page before or after what's loaded; resolves with its messages, or
+  // null when there are no more or it failed (the next scroll tries again).
+  // One at a time: asking again while one is on its way gets the same answer,
+  // so a scroll and a jump to a quote never fetch the same page twice.
+  const fetchPage = (request, ask, add) => {
+    if (request.current) return request.current;
     const client = clientRef.current;
     const roomId = openRef.current?.roomId;
-    const first = messagesRef.current[0]?.createdAt;
-    const before = first && oldestLoaded.current ? (first < oldestLoaded.current ? first : oldestLoaded.current) : first || oldestLoaded.current;
-    if (!client || !roomId || noMoreHistory.current || !before) return Promise.resolve(null);
+    if (!client || !roomId || !ask) return Promise.resolve(null);
     const epoch = roomEpoch.current;
-    const request = (async () => {
+    const { breaks } = winRef.current;
+    const page = (async () => {
       try {
-        const reply = await client.request('history', { roomId, before });
+        const reply = await client.request('history', { roomId, ...ask });
         // The page has gone, or shows another chat: not for this list.
-        if (!onScreen(epoch)) return null;
-        if (reply.messages.length < 50) noMoreHistory.current = true;
-        if (reply.messages[0]?.createdAt) oldestLoaded.current = reply.messages[0].createdAt;
-        const el = listRef.current;
-        const height = el?.scrollHeight || 0;
-        const top = el?.scrollTop || 0;
-        setMessages((list) => {
-          const seen = new Set(list.map((m) => m.id));
-          return [...reply.messages.filter((m) => !seen.has(m.id)), ...list];
-        });
-        // Set, not added to: the browser may have kept the place itself.
-        requestAnimationFrame(() => {
-          if (el && onScreen(epoch)) el.scrollTop = top + el.scrollHeight - height;
-        });
+        if (!onScreen(epoch) || request.current !== page) return null;
+        add(reply, breaks);
         return reply.messages;
       } catch {
         return null;
       } finally {
-        if (olderRequest.current === request) olderRequest.current = null;
+        if (request.current === page) request.current = null;
       }
     })();
-    olderRequest.current = request;
-    return request;
+    request.current = page;
+    return page;
   };
-  const loadOlder = () => {
-    fetchOlder();
+  const fetchOlder = () => {
+    const { oldest, hasOlder } = winRef.current;
+    return fetchPage(olderRequest, hasOlder && oldest ? { before: oldest.createdAt, beforeId: oldest.id } : null, (reply) => {
+      const el = listRef.current;
+      const before = winRef.current;
+      updateWindow((w) => addOlder(w, reply, oldest));
+      // The list keeps its place on screen as the page goes in above it.
+      if (el && winRef.current !== before) keepPlace.current = { top: el.scrollTop, height: el.scrollHeight, opened: before.opened };
+    });
+  };
+  const fetchNewer = () => {
+    const { newest, hasNewer } = winRef.current;
+    return fetchPage(newerRequest, hasNewer && newest ? { after: newest.createdAt, afterId: newest.id } : null, (reply, breaks) =>
+      updateWindow((w) => addNewer(w, reply, newest, breaks))
+    );
   };
 
-  // Clicking a quote: the original, scrolled to and washed gold for a moment.
-  // Not loaded yet, earlier messages load (up to JUMP_PAGES pages) until it
-  // is. One you've blocked can't be opened. It stops if the page goes or
-  // another chat opens while it's searching.
-  const searching = useRef(null); // the chat (roomEpoch) being searched
-  const openQuote = async (message) => {
-    const quote = message.replyTo;
-    const epoch = roomEpoch.current;
-    if (!quote?.id || quote.blocked || !mounted.current || searching.current === epoch) return;
-    if (messagesRef.current.some((m) => m.id === quote.id)) {
-      setJump({ id: quote.id, at: Date.now() });
+  // Near either end of what's loaded: more. Looked at on scrolling, and
+  // again after each page, as a tall window may still not be full. Not while
+  // out of the room (it's joined again first), or on the way elsewhere.
+  const checkEnds = () => {
+    const el = listRef.current;
+    if (!el || finding.current || toNewest.current) return;
+    const { hasNewer, away } = winRef.current;
+    const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setScrolledUp(below > el.clientHeight * 1.5);
+    if (el.scrollTop < 60) fetchOlder();
+    if (hasNewer && !away && below < Math.max(el.clientHeight, 400)) fetchNewer();
+  };
+  const checkEndsRef = useRef(checkEnds);
+  checkEndsRef.current = checkEnds;
+  useEffect(() => {
+    const el = listRef.current;
+    if (el && (win.hasNewer || el.scrollHeight <= el.clientHeight)) checkEndsRef.current();
+  }, [win]);
+
+  // To the newest messages: by scrolling, or from an older part of the chat,
+  // where they're loaded first. Offline, it happens on reconnecting
+  // (`rejoined`), with whatever's been sent meanwhile.
+  const goToNewest = async () => {
+    settling.current?.();
+    if (!winRef.current.hasNewer) {
+      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' });
       return;
     }
-    searching.current = epoch;
+    const client = clientRef.current;
+    const roomId = openRef.current?.roomId;
+    if (toNewest.current || !client || !roomId) return;
+    const epoch = roomEpoch.current;
+    const { breaks } = winRef.current;
+    toNewest.current = true;
+    // A jump still on its way isn't wanted any more.
+    finding.current = null;
+    setShowFinding(false);
+    if (client.status !== 'ready') return;
     try {
-      for (let page = 0; page < JUMP_PAGES; page += 1) {
-        const older = await fetchOlder();
-        if (!onScreen(epoch)) return;
-        if (!older) break;
-        if (older.some((m) => m.id === quote.id)) {
-          setJump({ id: quote.id, at: Date.now() });
-          return;
+      const reply = await client.request('history', { roomId });
+      if (!onScreen(epoch) || !toNewest.current) return;
+      updateWindow((w) => (w.hasNewer ? openLatest(w, reply, breaks) : w));
+    } catch (e) {
+      // Offline: `rejoined` does it. Otherwise the button's there to try again.
+      if (e.code !== 'disconnected' && onScreen(epoch)) toNewest.current = false;
+    }
+  };
+  // There: the list was opened afresh at its newest end, or a page that was
+  // already on its way got to it first.
+  useEffect(() => {
+    if (!toNewest.current) return;
+    toNewest.current = false;
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+    checkEndsRef.current();
+  }, [win.opened, win.hasNewer]);
+  // The newest messages reached (again): they're read.
+  const wasBack = useRef(false);
+  useEffect(() => {
+    if (wasBack.current && !win.hasNewer && openRoomId) markRead(openRoomId);
+    wasBack.current = win.hasNewer;
+  }, [win.hasNewer, openRoomId, markRead]);
+
+  // Your own message, just sent: always shown, even if you'd scrolled up.
+  const addSent = (optimistic) => {
+    showNewest.current = !winRef.current.hasNewer;
+    updateWindow((w) => receive(w, optimistic));
+    if (winRef.current.hasNewer) goToNewest();
+  };
+
+  // Opens the chat at a message (a quote's original, or a search result):
+  // scrolled to and washed gold for a moment. Not loaded, the messages around
+  // it are; a server too old for that gets earlier pages until it's there (up
+  // to JUMP_PAGES). It stops if the page goes, another chat opens, or another
+  // message is asked for meanwhile.
+  const openMessage = async (id) => {
+    const client = clientRef.current;
+    const roomId = openRef.current?.roomId;
+    const epoch = roomEpoch.current;
+    if (!mounted.current || !client || !roomId || finding.current?.id === id) return;
+    toNewest.current = false;
+    setError(null);
+    const mine = { id };
+    finding.current = mine;
+    const current = () => onScreen(epoch) && finding.current === mine;
+    const loaded = () => messagesRef.current.some((m) => m.id === id);
+    if (loaded()) {
+      setShowFinding(false);
+      setJump({ id, at: Date.now() });
+      return;
+    }
+    const { breaks } = winRef.current;
+    setShowFinding(true);
+    let failure = null;
+    try {
+      if (client.canSearch) {
+        const reply = await client.request('history', { roomId, around: id });
+        if (!current()) return;
+        updateWindow((w) => openAround(w, reply, breaks));
+      } else {
+        for (let page = 0; page < JUMP_PAGES && !loaded(); page += 1) {
+          const older = await fetchOlder();
+          if (!current()) return;
+          if (!older) break;
         }
       }
-      if (onScreen(epoch)) setError('Couldn’t find that message');
-    } finally {
-      if (searching.current === epoch) searching.current = null;
+    } catch (e) {
+      failure = e;
     }
+    if (!current()) return;
+    if (loaded()) {
+      setJump({ id, at: Date.now(), straight: true });
+      return;
+    }
+    endJump();
+    setError(
+      failure && failure.code !== 'not_found' ? 'Couldn’t open that message. Check your connection, then try again.' : 'Couldn’t find that message'
+    );
+  };
+  // Got there, or can't.
+  const endJump = () => {
+    finding.current = null;
+    setShowFinding(false);
+    if (openRef.current) markRead(openRef.current.roomId);
+  };
+  // One you've blocked can't be opened.
+  const openQuote = (message) => {
+    const quote = message.replyTo;
+    if (quote?.id && !quote.blocked) openMessage(quote.id);
   };
 
   // The jump itself, once the original is on the page. A deleted original
   // has no bubble: the list goes to where it was (the next message shown,
-  // else the one before), with no wash.
-  useEffect(() => {
+  // else the one before), with no wash. One that's just been loaded is gone
+  // to straight away, before the page is painted.
+  useLayoutEffect(() => {
     if (!jump) return;
-    const list = messages;
+    setJump(null);
+    const list = messagesRef.current;
     const at = list.findIndex((m) => m.id === jump.id);
-    if (at === -1) return;
     const visible = (m) => m && !m.deleted;
     let target = visible(list[at]) ? list[at] : null;
     for (let i = at + 1; !target && i < list.length; i += 1) if (visible(list[i])) target = list[i];
     for (let i = at - 1; !target && i >= 0; i -= 1) if (visible(list[i])) target = list[i];
     const washed = target?.id === jump.id;
+    const el = target ? document.getElementById(`msg-${target.id}`) : null;
+    settling.current?.();
+    if (el) {
+      el.scrollIntoView({ block: 'center', behavior: jump.straight || reducedMotion() ? 'auto' : 'smooth' });
+      if (jump.straight) settling.current = holdInView(listRef.current, el);
+    }
     // Off first, so a second jump to the same message washes it again.
     setHighlight(null);
-    // A frame later: after a page that's just gone in above keeps the
-    // list's place (fetchOlder).
-    requestAnimationFrame(() => {
-      const el = target ? document.getElementById(`msg-${target.id}`) : null;
-      if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
-      if (washed) {
+    clearTimeout(highlightTimer.current);
+    if (washed) {
+      highlightTimer.current = setTimeout(() => {
         setHighlight({ id: jump.id, at: jump.at });
-        clearTimeout(highlightTimer.current);
         highlightTimer.current = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);
-      }
-    });
-    setJump(null);
-  }, [jump, messages]);
+      }, 0);
+    }
+    setJumpedTo(washed ? `${target.sender?.name || 'Message'}, ${when(target.createdAt)}: ${quoteOf(target)}` : 'That message was deleted');
+    endJump();
+    // Only for a new jump: it reads the latest list itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump]);
+
+  // Search inside the open chat: a panel beside the conversation, or the
+  // whole screen on a phone, decided as it opens. Opening it marks nothing
+  // read and leaves the chat where it is.
+  const openSearch = useCallback(() => {
+    if (panelRef.current === 'search') {
+      searchRef.current?.focus();
+      return;
+    }
+    setSearchSheet(narrowScreen());
+    setPanel('search');
+  }, [setPanel]);
+  const pickResult = (message) => {
+    if (searchSheet || !roomBeside()) setPanel(null);
+    openMessage(message.id);
+  };
+  // Ctrl-F (⌘F on a Mac) in an open chat opens it, or goes back to its field.
+  // Pressed in that field, it's the browser's own search of the page.
+  const searchable = Boolean(open) && canSearch;
+  useEffect(() => {
+    if (!searchable) return undefined;
+    const onKeyDown = (e) => {
+      if (e.defaultPrevented || !isSearchKey(e, isMac(navigator))) return;
+      if (panelRef.current === 'newChat' || panelRef.current === 'newGroup') return;
+      const modal = [...document.querySelectorAll('dialog[open]')].some((d) => d.matches(':modal'));
+      if (modal || searchRef.current?.hasFocus()) return;
+      e.preventDefault();
+      openSearch();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [searchable, openSearch]);
 
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('active');
@@ -958,7 +1195,7 @@ export default function ChatApp({ me, initialOpen }) {
       if (!res.ok) throw new Error(json?.error || 'Couldn’t send the photo.');
       const optimistic = client.send(roomId, { body: body || undefined, mentions, imageUrl: json.imageUrl, replyToMessage });
       if (onScreen(epoch)) {
-        setMessages((list) => [...list, { ...optimistic, localUri: URL.createObjectURL(file) }]);
+        addSent({ ...optimistic, localUri: URL.createObjectURL(file) });
         endReply(replyToMessage);
       }
     } catch (err) {
@@ -983,7 +1220,7 @@ export default function ChatApp({ me, initialOpen }) {
         if (!window.confirm('Share your current location in this chat?')) return;
         const location = { latitude: coords.latitude, longitude: coords.longitude, name: null };
         const replyToMessage = replyingTo();
-        setMessages((list) => [...list, client.send(open.roomId, { location, replyToMessage })]);
+        addSent(client.send(open.roomId, { location, replyToMessage }));
         endReply(replyToMessage);
       },
       () => {
@@ -1031,7 +1268,7 @@ export default function ChatApp({ me, initialOpen }) {
     }
     if (!body) return;
     const replyToMessage = replyingTo();
-    setMessages((list) => [...list, client.send(open.roomId, { body, mentions, kind: announce ? 'announce' : 'send', replyToMessage })]);
+    addSent(client.send(open.roomId, { body, mentions, kind: announce ? 'announce' : 'send', replyToMessage }));
     draftStore.set(EMPTY_DRAFT);
     setAnnounce(false);
     endReply(replyToMessage);
@@ -1039,8 +1276,10 @@ export default function ChatApp({ me, initialOpen }) {
     inputRef.current?.focus();
   };
 
-  // Your last message that can be edited (↑ in an empty box).
+  // Your last message that can be edited (↑ in an empty box). Not further
+  // back in the chat: your last one there isn't your last.
   const lastEditable = () => {
+    if (winRef.current.hasNewer) return null;
     const list = messagesRef.current;
     for (let i = list.length - 1; i >= 0; i -= 1) if (canEdit(list[i], me.id, openRef.current)) return list[i];
     return null;
@@ -1088,6 +1327,7 @@ export default function ChatApp({ me, initialOpen }) {
       await clientRef.current.request(type, payload);
       if (type === 'block') {
         setMessages((list) => list.filter((m) => m.sender?.id !== payload.userId));
+        searchRef.current?.drop((m) => m.sender?.id === payload.userId);
         if (modeRef.current?.message.sender?.id === payload.userId) changeMode(null);
         afterBlock(payload.userId);
       }
@@ -1366,7 +1606,8 @@ export default function ChatApp({ me, initialOpen }) {
   // receipts off, or from a server that doesn't send them).
   const receiptsOn = chatUser?.readReceipts !== false;
   const receipt = useMemo(() => {
-    const target = open ? latestOwnMessage(messages, me.id) : null;
+    // Not further back in the chat: your latest there isn't your latest.
+    const target = open && !win.hasNewer ? latestOwnMessage(messages, me.id) : null;
     const result =
       target &&
       receiptLine({
@@ -1379,7 +1620,7 @@ export default function ChatApp({ me, initialOpen }) {
         receiptsOn
       });
     return result ? { messageId: target.id, text: result.text } : null;
-  }, [open, messages, readStates, me.id, receiptsOn]);
+  }, [open, messages, win.hasNewer, readStates, me.id, receiptsOn]);
   const openOther = open?.kind === 'DIRECT' ? openRoomInfo?.other : null;
   const openEventId = open?.eventId || openRoomInfo?.eventId || null;
   const openNight = openEventId ? nights[openEventId] || null : null;
@@ -1419,6 +1660,8 @@ export default function ChatApp({ me, initialOpen }) {
     infoTarget.mine &&
     Boolean(infoMessage) &&
     receiptsApply({ message: infoMessage, myId: me.id, readReceiptsFrom: open.readReceiptsFrom, audience: open.audience, receiptsOn });
+
+  const showSearch = panel === 'search' && searchable;
 
   // A message menu opens over the bubble, upwards in the lower half of the
   // list and from the right edge when there isn't room to the right, so it's
@@ -1471,7 +1714,7 @@ export default function ChatApp({ me, initialOpen }) {
     <main
       className={`${styles.app} ${open || panel ? styles.hasOpen : ''} ${panel === 'info' && open ? styles.infoOpen : ''} ${
         showInfo && !infoTarget.sheet ? styles.messageInfoOpen : ''
-      }`}
+      } ${showSearch && !searchSheet ? styles.searchOpen : ''}`}
     >
       {confirmDialog}
       <ReadReceiptsNote chatUser={chatUser} onSaved={(settings) => setChatUser((u) => (u ? { ...u, ...settings } : u))} onError={setError} />
@@ -1650,6 +1893,20 @@ export default function ChatApp({ me, initialOpen }) {
             onClose={closeMessageInfo}
           />
         ) : null}
+        {showSearch && clientRef.current ? (
+          <SearchPanel
+            key={open.roomId}
+            ref={searchRef}
+            client={clientRef.current}
+            roomId={open.roomId}
+            roomKind={open.kind}
+            myId={me.id}
+            sheet={searchSheet}
+            when={when}
+            onPick={pickResult}
+            onClose={() => setPanel(null)}
+          />
+        ) : null}
         {open ? (
           <div className={styles.convBody} inert={panel === 'newGroup' || panel === 'newChat'}>
             <header className={styles.convHead}>
@@ -1702,6 +1959,17 @@ export default function ChatApp({ me, initialOpen }) {
                     See the night
                   </Button>
                 ) : null}
+                {canSearch ? (
+                  <button
+                    type="button"
+                    className={`${styles.headButton} ${styles.searchButton}`}
+                    onClick={() => (panel === 'search' ? setPanel(null) : openSearch())}
+                    aria-pressed={panel === 'search'}
+                  >
+                    <SearchIcon />
+                    <span>Search</span>
+                  </button>
+                ) : null}
                 {open.kind !== 'DIRECT' ? (
                   <button
                     type="button"
@@ -1718,7 +1986,7 @@ export default function ChatApp({ me, initialOpen }) {
               </div>
             </header>
             {tonightNight ? <TonightBanner night={tonightNight} cover={openCover} seed={openEventId} /> : null}
-            <div className={styles.messages} ref={listRef} onScroll={(e) => e.currentTarget.scrollTop < 60 && loadOlder()}>
+            <div className={styles.messages} ref={listRef} onScroll={checkEnds}>
               {shown.length === 0 ? (
                 <p className={styles.hello}>
                   {open.kind === 'DIRECT'
@@ -1903,7 +2171,30 @@ export default function ChatApp({ me, initialOpen }) {
                   </Fragment>
                 );
               })}
-              {typing ? <p className={styles.typing}>{typing} is typing</p> : null}
+              {typing && !win.hasNewer ? <p className={styles.typing}>{typing} is typing</p> : null}
+            </div>
+            <div className={styles.overList}>
+              <p className={styles.srOnly} role="status">
+                {jumpedTo}
+              </p>
+              {showFinding ? (
+                <p className={styles.finding} role="status">
+                  Finding that message…
+                </p>
+              ) : null}
+              {win.hasNewer || scrolledUp ? (
+                <button
+                  type="button"
+                  className={styles.toNewest}
+                  onClick={goToNewest}
+                  aria-label="Go to the latest messages"
+                  title="Go to the latest messages"
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 9.5l6 6 6-6" />
+                  </svg>
+                </button>
+              ) : null}
             </div>
             {open.canPost ? (
               <form className={styles.composer} onSubmit={send}>

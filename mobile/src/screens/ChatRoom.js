@@ -487,9 +487,14 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     }, [client, roomId, refreshRooms])
   );
 
-  // Once the newest messages are reached (again), they're read.
+  // Once the newest messages are reached (again), they're read. On the way
+  // there, a page already being fetched may have got to them first.
   useEffect(() => {
-    if (!win.hasNewer) markReadRef.current();
+    if (win.hasNewer) return;
+    markReadRef.current();
+    if (!toNewest.current) return;
+    endToNewest();
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [win.hasNewer]);
 
   // One page before or after what's loaded; resolves with its messages, or
