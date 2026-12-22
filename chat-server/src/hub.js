@@ -85,6 +85,14 @@ export class ChatHub {
     this.conns.delete(conn);
   }
 
+  // Ends a member's connection from this side: from now on nothing goes to
+  // it or is taken from it, though the socket takes a moment to close.
+  drop(conn) {
+    this.detach(conn);
+    conn.state.dropped = true;
+    conn.close();
+  }
+
   reply(conn, req, payload) {
     conn.send({ ...payload, ...(req?.ref !== undefined ? { ref: req.ref } : {}) });
   }
@@ -107,6 +115,7 @@ export class ChatHub {
   }
 
   async handle(conn, raw) {
+    if (conn.state.dropped) return;
     let req;
     try {
       req = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -167,6 +176,9 @@ export class ChatHub {
     if (!user || claims.sv !== version || (claims.uv ?? 0) !== (user.sessionVersion ?? 0)) {
       return this.fail(conn, req, 'bad_token', 'Sign in again.');
     }
+    // A token from before they changed their address doesn't get them in until
+    // the new one is confirmed (the website gives them no new token either).
+    if (!user.emailConfirmed) return this.fail(conn, req, 'email_unverified', 'Confirm your email address first.');
     conn.state.user = user;
     this.receiptsSeen.set(user.id, receiptSwitch(user));
     conn.state.uv = claims.uv ?? 0;
@@ -945,14 +957,16 @@ export class ChatHub {
   }
 
   // From the website: a member was banned/unbanned from chat, or changed
-  // their read receipts. Reload their details so the change applies to
-  // connections that are already open.
+  // their read receipts or their email address. Reload their details so the
+  // change applies to connections that are already open.
   async onUserChanged({ userId }) {
     const conns = [...this.conns].filter((c) => c.state.user?.id === userId);
     const openRooms = [...this.rooms].filter(([, room]) => room.size).map(([roomId]) => roomId);
     if (!conns.length && !openRooms.length) return;
     const user = await this.store.getUser(userId);
-    // Removed, or signed out everywhere (password reset): close their sockets.
+    // Removed, signed out everywhere (password reset), or with an address to
+    // confirm: close their sockets. Their clients ask the website for a new
+    // token, and its answer says which it is.
     // Only a change to the read-receipt switch changes anyone's read states
     // (a ban, the note or a password reset doesn't). A member not seen since
     // the server started may have changed it: their states go out.
@@ -961,7 +975,7 @@ export class ChatHub {
     if (user) this.receiptsSeen.set(userId, receiptSwitch(user));
     else this.receiptsSeen.delete(userId);
     conns.forEach((c) => {
-      if (!user || (user.sessionVersion ?? 0) !== (c.state.uv ?? 0)) return c.close();
+      if (!user || !user.emailConfirmed || (user.sessionVersion ?? 0) !== (c.state.uv ?? 0)) return this.drop(c);
       const before = receiptSettings(c.state.user);
       c.state.user = user;
       // Their other phones and browsers show the switch as it is now.

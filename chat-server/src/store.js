@@ -199,12 +199,16 @@ const IN_RECEIPTS = `CASE r."kind"
     ELSE EXISTS (SELECT 1 FROM "ChatRoomMember" cm WHERE cm."roomId" = r."id" AND cm."userId" = u."id")
   END`;
 
+// Has member u confirmed their email? Until they have, chat is closed to them:
+// no token from the website, no connection here (hub.auth) and no pushes.
+// Read through to_jsonb, as the server can start before the website's
+// migration has added the column (then everyone counts as confirmed).
+const EMAIL_CONFIRMED = `(COALESCE(to_jsonb(u)->'emailVerifiedAt', 'true'::jsonb) <> 'null'::jsonb)`;
+
 // Can member u read chat r (e: its event, if it's an event chat)? The same
-// answer as getAccess gives, for many members at once. Not for DMs. Members
-// who haven't confirmed their email can't open chat at all (the website gives
-// them no token), so they're left out too; read through to_jsonb, as the
-// column may not be there yet (then nobody is).
-const CAN_READ = `(NOT u."isPlaceholder" AND COALESCE(to_jsonb(u)->'emailVerifiedAt', 'true'::jsonb) <> 'null'::jsonb AND CASE r."kind"
+// answer as getAccess gives, for many members at once. Not for DMs. Leaves
+// out members who haven't confirmed their email.
+const CAN_READ = `(NOT u."isPlaceholder" AND ${EMAIL_CONFIRMED} AND CASE r."kind"
     WHEN 'EVENT' THEN u."role" = 'ADMIN' OR (e."chatEnabled" AND EXISTS (
       SELECT 1 FROM "EventSignup" s WHERE s."eventId" = r."eventId" AND s."userId" = u."id" AND s."status" = 'CONFIRMED'))
     WHEN 'COMMUNITY' THEN true
@@ -228,13 +232,15 @@ const RECEIPTS_FROM_TTL_MS = 60_000;
 // How often to look again for the mentions column while it isn't there.
 const MENTIONS_CHECK_MS = 30_000;
 
-// The phones and browsers of the members in the CTE named `r` ("userId").
+// The phones and browsers of the members in the CTE named `r` ("userId"),
+// apart from anyone who hasn't confirmed their email. Every push to phones
+// goes through here.
 const PUSH_TARGETS_OF = (r) => `
   SELECT 'expo' AS "kind", t."userId", t."token", NULL AS "endpoint", NULL AS "p256dh", NULL AS "auth"
-    FROM ${r} JOIN "PushToken" t ON t."userId" = ${r}."userId"
+    FROM ${r} JOIN "User" u ON u."id" = ${r}."userId" AND ${EMAIL_CONFIRMED} JOIN "PushToken" t ON t."userId" = u."id"
   UNION ALL
   SELECT 'web', w."userId", NULL, w."endpoint", w."p256dh", w."auth"
-    FROM ${r} JOIN "WebPushSubscription" w ON w."userId" = ${r}."userId"`;
+    FROM ${r} JOIN "User" u ON u."id" = ${r}."userId" AND ${EMAIL_CONFIRMED} JOIN "WebPushSubscription" w ON w."userId" = u."id"`;
 
 function shapePushTarget(row) {
   if (row.kind === 'web') return { kind: 'web', userId: row.userId, endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth };
@@ -270,8 +276,8 @@ export function createStore(pool, { log = console } = {}) {
       return one(
         `SELECT "id", "role", "chatBannedAt", "isPlaceholder", "firstName", "lastName", "preferredName",
                 "shareFirstName", "name", "instagramHandle", "sessionVersion",
-                "readReceipts", "readReceiptsOnAt", "readReceiptsNoteSeenAt"
-           FROM "User" WHERE "id" = $1`,
+                "readReceipts", "readReceiptsOnAt", "readReceiptsNoteSeenAt", ${EMAIL_CONFIRMED} AS "emailConfirmed"
+           FROM "User" u WHERE "id" = $1`,
         [userId]
       );
     },
@@ -1038,12 +1044,14 @@ export function createStore(pool, { log = console } = {}) {
       return rows.map(shapePushTarget);
     },
 
-    // Every browser these members have subscribed, for the website's sends.
+    // Every browser these members have subscribed, for the website's sends
+    // (none for anyone who hasn't confirmed their email).
     async webPushSubscriptions(userIds) {
       if (!userIds.length) return [];
       const { rows } = await pool.query(
         `SELECT 'web' AS "kind", w."userId", w."endpoint", w."p256dh", w."auth"
-           FROM "WebPushSubscription" w WHERE w."userId" = ANY($1::text[])`,
+           FROM "WebPushSubscription" w JOIN "User" u ON u."id" = w."userId" AND ${EMAIL_CONFIRMED}
+          WHERE w."userId" = ANY($1::text[])`,
         [userIds]
       );
       return rows.map(shapePushTarget);
