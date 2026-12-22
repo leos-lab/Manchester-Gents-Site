@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, Share, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../lib/alert';
 import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -17,6 +17,7 @@ import { Content } from '../components/Content';
 import { EmptyState } from '../components/EmptyState';
 import { Field } from '../components/Form';
 import { ListGroup, ListRow } from '../components/ListGroup';
+import { SheetScrollView } from '../components/SheetScrollView';
 import { colors, radius, space, type } from '../theme';
 
 const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLED: 'Gave his place back' };
@@ -178,9 +179,10 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
   return (
     <>
       {embedded ? null : <Stack.Screen options={{ title: member.name }} />}
-      <ScrollView
+      <SheetScrollView
         style={styles.screen}
         contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
       >
@@ -342,7 +344,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             </ListGroup>
           ) : null}
         </Content>
-      </ScrollView>
+      </SheetScrollView>
     </>
   );
 }

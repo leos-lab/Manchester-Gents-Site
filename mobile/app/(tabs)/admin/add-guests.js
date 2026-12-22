@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../../../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api, request } from '../../../src/lib/api';
@@ -15,6 +15,7 @@ import { Icon } from '../../../src/components/Icon';
 import { ListRow } from '../../../src/components/ListGroup';
 import { colors, radius, space, type } from '../../../src/theme';
 import { useKeyboardDone } from '../../../src/components/KeyboardDone';
+import { TextInput } from '../../../src/components/TextInput';
 import { SheetCancel } from '../../../src/components/SheetCancel';
 import { SheetScrollView } from '../../../src/components/SheetScrollView';
 

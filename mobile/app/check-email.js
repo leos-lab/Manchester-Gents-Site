@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../src/context/AuthContext';
@@ -8,6 +8,7 @@ import { useContent } from '../src/lib/content';
 import { clubCoverFromHero } from '../src/lib/cover';
 import { Button } from '../src/components/Button';
 import { ChangeEmailForm } from '../src/components/ChangeEmailForm';
+import { SheetScrollView } from '../src/components/SheetScrollView';
 import { ThemedText } from '../src/components/ThemedText';
 import { CoverImage, NightSentence, NightSub } from '../src/components/night';
 import { colors, space, FORM_MAX_WIDTH, MAX_CONTENT_WIDTH } from '../src/theme';
@@ -56,7 +57,7 @@ export default function CheckEmail() {
   };
 
   return (
-    <ScrollView
+    <SheetScrollView
       style={styles.screen}
       contentContainerStyle={styles.scroll}
       contentInsetAdjustmentBehavior="never"
@@ -129,7 +130,7 @@ export default function CheckEmail() {
           )}
         </View>
       </View>
-    </ScrollView>
+    </SheetScrollView>
   );
 }
 

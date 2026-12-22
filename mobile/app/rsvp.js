@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -13,8 +13,9 @@ import { nightDateLabel } from '../src/lib/tonight';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
-import { ShortSheetHeader } from '../src/components/ShortSheetHeader';
-import { fitSheet } from '../src/navigation';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { SheetScrollView } from '../src/components/SheetScrollView';
+import { formSheet } from '../src/navigation';
 import { ThemedText } from '../src/components/ThemedText';
 import { colors, radius, shadows, space } from '../src/theme';
 
@@ -87,7 +88,7 @@ export default function CountMeIn() {
   if (done) {
     const going = done === 'CONFIRMED';
     return (
-      <ScrollView style={fitSheet} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never">
+      <SheetScrollView style={formSheet} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never">
         {/* The big sentence says it; the header doesn't repeat it (L9). */}
         <Stack.Screen options={{ title: '' }} />
         <View style={styles.done}>
@@ -103,20 +104,20 @@ export default function CountMeIn() {
         </View>
         {going && event ? <Button title="Add to calendar" variant="outline" onPress={() => addNightToCalendar(event)} /> : null}
         <Button title="Done" onPress={() => router.back()} />
-      </ScrollView>
+      </SheetScrollView>
     );
   }
 
   return (
-    <ScrollView
-      style={fitSheet}
+    <SheetScrollView
+      style={formSheet}
       contentContainerStyle={[styles.content, gutter]}
       contentInsetAdjustmentBehavior="never"
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
       <Stack.Screen options={{ title: 'Before you come' }} />
-      <ShortSheetHeader title="Before you come" />
+      <SheetCancel />
       {/* One link to the community guidelines on this sheet (N6). */}
       {termsAgreed ? (
         <ThemedText variant="callout" tone="muted">
@@ -170,7 +171,7 @@ export default function CountMeIn() {
       />
       {/* Cancel (top left) is the way out; no second "Not now" (N11). */}
       <Button title="Count me in" onPress={countMeIn} loading={busy} disabled={!content} />
-    </ScrollView>
+    </SheetScrollView>
   );
 }
 

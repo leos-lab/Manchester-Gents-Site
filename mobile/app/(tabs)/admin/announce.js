@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../../../src/lib/alert';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
@@ -12,6 +12,7 @@ import { dayLabel, lines } from '../../../src/components/admin/overview';
 import { TestSiteNote } from '../../../src/components/admin/testSite';
 import { adminColors } from '../../../src/components/admin/tokens';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
+import { SheetScrollView } from '../../../src/components/SheetScrollView';
 import { colors, radius, space, type } from '../../../src/theme';
 
 const AUDIENCES = [
@@ -141,7 +142,7 @@ export default function Announce() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
+      <SheetScrollView
         style={styles.screen}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -207,7 +208,7 @@ export default function Announce() {
             </ListGroup>
           ) : null}
         </Content>
-      </ScrollView>
+      </SheetScrollView>
     </KeyboardAvoidingView>
   );
 }
