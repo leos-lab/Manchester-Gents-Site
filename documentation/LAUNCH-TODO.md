@@ -18,8 +18,8 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 
 - [ ] **Sign-up checks.** Right now anyone can register, and a place can be claimed automatically (architect review round 1, `documentation/reviews/round1-architect.md`). Leo chose: verify the email address only (no admin approval).
 - [ ] **Security headers on the Worker:** CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy` and frame protection (same review).
-- [ ] **Mute a chat**, per chat, synced across devices. No pushes while muted; mentions still come through (as WhatsApp and iMessage do).
-- [ ] **@mentions in group chats:** a picker as you type `@`, highlighted in the bubble, and a push even when the chat is muted.
+- ✅ **Mute a chat**, per chat, synced across devices. No pushes while muted; mentions still come through (as WhatsApp and iMessage do). Built 2026-12-22; still to deploy and check on dev.
+- ✅ **@mentions in group chats:** a picker as you type `@`, highlighted in the bubble, and a push even when the chat is muted. Built 2026-12-22 (migration `20261222150000_chat_mentions` first); still to deploy and check on dev.
 - [ ] **Search inside a chat:** find a message and jump to it (on the app and the website).
 
 ## Store requirements

@@ -167,6 +167,41 @@ test('event chat: delete own message reaches the other member', { skip }, async 
   await ctx.chatA.waitFor((m) => m.type === 'deleted' && m.messageId === sent.message.id, 5000, 'delete at A');
 });
 
+test('event chat: mute reaches the member’s other device; a mention still shows in their list', { skip }, async () => {
+  const other = await connectChat(ctx.b.chatUrl, ctx.b.chatToken);
+  try {
+    const muted = await ctx.chatB.request({ type: 'mute', roomId: ctx.roomId, muted: true });
+    assert.equal(muted.muted, true, muted.message);
+    await other.waitFor((m) => m.type === 'muted' && m.roomId === ctx.roomId && m.muted === true, 5000, 'the mute on B’s other device');
+
+    const picker = await ctx.chatA.request({ type: 'mention_candidates', roomId: ctx.roomId, q: s.b.handle.replace(/^@/, '') });
+    assert.equal(picker.type, 'mention_candidates', picker.message);
+    const person = picker.people.find((p) => p.id === ctx.b.user.id);
+    assert.ok(person, 'A can mention B');
+    assert.deepEqual(Object.keys(person).sort(), ['handle', 'id', 'name', 'photoUrl']);
+
+    await ctx.chatB.request({ type: 'leave', roomId: ctx.roomId });
+    const words = `@${person.name}`;
+    const mentions = [{ userId: person.id, offset: 3, length: words.length }];
+    const sent = await ctx.chatA.request({
+      type: 'send',
+      roomId: ctx.roomId,
+      clientId: clientId(),
+      body: `Hi ${words}`,
+      mentions: [...mentions, { userId: person.id, offset: 0, length: 2 }]
+    });
+    assert.deepEqual(sent.message?.mentions, mentions, 'the one that doesn’t start with “@” is dropped');
+    const waiting = async () => (await other.request({ type: 'rooms' })).rooms.find((r) => r.id === ctx.roomId);
+    assert.equal((await waiting()).unreadMentions, 1);
+    await other.request({ type: 'read', roomId: ctx.roomId });
+    assert.equal((await waiting()).unreadMentions, 0);
+  } finally {
+    await ctx.chatB.request({ type: 'mute', roomId: ctx.roomId, muted: false });
+    await ctx.chatB.request({ type: 'join', roomId: ctx.roomId });
+    other.ws.close();
+  }
+});
+
 test('members: search and profile without private fields', { skip }, async () => {
   const found = await ctx.A('GET', `/api/v1/members?q=${encodeURIComponent(s.b.handle)}`);
   assert.equal(found.status, 200);

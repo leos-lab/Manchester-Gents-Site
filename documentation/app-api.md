@@ -137,23 +137,50 @@ within 10 seconds. Every request may carry a `ref`, echoed in the reply.
 
 | Send | Reply / effect |
 |------|----------------|
-| `rooms` | `rooms` — event chats + DMs, with `unread`, newest first |
+| `rooms` | `rooms` — event chats + DMs, with `unread`, `unreadMentions` and `muted`, newest first |
 | `join {roomId}` or `join {eventId}` | `joined` — last 50 messages, `canPost`, `muted` |
 | `dm {userId}` | `joined` — opens (or creates) the DM with that member |
 | `history {roomId, before}` | `history` — 50 older messages |
-| `send {roomId, clientId, body?, imageUrl?, replyToId?}` | `sent` to you, `message` to others; retries with the same `clientId` aren't duplicated |
+| `send {roomId, clientId, body?, mentions?, imageUrl?, replyToId?}` | `sent` to you, `message` to others; retries with the same `clientId` aren't duplicated |
 | `announce {roomId, clientId, body}` | admins, event chats only; pushes even to muted members |
-| `read {roomId}` · `mute {roomId, muted}` · `typing {roomId}` | |
+| `edit {messageId, body, mentions?}` | `edited` to you and the chat; never a push |
+| `mention_candidates {roomId, q}` | `mention_candidates` — `people: [{id, name, handle, photoUrl}]`, at most 8 |
+| `mute {roomId, muted}` | `muted {roomId, muted}` to you and to your other devices |
+| `read {roomId}` · `typing {roomId}` | |
 | `delete {messageId}` | own messages; admins in event chats (not DMs) |
 | `report {messageId, reason}` · `block {userId}` · `unblock {userId}` | |
 
-Server-pushed: `message`, `deleted`, `typing`, `removed` (RSVP cancelled),
+Server-pushed: `message`, `deleted`, `typing`, `muted` (from another of your devices), `removed` (RSVP cancelled),
 `rooms_changed`, `error {code, message}`.
 
 Rules: event chats are open to confirmed attendees and admins. Any member can DM
 any member. DMs are private to the two people (admins can't read them). A block
 in either direction stops both sides posting in that DM and hides the blocked
 person's messages in group chats.
+
+### Mentions (2026-12-22)
+
+`mentions: [{userId, offset, length}]` sits beside `body` on `send`, `announce`, `edit`
+and every message. Offsets are UTF-16 code units (JavaScript string positions) over
+`body` as stored; the slice starts with `@`. Groups, night chats and the community
+chat; not DMs, and no `@everyone`.
+
+- The server drops, without an error, any mention that isn't a well-formed slice,
+  overlaps another, or names yourself, someone who can't read the chat (or hasn't
+  confirmed their email) or someone blocked either way. At most 20 a message.
+- `mention_candidates` answers only in a chat you can read, with people it would
+  accept, matched on the name and handle members see.
+- A new message sends each person it mentions one push, "Alfie mentioned you in …",
+  even with the chat muted and in the community chat, unless they have the chat open
+  now. They don't get the usual push as well. An edit never pushes.
+- `rooms[].unreadMentions`: unread messages that mention you, deleted ones left out.
+- An `edit` without `mentions` (an old build) keeps those whose words didn't move.
+- `ChatMessage.mentions` (JSON, null for none). Without that column the chat server
+  runs as before and mentions are plain text; it looks for it every 30 seconds.
+- All optional: an old app or server ignores the new fields. Against an old server
+  `mention_candidates` fails with `unknown_type` and no picker shows.
+- The rules live in `chat-server/src/mentions.js`; the message box's in
+  `mobile/src/lib/mentions.js` and its copy `lib/chatMentions.js`.
 
 ## Website → chat server notifications
 
