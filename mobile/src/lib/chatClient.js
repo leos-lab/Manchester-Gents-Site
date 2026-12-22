@@ -104,9 +104,13 @@ export class ChatClient {
         token = await this.getToken();
       } catch {
         // Couldn't get a token (offline): drop this socket and retry later.
+        // Not once the server has said goodbye: with no network that's long.
         socket.close();
+        if (this.socket === socket) socket.onclose();
         return;
       }
+      // Dropped meanwhile: the next one asks for its own.
+      if (this.socket !== socket) return;
       if (!token) return this.close('unauthorized');
       this.raw({ type: 'auth', token, ref: 'auth' });
     };

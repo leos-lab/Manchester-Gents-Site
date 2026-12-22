@@ -19,6 +19,7 @@ export default function PhotoViewer({ photo, onClose }) {
     <dialog
       ref={ref}
       className={styles.viewer}
+      data-covers
       aria-label={photo.from}
       onClose={onClose}
       onClick={(e) => e.target.tagName !== 'IMG' && !e.target.closest('a, button') && ref.current?.close()}

@@ -73,6 +73,7 @@ import TextLink from '@/components/ui/TextLink';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { friendlyError } from '@/lib/friendlyError';
 import { openTarget } from '@/lib/webNotify';
+import { askChatToken, untilAnswered } from '@/lib/chatTokenRequest';
 import { EMAIL_UNVERIFIED, verifyEmailHref } from '@/lib/emailCheck';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
@@ -110,6 +111,14 @@ const roomBeside = () => typeof window !== 'undefined' && window.matchMedia('(mi
 // window has focus (not just open behind another one), and the chat is
 // connected now (lib/chatPresence.js).
 const onScreenNow = (client) => canMarkRead({ visible: document.visibilityState === 'visible', focused: document.hasFocus(), status: client.status });
+
+const SESSION_ENDED = 'Your session has ended. Sign in again to keep chatting.';
+
+// Whether something covers the conversation, or at least its foot: New
+// message, New group (inert), chat info where there's no room beside
+// (hidden, CSS), a phone's Message info or search, or a photo.
+const COVERS = 'dialog[open][data-sheet], dialog[open][data-covers]';
+const covered = (el) => Boolean(el.closest('[inert]') || document.querySelector(COVERS)) || getComputedStyle(el).visibility === 'hidden';
 
 // A list just opened at a message: photos above it have no height until they
 // load, so it's put back in the middle as they do, for a moment or until the
@@ -525,24 +534,28 @@ export default function ChatApp({ me, initialOpen }) {
     // confirm it: the chat server closes the connection. A full page load, as
     // this page's copy of the session doesn't know yet.
     const checkEmail = () => !cancelled && window.location.assign(verifyEmailHref(`/chat${window.location.search}`));
-    (async () => {
-      const first = await fetch('/api/v1/chat/token', { cache: 'no-store' })
-        .then((r) => r.json())
-        .catch(() => ({}));
-      if (cancelled) return;
-      if (first.code === EMAIL_UNVERIFIED) return checkEmail();
+    const signedOut = ({ unverified }) => {
+      if (unverified) checkEmail();
+      else if (!cancelled) setError(SESSION_ENDED);
+    };
+    const start = (first) => {
+      if (first.signedOut) {
+        setStatus('unauthorized');
+        signedOut(first);
+        return;
+      }
       if (!first.chatUrl) {
         setConfigured(false);
         return;
       }
       client = new ChatClient({
         url: first.chatUrl,
+        // Null only when signed out, which ends the connection. It throws
+        // when there's no answer, and the client tries again.
         getToken: async () => {
-          const res = await fetch('/api/v1/chat/token', { cache: 'no-store' })
-            .then((r) => r.json())
-            .catch(() => ({}));
-          if (res.code === EMAIL_UNVERIFIED) checkEmail();
-          return res.token || null;
+          const reply = await askChatToken();
+          if (reply.signedOut) signedOut(reply);
+          return reply.token || null;
         }
       });
       clientRef.current = client;
@@ -563,15 +576,24 @@ export default function ChatApp({ me, initialOpen }) {
       });
       client.on('unauthorized', (reply) => {
         if (reply?.code === EMAIL_UNVERIFIED) checkEmail();
-        else setError('Your session has ended. Sign in again to keep chatting.');
+        else setError(SESSION_ENDED);
       });
       client.connect();
-    })();
-    const onVisible = () => document.visibilityState === 'visible' && clientRef.current?.reconnectNow();
+    };
+    const asking = untilAnswered(askChatToken, { onAnswer: start, onFail: () => setStatus('offline') });
+    // Back in the tab, or online again: try now, not when the wait is up.
+    const tryNow = () => {
+      asking.now();
+      client?.reconnectNow();
+    };
+    const onVisible = () => document.visibilityState === 'visible' && tryNow();
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', tryNow);
     return () => {
       cancelled = true;
+      asking.stop();
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', tryNow);
       client?.close();
     };
   }, [refreshRooms]);
@@ -787,8 +809,6 @@ export default function ChatApp({ me, initialOpen }) {
   // nothing of the focus going.
   useEffect(() => {
     fitRef.current?.();
-    // What came under it is on screen now.
-    lookRef.current();
   }, [panel]);
 
   // Escape closes an open message menu first, then a panel. A click outside
@@ -1124,8 +1144,7 @@ export default function ChatApp({ me, initialOpen }) {
   // scrolled, and as the list or its place changes (a message, a photo).
   const look = () => {
     const el = listRef.current;
-    // Nor under New message or New group, which cover it.
-    if (!el || !seen.current || finding.current || el.closest('[inert]')) return;
+    if (!el || !seen.current || finding.current || covered(el)) return;
     setScrolledUp(toEnd(el) > el.clientHeight * 1.5);
     const before = belowRef.current || unseen(winRef.current, seen.current, me.id);
     const foot = el.getBoundingClientRect().bottom + 1;
@@ -1325,6 +1344,8 @@ export default function ChatApp({ me, initialOpen }) {
   }, [searchable, openSearch]);
 
   const [photo, setPhoto] = useState(null); // open full screen (PhotoViewer)
+  // What came under a panel or a photo (`covered`) is on screen now.
+  useEffect(() => lookRef.current(), [panel, photo]);
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('active');
   const [attaching, setAttaching] = useState(false);
@@ -1911,6 +1932,8 @@ export default function ChatApp({ me, initialOpen }) {
     );
   }
 
+  // Not connected, but trying (signed out, it isn't).
+  const waiting = status !== 'ready' && status !== 'unauthorized';
   const errorLine = (className) =>
     error ? (
       <p className={className} role="alert">
@@ -1974,7 +1997,7 @@ export default function ChatApp({ me, initialOpen }) {
             }
           }))}
         />
-        {status !== 'ready' ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</p> : null}
+        {waiting ? <p className={styles.status}>{status === 'connecting' ? 'Connecting…' : 'Offline. Reconnecting…'}</p> : null}
         {/* After the read receipts note, which comes first (it needs the chat server's `ready`). */}
         <NotificationsBanner userId={me.id} waiting={!chatUser || chatUser.readReceiptsNoteSeen === false} />
 
@@ -2408,6 +2431,11 @@ export default function ChatApp({ me, initialOpen }) {
                 </button>
               ) : null}
             </div>
+            {waiting ? (
+              <p className={styles.reconnecting} role="status">
+                Reconnecting… messages will send when you’re back online.
+              </p>
+            ) : null}
             {open.canPost ? (
               <form className={styles.composer} onSubmit={send}>
                 <ComposerStrip mode={mode} myId={me.id} onCancel={() => changeMode(null)} />

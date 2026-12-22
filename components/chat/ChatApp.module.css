@@ -1277,6 +1277,15 @@ button.quoteMine:focus-visible {
   color: var(--night-mute);
 }
 
+.reconnecting {
+  flex: none;
+  margin: 0;
+  padding: 8px 28px;
+  font-size: 13.5px;
+  text-align: center;
+  color: var(--night-gold);
+}
+
 /* Composer */
 
 .composer {

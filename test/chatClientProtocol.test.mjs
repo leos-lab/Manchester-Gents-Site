@@ -332,4 +332,112 @@ for (const [where, lib] of IMPLEMENTATIONS) {
     client.handle(JSON.stringify({ type: 'error', ref: 'auth', code: 'email_unverified', message: 'Confirm your email address first.' }));
     assert.deepEqual([client.status, refused, waiting()], ['unauthorized', ['email_unverified'], false]);
   });
+
+  // W7: a token that can't be fetched says nothing about being signed in.
+  async function droppedWhileSending(getToken) {
+    const sockets = [];
+    class Socket {
+      constructor() {
+        this.sent = [];
+        sockets.push(this);
+      }
+      send(text) {
+        this.sent.push(JSON.parse(text));
+      }
+      close() {
+        this.onclose?.();
+      }
+    }
+    const delays = [];
+    let retry = null;
+    let token = async () => 'token';
+    const setTimer = (fn, ms) => {
+      if (ms === 15000) return 0; // a request's own
+      delays.push(ms);
+      retry = fn;
+      return 1;
+    };
+    const client = new ChatClient({ url: 'fake://chat', getToken: () => token(), WebSocketImpl: Socket, setTimer, clearTimer: () => {} });
+    const ready = () => client.handle(JSON.stringify({ type: 'ready', ref: 'auth', user: USER }));
+    client.connect();
+    await sockets[0].onopen();
+    ready();
+    client.send('r1', { body: 'on its way' });
+    token = getToken;
+    sockets[0].close();
+    return { client, sockets, delays, ready, retry: () => retry(), open: () => sockets.at(-1).onopen() };
+  }
+
+  test('no token to be had (no network, a 502): it goes on trying, further apart, and what was being sent goes once', async () => {
+    let down = true;
+    const { client, sockets, delays, ready, retry, open } = await droppedWhileSending(async () => {
+      if (down) throw new Error('502');
+      return 'token';
+    });
+    for (let i = 0; i < 7; i += 1) {
+      retry();
+      await open();
+      assert.equal(client.status, 'offline');
+    }
+    assert.deepEqual(delays, [500, 1000, 2000, 5000, 10000, 20000, 20000, 20000]);
+    down = false;
+    retry();
+    await open();
+    ready();
+    assert.equal(client.status, 'ready');
+    assert.deepEqual(sockets.map((s) => s.sent.filter((m) => m.type === 'send').length), [1, 0, 0, 0, 0, 0, 0, 0, 1]);
+    assert.equal(sockets[0].sent.at(-1).clientId, sockets.at(-1).sent.at(-1).clientId, 'the same message to the server, which keeps one');
+  });
+
+  test('no token, and a socket slow to close: it doesn’t wait for that, and its goodbye later changes nothing', async () => {
+    const { client, sockets, delays, retry, open } = await droppedWhileSending(async () => {
+      throw new Error('502');
+    });
+    retry();
+    sockets[1].close = () => {};
+    await open();
+    assert.deepEqual([client.status, delays], ['offline', [500, 1000]]);
+    retry();
+    sockets[1].onclose();
+    assert.deepEqual([client.status, delays.length], ['connecting', 2]);
+    client.close();
+  });
+
+  test('back online or in the tab: it tries at once, and from the shortest wait again', async () => {
+    let down = true;
+    const { client, sockets, delays, ready, retry, open } = await droppedWhileSending(async () => {
+      if (down) throw new TypeError('Failed to fetch');
+      return 'token';
+    });
+    for (let i = 0; i < 4; i += 1) {
+      retry();
+      await open();
+    }
+    client.reconnectNow();
+    await open();
+    assert.equal(delays.at(-1), 500);
+    down = false;
+    client.reconnectNow();
+    await open();
+    ready();
+    assert.equal(client.status, 'ready');
+    assert.equal(sockets.length, 7);
+  });
+
+  test('a token that comes after its connection has dropped isn’t used on the next one', async () => {
+    const answers = [];
+    const { client, sockets, retry } = await droppedWhileSending(() => new Promise((resolve) => answers.push(resolve)));
+    retry();
+    const first = sockets[1].onopen();
+    sockets[1].close();
+    retry();
+    const second = sockets[2].onopen();
+    answers[0]('token');
+    await first;
+    assert.deepEqual(sockets[2].sent, []);
+    answers[1]('token');
+    await second;
+    assert.deepEqual(sockets[2].sent.map((m) => m.type), ['auth']);
+    client.close();
+  });
 }
