@@ -1,4 +1,4 @@
-// The files that let the "Confirm your email" link open the app.
+// The files that let the links in our emails open the app.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -20,14 +20,17 @@ const HOSTS = {
   'dev.manchestergents.com': ['com.manchestergents.app.dev', 'development']
 };
 
-test('iPhone: each copy of the site names its own app, and only the confirm link', async () => {
+test('iPhone: each copy of the site names its own app, and only our emails’ links', async () => {
   for (const [host, [id]] of Object.entries(HOSTS)) {
     const { applinks } = await ask(apple, host);
     assert.equal(applinks.details.length, 1);
     assert.deepEqual(applinks.details[0].appIDs, [`MS98FXR8TX.${id}`]);
     assert.deepEqual(
       applinks.details[0].components.map((c) => [c['/'], c['?']]),
-      [['/verify-email', { token: '?*' }]]
+      [
+        ['/verify-email', { token: '?*' }],
+        ['/go/*', undefined]
+      ]
     );
   }
 });
@@ -57,7 +60,8 @@ test('the app claims the address its own copy of the site answers for', () => {
       const [filter] = config.android.intentFilters;
       assert.equal(filter.autoVerify, true);
       assert.ok(filter.data.some((d) => d.scheme === 'https' && d.host === host && d.path === '/verify-email'), host);
-      assert.equal(filter.data.length, config.ios.associatedDomains.length);
+      assert.ok(filter.data.some((d) => d.scheme === 'https' && d.host === host && d.pathPrefix === '/go/'), host);
+      assert.equal(filter.data.length, 2 * config.ios.associatedDomains.length);
     }
   } finally {
     if (before === undefined) delete process.env.APP_VARIANT;

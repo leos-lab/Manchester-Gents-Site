@@ -82,7 +82,14 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
 - `GET /api/v1/me` → `{ me, refreshedToken? }`: own profile, incl. `eventsAttended` (`refreshedToken`: see Auth).
 - `GET /api/v1/me` also returns `emailNews` (emails about nights and club news);
   `PATCH /api/v1/me { emailNews }` turns them on or off. Emails carry a signed
-  one-click unsubscribe link (`/api/email/unsubscribe?t=…`, GET or POST).
+  one-click unsubscribe link (`/api/email/unsubscribe?t=…`, GET or POST; a POST
+  with the app's header gets JSON).
+- Links to our own site in emails open the app when it's on the phone: they're
+  written as `/go/…` (`lib/emailLinks.js`), which the app claims
+  (`lib/appLinks.js`, `mobile/src/lib/emailLinks.js`) and `middleware.js` sends
+  on to the page otherwise. `/verify-email?token=…` is claimed as it is. A reset
+  link uses `GET /api/auth/reset-password?token=…` → `{ valid }` and `POST
+  { token, password }` → `{ success, identifier }`, then signs in.
 - `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, reason? }`
   → `{ reported: true }`; 409 if this member already reported it. Pushes the admins, except
   for reports about a test night or from a test member (`User.isTest`).

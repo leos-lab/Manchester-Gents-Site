@@ -89,7 +89,8 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
       load();
     }, [load])
   );
-  useNightsChanged((eventId) => (!eventId || eventId === id ? load() : null));
+  // From an email, `id` is the night's name in its web address.
+  useNightsChanged((eventId) => (!eventId || eventId === id || eventId === event?.id ? load() : null));
 
   // "Last time here" (the last earlier night at the same venue) and the
   // night's cover, chosen as the website chooses it (src/lib/cover.js).
@@ -101,7 +102,7 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
       .then(([past, upcoming, content]) => {
         if (cancelled) return;
         const candidates = [...(past.events || []), ...(upcoming.events || [])];
-        if (event.location) setPrevious(lastTimeHere({ id, location: event.location, startTime: event.startTime }, past.events));
+        if (event.location) setPrevious(lastTimeHere({ id: event.id, location: event.location, startTime: event.startTime }, past.events));
         const own = coverFor(event, { candidates, club: clubCoverFromHero(content?.hero) });
         setCover(own);
         // A past night with photos but no cover or featured photo: its first

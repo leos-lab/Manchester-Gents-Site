@@ -9,8 +9,8 @@ import { SheetScrollView } from '../src/components/SheetScrollView';
 import { Field } from '../src/components/Form';
 import { colors, space, type } from '../src/theme';
 
-// Emails a reset link (the same one the website sends); the link opens the
-// website's reset page.
+// Emails a reset link (the same one the website sends), which opens
+// app/reset-password.js.
 export default function ForgotPassword() {
   const router = useRouter();
   const gutter = useSheetPadding(space.xl);

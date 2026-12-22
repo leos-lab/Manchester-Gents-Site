@@ -105,3 +105,34 @@ test('the files that let the confirm link open the app: on every address, never 
     delete process.env.MAINTENANCE_MODE;
   }
 });
+
+test('links in our emails, without the app: on to the page itself, whatever the gates say', async () => {
+  for (const [link, page] of [
+    ['/go/home', '/'],
+    ['/go/events', '/events'],
+    ['/go/events/winter-ball', '/events/winter-ball'],
+    ['/go/reset-password?token=a%2Bb', '/reset-password?token=a%2Bb'],
+    ['/go/unsubscribe?t=abc', '/api/email/unsubscribe?t=abc'],
+    // Nothing else, and never another site.
+    ['/go', '/'],
+    ['/go/', '/'],
+    ['/go/admin', '/'],
+    ['/go//evil.example', '/'],
+    ['/go/https://evil.example', '/'],
+    ['/go/events/x/../../admin', '/']
+  ]) {
+    const host = here();
+    const { status, to } = await visit(link, { host });
+    assert.equal(to?.host, host, link);
+    assert.equal(`${to.pathname}${to.search}`, page, link);
+    if (link.startsWith('/go')) assert.equal(status, 307);
+  }
+  assert.equal((await visit('/gorgeous', { host: here() })).passed, true);
+});
+
+test('coming soon: turning emails off from an email still works', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  const { to } = await visit('/go/unsubscribe?t=abc', { host });
+  assert.equal((await visit(`${to.pathname}${to.search}`, { host })).passed, true);
+});

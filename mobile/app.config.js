@@ -26,8 +26,9 @@ const BUNDLE_ID = IS_DEV ? 'com.manchestergents.app.dev' : IS_UAT ? 'com.manches
 // server (e.g. a local copy while testing).
 const UPDATES_CHANNEL = IS_DEV ? 'development' : IS_UAT ? 'uat' : 'production';
 const UPDATES_URL = process.env.OTA_URL || 'https://updates.manchestergents.com/manifest';
-// The site's addresses whose "Confirm your email" link opens this build
-// (app/verify-email.js; the website's side is lib/appLinks.js).
+// The site's addresses whose links in our emails open this build: /verify-email
+// and everything under /go/ (app/+native-intent.js; the website's side is
+// lib/appLinks.js and lib/emailLinks.js).
 const LINK_HOSTS = IS_DEV ? ['dev.manchestergents.com'] : IS_UAT ? ['uat.manchestergents.com'] : ['www.manchestergents.com', 'manchestergents.com'];
 // Android push needs Firebase's google-services.json (download from Firebase).
 const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
@@ -114,7 +115,10 @@ module.exports = ({ config }) => ({
       {
         action: 'VIEW',
         autoVerify: true,
-        data: LINK_HOSTS.map((host) => ({ scheme: 'https', host, path: '/verify-email' })),
+        data: LINK_HOSTS.flatMap((host) => [
+          { scheme: 'https', host, path: '/verify-email' },
+          { scheme: 'https', host, pathPrefix: '/go/' }
+        ]),
         category: ['BROWSABLE', 'DEFAULT']
       }
     ],

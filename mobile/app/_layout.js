@@ -14,6 +14,7 @@ import { ActionSheetHost } from '../src/components/ActionSheetHost';
 import { DialogHost } from '../src/components/DialogHost';
 import { registerForPush, notificationPath } from '../src/lib/push';
 import { needsEmailCheck } from '../src/lib/emailCheck';
+import { LINK_SCREENS, membersOpen } from '../src/lib/emailLinks';
 import { whatsNewStep } from '../src/lib/story';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
@@ -29,8 +30,13 @@ function Navigator() {
   const ready = signedIn && !emailPending;
   const router = useRouter();
   const offeredWhatsNew = useRef(false);
-  // The link in the "Confirm your email" email goes first, then the story.
-  const confirming = usePathname() === '/verify-email';
+  // A link from an email that has its own screen goes first, then the story.
+  const pathname = usePathname();
+  const answeringLink = LINK_SCREENS.includes(pathname);
+  const showing = useRef(pathname);
+  useEffect(() => {
+    showing.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync().catch(() => {});
@@ -57,20 +63,31 @@ function Navigator() {
     return () => sub.remove();
   }, [ready, router]);
 
+  // A night they opened from an email before signing in: on to it now. (Already
+  // signed in, the link that started the app has opened it.)
+  useEffect(() => {
+    const path = membersOpen(ready);
+    if (!path) return undefined;
+    const timer = setTimeout(() => {
+      if (showing.current !== path) router.push(path, { withAnchor: true });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [ready, router]);
+
   // Once per member: the "what's new" story, and choosing a public photo.
   useEffect(() => {
     if (!ready) {
       offeredWhatsNew.current = false;
       return;
     }
-    if (confirming || offeredWhatsNew.current) return;
+    if (answeringLink || offeredWhatsNew.current) return;
     offeredWhatsNew.current = true;
     refreshMe()
       .then((me) => {
         if (!needsEmailCheck(me) && whatsNewStep(me)) setTimeout(() => router.push('/whats-new'), 600);
       })
       .catch(() => {});
-  }, [ready, confirming, refreshMe, router]);
+  }, [ready, answeringLink, refreshMe, router]);
 
   if (loading) return null;
 
@@ -142,8 +159,10 @@ function Navigator() {
       </Stack.Protected>
       {/* Open signed in too: Change password links here ("Forgotten it?"). */}
       <Stack.Screen name="forgot-password" options={{ ...sheetOptions, title: 'Reset password' }} />
-      {/* The "Confirm your email" link, signed in or not. */}
+      {/* Links from our emails, signed in or not (src/components/LinkScreen.js). */}
       <Stack.Screen name="verify-email" options={{ headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="reset-password" options={{ headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="unsubscribe" options={{ headerShown: false, gestureEnabled: false }} />
       {/* Guidelines, privacy and the photography notice: open to everyone. */}
       <Stack.Screen name="info/[page]" options={{ ...sheetOptions, title: '' }} />
       {/* Development builds: sign in from a link (scripts/sim-sign-in.sh). Elsewhere it redirects home. */}

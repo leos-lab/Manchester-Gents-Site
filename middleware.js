@@ -4,6 +4,7 @@ import { requestHost, stageFromHost } from './lib/stage';
 import { maintenanceHtml, MAINTENANCE_TEXT } from './lib/maintenancePage';
 import { securityHeaders, withSecurityHeaders } from './lib/securityHeaders';
 import { returnPath } from './lib/safeNext';
+import { emailLinkPage } from './lib/emailLinks';
 
 function parseDateToMs(value) {
   if (!value) return null;
@@ -173,7 +174,7 @@ const INTERNAL_STATUS_PATH = /^\/api\/(auth|gate|beta-access|health)(\/|$)/;
 // the middleware runs).
 const OFFLINE_PATH = /^\/offline\/?$/;
 
-// What phones read to let the confirm link open the app (lib/appLinks.js): on
+// What phones read to let our emails' links open the app (lib/appLinks.js): on
 // every address, whatever the gates say, and never a redirect, which Apple
 // doesn't follow.
 const APP_LINK_FILE = /^\/\.well-known\/(apple-app-site-association|assetlinks\.json)$/;
@@ -246,6 +247,17 @@ async function gateRequest(req) {
     url.protocol = 'https:';
     url.port = '';
     return NextResponse.redirect(url, 308);
+  }
+
+  // A link in one of our emails, on a phone without the app or on a computer:
+  // on to the page itself, which has its own gates.
+  const emailPage = emailLinkPage(pathname);
+  if (emailPage) {
+    const url = req.nextUrl.clone();
+    url.pathname = emailPage;
+    const response = NextResponse.redirect(url, 307);
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
   }
 
   if (INTERNAL_STATUS_PATH.test(pathname) || STATIC_PUBLIC_PATH.test(pathname) || OFFLINE_PATH.test(pathname)) {

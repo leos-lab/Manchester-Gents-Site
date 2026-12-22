@@ -76,9 +76,9 @@ Checked in the code 2026-12-22:
 - ✅ Live failover drill for the database and every site (2026-12-22, 12:18 UTC, passed). Not covered: chat running from the N100 copy, and losing the VPS altogether.
 - ✅ Uptime monitor deployed with the Cloudflare notes (2026-12-22).
 - ✅ The uptime monitor checks the live chat too (2026-12-22).
-- [ ] Production app builds with update signing. They must be **new builds**: the confirm link opening the app is a change to the native app, so no over-the-air update can add it, and existing test builds won't get updates made from this code.
-- [ ] **Leo: Android's signing fingerprints**, so the confirm link opens the Android app. In Play Console, open Test and release, then App integrity, then App signing, and copy the "SHA-256 certificate fingerprint" for the UAT app and the live app into `lib/appLinks.js`. They aren't secret. Until then Android opens the website, as now. iPhone needs nothing.
-- [ ] **Deploy the website before installing the new builds.** Phones read the site's link file when the app is installed or updated. Afterwards tap a real confirm link in Mail on an iPhone and in Gmail on Android. A link opened inside another app's own browser may still show the website, which works too.
+- [ ] Production app builds with update signing. They must be **new builds**: the links in our emails opening the app is a change to the native app, so no over-the-air update can add it, and existing test builds won't get updates made from this code.
+- [ ] **Leo: Android's signing fingerprints**, so the links in our emails open the Android app. In Play Console, open Test and release, then App integrity, then App signing, and copy the "SHA-256 certificate fingerprint" for the UAT app and the live app into `lib/appLinks.js`. They aren't secret. Until then Android opens the website, as now. iPhone needs nothing.
+- [ ] **Deploy the website before installing the new builds.** Phones read the site's link file when the app is installed or updated. Afterwards tap a real confirm link and a night's link in Mail on an iPhone and in Gmail on Android. Every link to our own site in our emails goes to the app first (`lib/emailLinks.js`, addresses under `/go/`); other sites' links and pages the app doesn't have stay in the browser. A link opened inside another app's own browser may still show the website, which works too.
 
 ## Launch day, 1 January
 
