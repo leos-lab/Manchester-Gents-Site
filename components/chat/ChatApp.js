@@ -15,6 +15,8 @@ import {
   insertMessage,
   optimisticReaction
 } from '@/lib/chatMerge';
+import { createDraftStore } from '@/lib/chatDraft';
+import { EMPTY_DRAFT, applyMuted, canMention, draftOf, isWaiting, sameMentions, trimDraft } from '@/lib/chatMentions';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
 import {
@@ -24,7 +26,6 @@ import {
   canReplyTo,
   canSaveEdit,
   editError,
-  editText,
   editUnchanged,
   removePreviewError
 } from '@/lib/chatReplies';
@@ -39,7 +40,9 @@ import SearchField from '@/components/ui/SearchField';
 import { ChatInfoPanel, NewChatPanel, NewGroupPanel } from './GroupPanels';
 import EmojiPicker from './EmojiPicker';
 import LinkPreviewCard from './LinkPreviewCard';
+import MessageBox from './MessageBox';
 import MessageInfoPanel from './MessageInfoPanel';
+import MessageText from './MessageText';
 import MessageTools from './MessageTools';
 import NotificationsBanner from './NotificationsBanner';
 import { ReactionPill } from './Reactions';
@@ -79,14 +82,13 @@ const narrowScreen = () => typeof window !== 'undefined' && window.matchMedia('(
 // connected now (lib/chatPresence.js).
 const onScreenNow = (client) => canMarkRead({ visible: document.visibilityState === 'visible', focused: document.hasFocus(), status: client.status });
 
-const isUnread = (r) => r.unread > 0 && !r.muted;
-
 // The list's folders, as in the app (mobile/app/(tabs)/chats/index.js): a
 // night's chat moves to Archived 48 hours after the night (it's read-only by
-// then); Active is everything else; Unread is anything waiting.
+// then); Active is everything else; Unread is anything waiting (a muted chat
+// only when someone in it has mentioned you).
 const FOLDERS = [
   { key: 'active', label: 'Active', match: (r) => !r.closed },
-  { key: 'unread', label: 'Unread', match: isUnread },
+  { key: 'unread', label: 'Unread', match: isWaiting },
   { key: 'archived', label: 'Archived', match: (r) => r.closed }
 ];
 
@@ -240,6 +242,17 @@ function PinIcon() {
   );
 }
 
+// A muted chat, beside its time in the list: a small bell with a line
+// through it (the app's bell.slash.fill).
+function MutedIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" role="img" aria-label="Muted">
+      <path d="M7.4 4.6A6 6 0 0 1 18 8.5c0 3.2.6 5 1.3 6.2zM4.6 17.5c-.9 0-1.3-1-.7-1.7C5 14.5 6 13 6 9.2l8.3 8.3zM9.5 19h5a2.5 2.5 0 0 1-5 0z" />
+      <path d="M3.5 3.5l17 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export default function ChatApp({ me, initialOpen }) {
   const clientRef = useRef(null);
   const [status, setStatus] = useState('connecting');
@@ -247,7 +260,9 @@ export default function ChatApp({ me, initialOpen }) {
   const [rooms, setRooms] = useState([]);
   const [open, setOpen] = useState(null); // joined reply
   const [messages, setMessages] = useState([]);
-  const [text, setText] = useState('');
+  // What's typed: only the message box follows it (typing doesn't re-render
+  // the conversation).
+  const [draftStore] = useState(createDraftStore);
   const [announce, setAnnounce] = useState(false);
   const [typing, setTyping] = useState(null);
   const [error, setError] = useState(null);
@@ -289,8 +304,6 @@ export default function ChatApp({ me, initialOpen }) {
   openRef.current = open;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
-  const textRef = useRef(text);
-  textRef.current = text;
 
   // Which chat is on screen: goes up whenever another one opens (or none);
   // `mounted` is false once the page has gone. Work that outlives an await
@@ -317,22 +330,23 @@ export default function ChatApp({ me, initialOpen }) {
   const [mode, setModeState] = useState(null);
   const modeRef = useRef(null);
   const draftBeforeEdit = useRef(null);
+  const draftRoom = useRef(null); // the chat the draft's mentions are for
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const changeMode = useCallback((next) => {
     const current = modeRef.current;
     if (current?.kind === 'edit' && next?.kind !== 'edit') {
-      setText(draftBeforeEdit.current || '');
+      draftStore.set(draftBeforeEdit.current || EMPTY_DRAFT);
       draftBeforeEdit.current = null;
     }
     if (next?.kind === 'edit') {
-      if (current?.kind !== 'edit') draftBeforeEdit.current = textRef.current;
-      setText(editText(next.message));
+      if (current?.kind !== 'edit') draftBeforeEdit.current = draftStore.get();
+      draftStore.set(draftOf(next.message));
     }
     modeRef.current = next;
     setModeState(next);
     if (next) requestAnimationFrame(() => inputRef.current?.focus());
-  }, []);
+  }, [draftStore]);
 
   // The full emoji picker, for this message id (loaded the first time).
   const [picking, setPicking] = useState(null);
@@ -397,6 +411,11 @@ export default function ChatApp({ me, initialOpen }) {
       // already merged it into its own user.
       client.on('me', () => setChatUser(client.user ? { ...client.user } : null));
       client.on('rooms_changed', refreshRooms);
+      // Muted or unmuted, here or on another device.
+      client.on('muted', (event) => {
+        setRooms((list) => applyMuted(list, event));
+        refreshRooms();
+      });
       client.on('unauthorized', () => setError('Your session has ended. Sign in again to keep chatting.'));
       client.connect();
     })();
@@ -641,6 +660,7 @@ export default function ChatApp({ me, initialOpen }) {
       // see no one's reads. Switched on, the client re-joins once the server
       // says so, and `rejoined` brings them back.
       client.on('me', ({ user: settings }) => settings?.readReceipts === false && setReadStates([])),
+      client.on('muted', ({ roomId: r, muted }) => r === roomId && setOpen((o) => (o && o.roomId === r ? { ...o, muted } : o))),
       // Renamed or new picture (groups, community).
       client.on('room_updated', (update) => {
         if (update.roomId !== roomId) return;
@@ -660,7 +680,11 @@ export default function ChatApp({ me, initialOpen }) {
         // the chat is on screen).
         markRead(roomId, { refresh: false });
         setReadStates(reply.readStates || []);
-        setOpen((o) => (o && o.roomId === reply.roomId ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom } : o));
+        setOpen((o) =>
+          o && o.roomId === reply.roomId
+            ? { ...o, audience: reply.audience, readReceiptsFrom: reply.readReceiptsFrom, muted: reply.muted ?? o.muted }
+            : o
+        );
         // Merge anything missed while offline; keep unsent messages and the
         // earlier pages already loaded.
         setMessages((list) => {
@@ -690,7 +714,14 @@ export default function ChatApp({ me, initialOpen }) {
     setPicking(null);
     setJump(null);
     if (panelRef.current === 'messageInfo') setPanel(null);
-  }, [open?.roomId, changeMode, setPanel]);
+    // What's typed stays in the box for the next chat, but as plain words:
+    // its mentions were of people in the last one.
+    if (open?.roomId && open.roomId !== draftRoom.current) {
+      draftRoom.current = open.roomId;
+      const { text, mentions } = draftStore.get();
+      if (mentions.length) draftStore.set({ text, mentions: [] });
+    }
+  }, [open?.roomId, changeMode, setPanel, draftStore]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -881,10 +912,10 @@ export default function ChatApp({ me, initialOpen }) {
   // What's been typed as a message: the box, or while an edit is open in the
   // box, what was put aside for it (never the edit's words, which belong to
   // another message). clearDraft empties whichever it is.
-  const draft = () => (modeRef.current?.kind === 'edit' ? draftBeforeEdit.current || '' : textRef.current);
+  const draft = () => (modeRef.current?.kind === 'edit' ? draftBeforeEdit.current || EMPTY_DRAFT : draftStore.get());
   const clearDraft = () => {
-    if (modeRef.current?.kind === 'edit') draftBeforeEdit.current = '';
-    else setText('');
+    if (modeRef.current?.kind === 'edit') draftBeforeEdit.current = EMPTY_DRAFT;
+    else draftStore.set(EMPTY_DRAFT);
   };
 
   // Photos go up through the website first (stored privately), then send.
@@ -904,8 +935,8 @@ export default function ChatApp({ me, initialOpen }) {
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || 'Couldn’t send the photo.');
       // Whatever's been typed goes with the photo, as its caption.
-      const body = draft().trim() || undefined;
-      const optimistic = client.send(roomId, { body, imageUrl: json.imageUrl, replyToMessage });
+      const { body, mentions } = trimDraft(draft());
+      const optimistic = client.send(roomId, { body: body || undefined, mentions, imageUrl: json.imageUrl, replyToMessage });
       if (onScreen(epoch)) {
         setMessages((list) => [...list, { ...optimistic, localUri: URL.createObjectURL(file) }]);
         clearDraft();
@@ -942,10 +973,10 @@ export default function ChatApp({ me, initialOpen }) {
 
   // Saves an edit: the same words again just leave edit mode (nothing is
   // sent). Refused, it stays in edit mode with what was typed, and says why.
-  const saveEdit = async (message, body) => {
+  const saveEdit = async (message, { body, mentions }) => {
     const client = clientRef.current;
     const latest = messagesRef.current.find((m) => m.id === message.id) || message;
-    if (editUnchanged(latest, body)) {
+    if (editUnchanged(latest, body) && sameMentions(latest.mentions, mentions)) {
       changeMode(null);
       return;
     }
@@ -955,7 +986,7 @@ export default function ChatApp({ me, initialOpen }) {
     savingRef.current = true;
     setSaving(true);
     try {
-      await client.edit(message.id, body.trim());
+      await client.edit(message.id, body, mentions);
       if (modeRef.current?.kind === 'edit' && modeRef.current.message.id === message.id) changeMode(null);
     } catch (err) {
       setError(`Couldn’t save your edit. ${editError(err)}`);
@@ -969,16 +1000,16 @@ export default function ChatApp({ me, initialOpen }) {
     e?.preventDefault();
     const client = clientRef.current;
     if (!client || !open) return;
+    const { body, mentions } = trimDraft(draftStore.get());
     if (modeRef.current?.kind === 'edit') {
-      saveEdit(modeRef.current.message, text);
+      saveEdit(modeRef.current.message, { body, mentions });
       inputRef.current?.focus();
       return;
     }
-    const body = text.trim();
     if (!body) return;
     const replyToMessage = replyingTo();
-    setMessages((list) => [...list, client.send(open.roomId, { body, kind: announce ? 'announce' : 'send', replyToMessage })]);
-    setText('');
+    setMessages((list) => [...list, client.send(open.roomId, { body, mentions, kind: announce ? 'announce' : 'send', replyToMessage })]);
+    draftStore.set(EMPTY_DRAFT);
     setAnnounce(false);
     endReply(replyToMessage);
     // Keep the keyboard up for the next message.
@@ -992,11 +1023,9 @@ export default function ChatApp({ me, initialOpen }) {
     return null;
   };
 
+  // Keys in the message box, after its own (Enter, and the list of people to
+  // mention: MessageBox).
   const onKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      send(e);
-      return;
-    }
     // Escape cancels a reply or an edit, once nothing is open over the
     // chat: an open popup or panel closes first (the Escape handler above).
     if (e.key === 'Escape' && modeRef.current && !document.querySelector(`${POPS}[open]`) && !panelRef.current) {
@@ -1005,7 +1034,7 @@ export default function ChatApp({ me, initialOpen }) {
       return;
     }
     // ↑ in an empty box edits your last message (with a keyboard and mouse).
-    if (e.key === 'ArrowUp' && !text && !modeRef.current && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && finePointer()) {
+    if (e.key === 'ArrowUp' && !draftStore.get().text && !modeRef.current && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && finePointer()) {
       const last = lastEditable();
       if (last) {
         e.preventDefault();
@@ -1014,8 +1043,7 @@ export default function ChatApp({ me, initialOpen }) {
     }
   };
 
-  const onChange = (e) => {
-    setText(e.target.value);
+  const onTyping = () => {
     // An edit isn't a new message: no "is typing".
     if (modeRef.current?.kind === 'edit') return;
     const now = Date.now();
@@ -1296,9 +1324,8 @@ export default function ChatApp({ me, initialOpen }) {
 
   const toggleMute = async () => {
     try {
-      const reply = await clientRef.current.request('mute', { roomId: open.roomId, muted: !open.muted });
-      setOpen((o) => ({ ...o, muted: reply.muted }));
-      refreshRooms();
+      // The `muted` event that follows changes the chat and the list.
+      await clientRef.current.mute(open.roomId, !open.muted);
     } catch (e) {
       setError(friendlyError(e));
     }
@@ -1477,7 +1504,7 @@ export default function ChatApp({ me, initialOpen }) {
         {shownRooms.length ? (
           <ul className={styles.rooms} aria-label={needle ? 'Chats that match' : `${FOLDERS.find((f) => f.key === folder).label} chats`}>
             {shownRooms.map((room) => {
-              const unread = isUnread(room);
+              const unread = isWaiting(room);
               const active = open?.roomId === room.id;
               return (
                 <li key={room.id}>
@@ -1493,13 +1520,25 @@ export default function ChatApp({ me, initialOpen }) {
                       <span className={`${styles.roomPreview} ${unread ? styles.roomPreviewUnread : ''}`}>{preview(room)}</span>
                     </span>
                     <span className={styles.roomMeta}>
-                      {room.lastMessageAt ? <span>{when(room.lastMessageAt)}</span> : null}
-                      {unread ? (
-                        <span className={styles.badge} aria-label={`${room.unread} unread`}>
-                          {room.unread > 99 ? '99+' : room.unread}
+                      <span className={styles.roomWhen}>
+                        {room.muted ? <MutedIcon /> : null}
+                        {room.lastMessageAt ? <span>{when(room.lastMessageAt)}</span> : null}
+                      </span>
+                      {/* "@": an unread message mentions you, gold even when muted. */}
+                      {room.unreadMentions > 0 || room.unread > 0 ? (
+                        <span className={styles.badges}>
+                          {room.unreadMentions > 0 ? (
+                            <span className={styles.badge} role="img" aria-label="You were mentioned" title="You were mentioned">
+                              @
+                            </span>
+                          ) : null}
+                          {room.unread > 0 ? (
+                            <span className={`${styles.badge} ${room.muted ? styles.badgeMuted : ''}`} role="img" aria-label={`${room.unread} unread`}>
+                              {room.unread > 99 ? '99+' : room.unread}
+                            </span>
+                          ) : null}
                         </span>
                       ) : null}
-                      {room.muted ? <span className={styles.muted}>Muted</span> : null}
                     </span>
                   </button>
                 </li>
@@ -1738,7 +1777,7 @@ export default function ChatApp({ me, initialOpen }) {
                           {tools}
                         </div>
                         {quote}
-                        <p>{m.deleted ? 'Message deleted' : m.body}</p>
+                        <p>{m.deleted ? 'Message deleted' : <MessageText message={m} myId={me.id} />}</p>
                         <span>
                           {m.editedAt && !m.deleted ? 'Edited · ' : ''}
                           {stamp}
@@ -1822,7 +1861,13 @@ export default function ChatApp({ me, initialOpen }) {
                                 {m.location.name || 'Shared location'}
                               </a>
                             ) : null}
-                            {m.deleted ? <em>Message deleted</em> : m.body ? <span className={styles.text}>{m.body}</span> : null}
+                            {m.deleted ? (
+                              <em>Message deleted</em>
+                            ) : m.body ? (
+                              <span className={styles.text}>
+                                <MessageText message={m} myId={me.id} />
+                              </span>
+                            ) : null}
                             {!m.deleted && m.preview?.title ? <LinkPreviewCard preview={m.preview} mine={mine} /> : null}
                           </div>
                           {tools}
@@ -1907,29 +1952,22 @@ export default function ChatApp({ me, initialOpen }) {
                   ) : null}
                   </div>
                   </div>
-                  <textarea
-                    ref={inputRef}
-                    className={styles.input}
-                    value={text}
-                    onChange={onChange}
-                    onKeyDown={onKeyDown}
-                    rows={1}
-                    maxLength={2000}
+                  <MessageBox
+                    store={draftStore}
+                    client={clientRef.current}
+                    mentionsIn={canMention(open.kind) ? open.roomId : null}
+                    inputRef={inputRef}
                     placeholder={
                       editing ? (mode.message.kind === 'IMAGE' ? 'Add a caption' : 'Edit your message') : announce ? 'Write an announcement' : 'Write a message'
                     }
-                    aria-label={editing ? 'Edit your message' : 'Message'}
+                    label={editing ? 'Edit your message' : 'Message'}
+                    sendLabel={editing ? 'Save edit' : undefined}
+                    sendText={editing ? (saving ? 'Saving…' : 'Save') : announce ? 'Announce' : 'Send'}
+                    canSend={(text) => (editing ? !saving && canSaveEdit(mode.message, text) : Boolean(text.trim()))}
+                    onTyping={onTyping}
+                    onSend={send}
+                    onKeyDown={onKeyDown}
                   />
-                  {/* Pressing Send doesn't take focus from the box, so a phone keeps its keyboard. */}
-                  <button
-                    type="submit"
-                    className={styles.send}
-                    disabled={editing ? saving || !canSaveEdit(mode.message, text) : !text.trim()}
-                    onPointerDown={(e) => e.preventDefault()}
-                    aria-label={editing ? 'Save edit' : undefined}
-                  >
-                    {editing ? (saving ? 'Saving…' : 'Save') : announce ? 'Announce' : 'Send'}
-                  </button>
                 </div>
               </form>
             ) : (

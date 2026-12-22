@@ -25,7 +25,7 @@ nodeTest('the website file is the app file, byte for byte, under its 3-line head
 
 for (const [where, lib] of IMPLEMENTATIONS) {
   const test = (title, fn) => nodeTest(`${where}: ${title}`, fn);
-  const { canEdit, canRemovePreview, canReplyTo, canSaveEdit, editError, editText, editUnchanged, firstLine, quoteContent, quoteLabel, removePreviewError, replyingTo } = lib;
+  const { canEdit, canRemovePreview, canReplyTo, canSaveEdit, editError, editUnchanged, firstLine, quoteContent, quoteLabel, removePreviewError, replyingTo } = lib;
 
   const open = { canPost: true };
   const readOnly = { canPost: false };
@@ -72,8 +72,6 @@ for (const [where, lib] of IMPLEMENTATIONS) {
   });
 
   test('edit text, saving and the unchanged check', () => {
-    assert.equal(editText(m()), 'Pint later?');
-    assert.equal(editText(m({ kind: 'IMAGE', body: null })), '');
     assert.equal(canSaveEdit(m(), '  '), false);
     assert.equal(canSaveEdit(m(), 'Two pints'), true);
     assert.equal(canSaveEdit(m({ kind: 'IMAGE', body: 'Caption' }), ''), true, 'a caption can go');
