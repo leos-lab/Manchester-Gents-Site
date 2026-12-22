@@ -185,8 +185,9 @@ export function NewGroupPanel({ client, onCreated, onClose, full = false }) {
 // blocking them (the app has these in the chat's More menu).
 //   member    { id, name }, thumb their picture
 //   blocked   whether you've blocked them
+//   busy      being blocked or unblocked now
 //   onBlock   (blocked) blocks or unblocks; asks first when blocking
-export function DirectInfoPanel({ member, thumb, blocked, onBlock, onClose }) {
+export function DirectInfoPanel({ member, thumb, blocked, busy, onBlock, onClose }) {
   const headingRef = useRef(null);
   useEffect(() => {
     headingRef.current?.focus();
@@ -211,8 +212,9 @@ export function DirectInfoPanel({ member, thumb, blocked, onBlock, onClose }) {
       <Button href={`/members/${member.id}`} variant="line" size="sm">
         See {member.name}’s profile
       </Button>
-      <Button variant="line" size="sm" onClick={() => onBlock(!blocked)} aria-haspopup={blocked ? undefined : 'dialog'}>
-        {blocked ? 'Unblock' : 'Block'} {member.name}
+      {/* Not `disabled` while busy: the keyboard would lose its place. */}
+      <Button variant="line" size="sm" onClick={() => !busy && onBlock(!blocked)} aria-haspopup={blocked ? undefined : 'dialog'} aria-disabled={busy || undefined}>
+        {busy ? (blocked ? 'Unblocking…' : 'Blocking…') : `${blocked ? 'Unblock' : 'Block'} ${member.name}`}
       </Button>
     </aside>
   );
