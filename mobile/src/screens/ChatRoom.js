@@ -271,6 +271,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     setPlacing(null);
     setScrolledUp(false);
     setJump(null);
+    clearTimeout(scrollRetryTimer.current);
     const target =
       params.roomId && params.roomId !== 'new' ? { roomId: params.roomId } : params.userId ? { userId: params.userId } : { eventId: params.eventId };
     client
@@ -575,6 +576,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     toNewest.current = true;
     setGoingToNewest(true);
     // A jump still on its way isn't wanted any more.
+    clearTimeout(scrollRetryTimer.current);
     if (finding.current) jumpDone(finding.current.id);
     finding.current = null;
     setPlacing(null);
@@ -905,6 +907,7 @@ export function ChatRoom({ params, embedded = false, onClose, onOpenRoom }) {
     const epoch = roomEpoch.current;
     if (!mounted.current || !client || !roomId || finding.current?.id === id) return;
     endToNewest();
+    clearTimeout(scrollRetryTimer.current);
     if (finding.current) jumpDone(finding.current.id);
     const mine = { id };
     finding.current = mine;
