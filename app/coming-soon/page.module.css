@@ -1,16 +1,1200 @@
-.page {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
+/* Coming soon: the 2027 dates, and what's coming. Built to fit a phone screen. */
 
-.cover {
-  flex: 1;
+.page {
+  --night: #121b27;
+  --cream: #f7f4ed;
+  --cream-dim: rgba(247, 244, 237, 0.72);
+  --gold: var(--color-gold, #ffd460);
+  --line: rgba(255, 212, 96, 0.22);
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   min-height: 100vh;
   min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: clamp(0.75rem, 2.6svh, 2.5rem);
+  padding: clamp(1rem, 3.5svh, 4rem) clamp(1rem, 5vw, 3rem);
+  background:
+    radial-gradient(ellipse 85% 40% at 50% 22%, rgba(255, 190, 80, 0.2), transparent 70%),
+    linear-gradient(180deg, rgba(10, 8, 8, 0.35) 0%, rgba(10, 8, 8, 0.55) 45%, rgba(8, 10, 14, 0.92) 100%),
+    repeating-linear-gradient(0deg, #1b1311 0 2px, transparent 2px 26px),
+    repeating-linear-gradient(90deg, #1b1311 0 2px, transparent 2px 56px) 0 0 / 56px 52px,
+    repeating-linear-gradient(90deg, #1b1311 0 2px, transparent 2px 56px) 28px 26px / 56px 52px,
+    linear-gradient(180deg, #3b2521, #2a1a17);
+  color: var(--cream);
 }
 
-.admin {
-  max-width: 30rem;
-  margin-top: 28px;
+/* Logo (also the hidden trigger) */
+
+.mark {
+  background: none;
+  padding: 0.25rem;
+  border-radius: 12px;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mark img {
+  display: block;
+  width: min(280px, 70vw, 38svh);
+  height: auto;
+}
+
+.mark:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
+
+.markNudge {
+  animation: nudge 0.35s ease-out;
+}
+
+@keyframes nudge {
+  0% { transform: rotate(0); }
+  35% { transform: rotate(-2deg) scale(1.03); }
+  70% { transform: rotate(1.5deg); }
+  100% { transform: rotate(0); }
+}
+
+/* Intro */
+
+.intro {
+  max-width: 32rem;
+}
+
+.lede {
+  margin: 0;
+  font-size: clamp(0.875rem, min(2.4vw, 2.2svh), 1.125rem);
+  line-height: 1.5;
+  color: rgba(247, 244, 237, 0.88);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8);
+}
+
+/* Neon sign: Thelorin in gold tubes. Every letter ends lit. */
+.neon {
+  margin: 0 0 clamp(0.5rem, 1.6svh, 1rem);
+  font-family: var(--font-heading), 'Thelorin', sans-serif;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  --tube: #ffd977;
+  --tube-glow: 0 0 2px #fff, 0 0 8px var(--tube), 0 0 18px var(--tube), 0 0 38px var(--tube), 0 0 70px rgba(255, 160, 50, 0.65);
+}
+
+.neonSmall {
+  display: block;
+  font-size: clamp(1.35rem, min(6.4vw, 4svh), 2.2rem);
+  margin-bottom: 0.1em;
+}
+
+.neonBig {
+  display: block;
+  font-size: clamp(3.8rem, min(24vw, 13svh), 7.5rem);
+}
+
+.tube,
+.tubeFlicker {
+  color: #fff6dc;
+  opacity: 0.14;
+  text-shadow: none;
+  animation: tubeOn 0.34s linear both;
+  animation-delay: calc(var(--n) * 1ms);
+}
+
+.tubeFlicker {
+  animation: tubeOn 0.34s linear both, flicker 5s linear infinite;
+  animation-delay: calc(var(--n) * 1ms), calc(var(--n) * 1ms + 1200ms);
+}
+
+/* Buzz: on, off, on for good. */
+@keyframes softTube {
+  0%, 12%, 35%, 50% { opacity: 0.35; text-shadow: none; }
+  13%, 34%, 51%, 100% {
+    opacity: 1;
+    text-shadow: 0 0 1px rgba(255, 255, 255, 0.8), 0 0 6px rgba(255, 217, 119, 0.75), 0 0 16px rgba(255, 170, 60, 0.45);
+  }
+}
+
+@keyframes tubeOn {
+  0%, 9%, 30%, 44% { opacity: 0.14; text-shadow: none; }
+  10%, 29%, 45%, 100% { opacity: 1; text-shadow: var(--tube-glow); }
+}
+
+@keyframes flicker {
+  0%, 18%, 22%, 25%, 60%, 64%, 100% { opacity: 1; text-shadow: var(--tube-glow); }
+  20%, 24%, 62% { opacity: 0.2; text-shadow: none; }
+}
+
+/* Dates */
+
+.dates {
+  width: min(100%, 46rem);
+}
+
+.datesTitle {
+  font-size: clamp(1.15rem, 3.4vw, 1.5rem);
+  color: var(--cream);
+  margin: 0 0 0.9rem;
+}
+
+/* One row per night: the date stacked on the left, the title on the right. */
+.nights {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  width: min(100%, 30rem);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(10, 13, 19, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.night {
+  display: grid;
+  grid-template-columns: 6.25rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 1rem;
+  padding: clamp(0.3rem, 1.1svh, 0.9rem) 1rem;
+}
+
+.night + .night {
+  border-top: 1px solid var(--line);
+}
+
+.when {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+  padding-right: 1rem;
+  border-right: 1px solid var(--line);
+}
+
+.day {
+  font-family: var(--font-poster-serif), 'Playfair Display', Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(1.6rem, 4.6svh, 2.5rem);
+  font-variant-numeric: lining-nums;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.month {
+  font-family: var(--font-poster-serif), 'Playfair Display', Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(0.8rem, 2svh, 1rem);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--cream);
+}
+
+.note {
+  --tube: #ffd977;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  color: #fff3d1;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.8), 0 0 6px rgba(255, 217, 119, 0.75), 0 0 16px rgba(255, 170, 60, 0.45);
+  animation: softTube 0.4s linear both;
+  animation-delay: calc(var(--d, 0) * 1ms + 350ms);
+  font-family: var(--font-poster-sans), 'Montserrat', system-ui, sans-serif;
+  font-size: clamp(0.78rem, 2svh, 0.9rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.45;
+  text-transform: uppercase;
+}
+
+.weekday {
+  font-family: var(--font-poster-serif), 'Playfair Display', Georgia, serif;
+  font-size: clamp(0.66rem, 1.6svh, 0.8rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cream-dim);
+}
+
+.suffix {
+  font-size: 0.38em;
+  text-transform: uppercase;
+  vertical-align: top;
+  position: relative;
+  top: 0.15em;
+  margin-left: 0.05em;
+}
+
+.handle {
+  display: block;
+  max-width: 100%;
+  font-size: 0.85em;
+  letter-spacing: 0;
+  text-transform: none;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+
+.handle:hover {
+  text-decoration-color: var(--gold);
+}
+
+/* Actions */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.cta,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 50px;
+  padding: 0.8rem 1.5rem;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 700;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.cta {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--gold);
+  color: #121b27;
+  box-shadow: 0 0 0 0 rgba(255, 212, 96, 0.5);
+  animation: glow 2.4s ease-out 3.6s infinite;
+}
+
+.cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.7) 50%, transparent 70%);
+  transform: translateX(-130%);
+  animation: shimmer 3.6s ease-in-out 3.6s infinite;
+}
+
+@keyframes shimmer {
+  0% { transform: translateX(-130%); }
+  45%, 100% { transform: translateX(130%); }
+}
+
+.cta:hover {
+  background: var(--color-gold-soft, #ffe293);
+}
+
+.cta:active {
+  transform: scale(0.98);
+}
+
+/* A tiny phone, so the button reads as "the app" at a glance. */
+.ctaPhone {
+  width: 12px;
+  height: 20px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  position: relative;
+}
+
+.ctaPhone::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 4px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translateX(-50%);
+}
+
+@keyframes glow {
+  0% { box-shadow: 0 0 0 0 rgba(255, 212, 96, 0.5); }
+  100% { box-shadow: 0 0 0 14px rgba(255, 212, 96, 0); }
+}
+
+.secondary {
+  border: 1px solid rgba(247, 244, 237, 0.3);
+  color: var(--cream);
+}
+
+.secondary:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.cta:focus-visible,
+.secondary:focus-visible,
+.handle:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+/* Admin (?admin) */
+
+.adminPanel {
+  width: min(100%, 40rem);
+  padding: 1rem 1.25rem;
+  border-radius: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  background: rgba(12, 22, 35, 0.7);
+  text-align: left;
+}
+
+.adminLabel {
+  margin: 0 0 0.4rem;
+  font-weight: 700;
+}
+
+.adminHelp {
+  margin: 0 0 0.8rem;
+  color: var(--cream-dim);
+  line-height: 1.5;
+}
+
+.adminLink {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+/* What's coming: the sheet */
+
+.sheet {
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: var(--cream);
+  max-width: min(92vw, 46rem);
+  width: 100%;
+  overflow: visible;
+}
+
+.sheet::backdrop {
+  background: rgba(8, 12, 19, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.sheet[open] {
+  animation: sheetIn 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+@keyframes sheetIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.sheetInner {
+  display: flex;
+  align-items: center;
+  gap: clamp(1.5rem, 4vw, 2.5rem);
+  padding: clamp(1.5rem, 4vw, 2.25rem);
+  border-radius: 28px;
+  background: linear-gradient(160deg, #22324a, #121b27);
+  border: 1px solid var(--line);
+  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.5);
+}
+
+.sheetCopy {
+  text-align: left;
+  flex: 1;
+}
+
+.sheetCopy p {
+  margin: 0 0 1rem;
+  line-height: 1.55;
+  color: var(--cream-dim);
+}
+
+.sheetTitle {
+  font-size: clamp(1.7rem, 5vw, 2.2rem);
+  margin: 0 0 1rem;
+}
+
+.planTitle {
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--cream);
+  margin: 0 0 0.25rem;
+}
+
+.sheetCopy .sheetNote {
+  font-size: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.sheetClose {
+  min-height: 46px;
+  padding: 0.7rem 1.75rem;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #121b27;
+  font-weight: 700;
+}
+
+.sheetClose:hover {
+  background: var(--color-gold-soft, #ffe293);
+}
+
+.sheetClose:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 3px;
+}
+
+/* The phone */
+
+.phone {
+  flex: none;
+  width: 210px;
+  padding: 9px;
+  border-radius: 38px;
+  background: #0a0f17;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 60px rgba(0, 0, 0, 0.45);
+  transform: rotate(-4deg);
+  animation: float 5s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: rotate(-4deg) translateY(0); }
+  50% { transform: rotate(-2deg) translateY(-8px); }
+}
+
+.phoneScreen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 410px;
+  padding: 40px 12px 12px;
+  border-radius: 30px;
+  overflow: hidden;
+  background: var(--night);
+  text-align: left;
+  font-size: 11px;
+}
+
+.phoneIsland {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 62px;
+  height: 18px;
+  border-radius: 10px;
+  background: #000;
+  transform: translateX(-50%);
+}
+
+.phoneApp {
+  margin: 0;
+  font-family: var(--font-heading), 'Thelorin', serif;
+  font-size: 18px;
+  color: var(--gold);
+}
+
+.phoneCover {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 150px;
+  padding: 12px;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 25% 30%, rgba(255, 212, 96, 0.55), transparent 22%),
+    radial-gradient(circle at 70% 20%, rgba(255, 180, 90, 0.4), transparent 18%),
+    radial-gradient(circle at 55% 55%, rgba(255, 230, 160, 0.3), transparent 20%),
+    linear-gradient(180deg, #2d4059, #121b27 90%);
+}
+
+.phoneWhen {
+  margin: 0;
+  color: var(--cream-dim);
+  font-size: 9.5px;
+}
+
+.phoneTitle {
+  margin: 0;
+  font-family: var(--font-heading), 'Thelorin', serif;
+  font-size: 17px;
+  color: var(--cream);
+}
+
+.phoneButton {
+  position: relative;
+  display: grid;
+  align-self: flex-start;
+  margin-top: 4px;
+  animation: demoButton 5s ease-in-out 0.8s infinite;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #121b27;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.phoneRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--cream-dim);
+}
+
+.phoneFaces {
+  flex: none;
+  display: flex;
+}
+
+.phoneFaces i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--night);
+  margin-left: -6px;
+  background: linear-gradient(135deg, #3e587b, #2d4059);
+}
+
+.phoneFaces i:first-child {
+  margin-left: 0;
+  background: linear-gradient(135deg, #ffd460, #c99a2e);
+}
+
+.phoneChat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.phoneChat span {
+  align-self: flex-start;
+  max-width: 80%;
+  padding: 6px 9px;
+  border-radius: 12px 12px 12px 4px;
+  background: #22324a;
+  color: var(--cream);
+}
+
+.phoneChat .phoneChatMine {
+  align-self: flex-end;
+  border-radius: 12px 12px 4px 12px;
+  background: var(--gold);
+  color: #121b27;
+  font-weight: 600;
+}
+
+.phoneTabs {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-around;
+  padding: 9px 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.phoneTabs i {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: rgba(247, 244, 237, 0.25);
+}
+
+.phoneTabs i:first-child {
+  background: var(--gold);
+}
+
+/* Phones */
+
+@media (max-width: 640px) {
+  .actions {
+    flex-direction: column;
+    width: 100%;
+    gap: 0.35rem;
+  }
+
+  .cta {
+    width: 100%;
+  }
+
+  .secondary {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--cream-dim);
+    text-decoration: underline;
+    text-decoration-color: rgba(247, 244, 237, 0.3);
+    text-underline-offset: 0.25em;
+  }
+
+  /* The card slides up from the bottom; the phone sits on top of it, half out, tilted in 3D. */
+  .sheet {
+    --overhang: 165px;
+    max-width: 100vw;
+    max-height: none;
+    margin: auto 0 0;
+    overflow: visible;
+  }
+
+  .sheet[open] {
+    animation-name: sheetUp;
+    animation-duration: 0.45s;
+  }
+
+  @keyframes sheetUp {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+
+  .sheetInner {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+    margin-top: var(--overhang);
+    padding: 0 1.25rem calc(1.1rem + env(safe-area-inset-bottom));
+    border-radius: 26px 26px 0 0;
+    border-bottom: none;
+  }
+
+  /* A warm pool of light on the card where the phone stands. */
+  .sheetInner::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 260px;
+    height: 160px;
+    transform: translateX(-50%);
+    background: radial-gradient(ellipse at 50% 0%, rgba(255, 212, 96, 0.22), transparent 70%);
+    pointer-events: none;
+  }
+
+  .phone {
+    position: relative;
+    z-index: 1;
+    zoom: 0.74;
+    align-self: center;
+    margin-top: calc(var(--overhang) / -0.74);
+    filter: drop-shadow(0 12px 12px rgba(0, 0, 0, 0.32));
+    animation: float3d 6s ease-in-out infinite, phoneIn 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) 0.25s both;
+  }
+
+  @keyframes float3d {
+    0%, 100% { transform: perspective(1000px) rotateX(5deg) rotateY(-7deg) rotateZ(-1.5deg) translateY(0); }
+    50% { transform: perspective(1000px) rotateX(3deg) rotateY(-3deg) rotateZ(-0.5deg) translateY(-8px); }
+  }
+
+  @keyframes phoneIn {
+    from { translate: 0 90px; scale: 0.7; opacity: 0; }
+    to { translate: 0 0; scale: 1; opacity: 1; }
+  }
+
+  /* Sparks burst out from behind the phone. */
+  .sheet .burst {
+    top: calc(var(--overhang) * 0.55);
+    z-index: 0;
+  }
+
+  .sheetCopy .plan p {
+    font-size: 0.9rem;
+    line-height: 1.45;
+    margin-bottom: 0.75rem;
+  }
+
+  .sheetClose {
+    width: 100%;
+  }
+}
+
+/* Short phone screens (Safari with its bars, small Androids): tighter still. */
+@media (max-width: 640px) and (max-height: 760px) {
+  .page {
+    gap: 0.65rem;
+    padding-top: 0.85rem;
+    padding-bottom: 0.6rem;
+  }
+
+  .lede {
+    line-height: 1.4;
+  }
+
+  .mark img {
+    width: min(220px, 60vw, 28svh);
+  }
+
+  .neon {
+    margin-bottom: 0.3rem;
+  }
+
+  .neonSmall {
+    font-size: clamp(1.15rem, 3.4svh, 1.6rem);
+  }
+
+  .neonBig {
+    font-size: clamp(3rem, 9.5svh, 5rem);
+  }
+
+  .day {
+    font-size: clamp(1.45rem, 4svh, 2rem);
+  }
+
+  .cta {
+    min-height: 46px;
+  }
+
+
+  .actions {
+    gap: 0;
+  }
+
+  .sheet {
+    --overhang: 130px;
+  }
+
+  .phone {
+    zoom: 0.6;
+    margin-top: calc(var(--overhang) / -0.6);
+  }
+
+  .sheetInner {
+    gap: 0.75rem;
+  }
+
+  .sheetTitle {
+    margin-bottom: 0.6rem;
+  }
+
+  .sheetCopy .plan p {
+    margin-bottom: 0.55rem;
+  }
+}
+
+/* Very short screens only: let the panel scroll rather than run off the bottom. */
+@media (max-width: 640px) and (max-height: 620px) {
+  .sheet {
+    max-height: 100svh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markNudge,
+  .cta,
+  .cta::after,
+  .sheet[open],
+  .reveal,
+  .pop,
+  .burst i,
+  .sheet[open] .sheetIn,
+  .phone,
+  .phoneButton,
+  .phoneButton > span,
+  .phoneCount,
+  .phoneFaceNew {
+    animation: none;
+  }
+
+  .doors,
+  .burst {
+    display: none;
+  }
+
+  .note {
+    animation: none;
+  }
+
+  .tube,
+  .tubeFlicker {
+    animation: none;
+    opacity: 1;
+    text-shadow: var(--tube-glow);
+  }
+}
+
+/* ---------- Motion ---------- */
+
+/* Art deco doors: they cover the page on arrival, then swing open toward you.
+   Each door is a real 3D slab: a decorated front, a brass edge and a plain back. */
+.doors {
+  --door-depth: 10px;
+  --open-at: 0.5s;
+  --swing: 2.6s;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  perspective: max(1200px, 170vw);
+  perspective-origin: 50% 45%;
+  pointer-events: none;
+  transform-origin: 50% 45%;
+  animation:
+    pushIn 2.9s cubic-bezier(0.45, 0.05, 0.2, 1) var(--open-at) both,
+    doorsFade 0.5s ease-out calc(var(--open-at) + 2.2s) forwards,
+    doorsGone 0s linear calc(var(--open-at) + 2.75s) forwards;
+}
+
+/* The view moves forward through the doorway as they open. */
+@keyframes pushIn {
+  from { transform: scale(1); }
+  to { transform: scale(1.1); }
+}
+
+@keyframes doorsFade {
+  to { opacity: 0; }
+}
+
+@keyframes doorsGone {
+  to { visibility: hidden; }
+}
+
+.door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.doorFront,
+.doorBack {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+
+.doorFront {
+  background:
+    repeating-conic-gradient(from 270deg at var(--fan-x) 0%, rgba(255, 212, 96, 0.55) 0deg 1.2deg, transparent 1.2deg 8deg) top / 100% 36% no-repeat,
+    repeating-linear-gradient(135deg, transparent 0 16px, rgba(255, 212, 96, 0.2) 16px 18px),
+    linear-gradient(180deg, #1d2a3d, #0f1723);
+  border: 3px solid var(--gold);
+  box-shadow: inset 0 0 0 10px #0f1723, inset 0 0 0 12px rgba(255, 212, 96, 0.7);
+}
+
+/* Darkens as the door turns away from you; a sheen slides across the gold as it moves. */
+.doorShade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--sheen-angle), transparent 35%, rgba(255, 236, 180, 0.28) 48%, transparent 60%) no-repeat,
+    rgba(3, 5, 9, 1);
+  background-size: 300% 100%, 100% 100%;
+  background-position: 120% 0, 0 0;
+  opacity: 0;
+  animation: doorShade var(--swing) cubic-bezier(0.45, 0.05, 0.25, 1) var(--open-at) forwards;
+}
+
+@keyframes doorShade {
+  0% { opacity: 0; background-position: 120% 0, 0 0; }
+  25% { opacity: 0.15; }
+  100% { opacity: 0.65; background-position: -20% 0, 0 0; }
+}
+
+.doorBack {
+  transform: translateZ(calc(var(--door-depth) * -1)) rotateY(180deg);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 22px),
+    linear-gradient(180deg, #121b27, #070b11);
+  border: 2px solid #5c4a1f;
+}
+
+/* The door's thickness: a brass edge on the side that swings free. */
+.doorEdge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--door-depth);
+  background: linear-gradient(90deg, #2f230a, #8c6c26 50%, #3a2c0d);
+}
+
+.doorHandle {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: clamp(44px, 8svh, 70px);
+  border-radius: 4px;
+  background: linear-gradient(90deg, #b8860b, var(--color-gold-soft, #ffe293), #b8860b);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.doorLeft {
+  --fan-x: 100%;
+  --sheen-angle: 100deg;
+  left: 0;
+  transform-origin: left center;
+  animation: doorLeft var(--swing) linear var(--open-at) forwards;
+}
+
+.doorLeft .doorFront { border-right-width: 1.5px; }
+.doorLeft .doorHandle { right: 14px; }
+.doorLeft .doorEdge {
+  right: 0;
+  transform-origin: right center;
+  transform: rotateY(90deg);
+}
+
+.doorRight {
+  --fan-x: 0%;
+  --sheen-angle: 80deg;
+  right: 0;
+  transform-origin: right center;
+  animation: doorRight var(--swing) linear var(--open-at) forwards;
+}
+
+.doorRight .doorFront { border-left-width: 1.5px; }
+.doorRight .doorHandle { left: 14px; }
+.doorRight .doorEdge {
+  left: 0;
+  transform-origin: left center;
+  transform: rotateY(-90deg);
+}
+
+/* A small unlatch, a beat, then a long swing that slows as it opens. */
+@keyframes doorLeft {
+  0% { transform: rotateY(0deg); animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1); }
+  6% { transform: rotateY(-3deg); animation-timing-function: ease-in-out; }
+  11% { transform: rotateY(-2.5deg); animation-timing-function: cubic-bezier(0.45, 0.05, 0.25, 1); }
+  100% { transform: rotateY(-100deg); }
+}
+
+@keyframes doorRight {
+  0% { transform: rotateY(0deg); animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1); }
+  6% { transform: rotateY(3deg); animation-timing-function: ease-in-out; }
+  11% { transform: rotateY(2.5deg); animation-timing-function: cubic-bezier(0.45, 0.05, 0.25, 1); }
+  100% { transform: rotateY(100deg); }
+}
+
+/* Light leaking through the centre gap before the doors part. */
+.seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  background: linear-gradient(180deg, transparent, rgba(255, 226, 150, 0.95) 20%, rgba(255, 226, 150, 0.95) 80%, transparent);
+  box-shadow: 0 0 12px 3px rgba(255, 200, 100, 0.7), 0 0 40px 8px rgba(255, 180, 70, 0.35);
+  z-index: 2;
+  opacity: 0;
+  animation: seam 1.1s ease-out 0.1s forwards;
+}
+
+@keyframes seam {
+  0% { opacity: 0; }
+  40% { opacity: 1; }
+  70% { opacity: 1; transform: scaleX(1.6); }
+  100% { opacity: 0; transform: scaleX(6); }
+}
+
+.plaque {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  z-index: 3;
+  padding: 0.55rem 1.1rem;
+  border: 1.5px solid var(--gold);
+  background: #0f1723;
+  font-family: var(--font-heading), 'Thelorin', sans-serif;
+  font-size: clamp(1rem, 4vw, 1.3rem);
+  color: var(--gold);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  animation: plaqueOut 0.4s ease-in 0.3s forwards;
+}
+
+@keyframes plaqueOut {
+  to { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+}
+
+/* Warm light floods through the gap as they open. */
+.spill {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 18% 70% at 50% 48%, rgba(255, 232, 170, 0.95), transparent 70%),
+    radial-gradient(ellipse 60% 80% at 50% 48%, rgba(255, 190, 90, 0.35), transparent 70%);
+  opacity: 0;
+  animation: spill 2.4s cubic-bezier(0.3, 0, 0.2, 1) 0.75s forwards;
+}
+
+@keyframes spill {
+  0% { opacity: 0; transform: scaleX(0.2); }
+  25% { opacity: 1; }
+  60% { opacity: 0.7; transform: scaleX(2.2); }
+  100% { opacity: 0; transform: scaleX(3.5); }
+}
+
+/* Page-load sequence */
+.reveal {
+  animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--d, 0) * 1ms);
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+.pop {
+  animation: pop 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  animation-delay: calc(var(--d, 0) * 1ms);
+}
+
+@keyframes pop {
+  0% { opacity: 0; transform: scale(0.6) translateY(10px); }
+  60% { opacity: 1; background: rgba(255, 212, 96, 0.18); }
+  100% { opacity: 1; transform: none; background: transparent; }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Sheet: sparks burst out as it opens, then the copy arrives. */
+.burst {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.burst i {
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(255, 212, 96, 0.9);
+  opacity: 0;
+  animation: spark 1s cubic-bezier(0.1, 0.8, 0.3, 1) both;
+  animation-delay: calc(var(--t) + 0.35s);
+}
+
+@keyframes spark {
+  0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--r) * -1)) scale(0.2); }
+}
+
+.sheet[open] .sheetIn {
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--d, 0) * 1ms);
+}
+
+/* The phone demo: a tap on "Count me in", you're going, the count goes up. */
+.phoneButton > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.phoneButtonGoing {
+  opacity: 0;
+  animation: demoGoing 5s ease-in-out 0.8s infinite;
+}
+
+.phoneButtonIn {
+  animation: demoIn 5s ease-in-out 0.8s infinite;
+}
+
+.phoneButton .phoneTap {
+  position: absolute;
+  right: -6px;
+  bottom: -8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(247, 244, 237, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  opacity: 0;
+  animation: demoTap 5s ease-in-out 0.8s infinite;
+}
+
+@keyframes demoButton {
+  0%, 36% { background: var(--gold); color: #121b27; transform: scale(1); }
+  41% { transform: scale(0.88); }
+  47%, 88% { background: var(--cream); color: #121b27; transform: scale(1.06); }
+  52%, 88% { transform: scale(1); }
+  95%, 100% { background: var(--gold); }
+}
+
+@keyframes demoIn {
+  0%, 40% { opacity: 1; }
+  46%, 90% { opacity: 0; }
+  97%, 100% { opacity: 1; }
+}
+
+@keyframes demoGoing {
+  0%, 40% { opacity: 0; }
+  46%, 90% { opacity: 1; }
+  97%, 100% { opacity: 0; }
+}
+
+@keyframes demoTap {
+  0%, 22% { opacity: 0; transform: translate(14px, 14px) scale(1.2); }
+  32% { opacity: 1; transform: none; }
+  40% { opacity: 1; transform: scale(0.75); }
+  50%, 100% { opacity: 0; transform: scale(1.6); }
+}
+
+.phoneCount {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  height: 1.3em;
+  line-height: 1.3em;
+  overflow: hidden;
+  color: var(--cream);
+  font-weight: 700;
+}
+
+.phoneCount > span {
+  animation: demoCount 5s ease-in-out 0.8s infinite;
+}
+
+@keyframes demoCount {
+  0%, 44% { transform: translateY(0); }
+  50%, 90% { transform: translateY(-100%); }
+  97%, 100% { transform: translateY(0); }
+}
+
+.phoneFaces .phoneFaceNew {
+  background: linear-gradient(135deg, #f7f4ed, #ffd460);
+  animation: demoFace 5s cubic-bezier(0.2, 1.5, 0.4, 1) 0.8s infinite;
+}
+
+@keyframes demoFace {
+  0%, 44% { transform: scale(0); }
+  52%, 90% { transform: scale(1); }
+  97%, 100% { transform: scale(0); }
 }

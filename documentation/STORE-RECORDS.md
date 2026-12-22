@@ -273,11 +273,11 @@ Members' app for Manchester's quarterly suited social: nights, chat and photos.
 **Child safety standards** (Google asks every Social app for this)
 
 - You need a public page saying child sexual abuse and exploitation is banned, and a named contact.
-- **We don't have that wording yet.** The community guidelines page is the natural place. Suggested section:
+- The wording is on the community guidelines page: `https://www.manchestergents.com/guidelines#protecting-children` (on production once the new site is live):
 
 > **Protecting children.** Manchester Gents is for adults aged 18 and over. We don't allow child sexual abuse or exploitation of any kind, in the app, on the website or at our nights. If we find it, we remove it, close the account and report it to the police and the authorities. To report a concern, use Report in the app or email hello@manchestergents.com.
 
-- **Contact:** [name], `hello@manchestergents.com`
+- **Contact:** Leo Leung, `hello@manchestergents.com` (for the form only, not on the page)
 
 ### 3.4 Data safety
 

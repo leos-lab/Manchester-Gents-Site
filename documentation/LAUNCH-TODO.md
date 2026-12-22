@@ -32,9 +32,9 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 - ✅ **Mute a chat**, per chat, synced across devices. No pushes while muted; mentions still come through (as WhatsApp and iMessage do). On dev and UAT since 2026-12-22.
 - ✅ **@mentions in group chats:** a picker as you type `@`, highlighted in the bubble, and a push even when the chat is muted. On dev and UAT since 2026-12-22.
 - ✅ **Search inside a chat:** find a message and jump to it (app and website). On dev and UAT since 2026-12-22.
-- [ ] **Leo:** the blanks in the privacy policy, in [square brackets] on <https://dev.manchestergents.com/privacy> (`lib/consentContent.js`): PinstripeHQ Ltd's company number and registered office (and its exact registered name), MXroute's country, and the Vercel line. The hosting lines were updated on 2026-12-22 (the database is in Germany now).
+- ✅ **Privacy policy blanks** filled in on 2026-12-22 (company details, MXroute in Finland, Vercel until December 2026).
 - [ ] **Leo:** check PinstripeHQ Ltd pays the ICO's data protection fee (£52 a year for a small company, <https://ico.org.uk/fee-guide>), as it decides how members' information is used.
-- [ ] **ImgBB's old copies:** 1,317 photo copies and 8 profile photos are still on ImgBB. Nothing uses them. Deleting them needs Leo's yes. The privacy policy no longer mentions ImgBB, so **delete them before launch or put the line back** (`lib/consentContent.js`). Production's one cover is a separate ImgBB picture, not one of these: leave it until migration `20261222180000_covers_on_cdn` has run there.
+- ✅ **ImgBB's old copies:** the club's 270 files (all three stages, profile photos included) were deleted on 2026-12-22, with Leo's yes. Nothing in the club's databases points at ImgBB, production's cover included. Another 1,051 records there belong to London York and London Dapper Society (same photo service); all of those are on R2 too.
 - ✅ **Photo service:** no more ImgBB delete links in public lists, admin pages closed, and only the websites' servers can make a gallery (2026-12-22). Still open: anyone who knows a gallery's address can list its photos and get an upload token without signing in.
 
 ## Store requirements
@@ -57,7 +57,7 @@ Checked in the code 2026-12-22:
 - [ ] **Production app builds:** `mobile/package-lock.json` isn't in git, so Expo would pick newer package versions than the ones tested. Build from a clean worktree with the tested lockfile copied in, and an `.easignore` that is `.gitignore` without its `package-lock.json` line plus `mobile/.gitignore`'s lines.
 - [ ] **Leo:** a new Play upload key file (steps in `STORE-RECORDS.md`, section 5).
 - [ ] **Leo:** check in Play Console whether the **14-day test with 12 people** applies. If it does, Android can't be public before about 12 January.
-- [ ] **Google child safety standards:** Social apps need a public page. Suggested wording is in `STORE-RECORDS.md`, section 3.3.
+- ✅ **Google child safety standards:** on the community guidelines page (`/guidelines#protecting-children`) since 2026-12-22, in Leo's approved wording.
 - Everything to paste into both stores is in [STORE-RECORDS.md](STORE-RECORDS.md).
 - [ ] **Production must be up before submitting:** reviewers use the live website and chat through the app. "Coming soon" stays on meanwhile, and the new code lets the app and the legal pages through (today's live site doesn't).
 - [ ] Submit by **29 December**: review over the holidays can take several days.
@@ -67,7 +67,7 @@ Checked in the code 2026-12-22:
 - [ ] UAT is on its Worker (2026-12-22), and all four platforms were tested there that night. A rehearsal of the launch itself is still to do.
 - [ ] Prod Worker `mg-site`: Hyperdrive, VAPID key and 6 of 7 secrets are set, and a trial build works (2026-12-22). Missing: `NEXTAUTH_SECRET` (a new one signs everyone out of the website once). `NEXT_PUBLIC_COMING_SOON` is `false` in `cloudflare/prod.build.env`, but production's own setting (Admin, Security) comes first: it's **on with no end date** (checked 2026-12-22). So the deploy doesn't launch the site; turning that off does.
 - [ ] `main` no longer auto-deploys to Vercel. Until launch keep prod's coming-soon page on: `main` still has the admin-page hole fixed on dev and UAT on 2026-12-22.
-- [ ] chat-prod on the VPS (`/opt/mg-chat/.env.prod` is started: still needs the database URLs, the Expo token and the tunnel token); the migrations on the prod DB just before the new site goes up (`20261222180000_covers_on_cdn` moves the last cover off ImgBB; the old site can't draw that night's share card from it, so don't leave a gap); the read-receipt start date.
+- [ ] chat-prod on the VPS (`/opt/mg-chat/.env.prod` is started: still needs the database URLs, the Expo token and the tunnel token); the migrations on the prod DB just before the new site goes up (`20261222180000_covers_on_cdn` has nothing left to change on prod: its one cover already comes from our own storage); the read-receipt start date.
 - [ ] Live failover drill (Leo around).
 - [ ] Production app builds with update signing.
 
