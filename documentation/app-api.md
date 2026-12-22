@@ -149,9 +149,12 @@ within 10 seconds. Every request may carry a `ref`, echoed in the reply.
 | Send | Reply / effect |
 |------|----------------|
 | `rooms` | `rooms` — event chats + DMs, with `unread`, `unreadMentions` and `muted`, newest first |
-| `join {roomId}` or `join {eventId}` | `joined` — last 50 messages, `canPost`, `muted` |
+| `join {roomId}` or `join {eventId}` | `joined` — last 50 messages, `hasOlder`, `canPost`, `muted` |
 | `dm {userId}` | `joined` — opens (or creates) the DM with that member |
-| `history {roomId, before}` | `history` — 50 older messages |
+| `history {roomId, before?, beforeId?}` | `history` — 50 older messages (no `before`: the newest 50), `hasOlder` |
+| `history {roomId, after, afterId}` | `history` — the next 50 newer ones, `hasNewer` |
+| `history {roomId, around}` | `history` — a message id with up to 25 either side, `hasOlder`, `hasNewer`; `not_found` if it isn't in the chat |
+| `search {roomId, q, before?}` | `search` — `results`, newest first, at most 30, and `more` |
 | `send {roomId, clientId, body?, mentions?, imageUrl?, replyToId?}` | `sent` to you, `message` to others; retries with the same `clientId` aren't duplicated |
 | `announce {roomId, clientId, body}` | admins, event chats only; pushes even to muted members |
 | `edit {messageId, body, mentions?}` | `edited` to you and the chat; never a push |
@@ -198,6 +201,28 @@ chat; not DMs, and no `@everyone`.
   `mention_candidates` fails with `unknown_type` and no picker shows.
 - The rules live in `chat-server/src/mentions.js`; the message box's in
   `mobile/src/lib/mentions.js` and its copy `lib/chatMentions.js`.
+
+### Search inside a chat, and jumping to a message (2026-12-22)
+
+- `ready` lists what the server can do in `features: ["search"]`. Without it (an older
+  server) the app and website show no Search, and a quote's original is found by loading
+  earlier pages, as before.
+- `search`: messages in one chat whose `body` has `q` in it, whatever the case. `q` is
+  2–100 characters (longer is cut), taken literally (`%` and `_` too); `'` and `’` match
+  each other. The next page: `before`, the last result's id.
+  Results are `{id, kind, body, photo, createdAt, sender: {id, name, photoUrl} | null}`.
+- The same access as `history`, less: deleted messages, group events ("Leo joined"),
+  anything from before you were a member (as the unread count has it) and people you've
+  blocked. `history` itself has no such start: you can scroll back past it.
+- Errors: `too_short`, `forbidden`, `not_found` (a `before` that isn't in the chat) and
+  `rate_limited` (30 searches in 10 seconds on a connection, which run one at a time).
+- It marks nothing read. No index: a search with no match in a chat of 200,000 messages
+  takes about 0.13 s.
+- `beforeId` and `afterId` settle messages sent in the same instant. History pages are full
+  even when they'd have had messages from people you've blocked.
+- The list on screen is one unbroken run of messages, whatever is loaded, jumped to or
+  arrives meanwhile: `mobile/src/lib/chatWindow.js`, with its copy `lib/chatWindow.js`. The
+  search itself is `chatSearch.js`, beside each of them.
 
 ## Website → chat server notifications
 

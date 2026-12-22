@@ -202,6 +202,37 @@ test('event chat: mute reaches the member’s other device; a mention still show
   }
 });
 
+test('event chat: search finds a message, and history opens around it', { skip }, async () => {
+  const word = `cloakroom${clientId()}`;
+  const say = async (body) => {
+    const reply = await ctx.chatA.request({ type: 'send', roomId: ctx.roomId, clientId: clientId(), body });
+    assert.equal(reply.type, 'sent', reply.message);
+    return reply.message;
+  };
+  const first = await say(`The ${word} ticket is 100% lost`);
+  const second = await say(`Found it: ${word.toUpperCase()}`);
+  const third = await say('Thank you');
+
+  const found = await ctx.chatB.request({ type: 'search', roomId: ctx.roomId, q: word });
+  assert.equal(found.type, 'search', found.message);
+  assert.deepEqual(found.results.map((m) => m.id), [second.id, first.id], 'newest first, any case');
+  assert.equal(found.more, false);
+  assert.equal(found.results[0].sender.id, ctx.a.user.id);
+  const next = await ctx.chatB.request({ type: 'search', roomId: ctx.roomId, q: word, before: second.id });
+  assert.deepEqual(next.results.map((m) => m.id), [first.id]);
+  assert.deepEqual((await ctx.chatB.request({ type: 'search', roomId: ctx.roomId, q: `${word}%lost` })).results, [], '% is just a character');
+  assert.equal((await ctx.chatB.request({ type: 'search', roomId: ctx.roomId, q: 'c' })).code, 'too_short');
+
+  const around = await ctx.chatB.request({ type: 'history', roomId: ctx.roomId, around: first.id });
+  const ids = around.messages.map((m) => m.id);
+  const at = ids.indexOf(first.id);
+  assert.deepEqual(ids.slice(at, at + 3), [first.id, second.id, third.id]);
+
+  await ctx.chatA.request({ type: 'delete', messageId: second.id });
+  const after = await ctx.chatB.request({ type: 'search', roomId: ctx.roomId, q: word });
+  assert.deepEqual(after.results.map((m) => m.id), [first.id], 'a deleted message isn’t found');
+});
+
 test('members: search and profile without private fields', { skip }, async () => {
   const found = await ctx.A('GET', `/api/v1/members?q=${encodeURIComponent(s.b.handle)}`);
   assert.equal(found.status, 200);
