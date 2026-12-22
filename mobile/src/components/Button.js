@@ -1,39 +1,54 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
-import * as Haptics from 'expo-haptics';
-import { colors, radius, space } from '../theme';
+import { colors, radius, shadows, space, type, ripple } from '../theme';
 
-export function Button({ title, onPress, variant = 'primary', loading = false, disabled = false, style, accessibilityHint }) {
+const ANDROID = process.env.EXPO_OS === 'android';
+
+// The app's button. No haptic of its own: the screen fires one when the
+// press commits something (an RSVP, a send), not on every tap.
+//   variant  primary (gold) | secondary | outline (the second button on a
+//            cover) | ghost (gold text) | danger
+//   size     md | sm (a row of smaller buttons)
+export function Button({ title, onPress, variant = 'primary', size = 'md', loading = false, disabled = false, style, accessibilityHint }) {
   const v = VARIANTS[variant] || VARIANTS.primary;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
-      onPress={(e) => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-        onPress?.(e);
-      }}
+      onPress={onPress}
+      android_ripple={ripple}
       style={({ pressed }) => [
         styles.base,
+        size === 'sm' && styles.small,
         v.container,
-        pressed && styles.pressed,
-        (disabled || loading) && styles.disabled,
+        // Android shows the ripple instead.
+        pressed && !ANDROID && styles.pressed,
+        loading && styles.disabled,
+        disabled && !loading && (v.disabled ? v.disabled.container : styles.disabled),
         style
       ]}
     >
-      {loading ? <ActivityIndicator color={v.text.color} /> : <Text style={[styles.label, v.text]}>{title}</Text>}
+      {loading ? <ActivityIndicator color={v.text.color} /> : <Text style={[styles.label, v.text, disabled && v.disabled?.text]}>{title}</Text>}
     </Pressable>
   );
 }
 
 const VARIANTS = {
-  primary: { container: { backgroundColor: colors.gold }, text: { color: colors.navy } },
+  // Disabled, the gold button keeps its shape as a faint gold outline with
+  // faint gold words: a see-through gold fill over navy read as muddy olive.
+  primary: {
+    container: { backgroundColor: colors.gold },
+    text: { color: colors.navy },
+    disabled: { container: { backgroundColor: 'transparent', boxShadow: shadows.goldEdge }, text: { color: colors.goldFaint } }
+  },
   secondary: {
     container: { backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
     text: { color: colors.text }
   },
-  danger: { container: { backgroundColor: 'rgba(255, 107, 107, 0.14)' }, text: { color: colors.danger } },
-  ghost: { container: { backgroundColor: 'transparent' }, text: { color: colors.gold } }
+  danger: { container: { backgroundColor: colors.dangerFill }, text: { color: colors.danger } },
+  ghost: { container: { backgroundColor: 'transparent' }, text: { color: colors.gold } },
+  outline: { container: { backgroundColor: 'transparent', boxShadow: shadows.outline }, text: { color: colors.text } }
 };
 
 const styles = StyleSheet.create({
@@ -42,9 +57,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     paddingHorizontal: space.xl,
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    // Keeps Android's ripple inside the pill.
+    overflow: 'hidden'
   },
-  label: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  small: { minHeight: 42, paddingHorizontal: space.lgx },
+  label: { ...type.headline, textAlign: 'center' },
   pressed: { opacity: 0.8, transform: [{ scale: 0.985 }] },
-  disabled: { opacity: 0.5 }
+  disabled: { opacity: 0.4 }
 });

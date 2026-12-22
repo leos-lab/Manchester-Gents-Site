@@ -12,7 +12,7 @@
 | Area | Location | Purpose |
 |------|----------|---------|
 | App shell | `app/layout.js`, `app/globals.css` | Global fonts, background, theme variables. |
-| Landing & marketing | `app/page.js`, `components/HeroBanner.js`, `components/EventCard.js` | Render next event hero, countdown, and highlight cards. |
+| Landing & marketing | `app/page.js`, `app/events/_components/MomentCover.js`, `components/night/*` | The home page's four moments under the night's cover (documentation/REDESIGN-PLAN.md). Shared pieces: `components/ui/*` (Button, TextLink, SectionHeading, Avatar, Choices, Chips, EmptyState, ConfirmButtons/useConfirm, PageShell). |
 | Events | `app/events`, `components/EventSignupButton.js` | Event list/detail, RSVP actions, palette-driven styling. |
 | Dashboard | `app/dashboard/page.js` | Member reservations and recommended events. |
 | Profile | `app/profile/page.js`, `components/ProfileOverview.js`, `components/ProfileForm.js` | Member overview with optional consent editor. |

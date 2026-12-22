@@ -1,7 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setAuthToken, setUnauthorizedHandler } from '../lib/api';
-import { clearSession, loadSession, saveSession, saveUser } from '../lib/session';
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, setAuthToken, setEmailUnverifiedHandler, setUnauthorizedHandler } from '../lib/api';
+import { needsEmailCheck } from '../lib/emailCheck';
+import { clearSession, loadSession, saveChatUrl, saveSession, saveUser } from '../lib/session';
 import { unregisterPush } from '../lib/push';
+import { clearSelections } from '../lib/duo';
+import { clearDrafts } from '../lib/drafts';
+import { photoSends } from '../lib/photoSends';
+import { clearChatPhotos } from '../lib/chatPhotoFiles';
+import { forgetEvenings } from '../lib/evenings';
 import { CHAT_URL } from '../config';
 
 const AuthContext = createContext(null);
@@ -9,15 +15,29 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ loading: true, token: null, user: null, chatUrl: null });
 
-  const signOut = useCallback(async () => {
-    await unregisterPush();
-    await clearSession();
-    setAuthToken(null);
-    setState({ loading: false, token: null, user: null, chatUrl: null });
+  // Re-entrant: a 401 from another request (or deleting the account) can ask
+  // to sign out while it's already happening; they share the one sign-out.
+  const signingOut = useRef(null);
+  const signOut = useCallback(() => {
+    signingOut.current ??= (async () => {
+      await unregisterPush();
+      await clearSession().catch(() => {});
+      setAuthToken(null);
+      clearSelections();
+      clearDrafts();
+      photoSends.clear();
+      forgetEvenings();
+      clearChatPhotos();
+      setState({ loading: false, token: null, user: null, chatUrl: null });
+    })().finally(() => {
+      signingOut.current = null;
+    });
+    return signingOut.current;
   }, []);
 
   useEffect(() => {
     setUnauthorizedHandler(() => signOut());
+    setEmailUnverifiedHandler(() => setState((s) => (!s.token || needsEmailCheck(s.user) ? s : { ...s, user: { ...s.user, emailVerified: false } })));
     loadSession()
       .then((session) => {
         if (session?.token) setAuthToken(session.token);
@@ -39,12 +59,54 @@ export function AuthProvider({ children }) {
     setState({ loading: false, token: result.token, user: result.user, chatUrl });
   }, []);
 
+  // Development builds only (app/dev-sign-in.js): sign in with an app token
+  // from scripts/sim-sign-in.sh. The token is checked with GET /api/v1/me
+  // first, then stored exactly like a normal sign-in.
+  const signInWithToken = useCallback(async (token) => {
+    const { me, refreshedToken } = await api.me({ token });
+    const sessionToken = refreshedToken || token;
+    const chatUrl = CHAT_URL;
+    await saveSession({ token: sessionToken, user: me, chatUrl });
+    setAuthToken(sessionToken);
+    forgetEvenings();
+    photoSends.clear();
+    setState({ loading: false, token: sessionToken, user: me, chatUrl });
+  }, []);
+
+  // A new app token for the same member (after changing the password, the
+  // server signs out other devices and hands this one a fresh token; GET
+  // /api/v1/me also hands one over once the current one is 30 days old).
+  const replaceToken = useCallback(async (token) => {
+    if (!token) return;
+    setAuthToken(token);
+    setState((s) => {
+      saveSession({ token, user: s.user, chatUrl: s.chatUrl }).catch(() => {});
+      return { ...s, token };
+    });
+  }, []);
+
+  // The member as a PATCH /api/v1/me reply (or any other `me`) gives it.
+  const updateUser = useCallback(async (me) => {
+    if (!me) return;
+    setState((s) => (s.token ? { ...s, user: me } : s));
+    await saveUser(me).catch(() => {});
+  }, []);
+
   // Refresh the cached profile (name, avatar, events attended…).
   const refreshMe = useCallback(async () => {
-    const { me } = await api.me();
+    const { me, refreshedToken } = await api.me();
+    if (refreshedToken) await replaceToken(refreshedToken);
     await saveUser(me);
     setState((s) => ({ ...s, user: me }));
     return me;
+  }, [replaceToken]);
+
+  // The chat server's address from GET /api/v1/chat/token (ChatContext), so a
+  // move of the chat server reaches phones that signed in before it.
+  const updateChatUrl = useCallback((url) => {
+    if (!url || typeof url !== 'string') return;
+    setState((s) => (s.token && s.chatUrl !== url ? { ...s, chatUrl: url } : s));
+    saveChatUrl(url).catch(() => {});
   }, []);
 
   const deleteAccount = useCallback(
@@ -56,14 +118,27 @@ export function AuthProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ ...state, signedIn: Boolean(state.token), signIn, signOut, refreshMe, deleteAccount }),
-    [state, signIn, signOut, refreshMe, deleteAccount]
+    () => ({
+      ...state,
+      signedIn: Boolean(state.token),
+      // Signed in, but still to confirm their email (app/check-email.js).
+      emailPending: Boolean(state.token) && needsEmailCheck(state.user),
+      signIn,
+      signInWithToken,
+      signOut,
+      refreshMe,
+      replaceToken,
+      updateUser,
+      updateChatUrl,
+      deleteAccount
+    }),
+    [state, signIn, signInWithToken, signOut, refreshMe, replaceToken, updateUser, updateChatUrl, deleteAccount]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
-  const ctx = useContext(AuthContext);
+  const ctx = use(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
 }

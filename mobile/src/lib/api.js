@@ -1,16 +1,21 @@
 // Client for the website's /api/v1 (see documentation/app-api.md).
 import { API_URL } from '../config';
-import { filePart } from './filePart';
+import { filePart, uploadFile } from './filePart';
+import { isEmailUnverified } from './emailCheck';
+import { enterMaintenance, probeAfterServerError } from './maintenance';
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  // `code`: the reply's machine-readable reason, if it has one.
+  constructor(message, status, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
 let authToken = null;
 let onUnauthorized = null;
+let onEmailUnverified = null;
 
 export function setAuthToken(token) {
   authToken = token;
@@ -20,6 +25,12 @@ export function setAuthToken(token) {
 // logged everyone out), so the app can return to sign-in.
 export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler;
+}
+
+// Called when the server says the member hasn't confirmed their email (e.g.
+// they changed it on the website), so the app can show "Check your email".
+export function setEmailUnverifiedHandler(handler) {
+  onEmailUnverified = handler;
 }
 
 export async function request(path, { method = 'GET', body, form, token = authToken, signal } = {}) {
@@ -37,38 +48,104 @@ export async function request(path, { method = 'GET', body, form, token = authTo
       signal
     });
   } catch {
-    throw new ApiError('Can’t reach Manchester Gents. Check your connection.', 0);
+    throw new ApiError(UNREACHABLE, 0);
   }
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (res.status === 401 && token && onUnauthorized) onUnauthorized();
-    throw new ApiError(json.error || 'Something went wrong.', res.status);
+  // Every /api route answers JSON. An HTML page (the coming-soon or app-only
+  // page, a captive wifi login) or a redirect means the reply isn't the API's,
+  // so it's an error rather than an empty success.
+  const isJson = /json/i.test(res.headers?.get?.('content-type') || '');
+  const parsed = isJson ? await res.json().catch(() => null) : null;
+  return answer({ ok: res.ok, status: res.status, redirected: res.redirected, parsed, token });
+}
+
+// A reply's JSON, or the error it means.
+function answer({ ok, status, redirected = false, parsed, token }) {
+  const json = parsed && typeof parsed === 'object' ? parsed : null;
+  if (!ok) {
+    // Only the session's own token signs the member out (not one being checked).
+    if (status === 401 && token && token === authToken && onUnauthorized) onUnauthorized();
+    if (json?.maintenance) enterMaintenance(json.error);
+    else if (status >= 500) probeAfterServerError();
+    const error = new ApiError(json?.error || 'Something went wrong.', status, json?.code);
+    if (isEmailUnverified(error) && token && token === authToken) onEmailUnverified?.();
+    throw error;
   }
+  if (status === 204) return {};
+  if (redirected || !json) throw new ApiError(UNEXPECTED_REPLY, status);
   return json;
 }
+
+// One picture as a multipart form, saying how far it's got (fetch can't).
+//   onProgress  (0 to 1) => void
+//   signal      an AbortSignal: cancelled, it rejects with an AbortError
+async function uploadPicture(path, asset, { onProgress, signal } = {}) {
+  const token = authToken;
+  const headers = { Accept: 'application/json', 'X-MG-Client': 'app' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let res;
+  try {
+    res = await uploadFile(`${API_URL}${path}`, asset, { headers, onProgress, signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError(UNREACHABLE, 0);
+  }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(res.body);
+  } catch {
+    // Not from the API: answer() says so.
+  }
+  return answer({ ok: res.status >= 200 && res.status < 300, status: res.status, parsed, token });
+}
+
+const UNREACHABLE = 'Can’t reach Manchester Gents. Check your connection.';
+
+const UNEXPECTED_REPLY = 'Manchester Gents isn’t answering properly right now. Try again in a moment.';
 
 const enc = encodeURIComponent;
 
 export const api = {
-  login: (identifier, password) =>
-    request('/api/v1/auth/login', { method: 'POST', body: { identifier, password }, token: null }),
-  me: () => request('/api/v1/me'),
+  login: (identifier, password) => request('/api/v1/auth/login', { method: 'POST', body: { identifier, password }, token: null }),
+  // `token`: check a token that isn't the session's yet (app/dev-sign-in.js).
+  // A 1-hour token for the chat server; the sign-in token never leaves this API.
+  chatToken: () => request('/api/v1/chat/token'),
+  me: ({ token } = {}) => request('/api/v1/me', token ? { token } : undefined),
   updateMe: (changes) => request('/api/v1/me', { method: 'PATCH', body: changes }),
   deleteAccount: (password) => request('/api/v1/me', { method: 'DELETE', body: { password } }),
+  // { changed, token }: a fresh app token for this device (others are signed out).
+  changePassword: (currentPassword, newPassword) => request('/api/profile/password', { method: 'POST', body: { currentPassword, newPassword } }),
+  // Reporting a member, a gallery photo or a group chat to the team (chat
+  // messages are reported through the chat server). 409 if already reported.
+  //   kind: 'member' | 'photo' | 'room'
+  report: ({ kind, targetId, eventId, reason }) =>
+    request('/api/v1/reports', { method: 'POST', body: { kind, targetId, ...(eventId ? { eventId } : {}), reason } }),
 
   events: (scope = 'upcoming') => request(`/api/v1/events?scope=${enc(scope)}`),
   event: (id) => request(`/api/v1/events/${enc(id)}`),
-  rsvp: (id, specialRequests) =>
-    request(`/api/v1/events/${enc(id)}/rsvp`, { method: 'POST', body: { specialRequests: specialRequests || null } }),
+  rsvp: (id, specialRequests) => request(`/api/v1/events/${enc(id)}/rsvp`, { method: 'POST', body: { specialRequests: specialRequests || null } }),
   cancelRsvp: (id) => request(`/api/v1/events/${enc(id)}/rsvp`, { method: 'DELETE' }),
+  // Night rooms' extras for the chat list: covers (with the venue fallback),
+  // start time and venue. { nights: { [eventId]: { title, startTime, location, going, cover } } }
+  chatNights: (eventIds) => request(`/api/v1/me/chat-nights?ids=${eventIds.map(enc).join(',')}`),
   gallery: (id, { assets = false } = {}) => request(`/api/v1/events/${enc(id)}/gallery${assets ? '?assets=1' : ''}`),
 
   member: (id) => request(`/api/v1/members/${enc(id)}`),
   searchMembers: (q) => request(`/api/v1/members?q=${enc(q)}`),
+  // The members wall: { members, filter, total, clubTotal, metCount, nextNight, nextCursor }.
+  // filter: everyone | new | met | going (to the next night); q: 2+ letters.
+  members: ({ filter = 'everyone', q = '', cursor = null, limit = 60 } = {}) => {
+    const params = new URLSearchParams({ filter, limit: String(limit) });
+    if (q) params.set('q', q);
+    if (cursor) params.set('cursor', cursor);
+    return request(`/api/v1/members?${params}`);
+  },
+  // Your evenings: { gentsMet: [{ member, nights }], gentsMetCount, nightsAttended, nightsAttendedCount }.
+  evenings: () => request('/api/v1/me/evenings'),
 
-  registerPushToken: (token, platform) =>
-    request('/api/v1/push-tokens', { method: 'POST', body: { token, platform } }),
-  removePushToken: (token) => request('/api/v1/push-tokens', { method: 'DELETE', body: { token } }),
+  registerPushToken: (token, platform) => request('/api/v1/push-tokens', { method: 'POST', body: { token, platform } }),
+  // Sent without the sign-in token, so it works after signing out (or once
+  // the token has expired): the push token itself says which phone to forget.
+  removePushToken: (token) => request('/api/v1/push-tokens', { method: 'DELETE', body: { token }, token: null }),
 
   // Avatar: get a direct-upload target, send the image to Pinstripe, then confirm.
   avatarUploadTarget: () => request('/api/v1/me/avatar', { method: 'POST' }),
@@ -76,8 +153,7 @@ export const api = {
   removeAvatar: () => request('/api/v1/me/avatar', { method: 'DELETE' }),
 
   notifications: () => request('/api/v1/notifications'),
-  markNotificationsRead: (ids) =>
-    request('/api/v1/notifications', { method: 'POST', body: ids ? { ids } : { all: true } }),
+  markNotificationsRead: (ids) => request('/api/v1/notifications', { method: 'POST', body: ids ? { ids } : { all: true } }),
 
   // Guidelines, privacy policy, photography notice, welcome-screen covers.
   content: () => request('/api/v1/content', { token: null }),
@@ -91,11 +167,7 @@ export const api = {
     return request('/api/profile/photo', { method: 'POST', form });
   },
   // A photo for a chat message: returns { imageUrl } to send with it.
-  uploadChatImage: (asset) => {
-    const form = new FormData();
-    form.append('file', filePart(asset));
-    return request('/api/v1/chat/images', { method: 'POST', form });
-  },
+  uploadChatImage: (asset, options) => uploadPicture('/api/v1/chat/images', asset, options),
   // A group or community chat's picture (group admins / site admins).
   setChatPhoto: (roomId, asset) => {
     const form = new FormData();
@@ -104,8 +176,10 @@ export const api = {
   },
   removeChatPhoto: (roomId) => request(`/api/v1/chat/rooms/${enc(roomId)}/photo`, { method: 'DELETE' }),
   register: (details) => request('/api/register', { method: 'POST', body: details, token: null }),
-  forgotPassword: (identifier) =>
-    request('/api/auth/forgot-password', { method: 'POST', body: { identifier }, token: null }),
+  // The email check at sign-up. Resend: at most once a minute (429).
+  resendConfirmation: () => request('/api/email/resend', { method: 'POST' }),
+  changeEmail: (email, password) => request('/api/email/change', { method: 'POST', body: { email, password } }),
+  forgotPassword: (identifier) => request('/api/auth/forgot-password', { method: 'POST', body: { identifier }, token: null }),
 
   // Admin: reads come from /api/v1/admin, changes go through the website's
   // existing admin routes (they accept the app token too).
@@ -116,17 +190,25 @@ export const api = {
     createEvent: (fields) => request('/api/events', { method: 'POST', body: fields }),
     updateEvent: (id, fields) => request(`/api/events/${enc(id)}`, { method: 'PUT', body: fields }),
     deleteEvent: (id) => request(`/api/events/${enc(id)}`, { method: 'DELETE' }),
-    setCover: (id, coverImageUrl, coverFocus = null) =>
-      request(`/api/events/${enc(id)}/cover`, { method: 'PATCH', body: { coverImageUrl, coverFocus } }),
+    setCover: (id, coverImageUrl, coverFocus = null) => request(`/api/events/${enc(id)}/cover`, { method: 'PATCH', body: { coverImageUrl, coverFocus } }),
     addGuests: (id, userIds) => request(`/api/admin/events/${enc(id)}/attendees`, { method: 'POST', body: { userIds } }),
-    addGuestByHandle: (id, instagramHandle) =>
-      request(`/api/admin/events/${enc(id)}/attendees`, { method: 'POST', body: { instagramHandle } }),
+    addGuestByHandle: (id, instagramHandle) => request(`/api/admin/events/${enc(id)}/attendees`, { method: 'POST', body: { instagramHandle } }),
     removeGuest: (id, userId) => request(`/api/admin/events/${enc(id)}/attendees/${enc(userId)}`, { method: 'DELETE' }),
+    // status: 'CONFIRMED' (going) | 'WAITLISTED' | 'CANCELLED'
+    setGuestStatus: (id, userId, status) => request(`/api/admin/events/${enc(id)}/attendees/${enc(userId)}`, { method: 'PATCH', body: { status } }),
+    // The door list: { userId, checkedInAt } (null after undoing).
+    door: (id, userId, arrived) => request(`/api/v1/admin/events/${enc(id)}/door`, { method: 'POST', body: { userId, arrived } }),
+    // Photo curation: featured photos (in order), hiding a gallery photo, and
+    // the share card's text (the image is /events/:slug/opengraph-image).
+    setFeaturedPhotos: (id, photoIds) => request(`/api/admin/events/${enc(id)}/featured-photos`, { method: 'PUT', body: { photoIds } }),
+    hidePhoto: (photoId) => request(`/api/admin/photos/${enc(photoId)}`, { method: 'DELETE' }),
+    setShareCard: (id, fields) => request(`/api/events/${enc(id)}/og`, { method: 'PATCH', body: fields }),
 
-    members: (q = '', { placeholders = false } = {}) =>
-      request(`/api/v1/admin/members?q=${enc(q)}${placeholders ? '&placeholders=1' : ''}`),
+    members: (q = '', { placeholders = false } = {}) => request(`/api/v1/admin/members?q=${enc(q)}${placeholders ? '&placeholders=1' : ''}`),
     member: (id) => request(`/api/v1/admin/members/${enc(id)}`),
     updateMember: (id, fields) => request(`/api/admin/members/${enc(id)}`, { method: 'PATCH', body: fields }),
+    // role: 'ADMIN' | 'MEMBER'
+    setRole: (id, role) => request(`/api/v1/admin/members/${enc(id)}`, { method: 'PATCH', body: { role } }),
     resetLink: (id) => request(`/api/admin/members/${enc(id)}/reset-link`, { method: 'POST' }),
     deleteMember: (id) => request(`/api/admin/members/${enc(id)}`, { method: 'DELETE' }),
     unbanFromChat: (id) => request(`/api/admin/members/${enc(id)}/chat-ban`, { method: 'DELETE' }),
@@ -135,18 +217,15 @@ export const api = {
     reports: () => request('/api/v1/admin/reports'),
     betaRequests: () => request('/api/v1/admin/beta-requests'),
     actOnBetaRequest: (id, action) => request(`/api/v1/admin/beta-requests/${enc(id)}`, { method: 'POST', body: { action } }),
-    actOnReport: (reportId, action) =>
-      request(`/api/admin/chat-reports/${enc(reportId)}`, { method: 'POST', body: { action } }),
+    actOnReport: (reportId, action) => request(`/api/admin/chat-reports/${enc(reportId)}`, { method: 'POST', body: { action } }),
 
     reminders: () => request('/api/v1/admin/reminders'),
-    sendReminder: (eventId, userId) =>
-      request('/api/admin/rsvp-reminders/send', { method: 'POST', body: { eventId, userId } }),
+    sendReminder: (eventId, userId) => request('/api/admin/rsvp-reminders/send', { method: 'POST', body: { eventId, userId } }),
 
     announcements: () => request('/api/v1/admin/announcements'),
     announce: (announcement) => request('/api/v1/admin/announcements', { method: 'POST', body: announcement }),
     settings: () => request('/api/v1/admin/settings'),
-    setComingSoon: (enabled, disableAt = null) =>
-      request('/api/admin/coming-soon', { method: 'POST', body: { enabled, disableAt } }),
+    setComingSoon: (enabled, disableAt = null) => request('/api/admin/coming-soon', { method: 'POST', body: { enabled, disableAt } }),
     setPhotoNotice: (enabled) => request('/api/admin/photo-notice', { method: 'POST', body: { enabled } }),
     signEveryoneOut: () => request('/api/admin/sessions/invalidate', { method: 'POST' })
   }
@@ -157,6 +236,12 @@ export const api = {
 export function privateImage(path) {
   if (!path) return null;
   return { uri: `${API_URL}${path}`, headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined };
+}
+
+// An event's share image (public, 1200x630). `version` busts the image cache
+// after the text changes.
+export function shareImageUrl(slug, version = '') {
+  return `${API_URL}/events/${enc(slug)}/opengraph-image${version ? `?v=${enc(version)}` : ''}`;
 }
 
 // Uploads a picked image straight to Pinstripe using the target from the API.

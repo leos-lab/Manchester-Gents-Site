@@ -1,5 +1,7 @@
 :root {
-  color-scheme: light dark;
+  /* One theme, dark. Set here, not by a script, so form controls and
+     scrollbars are dark from the first paint. */
+  color-scheme: dark;
   --color-gold-soft: #ffe293;
   --color-gold: #ffd460;
   --color-amber: #ffc62d;
@@ -9,11 +11,16 @@
   --color-body: #f7f4ed;
   --color-card: rgba(255, 255, 255, 0.08);
   --color-border: rgba(255, 255, 255, 0.12);
-  --gradient-hero: radial-gradient(circle at top, rgba(255, 212, 96, 0.35), rgba(45, 64, 89, 0.9));
 }
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  /* No text inflation on iPhone: Safari may enlarge text on first layout. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 html,
@@ -24,16 +31,9 @@ body {
   font-family: var(--font-body), system-ui, -apple-system, 'Segoe UI', sans-serif;
   background: var(--color-navy);
   color: var(--color-body);
-  overflow-x: hidden;
-}
-
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background: var(--gradient-hero);
-  pointer-events: none;
-  z-index: -1;
+  /* clip, not hidden: hidden makes body its own scroll container, which
+     stops every position: sticky on the site from sticking. */
+  overflow-x: clip;
 }
 
 a {
@@ -41,20 +41,31 @@ a {
   text-decoration: none;
 }
 
+/* Headings are Inter in cream (the mock-ups); components size them. Thelorin
+   is only for night names, the wordmark and the big sentences: use the
+   .heading-font class or components/night (NightSentence, Cover, NightPanel). */
 h1,
 h2,
 h3,
 h4,
 h5,
-h6,
+h6 {
+  margin: 0;
+  font-family: var(--font-body), Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--color-body);
+  text-wrap: balance;
+}
+
 .heading-font {
-  font-family: var(--font-heading), 'Thelorin', 'League Spartan', sans-serif;
-  text-transform: none;
+  font-family: var(--font-heading), 'Thelorin', serif;
+  font-weight: 400;
   letter-spacing: 0.02em;
   font-feature-settings: 'calt' 1, 'liga' 1;
   font-variant-ligatures: discretionary-ligatures contextual;
   color: var(--color-gold);
-  margin: 0;
 }
 
 button {
@@ -68,10 +79,45 @@ ul {
   padding: 0;
 }
 
-.glass-panel {
-  background: rgba(12, 22, 35, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 20px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+/* The site's focus ring is gold. :where() keeps this weaker than any
+   component's own focus style, so it only replaces the browser's blue. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+/* Headings and panels focused from code (skip link, opened panels). */
+:where(h1, h2, h3, main, section, [role='dialog'])[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* components/SkipLink: hidden until it has keyboard focus. */
+.skipLink {
+  position: fixed;
+  z-index: 1000;
+  top: 10px;
+  left: 10px;
+  padding: 10px 16px;
+  border-radius: 4px;
+  background: var(--color-gold);
+  color: #141d29;
+  font-weight: 600;
+  transform: translateY(-160%);
+}
+
+.skipLink:focus-visible {
+  transform: none;
+  outline: 2px solid var(--color-body);
+  outline-offset: 2px;
+}
+
+/* iOS zooms in on any text field under 16px when it's tapped, and the zoom
+   carries over to the next page (a member page opened from the search came
+   out wider than the phone). Touch screens get 16px fields. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: max(16px, 1em) !important;
+  }
 }

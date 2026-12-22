@@ -1,29 +1,33 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../../src/lib/alert';
+import { SheetCancel } from '../../src/components/SheetCancel';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { useContent } from '../../src/lib/content';
 import { useSheetPadding } from '../../src/lib/layout';
 import { Button } from '../../src/components/Button';
-import { colors, fonts, radius, space } from '../../src/theme';
+import { EmptyState } from '../../src/components/EmptyState';
+import { colors, radius, space, type } from '../../src/theme';
 
 // Community guidelines, privacy policy and photography notice, from the same
 // copy the website uses (lib/consentContent.js via /api/v1/content).
 export default function InfoPage() {
   const { page, accept } = useLocalSearchParams();
   const router = useRouter();
-  const { signedIn, refreshMe } = useAuth();
+  const { signedIn, updateUser } = useAuth();
   const gutter = useSheetPadding(space.xl);
   const { content, error, retry } = useContent();
   const [saving, setSaving] = useState(false);
 
   // ?accept=1 (from Profile): members re-accept updated guidelines here.
   const agree = async () => {
+    if (saving) return;
     setSaving(true);
     try {
-      await api.updateMe({ acceptTerms: true });
-      await refreshMe();
+      const { me } = await api.updateMe({ acceptTerms: true });
+      await updateUser(me);
       router.back();
     } catch (e) {
       Alert.alert('Couldn’t save', e.message);
@@ -34,15 +38,23 @@ export default function InfoPage() {
   if (!content) {
     return (
       <View style={[styles.screen, styles.center]}>
-        {error ? <Button title="Try again" variant="secondary" onPress={retry} /> : <ActivityIndicator color={colors.gold} />}
+        {error ? (
+          <EmptyState symbol="wifi.exclamationmark" title="Can’t load this page" message={error}>
+            <Button title="Try again" variant="secondary" onPress={retry} />
+          </EmptyState>
+        ) : (
+          <ActivityIndicator color={colors.gold} />
+        )}
       </View>
     );
   }
 
-  const { title, intro, items, paragraphs, footer } = describe(page, content);
+  const { title, intro, items, sections, paragraphs, footer } = describe(page, content);
   return (
     <>
       <Stack.Screen options={{ title }} />
+      {/* A visible way to close it, besides the grabber (L7). */}
+      <SheetCancel label="Done" />
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
         {intro ? <Text style={styles.intro}>{intro}</Text> : null}
         {items?.map((item) => (
@@ -51,50 +63,136 @@ export default function InfoPage() {
             <Text style={styles.text}>{item.description}</Text>
           </View>
         ))}
+        {sections?.map((section) => (
+          <PolicySection key={section.id || section.title} section={section} />
+        ))}
         {paragraphs?.map((text) => (
           <Text key={text} style={styles.text}>
             {text}
           </Text>
         ))}
         {footer}
-        {accept && signedIn && page === 'guidelines' ? <Button title="I agree to all five" onPress={agree} loading={saving} /> : null}
+        {accept && signedIn && page === 'guidelines' && items?.length ? <Button title="I agree to all five" onPress={agree} loading={saving} /> : null}
       </ScrollView>
     </>
   );
 }
 
+// The privacy policy with its headings, lists and table, as on the website
+// (L8). Older API replies only had `paragraphs`. A part missing from the
+// reply shows a short line rather than crashing the sheet.
+const MISSING = ['This page isn’t available right now. Please try again later.'];
+
 function describe(page, content) {
-  if (page === 'privacy') return { title: content.privacy.title, paragraphs: content.privacy.paragraphs };
+  if (page === 'privacy') {
+    const { title = 'Privacy policy', sections, paragraphs, updated } = content.privacy || {};
+    if (!sections?.length) return { title, paragraphs: paragraphs?.length ? paragraphs : MISSING };
+    return { title, intro: updated ? `Last updated ${updated}.` : null, sections };
+  }
   if (page === 'photography') {
-    const { title, paragraphs, contact } = content.photographyNotice;
+    const { title = 'Photography notice', paragraphs, contact } = content.photographyNotice || {};
+    const email = contact?.email || 'hello@manchestergents.com';
     return {
       title,
-      paragraphs,
+      paragraphs: paragraphs?.length ? paragraphs : MISSING,
       footer: (
         <Text style={styles.text}>
           Questions? Email{' '}
-          <Text style={styles.link} onPress={() => Linking.openURL(`mailto:${contact.email}`)}>
-            {contact.email}
+          <Text style={styles.link} onPress={() => Linking.openURL(`mailto:${email}`).catch(() => {})} accessibilityRole="link">
+            {email}
           </Text>
           .
         </Text>
       )
     };
   }
+  const items = Array.isArray(content.guidelines) ? content.guidelines : [];
   return {
     title: 'Community guidelines',
     intro: 'Every member agrees to these when they join. They keep Manchester Gents a safe, welcoming space.',
-    items: content.guidelines
+    items,
+    paragraphs: items.length ? null : MISSING
   };
 }
 
+// One section: a heading, then paragraphs, bulleted lists ({ list: [{ lead,
+// text } | string] }) and two-column tables ({ table: { columns, rows } }).
+function PolicySection({ section }) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.heading} accessibilityRole="header">
+        {section.title}
+      </Text>
+      {(section.body || []).map((block, i) => {
+        if (typeof block === 'string') {
+          return (
+            <Text key={i} style={styles.text}>
+              {block}
+            </Text>
+          );
+        }
+        if (block?.list) {
+          return (
+            <View key={i} style={styles.list}>
+              {block.list.map((item, j) => (
+                <View key={j} style={styles.bullet}>
+                  <Text style={styles.text} accessibilityElementsHidden importantForAccessibility="no">
+                    •
+                  </Text>
+                  <Text style={[styles.text, styles.flex]}>
+                    {typeof item === 'string' ? (
+                      item
+                    ) : (
+                      <>
+                        <Text style={styles.lead}>{item.lead}</Text>
+                        {item.text ? `: ${item.text}` : null}
+                      </>
+                    )}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          );
+        }
+        if (block?.table) {
+          const [first, second] = block.table.columns || [];
+          return (
+            <View key={i} style={styles.table}>
+              {(block.table.rows || []).map(([what, howLong], j) => (
+                <View key={j} style={[styles.tableRow, j > 0 && styles.tableRule]}>
+                  <Text style={styles.lead} accessibilityLabel={first ? `${first}: ${what}` : undefined}>
+                    {what}
+                  </Text>
+                  <Text style={styles.text} accessibilityLabel={second ? `${second}: ${howLong}` : undefined}>
+                    {howLong}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          );
+        }
+        return null;
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  section: { gap: space.md, marginTop: space.sm },
+  heading: { ...type.title3, color: colors.text, fontWeight: '600' },
+  list: { gap: space.sm },
+  bullet: { flexDirection: 'row', gap: space.sm },
+  flex: { flex: 1 },
+  lead: { ...type.callout, color: colors.text, fontWeight: '600', lineHeight: 24 },
+  table: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: space.lg },
+  tableRow: { paddingVertical: space.md, gap: space.xxs },
+  tableRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   screen: { flex: 1, backgroundColor: colors.navy },
   center: { alignItems: 'center', justifyContent: 'center' },
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
-  intro: { color: colors.textMuted, fontSize: 16, lineHeight: 23 },
-  item: { backgroundColor: colors.card, borderRadius: radius.md, padding: space.lg, gap: space.xs },
-  itemTitle: { color: colors.gold, fontFamily: fonts.heading, fontSize: 22 },
-  text: { color: colors.text, fontSize: 16, lineHeight: 24 },
+  intro: { ...type.callout, color: colors.textMuted, lineHeight: 23 },
+  item: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', padding: space.lg, gap: space.xs },
+  itemTitle: { ...type.lede, color: colors.text, fontWeight: '600' },
+  text: { ...type.callout, color: colors.text, lineHeight: 24 },
   link: { color: colors.gold, fontWeight: '600' }
 });

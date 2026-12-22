@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
+import { adminMemberSearch } from '@/lib/memberSearch';
 import { ADMIN_MEMBER_SELECT, toAdminMember } from '@/lib/adminMembers';
 
 export const dynamic = 'force-dynamic';
@@ -10,16 +11,10 @@ export const runtime = 'nodejs';
 export const GET = v1(
   async ({ request }) => {
     const params = new URL(request.url).searchParams;
-    const q = (params.get('q') || '').trim().replace(/^@/, '');
+    const q = (params.get('q') || '').trim();
     const where = {
       ...(params.get('placeholders') === '1' ? {} : { isPlaceholder: false }),
-      ...(q
-        ? {
-            OR: ['firstName', 'lastName', 'preferredName', 'name', 'instagramHandle', 'email'].map((field) => ({
-              [field]: { contains: q, mode: 'insensitive' }
-            }))
-          }
-        : {})
+      AND: adminMemberSearch(q)
     };
     const members = await prisma.user.findMany({
       where,

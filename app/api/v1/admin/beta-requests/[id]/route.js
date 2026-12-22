@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { getHomeContent } from '@/lib/homeContent';
 import { sendBetaInviteEmail } from '@/lib/email';
+import { isRefusedAddress } from '@/lib/mailErrors';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -18,6 +19,7 @@ export const POST = v1(
     const beta = await prisma.betaRequest.findUnique({ where: { id: params.id } });
     if (!beta) throw new ApiError('That request no longer exists.', 404);
 
+    let emailNotice = null;
     if (action === 'approve') {
       const { iosAppUrl, androidAppUrl, androidGroupUrl } = await getHomeContent();
       const link = beta.platform === 'IOS' ? iosAppUrl : androidAppUrl;
@@ -26,8 +28,21 @@ export const POST = v1(
           `Add the ${beta.platform === 'IOS' ? 'TestFlight invite' : 'Google Play testing'} link first: on the website's home page, Edit app links.`
         );
       }
-      const { sent } = await sendBetaInviteEmail({ to: beta.email, platform: beta.platform, iosAppUrl, androidAppUrl, androidGroupUrl });
-      if (!sent) throw new ApiError('Couldn’t send the email, so the request is still waiting. Try again.', 503);
+      // A mail server that refuses the address (a typo, or a test address
+      // like l@test.com) will never take it: approve anyway and tell the
+      // admin to send the link themselves. Anything else is worth a retry.
+      const result = await sendBetaInviteEmail({ to: beta.email, platform: beta.platform, iosAppUrl, androidAppUrl, androidGroupUrl }).catch(
+        (error) => ({ sent: false, refused: isRefusedAddress(error), error })
+      );
+      if (result.refused) {
+        console.warn('Beta invite: address refused', result.error?.message);
+        emailNotice = `Approved, but ${beta.email} can’t receive email (the mail server refused it), so the install steps weren’t sent. Send them the ${
+          beta.platform === 'IOS' ? 'TestFlight' : 'Google Play testing'
+        } link yourself.`;
+      } else if (!result.sent) {
+        if (result.error) console.error('Beta invite email failed', result.error);
+        throw new ApiError('Couldn’t send the email, so the request is still waiting. Try again.', 503);
+      }
     }
 
     const now = new Date();
@@ -40,7 +55,7 @@ export const POST = v1(
         ? [prisma.user.updateMany({ where: { id: beta.userId, betaApprovedAt: null }, data: { betaApprovedAt: now } })]
         : [])
     ]);
-    return { request: updated };
+    return { request: updated, emailSent: !emailNotice, notice: emailNotice };
   },
   { auth: 'admin' }
 );

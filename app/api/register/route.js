@@ -1,88 +1,57 @@
-import { randomUUID } from "crypto";
-import prisma from "@/lib/prisma";
-import { hashPassword } from "@/lib/password";
-import { registerSchema } from "@/lib/validators";
-import { getDisplayName } from "@/lib/displayName";
-import { sendMakeWebhook, buildMemberSignupPayload } from "@/lib/makeWebhook";
-import { getBaseUrl } from "@/lib/appUrl";
-import { sendWelcomeEmail } from "@/lib/email";
-import { notifyAdmins } from "@/lib/adminAlerts";
-import {
-  assertRegistrationPhotos,
-  claimRegistrationPhotos,
-  PhotoRefError,
-} from "@/lib/memberPhotoClaims";
-import { pinstripeRefId } from "@/lib/memberPhotoRef";
-import { avatarFromPhoto } from "@/lib/memberAvatar";
-import { deleteMemberPhoto } from "@/lib/pinstripeMedia";
-import { requestHost, stageFromHost } from "@/lib/stage";
+import prisma from '@/lib/prisma';
+import { hashPassword } from '@/lib/password';
+import { registerSchema } from '@/lib/validators';
+import { getDisplayName } from '@/lib/displayName';
+import { sendMakeWebhook, buildMemberSignupPayload } from '@/lib/makeWebhook';
+import { sendEmailConfirmation } from '@/lib/emailVerification';
+import { findMemberByEmail } from '@/lib/memberEmail';
+import { notifyAdmins } from '@/lib/adminAlerts';
+import { assertRegistrationPhotos, claimRegistrationPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
+import { pinstripeRefId } from '@/lib/memberPhotoRef';
+import { avatarFromPhoto } from '@/lib/memberAvatar';
+import { deleteMemberPhoto } from '@/lib/pinstripeMedia';
+import { requestHost, stageFromHost } from '@/lib/stage';
+import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
+import { generateFallbackHandle } from '@/lib/instagramHandle';
+import { registerValidationError } from '@/lib/registerErrors';
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 function normaliseHandle(handle) {
-  return handle?.trim().replace(/^@/, "").toLowerCase() || "";
+  return handle?.trim().replace(/^@/, '').toLowerCase() || '';
 }
 
-function buildFallbackHandle(firstName, lastName) {
-  const safeName = [firstName, lastName]
-    .filter(Boolean)
-    .map((part) => part.toLowerCase().replace(/[^a-z0-9]/g, ""))
-    .find((part) => part.length > 0);
-  const suffix = randomUUID().replace(/-/g, "").slice(0, 6);
-  const base = safeName ? safeName.slice(0, 10) : "member";
-  return `noinsta_${base}${suffix}`;
-}
-
-async function generateFallbackHandle(firstName, lastName) {
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const candidate = buildFallbackHandle(firstName, lastName);
-    const existing = await prisma.user.findUnique({
-      where: { instagramHandle: candidate },
-    });
-    if (!existing) {
-      return candidate;
-    }
-  }
-  throw new Error("Unable to generate fallback handle");
-}
+const handleTaken = async (candidate) => Boolean(await prisma.user.findUnique({ where: { instagramHandle: candidate }, select: { id: true } }));
 
 export async function POST(request) {
+  if (await isRateLimited(request, 'RL_SIGNUP')) return tooManyRequests();
   try {
     const body = await request.json();
     const data = registerSchema.parse(body);
 
     const email = data.email.toLowerCase();
     const hasInstagram = data.hasInstagram !== false;
-    let handle = normaliseHandle(data.instagramHandle || "");
+    let handle = normaliseHandle(data.instagramHandle || '');
     if (!hasInstagram) {
-      handle = await generateFallbackHandle(data.firstName, data.lastName);
+      handle = await generateFallbackHandle(data.firstName, data.lastName, handleTaken);
     }
     const preferredContactMethod = data.preferredContactMethod?.trim() || null;
 
     const existingHandleUser = await prisma.user.findUnique({
-      where: { instagramHandle: handle },
+      where: { instagramHandle: handle }
     });
-    const existingEmailUser = await prisma.user.findUnique({
-      where: { email },
-    });
+    const existingEmailUser = await findMemberByEmail(email);
 
     if (existingHandleUser && !existingHandleUser.isPlaceholder) {
-      return Response.json(
-        { error: "Instagram username already registered." },
-        { status: 409 }
-      );
+      return Response.json({ error: 'Instagram username already registered.' }, { status: 409 });
     }
 
     if (existingEmailUser && existingEmailUser.id !== existingHandleUser?.id) {
-      return Response.json(
-        { error: "Email already registered." },
-        { status: 409 }
-      );
+      return Response.json({ error: 'Email already registered.' }, { status: 409 });
     }
 
-    const fromTestApp =
-      request.headers.get("x-mg-client") === "app" && stageFromHost(requestHost(request.headers)) !== "prod";
+    const fromTestApp = request.headers.get('x-mg-client') === 'app' && stageFromHost(requestHost(request.headers)) !== 'prod';
     const passwordHash = await hashPassword(data.password);
     const consentTimestamp = new Date();
 
@@ -94,10 +63,10 @@ export async function POST(request) {
       preferredName,
       shareFirstName: data.shareFirstName,
       instagramHandle: handle,
-      name: data.preferredName,
+      name: data.preferredName
     });
 
-    const avatarUpload = data.avatarChoice === "upload" ? data.avatarPhotoUrl : null;
+    const avatarUpload = data.avatarChoice === 'upload' ? data.avatarPhotoUrl : null;
     const photoRefs = [data.profilePhotoUrl, data.profilePhotoOriginalUrl, avatarUpload];
     await assertRegistrationPhotos(photoRefs);
 
@@ -123,6 +92,11 @@ export async function POST(request) {
       termsSignedAt: consentTimestamp,
       consentUpdatedAt: consentTimestamp,
       photoNoticeAgreedAt: consentTimestamp,
+      ageConfirmedAt: consentTimestamp,
+      // Until they open the link emailed below (also when claiming a placeholder).
+      emailVerifiedAt: null,
+      welcomeEmailSentAt: null,
+      ...(typeof data.emailNews === 'boolean' ? { emailNews: data.emailNews } : {}),
       // They chose a profile photo (or none) while signing up: the app
       // doesn't ask again.
       avatarPromptDoneAt: data.avatarChoice ? consentTimestamp : null,
@@ -131,7 +105,7 @@ export async function POST(request) {
       // Website sign-ups request access on /get-the-app.
       betaApprovedAt: fromTestApp ? consentTimestamp : null,
       passwordHash,
-      isPlaceholder: false,
+      isPlaceholder: false
     };
 
     let user;
@@ -140,13 +114,13 @@ export async function POST(request) {
         where: { id: existingHandleUser.id },
         data: {
           ...baseUserData,
-          createdAt: consentTimestamp,
+          createdAt: consentTimestamp
         },
         select: {
           id: true,
           email: true,
-          instagramHandle: true,
-        },
+          instagramHandle: true
+        }
       });
     } else {
       user = await prisma.user.create({
@@ -154,22 +128,20 @@ export async function POST(request) {
         select: {
           id: true,
           email: true,
-          instagramHandle: true,
-        },
+          instagramHandle: true
+        }
       });
     }
 
     // Move the sign-up photos from the "registration" holding area to this member.
-    await claimRegistrationPhotos(photoRefs, user.id).catch((error) =>
-      console.error("Claiming registration photos failed", error)
-    );
+    await claimRegistrationPhotos(photoRefs, user.id).catch((error) => console.error('Claiming registration photos failed', error));
 
     // Public profile photo, best effort: they can set it later from their profile.
-    const avatarSource = data.avatarChoice === "reference" ? data.profilePhotoUrl : avatarUpload;
+    const avatarSource = data.avatarChoice === 'reference' ? data.profilePhotoUrl : avatarUpload;
     if (avatarSource) {
       await avatarFromPhoto(user.id, pinstripeRefId(avatarSource))
         .then(() => avatarUpload && deleteMemberPhoto(pinstripeRefId(avatarUpload)))
-        .catch((error) => console.error("Setting the sign-up avatar failed", error));
+        .catch((error) => console.error('Setting the sign-up avatar failed', error));
     }
 
     await sendMakeWebhook(
@@ -177,32 +149,36 @@ export async function POST(request) {
         memberId: user.id,
         memberSlug: user.instagramHandle || user.id,
         memberName: displayName,
-        instagramHandle: user.instagramHandle || null,
+        instagramHandle: user.instagramHandle || null
       })
     );
 
     await notifyAdmins({
-      title: "New member",
-      body: `${displayName}${user.instagramHandle ? ` (@${user.instagramHandle})` : ""} just joined. Check their photo.`,
-      path: `/admin/member/${user.id}`,
+      title: 'New member',
+      body: `${displayName}${user.instagramHandle ? ` (@${user.instagramHandle})` : ''} just joined. Check their photo.`,
+      path: `/admin/member/${user.id}`
     });
 
-    // Welcome email (replaces the old Instagram welcome DM).
-    await sendWelcomeEmail({
-      to: user.email,
-      name: displayName,
-      eventsUrl: `${getBaseUrl()}/events`,
-    }).catch((error) => console.error("Welcome email failed:", error?.message || error));
+    // "Confirm your email". The welcome email follows once they have. If this
+    // fails, "Send it again" is on the screen they see next.
+    await sendEmailConfirmation({ ...user, firstName: data.firstName, preferredName }).catch((error) =>
+      console.error('Confirmation email failed:', error?.message || error)
+    );
 
     return Response.json({ user }, { status: 201 });
   } catch (error) {
     if (error instanceof PhotoRefError) {
       return Response.json({ error: error.message }, { status: 400 });
     }
-    console.error("Register error", error);
-    return Response.json(
-      { error: "Unable to create account." },
-      { status: 500 }
-    );
+    // Validation: the first problem, in plain words, and its field.
+    if (error?.name === 'ZodError') {
+      return Response.json(registerValidationError(error), { status: 400 });
+    }
+    // Sign-up sent something that isn't JSON.
+    if (error instanceof SyntaxError) {
+      return Response.json({ error: 'Check your details and try again.' }, { status: 400 });
+    }
+    console.error('Register error', error);
+    return Response.json({ error: 'Unable to create account.' }, { status: 500 });
   }
 }

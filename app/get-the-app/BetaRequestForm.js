@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { buttonClass } from '@/components/ui/Button';
 import styles from './page.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Ask to join the app beta. An admin approves it in the app, which emails the
 // install steps for the chosen phone.
@@ -29,7 +31,7 @@ export default function BetaRequestForm({ platform: initialPlatform = '', email:
       if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
       setState({ busy: false, error: '', done: data.status || 'PENDING' });
     } catch (error) {
-      setState({ busy: false, error: error.message, done: null });
+      setState({ busy: false, error: friendlyError(error), done: null });
     }
   };
 
@@ -86,8 +88,8 @@ export default function BetaRequestForm({ platform: initialPlatform = '', email:
           {state.error}
         </p>
       ) : null}
-      <button type="submit" className={styles.primary} disabled={state.busy}>
-        {state.busy ? 'Sending…' : 'Request to join the beta'}
+      <button type="submit" className={buttonClass()} disabled={state.busy}>
+        {state.busy ? 'Sending…' : 'Ask to join the test'}
       </button>
     </form>
   );

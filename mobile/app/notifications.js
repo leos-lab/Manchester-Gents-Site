@@ -2,18 +2,23 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
-import { messageTime } from '../src/lib/format';
+import { clockTime } from '../src/lib/format';
+import { notificationTitle } from '../src/lib/notificationWords';
 import { groupByDay } from '../src/lib/dayGroups';
+import { useTabHref } from '../src/lib/useNightActions';
 import { useGutter } from '../src/lib/layout';
 import { EmptyState } from '../src/components/EmptyState';
-import { colors, radius, space, MAX_CONTENT_WIDTH } from '../src/theme';
+import { colors, radius, space, MAX_CONTENT_WIDTH, type } from '../src/theme';
 
 // The notification inbox: announcements, reminders, new events and (for
-// admins) RSVPs, sign-ups and reports. Opening it marks everything read; what
-// was unread stays under "New" while the screen is open, the rest is "Read".
-// Both are grouped under Today, Yesterday, weekdays and older headings.
+// admins) sign-ups, app requests and reports. Opening it marks everything
+// read; what was unread when it opened stays under "New" while the screen is
+// open, the rest is "Earlier". Both are grouped under Today, Yesterday,
+// weekdays and older headings, so each row shows only its time.
 export default function NotificationsScreen() {
   const router = useRouter();
+  // What a notification opens stays in the tab the inbox is in (N10).
+  const href = useTabHref();
   const gutter = useGutter(space.lg);
   const [items, setItems] = useState(null);
   const [tab, setTab] = useState(null); // 'new' | 'read', chosen on first load
@@ -55,8 +60,8 @@ export default function NotificationsScreen() {
       ListHeaderComponent={
         <View style={styles.tabs} accessibilityRole="tablist">
           {[
-            ['new', newCount ? `New · ${newCount}` : 'New'],
-            ['read', 'Read']
+            ['new', newCount ? `New ${newCount}` : 'New'],
+            ['read', 'Earlier']
           ].map(([key, label]) => (
             <Pressable
               key={key}
@@ -84,15 +89,17 @@ export default function NotificationsScreen() {
       }
       renderItem={({ item }) => (
         <Pressable
-          onPress={() => item.path && router.push(item.path, { withAnchor: true })}
+          onPress={() => item.path && router.push(href(item.path), { withAnchor: true })}
           style={({ pressed }) => [styles.row, pressed && item.path && styles.pressed]}
           accessibilityRole={item.path ? 'button' : 'text'}
         >
-          {!item.readAt ? <View style={styles.dot} accessibilityLabel="Unread" /> : <View style={styles.dotSpace} />}
+          {fresh.current.has(item.id) ? <View style={styles.dot} accessibilityLabel="New" /> : <View style={styles.dotSpace} />}
           <View style={styles.text}>
             <View style={styles.topLine}>
-              <Text style={[styles.title, !item.readAt && styles.unread]} numberOfLines={2}>{item.title}</Text>
-              <Text style={styles.time}>{messageTime(item.createdAt)}</Text>
+              <Text style={[styles.title, fresh.current.has(item.id) && styles.unread]} numberOfLines={2}>
+                {notificationTitle(item.title)}
+              </Text>
+              <Text style={styles.time}>{clockTime(item.createdAt)}</Text>
             </View>
             <Text style={styles.body}>{item.body}</Text>
           </View>
@@ -101,10 +108,13 @@ export default function NotificationsScreen() {
       ItemSeparatorComponent={() => <View style={styles.separator} />}
       ListEmptyComponent={
         items ? (
-          tab === 'new' ? (
-            <EmptyState symbol="checkmark.circle" title="You’re all caught up" message="Earlier notifications are under Read." />
+          // Only point at Earlier when there's something there (L12).
+          tab === 'new' && items.length ? (
+            <EmptyState symbol="checkmark.circle" title="You’re all caught up" message="Notifications you’ve already seen are under Earlier." />
+          ) : tab === 'read' && newCount ? (
+            <EmptyState symbol="bell" title="Nothing earlier" message="Everything so far is under New. Once you’ve seen them, they move here." />
           ) : (
-            <EmptyState symbol="bell" title="Nothing yet" message="Announcements, reminders and new events will appear here." />
+            <EmptyState symbol="bell" title="Nothing yet" message="Announcements, reminders and new nights will appear here." />
           )
         ) : null
       }
@@ -115,21 +125,21 @@ export default function NotificationsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingVertical: space.md, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  row: { flexDirection: 'row', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.sm, borderRadius: radius.md },
+  row: { flexDirection: 'row', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.sm, borderRadius: radius.md, borderCurve: 'continuous' },
   pressed: { backgroundColor: colors.cardPressed },
-  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.gold, marginTop: 7 },
+  dot: { width: 9, height: 9, borderRadius: radius.pill, backgroundColor: colors.gold, marginTop: 7 },
   dotSpace: { width: 9 },
   text: { flex: 1, gap: 3 },
   topLine: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
-  title: { color: colors.text, fontSize: 16, flexShrink: 1 },
+  title: { ...type.callout, color: colors.text, flexShrink: 1 },
   unread: { fontWeight: '700' },
-  time: { color: colors.textFaint, fontSize: 13 },
-  body: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
+  time: { ...type.footnote, color: colors.textFaint },
+  body: { ...type.subhead, color: colors.textMuted, lineHeight: 21 },
   tabs: { flexDirection: 'row', gap: space.sm, marginBottom: space.sm },
-  tab: { paddingHorizontal: space.md, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card },
+  tab: { paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: colors.card },
   tabActive: { backgroundColor: colors.gold },
-  tabText: { color: colors.textMuted, fontSize: 15, fontWeight: '600' },
+  tabText: { ...type.subhead, color: colors.textMuted, fontWeight: '600' },
   tabTextActive: { color: colors.navy },
-  sectionTitle: { color: colors.textMuted, fontSize: 13, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', marginTop: space.lg, marginBottom: space.xs, paddingHorizontal: space.sm },
+  sectionTitle: { ...type.headline, color: colors.text, marginTop: space.lg, marginBottom: space.xs, paddingHorizontal: space.sm },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: space.xl }
 });

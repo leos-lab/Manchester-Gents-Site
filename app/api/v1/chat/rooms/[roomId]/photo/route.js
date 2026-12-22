@@ -47,7 +47,7 @@ export const POST = v1(async ({ request, params, user }) => {
   if (previous) await deleteMemberPhoto(previous).catch(() => null);
   await notifyChat({ type: 'room_changed', roomId: params.roomId, photoUrl: photo.url }).catch(() => {});
   return { photoUrl: photo.url };
-});
+}, { emailCheck: true });
 
 export const DELETE = v1(async ({ params, user }) => {
   const room = await assertCanManage(user, params.roomId);
@@ -56,4 +56,4 @@ export const DELETE = v1(async ({ params, user }) => {
   if (previous) await deleteMemberPhoto(previous).catch(() => null);
   await notifyChat({ type: 'room_changed', roomId: params.roomId, photoUrl: null }).catch(() => {});
   return { photoUrl: null };
-});
+}, { emailCheck: true });

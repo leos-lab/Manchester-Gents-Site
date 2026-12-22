@@ -1,62 +1,7 @@
-import { test, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { ChatHub } from '../src/hub.js';
-import { createStore } from '../src/store.js';
 import { signChatToken, verifyChatToken } from '../src/token.js';
-import { createShimPool } from './pgShim.js';
-
-// TEST_DATABASE_URL runs against the real pg driver. Every test truncates the
-// chat, user and event tables, so point it at a throwaway database branch only.
-const TEST_URL = process.env.TEST_DATABASE_URL;
-const PG = { host: process.env.PGHOST || '/home/claude/.pgtest', port: 5433, db: 'mg' };
-const SECRET = 'test-secret';
-const pool = TEST_URL
-  ? new (await import('pg')).default.Pool({ connectionString: TEST_URL, max: 4 })
-  : createShimPool(PG);
-after(() => pool.end?.());
-
-// Runs raw SQL and returns the first column of the last row, like psql -A -t.
-async function sql(q) {
-  if (!TEST_URL) return execFileSync('psql', ['-X', '-q', '-A', '-t', '-h', PG.host, '-p', String(PG.port), '-U', 'postgres', PG.db, '-c', q]).toString().trim();
-  const row = [].concat(await pool.query(q)).at(-1).rows?.at(-1);
-  return row ? String(Object.values(row)[0]) : '';
-}
-
-function seed() {
-  return sql(`TRUNCATE "User", "Event", "GlobalSetting", "ChatRoom" CASCADE;
-    INSERT INTO "GlobalSetting" ("key","value","updatedAt") VALUES ('sessionVersion','7',now());
-    INSERT INTO "User" ("id","email","passwordHash","instagramHandle","firstName","lastName","shareFirstName","role","updatedAt") VALUES
-      ('admin','a@x','x','manchester.gents','Leo','L',true,'ADMIN',now()),
-      ('alex','b@x','x','alex','Alex','Smith',false,'MEMBER',now()),
-      ('sam','c@x','x','sam','Sam',NULL,false,'MEMBER',now()),
-      ('outsider','d@x','x','out','Olly',NULL,false,'MEMBER',now());
-    INSERT INTO "Event" ("id","slug","title","startTime","updatedAt") VALUES ('ev1','lodge-jan','Lodge Social: January','2027-01-20 19:00',now());
-    INSERT INTO "EventSignup" ("id","userId","eventId") VALUES ('s1','alex','ev1'),('s2','sam','ev1');
-    INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES
-      ('p1','sam','ExponentPushToken[sam]','ios',now()),
-      ('p2','outsider','ExponentPushToken[olly]','android',now());`);
-}
-
-function fakeConn() {
-  const inbox = [];
-  return { inbox, send: (m) => inbox.push(m), close() {}, last: (t) => [...inbox].reverse().find((m) => m.type === t) };
-}
-
-async function setup() {
-  await seed();
-  const pushes = [];
-  const store = createStore(pool);
-  const hub = new ChatHub({ store, secret: SECRET, sendPush: async (targets, msg) => pushes.push({ targets, msg }), log: { error: (...a) => { throw new Error(a.join(' ')); } } });
-  const connect = async (userId, sv = '7') => {
-    const c = fakeConn();
-    hub.attach(c);
-    await hub.handle(c, JSON.stringify({ type: 'auth', token: signChatToken({ sub: userId, sv }, SECRET, 60) }));
-    return c;
-  };
-  const say = (c, msg) => hub.handle(c, JSON.stringify(msg));
-  return { hub, store, pushes, connect, say };
-}
+import { SECRET, sql, fakeConn, setup } from './setup.js';
 
 test('tokens: valid, tampered and expired', () => {
   const t = signChatToken({ sub: 'u', sv: '1' }, SECRET, 60);
@@ -64,6 +9,14 @@ test('tokens: valid, tampered and expired', () => {
   assert.equal(verifyChatToken(t + 'x', SECRET), null);
   assert.equal(verifyChatToken(t, 'other'), null);
   assert.equal(verifyChatToken(signChatToken({ sub: 'u' }, SECRET, -5), SECRET), null);
+});
+
+test('auth takes chat tokens only, not the app sign-in token', async () => {
+  const { hub } = await setup();
+  const c = fakeConn();
+  hub.attach(c);
+  await hub.handle(c, JSON.stringify({ type: 'auth', token: signChatToken({ sub: 'alex', sv: '7', kind: 'app' }, SECRET, 60) }));
+  assert.equal(c.last('error').code, 'bad_token');
 });
 
 test('auth rejects an old session version', async () => {
@@ -237,7 +190,41 @@ test('reports alert admins without quoting the message', async () => {
   assert.equal(alert.msg.body, 'Reason: rude');
   assert.ok(!JSON.stringify(alert.msg).includes('something private'));
   assert.equal(alert.msg.data.path, '/admin/reports');
+  assert.equal(alert.msg.data.webPath, '/admin/chat-reports', 'the website’s page for it, for browsers');
   assert.equal(await sql(`SELECT count(*) FROM "Notification" WHERE "userId" = 'admin' AND "path" = '/admin/reports'`), '1');
+});
+
+test('reports from test accounts are kept but alert nobody', async () => {
+  const { connect, say, pushes } = await setup();
+  await sql(`UPDATE "User" SET "isTest" = true WHERE "id" = 'sam'`);
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  await say(alex, { type: 'send', roomId, clientId: 't1', body: 'hello' });
+  const before = pushes.length;
+  await say(sam, { type: 'report', messageId: alex.last('sent').message.id, reason: 'test' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sam.last('ok')?.type, 'ok');
+  assert.equal(pushes.length, before);
+  assert.equal(await sql(`SELECT count(*) FROM "ChatReport"`), '1');
+  assert.equal(await sql(`SELECT count(*) FROM "Notification" WHERE "path" = '/admin/reports'`), '0');
+});
+
+test('chat list: a deleted message leaves no time behind', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  await sql(`INSERT INTO "ChatMessage" ("id","roomId","userId","body","createdAt") VALUES ('old','${roomId}','alex','first','2026-01-01 10:00')`);
+  await say(alex, { type: 'send', roomId, clientId: 'd1', body: 'oops' });
+  const sent = alex.last('sent').message;
+  await say(alex, { type: 'delete', messageId: sent.id });
+  await say(sam, { type: 'rooms' });
+  const room = sam.last('rooms').rooms.find((r) => r.id === roomId);
+  assert.equal(room.lastBody, 'first');
+  assert.equal(new Date(room.lastMessageAt).toISOString(), new Date('2026-01-01T10:00:00Z').toISOString());
 });
 
 test('community chat: every member, listed first, no push except announcements', async () => {
@@ -274,6 +261,9 @@ test('locations and private photos in DMs', async () => {
   assert.equal(alex.last('sent').message.kind, 'IMAGE');
   await say(alex, { type: 'send', roomId, clientId: 'p2', imageUrl: 'javascript:alert(1)' });
   assert.equal(alex.last('error').code, 'empty');
+  // Only uploaded photos: no images (or tracking pixels) from other sites.
+  await say(alex, { type: 'send', roomId, clientId: 'p3', imageUrl: 'https://tracker.example/pixel.gif' });
+  assert.equal(alex.last('error').code, 'empty');
 });
 
 test('event chats are listed before anyone posts and close 48h after the event', async () => {
@@ -299,7 +289,7 @@ test('a password reset signs out only that member', async () => {
   assert.ok((await connect('sam')).last('ready'), 'other members unaffected');
   const c = fakeConn();
   hub.attach(c);
-  await hub.handle(c, JSON.stringify({ type: 'auth', token: signChatToken({ sub: 'alex', sv: '7', uv: 1 }, SECRET, 60) }));
+  await hub.handle(c, JSON.stringify({ type: 'auth', token: signChatToken({ sub: 'alex', sv: '7', uv: 1, kind: 'chat' }, SECRET, 60) }));
   assert.ok(c.last('ready'), 'new token after the reset works');
 });
 
@@ -381,4 +371,78 @@ test('member lists for event and community chats', async () => {
   await say(alex, { type: 'dm', userId: 'sam' });
   await say(alex, { type: 'group_members', roomId: alex.last('joined').roomId });
   assert.equal(alex.last('error').code, 'forbidden');
+});
+
+test('unread counts: no system lines, nothing from blocked members, nothing from before you joined', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  await say(alex, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  await say(alex, { type: 'send', roomId, clientId: 'u1', body: 'Before Olly signed up' });
+  await sql(`INSERT INTO "EventSignup" ("id","userId","eventId","createdAt") VALUES ('s3','outsider','ev1', now() + interval '1 second')`);
+  await sql(`UPDATE "ChatMessage" SET "createdAt" = now() - interval '1 minute'`);
+  const olly = await connect('outsider');
+  await say(olly, { type: 'rooms' });
+  assert.equal(olly.last('rooms').rooms.find((r) => r.id === roomId).unread, 0, 'a new member does not inherit the backlog');
+
+  await say(sam, { type: 'block', userId: 'alex' });
+  await say(alex, { type: 'send', roomId, clientId: 'u2', body: 'Sam has blocked me' });
+  await sql(`INSERT INTO "ChatMessage" ("id","roomId","userId","kind","body") VALUES ('sys1','${roomId}','outsider','SYSTEM','Olly joined')`);
+  await say(olly, { type: 'join', roomId });
+  await say(olly, { type: 'send', roomId, clientId: 'u3', body: 'Evening, all' });
+  await say(sam, { type: 'rooms' });
+  assert.equal(sam.last('rooms').rooms.find((r) => r.id === roomId).unread, 1, 'only Olly’s message counts for Sam');
+});
+
+test('leaving a group closes it on your other phones; typing skips people who blocked you', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  const samsOtherPhone = await connect('sam');
+  await say(alex, { type: 'create_group', title: 'Pre-drinks', userIds: ['sam'] });
+  const roomId = alex.last('joined').roomId;
+  for (const c of [sam, samsOtherPhone]) await say(c, { type: 'join', roomId });
+
+  await say(sam, { type: 'block', userId: 'alex' });
+  const before = sam.inbox.filter((m) => m.type === 'typing').length;
+  await say(alex, { type: 'typing', roomId });
+  assert.equal(sam.inbox.filter((m) => m.type === 'typing').length, before, 'no typing from a blocked member');
+
+  await say(sam, { type: 'leave_group', roomId });
+  assert.deepEqual(samsOtherPhone.last('removed'), { type: 'removed', roomId, reason: 'left' });
+});
+
+test('typing skips people the typer has blocked too', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  await say(alex, { type: 'create_group', title: 'Pre-drinks', userIds: ['sam'] });
+  const roomId = alex.last('joined').roomId;
+  await say(sam, { type: 'join', roomId });
+
+  await say(alex, { type: 'block', userId: 'sam' });
+  const before = sam.inbox.filter((m) => m.type === 'typing').length;
+  await say(alex, { type: 'typing', roomId });
+  assert.equal(sam.inbox.filter((m) => m.type === 'typing').length, before, 'no typing to someone the typer blocked');
+});
+
+test('read-only requests have their own budget: a burst of message_info does not stop the next send', async () => {
+  const { connect, say } = await setup();
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  await say(alex, { type: 'dm', userId: 'sam' });
+  const roomId = alex.last('joined').roomId;
+  await say(sam, { type: 'join', roomId });
+  await say(alex, { type: 'send', roomId, clientId: 'b0', body: 'First' });
+  const messageId = alex.last('sent').message.id;
+
+  for (let i = 0; i < 20; i++) await say(alex, { type: i % 2 ? 'reactions' : 'message_info', messageId, ref: `i${i}` });
+  assert.equal(alex.inbox.filter((m) => m.type === 'error' && m.code === 'rate_limited').length, 0, '20 looks fit the read-only budget');
+  await say(alex, { type: 'send', roomId, clientId: 'b1', body: 'Second' });
+  assert.equal(alex.last('sent')?.message.body, 'Second', 'the send budget is untouched');
+
+  // The read-only budget still has a limit of its own.
+  for (let i = 0; i < 15; i++) await say(alex, { type: 'message_info', messageId });
+  assert.equal(alex.last('error')?.code, 'rate_limited');
 });

@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { getRequestUser } from '@/lib/requestUser';
+import { EMAIL_UNVERIFIED, EMAIL_UNVERIFIED_MESSAGE } from '@/lib/emailCheck';
 import { canReadRoom } from '@/lib/chatAccess';
 import { pinstripeRefId } from '@/lib/memberPhotoRef';
 import { memberPhotoFileUrl } from '@/lib/pinstripeMedia';
@@ -9,9 +10,11 @@ export const runtime = 'nodejs';
 
 // The photo in a chat message, for people who can read that chat only.
 // ?v=thumb|medium|display (default display).
-export async function GET(request, { params }) {
+export async function GET(request, props) {
+  const params = await props.params;
   const user = await getRequestUser(request);
   if (!user) return new Response('Not signed in', { status: 401 });
+  if (!user.emailVerified) return Response.json({ error: EMAIL_UNVERIFIED_MESSAGE, code: EMAIL_UNVERIFIED }, { status: 403 });
   const message = await prisma.chatMessage.findUnique({
     where: { id: params.messageId },
     select: { roomId: true, imageUrl: true, deletedAt: true }

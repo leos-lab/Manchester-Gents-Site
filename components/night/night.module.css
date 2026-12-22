@@ -1,0 +1,73 @@
+/* Shared tokens and pieces for "Tonight + the cover" pages
+   (documentation/mockups/tonight-and-cover.html). Components compose
+   .tokens; NightBand and NightPanel use .band and .panel. Buttons live in
+   components/ui/Button. */
+
+.tokens {
+  --night-navy: #1c2837;
+  --night-deep: #141d29;
+  --night-gold: #ffd460;
+  --night-gold-soft: #ffe293;
+  --night-cream: #f7f4ed;
+  --night-steel: #2d4059;
+  --night-mute: rgba(247, 244, 237, 0.7);
+  --night-faint: rgba(247, 244, 237, 0.14);
+  --night-ring: rgba(255, 212, 96, 0.35);
+  /* Side gutter: 48px on a desktop, 22px on a phone. */
+  --night-gutter: clamp(22px, 4.2vw, 48px);
+  --night-heading: var(--font-heading), 'Thelorin', serif;
+  --night-body: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* Page sections under a cover: "Later this season", "Who's coming". */
+.band {
+  composes: tokens;
+  padding: 34px var(--night-gutter) 50px;
+  color: var(--night-cream);
+}
+
+.bandSub {
+  margin: 0 0 18px;
+  max-width: 40rem;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--night-mute);
+  text-wrap: pretty;
+}
+
+/* A quiet side panel (getting there, booking). Headings in Inter, sentence
+   case: Thelorin is for night names and the big sentences only. */
+.panel {
+  composes: tokens;
+  align-self: start;
+  background: var(--night-deep);
+  border-radius: 4px;
+  padding: 26px;
+  box-shadow: inset 0 0 0 1px var(--night-ring);
+  color: var(--night-cream);
+}
+
+.panel h4 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--night-cream);
+}
+
+.panel p {
+  margin: 0 0 16px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--night-mute);
+}
+
+.panel p:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .band {
+    padding: 26px var(--night-gutter) 34px;
+  }
+}

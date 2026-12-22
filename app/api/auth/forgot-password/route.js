@@ -3,6 +3,7 @@ import { passwordResetRequestSchema } from '@/lib/validators';
 import { createPasswordResetToken } from '@/lib/passwordReset';
 import { sendPasswordResetEmail } from '@/lib/email';
 import { getBaseUrl } from '@/lib/appUrl';
+import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -14,6 +15,7 @@ function normaliseIdentifier(identifier) {
 }
 
 export async function POST(request) {
+  if (await isRateLimited(request, 'RL_RESET')) return tooManyRequests();
   try {
     const body = await request.json();
     const { identifier } = passwordResetRequestSchema.parse(body);
@@ -28,7 +30,9 @@ export async function POST(request) {
       }
     });
 
-    if (user && !user.isPlaceholder) {
+    // Also per account, from any network, so nobody can flood a member's inbox.
+    // The reply is the same either way.
+    if (user && !user.isPlaceholder && !(await isRateLimited(request, 'RL_RESET', user.id, { perIp: false }))) {
       const { token, expiresAt } = await createPasswordResetToken(user.id);
       const baseUrl = getBaseUrl();
       const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;

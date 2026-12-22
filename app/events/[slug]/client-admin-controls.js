@@ -1,9 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useAdminMode } from '@/components/AdminModeProvider';
+import Button, { ButtonRow } from '@/components/ui/Button';
 import styles from './page.module.css';
 
+// With admin mode on: links to manage this night and its Sharing tab (share
+// cards and promo photos).
 export default function ClientAdminControls({ isAdmin, slug }) {
   const { adminMode } = useAdminMode();
 
@@ -12,13 +14,13 @@ export default function ClientAdminControls({ isAdmin, slug }) {
   }
 
   return (
-    <div className={styles.adminControlBlock}>
-      <Link href={`/events/${slug}/admin`} className={styles.adminManageLink}>
-        Manage event →
-      </Link>
-      <Link href={`/events/${slug}/assets`} className={styles.adminManageLink}>
-        Event assets →
-      </Link>
-    </div>
+    <ButtonRow className={styles.adminControls}>
+      <Button href={`/events/${slug}/admin`} variant="line" size="sm">
+        Manage this night
+      </Button>
+      <Button href={`/events/${slug}/admin?tab=sharing`} variant="line" size="sm">
+        Sharing
+      </Button>
+    </ButtonRow>
   );
 }

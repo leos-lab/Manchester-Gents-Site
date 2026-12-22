@@ -1,22 +1,28 @@
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import * as Haptics from 'expo-haptics';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../src/lib/alert';
+import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useAuth } from '../src/context/AuthContext';
 import { api, privateImage } from '../src/lib/api';
 import { pickImage } from '../src/lib/pickImage';
 import { useSheetPadding } from '../src/lib/layout';
+import { useDiscardGuard } from '../src/lib/useDiscardGuard';
 import { Button } from '../src/components/Button';
 import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
-import { colors, radius, space } from '../src/theme';
+import { SheetCancel } from '../src/components/SheetCancel';
+import { SheetScrollView } from '../src/components/SheetScrollView';
+import { colors, radius, space, type } from '../src/theme';
 
 // Everything the website's profile page edits: names, how we reach you, the
 // private reference photo, plus the bio and Instagram handle members see.
 export default function EditProfile() {
   const router = useRouter();
-  const { user, refreshMe } = useAuth();
+  const { user, updateUser } = useAuth();
   const gutter = useSheetPadding(space.xl);
-  const [form, setForm] = useState({
+  const [initial] = useState(() => ({
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
     preferredName: user?.preferredName || '',
@@ -25,16 +31,22 @@ export default function EditProfile() {
     phoneNumber: user?.phoneNumber || '',
     preferredContactMethod: user?.preferredContactMethod || '',
     bio: user?.bio || ''
-  });
+  }));
+  const [form, setForm] = useState(initial);
   const [photo, setPhoto] = useState(null); // newly uploaded { uri, ref }
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
+  // Cancel, the swipe down and Android's back all ask before throwing away
+  // changes (the swipe down is held while there are any).
+  const dirty = Boolean(photo) || Object.keys(initial).some((key) => form[key] !== initial[key]);
+  const leave = useDiscardGuard(dirty, { busy, message: 'What you’ve changed won’t be saved.' });
+
   const changePhoto = async () => {
     const asset = await pickImage({
       title: 'Reference photo',
-      message: 'A clear photo of your face for our hosts. Only the Manchester Gents team can see it.'
+      message: REFERENCE_PHOTO_TEXT
     });
     if (!asset) return;
     setUploading(true);
@@ -49,6 +61,7 @@ export default function EditProfile() {
   };
 
   const save = async () => {
+    if (busy) return;
     if (!form.firstName.trim() || !form.lastName.trim()) {
       Alert.alert('Add your name', 'Your first and last name are needed.');
       return;
@@ -69,11 +82,17 @@ export default function EditProfile() {
         bio: form.bio.trim() || null
       };
       const handle = form.instagram.trim().replace(/^@/, '');
-      if (handle && handle !== user?.instagram?.handle) changes.instagramHandle = handle;
+      // An emptied field removes the handle (null); otherwise only a change is sent.
+      if (!handle && user?.instagram?.handle) changes.instagramHandle = null;
+      else if (handle && handle !== user?.instagram?.handle) changes.instagramHandle = handle;
       if (photo) changes.referencePhoto = photo.ref;
-      await api.updateMe(changes);
-      await refreshMe();
-      router.back();
+      // The reply is the saved member: no second request that could fail
+      // after the save went through.
+      const { me } = await api.updateMe(changes);
+      await updateUser(me);
+      // Saved: close with a tick of haptics, no alert to dismiss first (L4).
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (leave()) router.back();
     } catch (e) {
       Alert.alert('Couldn’t save', e.message);
     } finally {
@@ -83,11 +102,45 @@ export default function EditProfile() {
 
   const photoSource = photo ? { uri: photo.uri } : privateImage(user?.referencePhotoUrl);
 
+  // ?focus=phone (and so on) from a "Change" on Profile: open at that field,
+  // with the keyboard up for it (M7).
+  // The jump waits for the sheet to finish opening: done during the first
+  // layout, the native switch kept its old frame, 80pt below its row (N1).
+  // The field is focused from code after that, not with autoFocus, so its
+  // keyboard Done bar is there too (N2: the phone pad has no other way out).
+  const { focus } = useLocalSearchParams();
+  const scroller = useRef(null);
+  const positions = useRef({});
+  const inputs = { name: useRef(null), phone: useRef(null), contact: useRef(null) };
+  const at = (key) => ({ onLayout: (e) => (positions.current[key] = e.nativeEvent.layout.y) });
+  useEffect(() => {
+    if (!focus) return undefined;
+    const timer = setTimeout(() => {
+      const y = positions.current[focus];
+      if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y - space.lg), animated: false });
+      requestAnimationFrame(() => inputs[focus]?.current?.focus());
+    }, 450);
+    return () => clearTimeout(timer);
+    // inputs holds refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+  // A field being typed in, kept clear of the keyboard and its Done bar (F4):
+  // in a form sheet the automatic keyboard inset doesn't cover the bar.
+  // Android's SheetScrollView does this itself.
+  const reveal = (key) => () =>
+    process.env.EXPO_OS === 'ios' &&
+    setTimeout(() => {
+      const y = positions.current[key];
+      if (y != null) scroller.current?.scrollTo({ y: Math.max(0, y - space.xxl * 2), animated: true });
+    }, 320);
+
   return (
     // In a form sheet, KeyboardAvoidingView mis-measures and leaves the sheet
     // blank; the scroll view makes room for the keyboard itself.
     <>
-      <ScrollView
+      <SheetCancel done={{ label: busy ? 'Saving' : 'Save', onPress: save, disabled: busy || uploading }} />
+      <SheetScrollView
+        ref={scroller}
         style={styles.screen}
         contentContainerStyle={[styles.content, gutter]}
         contentInsetAdjustmentBehavior="never"
@@ -95,35 +148,97 @@ export default function EditProfile() {
         keyboardShouldPersistTaps="handled"
       >
         <SectionTitle>About you</SectionTitle>
-        <View style={styles.row}>
-          <Field style={styles.flex} label="First name" value={form.firstName} onChangeText={set('firstName')} maxLength={60} />
+        <View style={styles.row} {...at('name')}>
+          <Field ref={inputs.name} style={styles.flex} label="First name" value={form.firstName} onChangeText={set('firstName')} maxLength={60} />
           <Field style={styles.flex} label="Last name" value={form.lastName} onChangeText={set('lastName')} maxLength={60} />
         </View>
         <ToggleRow
-          title="Show my real name"
-          description="Members see your preferred name, or your first and last name. Off: they only see your preferred name."
+          title="Show my full name to members"
+          description="Off: members see only your preferred name."
           value={form.shareFirstName}
           onValueChange={set('shareFirstName')}
         />
-        <Field label="Preferred name" hint="What other members call you." value={form.preferredName} onChangeText={set('preferredName')} maxLength={60} />
-        <Field label="Bio" hint={`${form.bio.length}/300 · shown on your profile`} value={form.bio} onChangeText={set('bio')} maxLength={300} multiline placeholder="A line about you" />
+        <View {...at('preferred')}>
+          <Field
+            label="Preferred name"
+            hint="What other members call you."
+            value={form.preferredName}
+            onChangeText={set('preferredName')}
+            maxLength={60}
+            onFocus={reveal('preferred')}
+          />
+        </View>
+        <View {...at('bio')}>
+          <Field
+            label="Bio"
+            hint={`Members see it on your profile. ${form.bio.length} of 300 characters.`}
+            value={form.bio}
+            onChangeText={set('bio')}
+            maxLength={300}
+            multiline
+            placeholder="A line about you"
+            onFocus={reveal('bio')}
+          />
+        </View>
 
         <SectionTitle>Staying in touch</SectionTitle>
-        <Field label="Instagram" value={form.instagram} onChangeText={set('instagram')} autoCapitalize="none" autoCorrect={false} placeholder="@yourhandle" />
-        <Field label="Phone number" hint="Only the team sees this." value={form.phoneNumber} onChangeText={set('phoneNumber')} keyboardType="phone-pad" autoComplete="tel" />
-        <Field label="Other way to reach you" hint="Optional, e.g. if you’re not on Instagram." value={form.preferredContactMethod} onChangeText={set('preferredContactMethod')} />
+        <View {...at('instagram')}>
+          <Field
+            label="Instagram"
+            value={form.instagram}
+            onChangeText={set('instagram')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="@yourhandle"
+            maxLength={31}
+            onFocus={reveal('instagram')}
+          />
+        </View>
+        <View {...at('phone')}>
+          <Field
+            ref={inputs.phone}
+            label="Phone number"
+            hint="Only the team sees this."
+            value={form.phoneNumber}
+            onChangeText={set('phoneNumber')}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            maxLength={30}
+            onFocus={reveal('phone')}
+          />
+        </View>
+        <View {...at('contact')}>
+          <Field
+            label="Other way to reach you"
+            hint="Optional. For example, if you’re not on Instagram."
+            value={form.preferredContactMethod}
+            onChangeText={set('preferredContactMethod')}
+            maxLength={120}
+            ref={inputs.contact}
+            onFocus={reveal('contact')}
+          />
+        </View>
         <Text style={styles.hint}>Email: {user?.email}. Contact the team to change it.</Text>
 
-        <SectionTitle>Reference photo</SectionTitle>
-        <Text style={styles.hint}>Private: only the Manchester Gents team sees it, to welcome you at the door. Your profile photo is separate.</Text>
-        <Pressable onPress={changePhoto} disabled={uploading} style={styles.photo} accessibilityRole="button" accessibilityLabel="Change reference photo">
+        <View {...at('reference')}>
+          <SectionTitle>Reference photo (only the team sees this)</SectionTitle>
+        </View>
+        <Text style={styles.hint}>{REFERENCE_PHOTO_TEXT}</Text>
+        <Pressable
+          onPress={changePhoto}
+          disabled={uploading}
+          style={styles.photo}
+          accessibilityRole="button"
+          accessibilityLabel={photoSource ? 'Change reference photo' : 'Add a reference photo'}
+        >
           {photoSource ? <Image source={photoSource} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-          <Text style={styles.photoLabel}>{uploading ? 'Uploading…' : 'Change'}</Text>
+          <Text style={styles.photoLabel}>{uploading ? 'Uploading…' : photoSource ? 'Change' : 'Not added. Add one'}</Text>
         </Pressable>
 
-        {/* At the end, so members review everything before saving. */}
+        {/* At the end, so members review everything before saving (Save is
+            also at the top of the sheet). */}
         <Button title="Save" onPress={save} loading={busy} disabled={uploading} />
-      </ScrollView>
+      </SheetScrollView>
     </>
   );
 }
@@ -133,11 +248,12 @@ const styles = StyleSheet.create({
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
   row: { flexDirection: 'row', gap: space.md },
   flex: { flex: 1 },
-  hint: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
+  hint: { ...type.footnote, color: colors.textMuted },
   photo: {
     width: 140,
     height: 140,
     borderRadius: radius.md,
+    borderCurve: 'continuous',
     overflow: 'hidden',
     backgroundColor: colors.card,
     alignItems: 'center',
@@ -147,9 +263,9 @@ const styles = StyleSheet.create({
   photoLabel: {
     color: colors.gold,
     fontWeight: '600',
-    backgroundColor: 'rgba(20, 29, 41, 0.75)',
+    backgroundColor: colors.scrim,
     paddingHorizontal: space.md,
-    paddingVertical: 4,
+    paddingVertical: space.xs,
     borderRadius: radius.pill,
     overflow: 'hidden'
   }

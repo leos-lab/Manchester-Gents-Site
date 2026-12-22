@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { requestHost, stageFromHost } from './lib/stage';
+import { maintenanceHtml, MAINTENANCE_TEXT } from './lib/maintenancePage';
+import { securityHeaders, withSecurityHeaders } from './lib/securityHeaders';
+import { returnPath } from './lib/safeNext';
 
 function parseDateToMs(value) {
   if (!value) return null;
@@ -25,6 +28,25 @@ function internalFetch(req, pathname) {
   return fetch(url.toString(), { cache: 'no-store', headers, redirect: 'manual' });
 }
 
+// Site-wide settings (coming soon, photo notice, session version) are the same
+// for every visitor, so each server instance keeps them for a few seconds
+// instead of asking its own API on every request. Failed reads (database
+// down) are never kept. "Log everyone out" can take up to SETTINGS_TTL_MS.
+const SETTINGS_TTL_MS = 10_000;
+const FAILURE_TTL_MS = 5_000;
+const settingsCache = new Map();
+async function cachedSetting(req, name, load) {
+  const key = `${req.nextUrl.host}:${name}`;
+  const hit = settingsCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.value;
+  const value = await load();
+  // While the database is down, remember that for a few seconds too, so a
+  // burst of visitors doesn't pile retries onto the N100.
+  const ttl = value && !value.unavailable ? SETTINGS_TTL_MS : FAILURE_TTL_MS;
+  settingsCache.set(key, { value, expires: Date.now() + ttl });
+  return value;
+}
+
 // If the settings can't be read on a preview deployment, don't gate: the
 // coming-soon page reads the database directly and would bounce visitors
 // straight back, causing a redirect loop. Production still fails closed.
@@ -33,57 +55,141 @@ const IS_PREVIEW = (process.env.VERCEL_ENV || process.env.NEXT_PUBLIC_VERCEL_ENV
 const FALLBACK_COMING_SOON_ENABLED = process.env.NEXT_PUBLIC_COMING_SOON !== 'false';
 const FALLBACK_DISABLE_AT_MS = parseDateToMs(process.env.NEXT_PUBLIC_COMING_SOON_DISABLE_AT);
 
+// One internal call (/api/gate) for all three settings. On Workers the reply
+// is also kept in the colo's cache for SETTINGS_TTL_MS, so a cold isolate
+// usually doesn't need to call back into the Worker at all.
+const GATE_CACHE_SECONDS = SETTINGS_TTL_MS / 1000;
+const colocache = () => (typeof caches !== 'undefined' && caches.default ? caches.default : null);
+
+function getGate(req) {
+  return cachedSetting(req, 'gate', () => loadGate(req));
+}
+
+async function loadGate(req) {
+  const cache = colocache();
+  const cacheKey = cache ? new Request(`https://${req.nextUrl.host}/__mg-gate`) : null;
+  try {
+    if (cache) {
+      const hit = await cache.match(cacheKey);
+      if (hit) return await hit.json();
+    }
+    const res = await internalFetch(req, '/api/gate');
+    if (!res.ok) return { unavailable: true };
+    const data = await res.json();
+    if (cache && !data.unavailable) {
+      await cache.put(
+        cacheKey,
+        new Response(JSON.stringify(data), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${GATE_CACHE_SECONDS}` }
+        })
+      );
+    }
+    return data;
+  } catch (error) {
+    return { unavailable: true };
+  }
+}
+
 async function getComingSoonState(req) {
+  const gate = await getGate(req);
   const fallback = {
     enabled: IS_PREVIEW ? false : FALLBACK_COMING_SOON_ENABLED,
     disableAtMs: FALLBACK_DISABLE_AT_MS
   };
-  try {
-    const res = await internalFetch(req, '/api/coming-soon');
-    if (!res.ok) {
-      return fallback;
-    }
-    const data = await res.json();
-    const disableAtMs = data?.disableAt ? parseDateToMs(data.disableAt) : null;
-    return {
-      enabled: typeof data?.enabled === 'boolean' ? data.enabled : fallback.enabled,
-      disableAtMs: Number.isNaN(disableAtMs) ? fallback.disableAtMs : disableAtMs
-    };
-  } catch (error) {
-    return fallback;
-  }
+  if (!gate?.comingSoon) return { ...fallback, unavailable: true };
+  const disableAtMs = gate.comingSoon.disableAt ? parseDateToMs(gate.comingSoon.disableAt) : null;
+  return {
+    enabled: typeof gate.comingSoon.enabled === 'boolean' ? gate.comingSoon.enabled : fallback.enabled,
+    disableAtMs: Number.isNaN(disableAtMs) ? fallback.disableAtMs : disableAtMs,
+    unavailable: Boolean(gate.unavailable)
+  };
 }
 
 async function getPhotoNoticeState(req) {
-  const fallback = { enabled: !IS_PREVIEW, updatedAtMs: null };
-  try {
-    const res = await internalFetch(req, '/api/photo-notice');
-    if (!res.ok) {
-      return fallback;
+  const gate = await getGate(req);
+  if (!gate?.photoNotice) return { enabled: !IS_PREVIEW, updatedAtMs: null, unavailable: true };
+  return {
+    enabled: typeof gate.photoNotice.enabled === 'boolean' ? gate.photoNotice.enabled : !IS_PREVIEW,
+    updatedAtMs: gate.photoNotice.updatedAt ? parseDateToMs(gate.photoNotice.updatedAt) : null
+  };
+}
+
+// Cross-site request forgery: a browser request that changes something and
+// carries the sign-in cookie must come from this site. The app (bearer token)
+// and server-to-server callers (no Origin or Sec-Fetch-Site) aren't affected.
+const SESSION_COOKIE = /(^|;\s*)(__Secure-)?next-auth\.session-token(\.\d+)?=/;
+function isCrossSiteWrite(req) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return false;
+  if (req.headers.get('authorization')) return false;
+  if (!SESSION_COOKIE.test(req.headers.get('cookie') || '')) return false;
+  const origin = req.headers.get('origin');
+  if (origin) {
+    try {
+      return new URL(origin).host !== requestHost(req.headers);
+    } catch {
+      return true;
     }
-    const data = await res.json();
-    return {
-      enabled: typeof data?.enabled === 'boolean' ? data.enabled : fallback.enabled,
-      updatedAtMs: data?.updatedAt ? parseDateToMs(data.updatedAt) : null
-    };
-  } catch (error) {
-    return fallback;
   }
+  const site = req.headers.get('sec-fetch-site');
+  return Boolean(site) && site !== 'same-origin' && site !== 'none';
+}
+
+// Maintenance (see lib/health.js; middleware can't import Prisma, so the
+// switch is read here too). The app shows its maintenance screen for this reply.
+// Read per request: on Cloudflare Workers, env vars aren't set yet when this module loads.
+const maintenanceSwitchOn = () => ['1', 'true', 'on'].includes(String(process.env.MAINTENANCE_MODE || '').toLowerCase());
+
+function maintenanceJson() {
+  return NextResponse.json({ error: MAINTENANCE_TEXT, maintenance: true }, { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } });
+}
+
+// Pages get the branded "Back shortly" page; API callers (the app) get JSON.
+function maintenanceResponse(isApi) {
+  if (isApi) return maintenanceJson();
+  return new NextResponse(maintenanceHtml(), {
+    status: 503,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Retry-After': '30',
+      'X-Robots-Tag': 'noindex'
+    }
+  });
 }
 
 const STATIC_PUBLIC_PATH =
   /(^\/_next|^\/icons|^\/images|^\/fonts|^\/favicon\.ico$|^\/manifest\.json$|^\/site\.webmanifest$|^\/robots\.txt$|^\/sitemap\.xml$|\/opengraph-image$|\.[^/]+$)/;
 
-// Paths middleware fetches internally (getComingSoonState/getPhotoNoticeState/session-version).
+// Paths middleware fetches internally (/api/gate, /api/beta-access),
+// plus /api/health, which must answer even when the database (and so every gate) is down.
 // These must bail out before any network call, or a request to one of them re-enters
 // middleware, which fetches them again, recursing exponentially.
-const INTERNAL_STATUS_PATH =
-  /^\/api\/(auth|session-version|coming-soon|photo-notice|beta-access)(\/|$)/;
+const INTERNAL_STATUS_PATH = /^\/api\/(auth|gate|beta-access|health)(\/|$)/;
+
+// The offline page (app/offline/route.js), which the service worker caches
+// when it installs: no gate, sign-in or database, so it caches the same for
+// everyone and never as a redirect. /sw.js and /emoji/data.json already pass
+// as STATIC_PUBLIC_PATH (and on Workers they're static files, served before
+// the middleware runs).
+const OFFLINE_PATH = /^\/offline\/?$/;
 
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
-const BETA_PUBLIC_PATH =
-  /^\/($|get-the-app|privacy|guidelines|login|register|forgot-password|reset-password|coming-soon|photo-notice|api\/)/;
+const BETA_PUBLIC_PATH = /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|verify-email|coming-soon|photo-notice)/;
+// The API calls those pages make (their own account, asking for access). Every
+// other API answers 403 to them, so the test copies' real member data stays
+// behind the beta (the app's own sign-in already refuses non-beta members).
+const BETA_PUBLIC_API = /^\/api\/(auth|gate|health|beta-access|beta-requests|register|email|photo-notice|profile|member-photos|v1\/auth|v1\/me(\/avatar.*)?$)/;
+
+// Requests from the iOS/Android app: the app's own API (/api/v1), sign-up,
+// and anything it sends with its bearer token or its client header (see
+// mobile/src/lib/api.js). Each route still checks who's asking itself; this
+// only decides whether the coming-soon gate applies.
+function isAppApiRequest(req, pathname) {
+  if (/^\/api\/(v1|register)(\/|$)/.test(pathname)) return true;
+  if ((req.headers.get('authorization') || '').startsWith('Bearer ')) return true;
+  return req.headers.get('x-mg-client') === 'app';
+}
 
 async function hasBetaAccess(req) {
   try {
@@ -96,35 +202,74 @@ async function hasBetaAccess(req) {
   }
 }
 
+// The security headers, with the CSP for this stage (lib/securityHeaders.cjs).
+// Read per request, like the maintenance switch. NEXT_PUBLIC_PINSTRIPE_API_URL
+// is baked in at build time, so it has to be written out in full here.
+// CSP_REPORT_ONLY=1 (a Worker secret) stops enforcing the CSP on pages and API
+// replies without a redeploy.
+const stageHeaders = () =>
+  securityHeaders({
+    chatServerUrl: process.env.CHAT_SERVER_URL,
+    pinstripeApiUrl: process.env.NEXT_PUBLIC_PINSTRIPE_API_URL,
+    reportOnly: ['1', 'true', 'on'].includes(String(process.env.CSP_REPORT_ONLY || '').toLowerCase()),
+    dev: process.env.NODE_ENV === 'development'
+  });
+
 export async function middleware(req) {
+  return withSecurityHeaders(await gateRequest(req), stageHeaders());
+}
+
+async function gateRequest(req) {
   const { pathname, searchParams } = req.nextUrl;
 
-  if (INTERNAL_STATUS_PATH.test(pathname) || STATIC_PUBLIC_PATH.test(pathname)) {
+  if (pathname.startsWith('/api/') && isCrossSiteWrite(req)) {
+    return NextResponse.json({ error: 'This request came from another site.' }, { status: 403 });
+  }
+
+  const isApi = pathname.startsWith('/api/');
+
+  // manchestergents.com → www.manchestergents.com (sign-in cookies live on www).
+  // API calls are answered on either host: redirecting a POST or a request
+  // with an Authorization header isn't safe (clients may drop the body or header).
+  if (!isApi && requestHost(req.headers).split(':')[0] === 'manchestergents.com') {
+    const url = req.nextUrl.clone();
+    url.host = 'www.manchestergents.com';
+    url.protocol = 'https:';
+    url.port = '';
+    return NextResponse.redirect(url, 308);
+  }
+
+  if (INTERNAL_STATUS_PATH.test(pathname) || STATIC_PUBLIC_PATH.test(pathname) || OFFLINE_PATH.test(pathname)) {
     return NextResponse.next();
   }
 
+  // MAINTENANCE_MODE=1 (e.g. during a prod migration): the whole site.
+  if (maintenanceSwitchOn()) {
+    return maintenanceResponse(isApi);
+  }
+
   const comingSoon = await getComingSoonState(req);
-  const hasExpired =
-    comingSoon.disableAtMs !== null && Date.now() >= comingSoon.disableAtMs;
+
+  // Without the gate settings the database is down: pages get the maintenance
+  // page instead of a redirect to /coming-soon (which needs the database too),
+  // and API callers such as the app get a 503 they understand.
+  if (comingSoon.unavailable && !IS_PREVIEW) {
+    return maintenanceResponse(isApi);
+  }
+  const hasExpired = comingSoon.disableAtMs !== null && Date.now() >= comingSoon.disableAtMs;
   const comingSoonActive = comingSoon.enabled && !hasExpired;
 
   const isComingSoonPublicPath =
     pathname.startsWith('/coming-soon') ||
     pathname.startsWith('/api/auth') ||
-    pathname.startsWith('/api/session-version') ||
-    pathname.startsWith('/api/coming-soon') ||
+    pathname.startsWith('/api/gate') ||
+    // Legal pages, unsubscribe links and the link that confirms an email (people
+    // join in the app meanwhile) must work while the site is "coming soon".
+    /^\/(privacy|guidelines|photo-notice|delete-account|verify-email)(\/|$)/.test(pathname) ||
+    pathname.startsWith('/api/email/') ||
     STATIC_PUBLIC_PATH.test(pathname);
 
-  let currentSessionVersion = null;
-  try {
-    const versionRes = await internalFetch(req, '/api/session-version');
-    if (versionRes.ok) {
-      const data = await versionRes.json();
-      currentSessionVersion = data?.version || null;
-    }
-  } catch (error) {
-    currentSessionVersion = null;
-  }
+  const currentSessionVersion = (await getGate(req))?.sessionVersion || null;
 
   let token = null;
   if (process.env.NEXTAUTH_SECRET) {
@@ -136,23 +281,31 @@ export async function middleware(req) {
     }
   }
 
-  const hasValidVersion =
-    Boolean(token?.sessionVersion) &&
-    Boolean(currentSessionVersion) &&
-    token.sessionVersion === currentSessionVersion;
+  const hasValidVersion = Boolean(token?.sessionVersion) && Boolean(currentSessionVersion) && token.sessionVersion === currentSessionVersion;
   const validToken = hasValidVersion ? token : null;
 
   const isAdmin = validToken?.role === 'ADMIN';
 
-  // A first lock on the admin pages; each page checks again (lib/adminPage.js).
-  if (/^\/admin(\/|$)/i.test(pathname) && token?.role !== 'ADMIN' && !comingSoonActive) {
+  // Signed-out visitors stop here. Whether someone signed in is an admin is for
+  // each page to say (lib/adminPage.js): the cookie's role is from sign-in, so
+  // it's out of date for a member who has just been made an admin.
+  if (/^\/admin(\/|$)/i.test(pathname) && !token && !comingSoonActive) {
     const redirectUrl = req.nextUrl.clone();
-    redirectUrl.pathname = '/';
+    redirectUrl.pathname = '/login';
     redirectUrl.search = '';
+    redirectUrl.searchParams.set('redirect', '/admin');
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (comingSoonActive && !isComingSoonPublicPath) {
+  // The app keeps working for everyone while the website shows coming soon.
+  const isAppApi = isApi && isAppApiRequest(req, pathname);
+
+  if (comingSoonActive && !isComingSoonPublicPath && !isAppApi) {
+    // Other API callers get JSON they can read, not the coming-soon page.
+    if (isApi && !isAdmin) {
+      return NextResponse.json({ error: 'The site is coming soon.', comingSoon: true }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
     const isAdminLoginPath = pathname.startsWith('/login') || pathname.startsWith('/register');
 
     if (isAdminLoginPath && (isAdmin || searchParams.has('admin'))) {
@@ -175,9 +328,12 @@ export async function middleware(req) {
     !isAdmin &&
     !validToken.betaApprovedAt &&
     stageFromHost(requestHost(req.headers)) !== 'prod' &&
-    !BETA_PUBLIC_PATH.test(pathname) &&
+    !(isApi ? BETA_PUBLIC_API.test(pathname) : BETA_PUBLIC_PATH.test(pathname)) &&
     !(await hasBetaAccess(req))
   ) {
+    if (isApi) {
+      return NextResponse.json({ error: 'This test site is for beta testers. Ask to join on Get the app.' }, { status: 403 });
+    }
     const redirectUrl = req.nextUrl.clone();
     redirectUrl.pathname = '/get-the-app';
     redirectUrl.search = '';
@@ -190,6 +346,7 @@ export async function middleware(req) {
     pathname.startsWith('/api/') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/register') ||
+    pathname.startsWith('/verify-email') ||
     pathname.startsWith('/coming-soon') ||
     STATIC_PUBLIC_PATH.test(pathname);
 
@@ -197,14 +354,13 @@ export async function middleware(req) {
     const photoNotice = await getPhotoNoticeState(req);
     if (photoNotice.enabled) {
       const agreedMs = parseDateToMs(validToken.photoNoticeAgreedAt);
-      const needsAcknowledgment =
-        !agreedMs || (photoNotice.updatedAtMs !== null && agreedMs < photoNotice.updatedAtMs);
+      const needsAcknowledgment = !agreedMs || (photoNotice.updatedAtMs !== null && agreedMs < photoNotice.updatedAtMs);
 
       if (needsAcknowledgment) {
         const redirectUrl = req.nextUrl.clone();
         redirectUrl.pathname = '/photo-notice';
         redirectUrl.search = '';
-        redirectUrl.searchParams.set('next', pathname);
+        redirectUrl.searchParams.set('next', returnPath(req.nextUrl));
         return NextResponse.redirect(redirectUrl);
       }
     }

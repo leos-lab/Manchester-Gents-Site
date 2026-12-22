@@ -1,0 +1,187 @@
+diff --git a/node_modules/rn-emoji-keyboard/lib/commonjs/components/EmojiCategory.js b/node_modules/rn-emoji-keyboard/lib/commonjs/components/EmojiCategory.js
+index 2c01afd..6025edd 100644
+--- a/node_modules/rn-emoji-keyboard/lib/commonjs/components/EmojiCategory.js
++++ b/node_modules/rn-emoji-keyboard/lib/commonjs/components/EmojiCategory.js
+@@ -16,6 +16,10 @@ var _useKeyboard = require("../hooks/useKeyboard");
+ function _getRequireWildcardCache(nodeInterop) { if (typeof WeakMap !== "function") return null; var cacheBabelInterop = new WeakMap(); var cacheNodeInterop = new WeakMap(); return (_getRequireWildcardCache = function (nodeInterop) { return nodeInterop ? cacheNodeInterop : cacheBabelInterop; })(nodeInterop); }
+ function _interopRequireWildcard(obj, nodeInterop) { if (!nodeInterop && obj && obj.__esModule) { return obj; } if (obj === null || typeof obj !== "object" && typeof obj !== "function") { return { default: obj }; } var cache = _getRequireWildcardCache(nodeInterop); if (cache && cache.has(obj)) { return cache.get(obj); } var newObj = {}; var hasPropertyDescriptor = Object.defineProperty && Object.getOwnPropertyDescriptor; for (var key in obj) { if (key !== "default" && Object.prototype.hasOwnProperty.call(obj, key)) { var desc = hasPropertyDescriptor ? Object.getOwnPropertyDescriptor(obj, key) : null; if (desc && (desc.get || desc.set)) { Object.defineProperty(newObj, key, desc); } else { newObj[key] = obj[key]; } } } newObj.default = obj; if (cache) { cache.set(obj, newObj); } return newObj; }
+ function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
++// Manchester Gents patch (mobile/patches/rn-emoji-keyboard+1.7.0.patch): React Native 0.88
++// removed InteractionManager (it throws in dev, is undefined in release). Re-check this patch
++// when upgrading React Native or rn-emoji-keyboard.
++const afterInteractions = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn) : setTimeout(fn, 0));
+ const emptyEmoji = {
+   emoji: '',
+   name: 'blank emoji',
+@@ -69,7 +73,7 @@ const EmojiCategory = /*#__PURE__*/React.memo(_ref2 => {
+     if (data.length % numberOfColumns) {
+       const fillWithEmpty = new Array(numberOfColumns - data.length % numberOfColumns).fill(emptyEmoji);
+       setEmpty(fillWithEmpty);
+-    }
++    } else setEmpty([]);
+   }, [numberOfColumns, data]);
+   const handleEmojiPress = React.useCallback(emoji => {
+     if (emoji.name === 'blank emoji') return;
+@@ -117,7 +121,7 @@ const EmojiCategory = /*#__PURE__*/React.memo(_ref2 => {
+ 
+   // with InteractionManager we can show emojis after interaction is finished
+   // It helps with delay during category change animation
+-  _reactNative.InteractionManager.runAfterInteractions(() => {
++  afterInteractions(() => {
+     if (maxIndex === 0 && data.length) {
+       setMaxIndex(minimalEmojisAmountToDisplay);
+     }
+@@ -142,6 +146,7 @@ const EmojiCategory = /*#__PURE__*/React.memo(_ref2 => {
+       color: theme.header
+     }]
+   }, translation[title]), flatListData.length === 0 ? null : /*#__PURE__*/React.createElement(_reactNative.FlatList, {
++    key: numberOfColumns,
+     data: [...flatListData, ...empty],
+     onEndReached: onEndReached,
+     onEndReachedThreshold: 0.3,
+diff --git a/node_modules/rn-emoji-keyboard/lib/commonjs/contexts/KeyboardProvider.js b/node_modules/rn-emoji-keyboard/lib/commonjs/contexts/KeyboardProvider.js
+index 39fac06..e330564 100644
+--- a/node_modules/rn-emoji-keyboard/lib/commonjs/contexts/KeyboardProvider.js
++++ b/node_modules/rn-emoji-keyboard/lib/commonjs/contexts/KeyboardProvider.js
+@@ -24,7 +24,12 @@ const KeyboardProvider = /*#__PURE__*/React.memo(props => {
+     height
+   } = (0, _reactNative.useWindowDimensions)();
+   const [emojiTonesData, setEmojiTonesData] = React.useState(null);
+-  const numberOfColumns = React.useRef(Math.floor(width / ((props.emojiSize ? props.emojiSize : _KeyboardContext.defaultKeyboardContext.emojiSize) * 2)));
++  // Manchester Gents patch: columns follow the measured width (setWidth, from
++  // the keyboard's onLayout), not the window's width at mount: a sheet over
++  // half of an unfolded iPhone Duo got the window's 16 columns, as slivers.
++  const numberOfColumns = {
++    current: Math.max(1, Math.floor(width / ((props.emojiSize ? props.emojiSize : _KeyboardContext.defaultKeyboardContext.emojiSize) * 2)))
++  };
+ 
+   // On initial render we want to display only emojis that are visible right away after keyboard open
+   // Rest of emojis are loaded after user interaction with keyboard
+diff --git a/node_modules/rn-emoji-keyboard/lib/module/components/EmojiCategory.js b/node_modules/rn-emoji-keyboard/lib/module/components/EmojiCategory.js
+index a858fed..49281b4 100644
+--- a/node_modules/rn-emoji-keyboard/lib/module/components/EmojiCategory.js
++++ b/node_modules/rn-emoji-keyboard/lib/module/components/EmojiCategory.js
+@@ -8,7 +8,10 @@ import { useKeyboardStore } from '../store/useKeyboardStore';
+ import { parseEmoji } from '../utils/parseEmoji';
+ import { removeSkinToneModifier } from '../utils/skinToneSelectorUtils';
+ import { useKeyboard } from '../hooks/useKeyboard';
+-import { InteractionManager } from 'react-native';
++// Manchester Gents patch (mobile/patches/rn-emoji-keyboard+1.7.0.patch): React Native 0.88
++// removed InteractionManager (it throws in dev, is undefined in release). Re-check this patch
++// when upgrading React Native or rn-emoji-keyboard.
++const afterInteractions = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn) : setTimeout(fn, 0));
+ const emptyEmoji = {
+   emoji: '',
+   name: 'blank emoji',
+@@ -62,7 +65,7 @@ export const EmojiCategory = /*#__PURE__*/React.memo(_ref2 => {
+     if (data.length % numberOfColumns) {
+       const fillWithEmpty = new Array(numberOfColumns - data.length % numberOfColumns).fill(emptyEmoji);
+       setEmpty(fillWithEmpty);
+-    }
++    } else setEmpty([]);
+   }, [numberOfColumns, data]);
+   const handleEmojiPress = React.useCallback(emoji => {
+     if (emoji.name === 'blank emoji') return;
+@@ -110,7 +113,7 @@ export const EmojiCategory = /*#__PURE__*/React.memo(_ref2 => {
+ 
+   // with InteractionManager we can show emojis after interaction is finished
+   // It helps with delay during category change animation
+-  InteractionManager.runAfterInteractions(() => {
++  afterInteractions(() => {
+     if (maxIndex === 0 && data.length) {
+       setMaxIndex(minimalEmojisAmountToDisplay);
+     }
+@@ -135,6 +138,7 @@ export const EmojiCategory = /*#__PURE__*/React.memo(_ref2 => {
+       color: theme.header
+     }]
+   }, translation[title]), flatListData.length === 0 ? null : /*#__PURE__*/React.createElement(FlatList, {
++    key: numberOfColumns,
+     data: [...flatListData, ...empty],
+     onEndReached: onEndReached,
+     onEndReachedThreshold: 0.3,
+diff --git a/node_modules/rn-emoji-keyboard/lib/module/contexts/KeyboardProvider.js b/node_modules/rn-emoji-keyboard/lib/module/contexts/KeyboardProvider.js
+index 643831f..dde24a2 100644
+--- a/node_modules/rn-emoji-keyboard/lib/module/contexts/KeyboardProvider.js
++++ b/node_modules/rn-emoji-keyboard/lib/module/contexts/KeyboardProvider.js
+@@ -16,7 +16,12 @@ export const KeyboardProvider = /*#__PURE__*/React.memo(props => {
+     height
+   } = useWindowDimensions();
+   const [emojiTonesData, setEmojiTonesData] = React.useState(null);
+-  const numberOfColumns = React.useRef(Math.floor(width / ((props.emojiSize ? props.emojiSize : defaultKeyboardContext.emojiSize) * 2)));
++  // Manchester Gents patch: columns follow the measured width (setWidth, from
++  // the keyboard's onLayout), not the window's width at mount: a sheet over
++  // half of an unfolded iPhone Duo got the window's 16 columns, as slivers.
++  const numberOfColumns = {
++    current: Math.max(1, Math.floor(width / ((props.emojiSize ? props.emojiSize : defaultKeyboardContext.emojiSize) * 2)))
++  };
+ 
+   // On initial render we want to display only emojis that are visible right away after keyboard open
+   // Rest of emojis are loaded after user interaction with keyboard
+diff --git a/node_modules/rn-emoji-keyboard/src/components/EmojiCategory.tsx b/node_modules/rn-emoji-keyboard/src/components/EmojiCategory.tsx
+index 6869a04..3942ac9 100644
+--- a/node_modules/rn-emoji-keyboard/src/components/EmojiCategory.tsx
++++ b/node_modules/rn-emoji-keyboard/src/components/EmojiCategory.tsx
+@@ -14,7 +14,10 @@ import { useKeyboardStore } from '../store/useKeyboardStore'
+ import { parseEmoji } from '../utils/parseEmoji'
+ import { removeSkinToneModifier } from '../utils/skinToneSelectorUtils'
+ import { useKeyboard } from '../hooks/useKeyboard'
+-import { InteractionManager } from 'react-native'
++// Manchester Gents patch (mobile/patches/rn-emoji-keyboard+1.7.0.patch): React Native 0.88
++// removed InteractionManager (it throws in dev, is undefined in release). Re-check this patch
++// when upgrading React Native or rn-emoji-keyboard.
++const afterInteractions = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn) : setTimeout(fn, 0))
+ 
+ const emptyEmoji: JsonEmoji = {
+   emoji: '',
+@@ -67,7 +70,7 @@ export const EmojiCategory = React.memo(
+           emptyEmoji,
+         )
+         setEmpty(fillWithEmpty)
+-      }
++      } else setEmpty([])
+     }, [numberOfColumns, data])
+ 
+     const handleEmojiPress = React.useCallback(
+@@ -149,7 +152,7 @@ export const EmojiCategory = React.memo(
+ 
+     // with InteractionManager we can show emojis after interaction is finished
+     // It helps with delay during category change animation
+-    InteractionManager.runAfterInteractions(() => {
++    afterInteractions(() => {
+       if (maxIndex === 0 && data.length) {
+         setMaxIndex(minimalEmojisAmountToDisplay)
+       }
+@@ -178,6 +181,7 @@ export const EmojiCategory = React.memo(
+         )}
+         {flatListData.length === 0 ? null : (
+           <FlatList
++            key={numberOfColumns} // FlatList can't change numColumns on the fly
+             data={[...flatListData, ...empty]}
+             onEndReached={onEndReached}
+             onEndReachedThreshold={0.3}
+diff --git a/node_modules/rn-emoji-keyboard/src/contexts/KeyboardProvider.tsx b/node_modules/rn-emoji-keyboard/src/contexts/KeyboardProvider.tsx
+index d3e8c49..13bb5ee 100644
+--- a/node_modules/rn-emoji-keyboard/src/contexts/KeyboardProvider.tsx
++++ b/node_modules/rn-emoji-keyboard/src/contexts/KeyboardProvider.tsx
+@@ -37,11 +37,17 @@ export const KeyboardProvider: React.FC<ProviderProps> = React.memo((props) => {
+ 
+   const [emojiTonesData, setEmojiTonesData] = React.useState<EmojiTonesData>(null)
+ 
+-  const numberOfColumns = React.useRef<number>(
+-    Math.floor(
+-      width / ((props.emojiSize ? props.emojiSize : defaultKeyboardContext.emojiSize) * 2),
++  // Manchester Gents patch: columns follow the measured width (setWidth, from
++  // the keyboard's onLayout), not the window's width at mount: a sheet over
++  // half of an unfolded iPhone Duo got the window's 16 columns, as slivers.
++  const numberOfColumns = {
++    current: Math.max(
++      1,
++      Math.floor(
++        width / ((props.emojiSize ? props.emojiSize : defaultKeyboardContext.emojiSize) * 2),
++      ),
+     ),
+-  )
++  }
+ 
+   // On initial render we want to display only emojis that are visible right away after keyboard open
+   // Rest of emojis are loaded after user interaction with keyboard

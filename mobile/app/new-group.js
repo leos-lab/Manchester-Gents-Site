@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert } from '../src/lib/alert';
+import { SheetCancel } from '../src/components/SheetCancel';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
 import { useChat } from '../src/context/ChatContext';
@@ -8,13 +10,15 @@ import { useSheetPadding } from '../src/lib/layout';
 import { Avatar } from '../src/components/Avatar';
 import { Button } from '../src/components/Button';
 import { Icon } from '../src/components/Icon';
-import { colors, radius, space } from '../src/theme';
+import { colors, radius, space, type } from '../src/theme';
 import { useKeyboardDone } from '../src/components/KeyboardDone';
 
 // New group chat: a name, optionally the event it's about, and people.
 // With ?roomId= it adds people to that group instead.
 export default function NewGroup() {
-  const keyboard = useKeyboardDone();
+  // One each: a bar only ever belongs to one field.
+  const nameKeyboard = useKeyboardDone();
+  const searchKeyboard = useKeyboardDone();
   const { roomId } = useLocalSearchParams();
   const adding = Boolean(roomId);
   const router = useRouter();
@@ -30,8 +34,8 @@ export default function NewGroup() {
 
   useEffect(() => {
     if (adding) return;
-    Promise.all([api.events('upcoming').catch(() => ({ events: [] })), api.events('past').catch(() => ({ events: [] }))]).then(
-      ([up, past]) => setEvents([...up.events, ...past.events.slice(0, 3)])
+    Promise.all([api.events('upcoming').catch(() => ({ events: [] })), api.events('past').catch(() => ({ events: [] }))]).then(([up, past]) =>
+      setEvents([...up.events, ...past.events.slice(0, 3)])
     );
   }, [adding]);
 
@@ -67,7 +71,10 @@ export default function NewGroup() {
       } else {
         const reply = await client.request('create_group', { title: title.trim(), userIds, eventId });
         refreshRooms();
-        router.replace(`/chat/${reply.roomId}`);
+        // In the Chats tab, as from its list: the tab bar stays, and on an
+        // unfolded iPhone Duo it goes beside the list (`pane`).
+        router.back();
+        router.push({ pathname: '/chats/chat/[roomId]', params: { roomId: reply.roomId, pane: 'chats' } });
       }
     } catch (e) {
       Alert.alert(adding ? 'Couldn’t add people' : 'Couldn’t create the group', e.message);
@@ -80,6 +87,8 @@ export default function NewGroup() {
   return (
     <>
       <Stack.Screen options={{ title: adding ? 'Add people' : 'New group' }} />
+      {/* A way out without dragging, as every other sheet has (M8). */}
+      <SheetCancel />
       <FlatList
         style={styles.screen}
         contentContainerStyle={[styles.content, gutter]}
@@ -92,7 +101,7 @@ export default function NewGroup() {
             {!adding ? (
               <>
                 <TextInput
-                    {...keyboard.inputProps}
+                  {...nameKeyboard.inputProps}
                   style={styles.input}
                   placeholder="Group name"
                   placeholderTextColor={colors.textFaint}
@@ -101,8 +110,8 @@ export default function NewGroup() {
                   maxLength={60}
                   autoFocus
                 />
-                  {keyboard.bar}
-                <Text style={styles.label}>About an event? (optional)</Text>
+                {nameKeyboard.bar}
+                <Text style={styles.label}>About a night? (optional)</Text>
                 <FlatList
                   horizontal
                   data={[{ id: null, title: 'General' }, ...events]}
@@ -119,7 +128,7 @@ export default function NewGroup() {
                     >
                       <Text style={[styles.chipText, eventId === item.id && styles.chipTextOn]} numberOfLines={1}>
                         {item.title}
-                        {item.startTime ? ` · ${eventWhen(item.startTime).date.split(' ').slice(1, 3).join(' ')}` : ''}
+                        {item.startTime ? `, ${eventWhen(item.startTime).date.split(' ').slice(1, 3).join(' ')}` : ''}
                       </Text>
                     </Pressable>
                   )}
@@ -132,7 +141,7 @@ export default function NewGroup() {
               </Text>
             ) : null}
             <TextInput
-                {...keyboard.inputProps}
+              {...searchKeyboard.inputProps}
               style={styles.input}
               placeholder="Search members by name or @instagram"
               placeholderTextColor={colors.textFaint}
@@ -143,10 +152,16 @@ export default function NewGroup() {
               clearButtonMode="while-editing"
               autoFocus={adding}
             />
+            {searchKeyboard.bar}
           </View>
         }
         renderItem={({ item }) => (
-          <Pressable onPress={() => toggle(item)} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="checkbox" accessibilityState={{ checked: picked.has(item.id) }}>
+          <Pressable
+            onPress={() => toggle(item)}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: picked.has(item.id) }}
+          >
             <Avatar name={item.name} uri={item.avatarUrl} size={40} />
             <Text style={styles.name}>{item.name}</Text>
             {picked.has(item.id) ? <Icon name="checkmark.circle.fill" size={22} color={colors.gold} /> : <Text style={styles.add}>Add</Text>}
@@ -170,15 +185,22 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { paddingVertical: space.lg, gap: space.xs },
   header: { gap: space.md, marginBottom: space.sm },
-  input: { backgroundColor: colors.card, borderRadius: radius.pill, color: colors.text, fontSize: 16, paddingHorizontal: space.lg, paddingVertical: 12 },
-  label: { color: colors.textMuted, fontSize: 14 },
-  chip: { paddingHorizontal: space.md, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.card, maxWidth: 260 },
+  input: {
+    ...type.callout,
+    backgroundColor: colors.card,
+    borderRadius: radius.pill,
+    color: colors.text,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md
+  },
+  label: { ...type.subhead, color: colors.textMuted },
+  chip: { paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: colors.card, maxWidth: 260 },
   chipOn: { backgroundColor: colors.gold },
-  chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  chipText: { ...type.subhead, color: colors.text, fontWeight: '600' },
   chipTextOn: { color: colors.navy },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderRadius: radius.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderRadius: radius.md, borderCurve: 'continuous' },
   pressed: { backgroundColor: colors.cardPressed },
-  name: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '600' },
+  name: { ...type.callout, flex: 1, color: colors.text, fontWeight: '600' },
   add: { color: colors.gold, fontWeight: '600' },
   button: { marginTop: space.lg }
 });

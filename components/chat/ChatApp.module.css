@@ -1,44 +1,118 @@
+/* Web chat, two panes (documentation/mockups/all-pages-members.html, "Chat"):
+   the rooms on deep navy on the left, the conversation on navy on the right,
+   composer pinned to the bottom. On a phone, one pane at a time. */
+
 .app {
+  composes: tokens from '../night/night.module.css';
   flex: 1;
+  min-height: 0;
   width: 100%;
-  max-width: 1240px;
-  margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
-  height: calc(100vh - 80px);
-  min-height: 520px;
-  border-top: 1px solid var(--color-border);
+  grid-template-columns: 350px minmax(0, 1fr);
+  border-top: 1px solid var(--night-faint);
+  background: var(--night-navy);
+  color: var(--night-cream);
+  font-family: var(--night-body);
 }
 
 .unavailable {
+  composes: tokens from '../night/night.module.css';
+  flex: 1;
+  width: 100%;
   max-width: 640px;
-  margin: 4rem auto;
-  padding: 0 1.5rem;
+  margin: 0 auto;
+  padding: 64px var(--night-gutter);
+  color: var(--night-mute);
+  font-size: 16px;
+  line-height: 1.55;
 }
 
+.unavailableTitle {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+
+/* Rooms */
+
 .sidebar {
-  border-right: 1px solid var(--color-border);
+  min-height: 0;
   overflow-y: auto;
-  padding: 1.5rem 0.75rem;
+  padding: 20px 0 28px;
+  background: var(--night-deep);
+  border-right: 1px solid var(--night-faint);
 }
 
 .sidebarHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0.75rem 1rem;
+  gap: 12px;
+  padding: 0 20px 14px;
 }
 
 .sidebarHead h1 {
-  margin: 0;
-  font-size: 2.4rem;
-  color: var(--color-gold);
+  font-size: 22px;
+}
+
+.composeButton {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--night-mute);
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.25);
+  cursor: pointer;
+  transition: color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.composeButton:hover {
+  color: var(--night-gold);
+  box-shadow: inset 0 0 0 1px var(--night-gold);
+}
+
+.composeButton:focus-visible,
+.headButton:focus-visible,
+.iconButton:focus-visible,
+.send:focus-visible,
+.back:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
+.searchRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 20px 8px;
+}
+
+.searchRow > .searchBox {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Active, Unread and Archived stay on one line in the narrower list
+   (.sidebar to outrank components/ui/Chips). */
+.sidebar .chips {
+  padding: 0 20px 10px;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.sidebar .chips > button {
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 13.5px;
+  white-space: nowrap;
 }
 
 .status {
-  margin: 0 0.75rem 0.5rem;
-  color: var(--color-gold);
-  font-size: 0.9rem;
+  margin: 4px 20px 0;
+  font-size: 14px;
+  color: var(--night-gold);
 }
 
 .rooms {
@@ -50,12 +124,11 @@
 .room {
   width: 100%;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.8rem;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
-  padding: 0.7rem 0.75rem;
+  padding: 10px 20px;
   border: 0;
-  border-radius: 10px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -64,30 +137,18 @@
 }
 
 .room:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.roomActive {
-  background: rgba(255, 212, 96, 0.1);
+  background: rgba(247, 244, 237, 0.04);
 }
 
 .room:focus-visible {
-  outline: 2px solid var(--color-gold);
+  outline: 2px solid var(--night-gold);
   outline-offset: -2px;
 }
 
-.roomThumb {
-  width: 48px;
-  height: 48px;
-  border-radius: 6px;
-  object-fit: cover;
-  display: block;
-}
-
-.roomThumbCloth {
-  background:
-    repeating-linear-gradient(90deg, transparent 0 8px, rgba(255, 212, 96, 0.12) 8px 9px),
-    var(--color-steel);
+.roomActive,
+.roomActive:hover {
+  background: rgba(255, 212, 96, 0.08);
+  box-shadow: inset 3px 0 0 var(--night-gold);
 }
 
 .roomText {
@@ -97,470 +158,1598 @@
 }
 
 .roomTitle {
+  font-size: 15.5px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.unread {
-  color: var(--color-gold);
 }
 
 .roomPreview {
-  font-size: 0.9rem;
-  color: rgba(247, 244, 237, 0.62);
+  font-size: 14px;
+  color: var(--night-mute);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.roomPreviewUnread {
+  color: var(--night-cream);
+}
+
 .roomMeta {
+  align-self: start;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.3rem;
-  font-size: 0.8rem;
-  color: rgba(247, 244, 237, 0.5);
+  gap: 6px;
+  padding-top: 2px;
+  font-size: 12.5px;
+  color: var(--night-mute);
+  white-space: nowrap;
 }
 
 .badge {
-  min-width: 1.4rem;
-  padding: 0.1rem 0.4rem;
-  border-radius: 999px;
-  background: var(--color-gold);
-  color: var(--color-navy);
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--night-gold);
+  color: var(--night-navy);
+  font-size: 12px;
   font-weight: 700;
+  line-height: 20px;
   text-align: center;
 }
 
-.muted {
-  font-size: 0.75rem;
+.roomWhen,
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A muted chat's count: grey. */
+.badgeMuted {
+  background: rgba(247, 244, 237, 0.14);
+  color: rgba(247, 244, 237, 0.78);
+}
+
+.archiveNote {
+  margin: 8px 20px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--night-mute);
 }
 
 .emptyRooms {
-  padding: 0 0.75rem;
-  color: rgba(247, 244, 237, 0.7);
-  line-height: 1.5;
+  margin: 18px 20px 0;
 }
 
-.emptyRooms a {
-  color: var(--color-gold);
-  text-decoration: underline;
-}
+/* Faces and thumbnails */
 
-.avatar {
-  border-radius: 50%;
+.squareThumb {
+  flex: none;
+  display: block;
+  border-radius: 5px;
   object-fit: cover;
-  flex-shrink: 0;
-  display: inline-grid;
-  place-items: center;
-  background: var(--color-steel);
-  color: var(--color-gold);
-  font-weight: 700;
 }
+
+.club {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--night-steel);
+}
+
+.club img {
+  width: 44%;
+  height: auto;
+}
+
+.groupThumb {
+  color: var(--night-gold);
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Conversation */
 
 .conversation {
-  display: flex;
-  flex-direction: column;
+  position: relative;
   min-width: 0;
   min-height: 0;
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.convBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .convHead {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.9rem 1.5rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.convTitle {
-  flex: 1;
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 1.15rem;
-  font-weight: 600;
-  color: var(--color-body);
-  min-width: 0;
+  gap: 14px;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--night-faint);
 }
 
 .back {
   display: none;
-}
-
-.back,
-.headButton {
+  flex: none;
+  margin-left: -8px;
+  padding: 6px;
   border: 0;
+  border-radius: 50%;
   background: transparent;
-  color: var(--color-gold);
-  font: inherit;
-  font-weight: 600;
+  color: var(--night-mute);
   cursor: pointer;
 }
 
-.messages {
+.convWho {
   flex: 1;
-  overflow-y: auto;
-  padding: 1.25rem 1.5rem;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.convWho:hover b {
+  color: var(--night-gold);
+}
+
+a.convWho:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.convText {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+}
+
+.convText b,
+.convText h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.convText span {
+  font-size: 14px;
+  color: var(--night-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.convActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seeNight {
+  margin-right: 4px;
+}
+
+.headButton {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--night-mute);
+  font: inherit;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+
+.headButton:hover,
+.headButton[aria-pressed='true'] {
+  color: var(--night-cream);
+  background: rgba(247, 244, 237, 0.06);
+}
+
+/* On the night: the cover behind the sentence. */
+.tonight {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+  padding: 24px 28px;
+  isolation: isolate;
+}
+
+.tonight::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, rgba(20, 29, 41, 0.85), rgba(20, 29, 41, 0.35));
+  pointer-events: none;
+}
+
+.tonightWords,
+.tonightButton {
+  position: relative;
+  z-index: 2;
+}
+
+.tonightWords {
+  min-width: 0;
+}
+
+.tonightWords h2 {
+  margin-bottom: 0;
+}
+
+.tonightSub {
+  max-width: 36rem;
+}
+
+.tonightButton {
+  flex: none;
+}
+
+/* Messages */
+
+.messages {
+  --tools-fade: 0.15s;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 28px;
+  overscroll-behavior: contain;
+}
+
+/* Few messages sit at the bottom, next to the composer. */
+.messages > :first-child {
+  margin-top: auto;
 }
 
 .hello {
-  margin: auto;
-  color: rgba(247, 244, 237, 0.6);
-  text-align: center;
-}
-
-.message {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  max-width: min(78%, 36rem);
-}
-
-.groupStart {
-  margin-top: 0.7rem;
-}
-
-.mine {
-  align-self: flex-end;
-  align-items: flex-end;
-}
-
-.sender {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin-bottom: 0.25rem;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--color-gold);
-}
-
-.bubbleRow {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.mine .bubbleRow {
-  flex-direction: row-reverse;
-}
-
-.bubble {
+  align-self: center;
+  max-width: 28rem;
   margin: 0;
-  padding: 0.55rem 0.9rem;
-  border-radius: 18px 18px 18px 6px;
-  background: rgba(255, 255, 255, 0.08);
-  line-height: 1.45;
+  padding: 24px 0;
+  font-size: 15px;
+  line-height: 1.55;
+  text-align: center;
+  color: var(--night-mute);
+}
+
+.day {
+  align-self: center;
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: var(--night-mute);
+}
+
+.system {
+  align-self: center;
+  margin: 8px auto;
+  font-size: 13px;
+  text-align: center;
+  color: rgba(247, 244, 237, 0.66);
+}
+
+.announcement {
+  position: relative;
+  align-self: stretch;
+  margin: 10px 0;
+  padding: 14px 18px;
+  border-radius: 6px;
+  background: rgba(255, 212, 96, 0.08);
+  box-shadow: inset 0 0 0 1px var(--night-ring);
+}
+
+.announcementHead strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--night-gold);
+}
+
+.announcement > p {
+  margin: 4px 0;
+  font-size: 15.5px;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+.announcement > span {
+  font-size: 13px;
+  color: var(--night-mute);
+}
+
+/* The heading. The message's toolbar floats in the top right corner, so
+   the heading keeps clear of it. */
+.announcementHead {
+  padding-right: 104px;
+}
+
+.announcement .reactionRow {
+  margin-top: 8px;
+  padding: 0;
+}
+
+.message {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 10px;
+  max-width: 72%;
+}
+
+.groupStart {
+  margin-top: 10px;
+}
+
+.mine {
+  align-self: flex-end;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: right;
+}
+
+.face {
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+.face:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
+.messageBody {
+  min-width: 0;
+}
+
+.who {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--night-mute);
+}
+
+.whoName {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--night-cream);
+  text-decoration: none;
+}
+
+.whoName:hover {
+  color: var(--night-gold);
+}
+
+.failed {
+  color: #f2b8a8;
+}
+
+/* Just as wide as the bubble, so the toolbar can float beside it. */
+.bubbleRow {
+  position: relative;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.mine .bubbleRow {
+  margin-left: auto;
+}
+
+.bubble {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 4px 16px 16px 16px;
+  background: var(--night-steel);
+  font-size: 15.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+
 .mine .bubble {
-  background: var(--color-gold);
-  color: var(--color-navy);
-  border-radius: 18px 18px 6px 18px;
+  border-radius: 16px 4px 16px 16px;
+  background: var(--night-gold);
+  color: var(--night-navy);
+}
+
+/* Emojis alone (one to three) stand without a bubble. */
+.bubble.big,
+.mine .bubble.big {
+  padding: 0 4px;
+  background: transparent;
+  line-height: 1.2;
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* An @mention: bold gold, underlined too when it's of you. */
+.mention {
+  color: var(--night-gold);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.mine .bubble .mention {
+  color: inherit;
+}
+
+.mentionMe {
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 212, 96, 0.55);
+  text-underline-offset: 3px;
+}
+
+.mention:hover {
+  text-decoration: underline;
+}
+
+.bubble em {
+  font-style: italic;
+  opacity: 0.7;
 }
 
 .pending {
   opacity: 0.6;
 }
 
-.time {
-  font-size: 0.75rem;
-  color: rgba(247, 244, 237, 0.45);
-  margin: 0.15rem 0.3rem 0;
+.chatImage {
+  display: block;
+  width: 210px;
+  max-width: 100%;
+  height: auto;
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+/* A photo opens full screen (components/chat/PhotoViewer.js). */
+.photoButton {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: zoom-in;
+}
+
+.photoButton:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
+.mine .photoButton:focus-visible {
+  outline-color: var(--night-navy);
+}
+
+.viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--night-cream);
+  cursor: zoom-out;
+}
+
+.viewer[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  animation: appear 0.15s ease-out;
+}
+
+.viewer::backdrop {
+  background: rgba(10, 14, 20, 0.94);
+}
+
+.viewer img {
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  place-self: center;
+  object-fit: contain;
+  cursor: default;
+}
+
+.viewerBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  font-size: 14px;
+  cursor: default;
+}
+
+.viewerBar span {
+  flex: 1;
+  min-width: 0;
+  color: var(--night-mute);
+}
+
+.viewerBar a,
+.viewerBar button {
+  flex: none;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(247, 244, 237, 0.1);
+  color: var(--night-cream);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.viewerBar a {
+  background: var(--night-gold);
+  color: var(--night-navy);
+}
+
+.viewerBar a:focus-visible,
+.viewerBar button:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
+/* One that's been deleted leaves this much. */
+.deleted {
+  opacity: 0.7;
+}
+
+.place {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  font-weight: 600;
 }
 
 .menu {
   position: relative;
-  opacity: 0;
+  flex: none;
 }
 
-.message:hover .menu,
-.menu[open],
-.menu:focus-within {
+/* A message's toolbar (MessageTools: React, Reply, More). It floats over
+   the list and takes no room, so it never makes a message wrap sooner.
+   Shown on hover and whenever it has keyboard focus (:focus-visible, so it
+   goes after a mouse click), so Tab reaches it. It fades in, and goes at
+   once (or it would be seen sliding back). The :has() is inside :is(), so a
+   browser without :has() keeps the [data-open] half of each rule. */
+.tools {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--night-deep);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--night-faint);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tools:is(:has(:focus-visible), [data-open]) {
   opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--tools-fade) ease;
+}
+
+/* On its own: a browser without :has() drops the whole rule it's in. */
+.tools:has(details[open]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .message:hover .tools,
+  .announcement:hover .tools {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity var(--tools-fade) ease;
+  }
+}
+
+.announcementHead > .tools {
+  top: 6px;
+  right: 8px;
+}
+
+/* Hidden, it sits over the bubble, so it never widens the list (which
+   scrolls). Shown, it's beside the bubble, on the side away from the
+   sender; the clear border is the gap, and keeps the hover across it. */
+.bubbleRow > .tools {
+  top: 4px;
+  left: 0;
+}
+
+.mine .bubbleRow > .tools {
+  left: auto;
+  right: 0;
+}
+
+.bubbleRow > .tools:is(:has(:focus-visible), [data-open]) {
+  left: 100%;
+  border-left: 6px solid transparent;
+}
+
+.mine .bubbleRow > .tools:is(:has(:focus-visible), [data-open]) {
+  left: auto;
+  right: 100%;
+  border-left: 0;
+  border-right: 6px solid transparent;
+}
+
+@media (hover: hover) {
+  .message:hover .bubbleRow > .tools {
+    left: 100%;
+    border-left: 6px solid transparent;
+  }
+
+  .mine:hover .bubbleRow > .tools {
+    left: auto;
+    right: 100%;
+    border-left: 0;
+    border-right: 6px solid transparent;
+  }
+}
+
+/* No room beside it (placeTools in ChatApp.js): above the bubble's far
+   corner instead, just over its edge. */
+.bubbleRow > .tools[data-above]:is(:has(:focus-visible), [data-open]) {
+  top: auto;
+  bottom: calc(100% - 6px);
+  left: auto;
+  right: 0;
+  border: 0;
+}
+
+.mine .bubbleRow > .tools[data-above]:is(:has(:focus-visible), [data-open]) {
+  left: 0;
+  right: auto;
+}
+
+@media (hover: hover) {
+  .message:hover .bubbleRow > .tools[data-above] {
+    top: auto;
+    bottom: calc(100% - 6px);
+    left: auto;
+    right: 0;
+    border: 0;
+  }
+
+  .mine:hover .bubbleRow > .tools[data-above] {
+    left: 0;
+    right: auto;
+  }
+}
+
+.toolButton {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--night-mute);
+  cursor: pointer;
+}
+
+.toolButton:hover {
+  background: rgba(247, 244, 237, 0.08);
+  color: var(--night-cream);
+}
+
+.toolButton:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 1px;
 }
 
 .menu summary {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--night-mute);
   list-style: none;
   cursor: pointer;
-  padding: 0 0.35rem;
-  color: rgba(247, 244, 237, 0.6);
+}
+
+.menuQuote {
+  display: none;
 }
 
 .menu summary::-webkit-details-marker {
   display: none;
 }
 
-.menu div {
+.menu summary:hover {
+  background: rgba(247, 244, 237, 0.08);
+  color: var(--night-cream);
+}
+
+.menu summary:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 1px;
+}
+
+.menu > div {
   position: absolute;
-  z-index: 3;
-  top: 1.4rem;
+  z-index: 4;
+  top: 100%;
+  left: 0;
+  min-width: 170px;
+  display: grid;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--night-deep);
+  box-shadow: inset 0 0 0 1px var(--night-faint), 0 14px 30px rgba(0, 0, 0, 0.35);
+  animation: appear 0.12s ease-out;
+}
+
+/* Placed when it opens (placeMenu in ChatApp.js): upwards in the lower half
+   of the list, from the right edge when there's no room to the right. */
+.menu[data-up='true'] > div {
+  top: auto;
+  bottom: 100%;
+}
+
+.menu[data-align='end'] > div {
+  left: auto;
   right: 0;
-  display: flex;
-  flex-direction: column;
-  min-width: 10rem;
-  padding: 0.35rem;
-  border-radius: 10px;
-  background: var(--color-steel);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.menuCancel {
+  display: none;
 }
 
 .menu button {
+  padding: 9px 12px;
   border: 0;
-  background: transparent;
-  color: var(--color-body);
-  font: inherit;
-  text-align: left;
-  padding: 0.45rem 0.6rem;
   border-radius: 6px;
+  background: transparent;
+  color: var(--night-cream);
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
   cursor: pointer;
 }
 
 .menu button:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(247, 244, 237, 0.07);
 }
 
-.announcement {
-  align-self: stretch;
-  margin: 0.8rem 0;
-  padding: 0.9rem 1.1rem;
-  border-radius: 12px;
-  background: var(--color-gold);
-  color: var(--color-navy);
+.menu button.menuDanger {
+  color: #f2b8a8;
 }
 
-.announcement p {
-  margin: 0.3rem 0;
-  white-space: pre-wrap;
+/* The More menu has the quick reactions at the top. */
+.moreMenu > div {
+  min-width: 272px;
 }
 
-.announcement span {
-  font-size: 0.75rem;
-  opacity: 0.65;
+.menuReactions {
+  margin: 0 0 4px;
+  padding: 2px 0 6px;
+  box-shadow: inset 0 -1px 0 var(--night-faint);
 }
 
-.typing {
-  margin: 0;
-  padding: 0 1.5rem 0.3rem;
-  font-size: 0.85rem;
-  color: rgba(247, 244, 237, 0.6);
-}
-
-.composer {
-  display: flex;
-  align-items: flex-end;
-  gap: 0.6rem;
-  padding: 0.75rem 1.25rem 1rem;
-  border-top: 1px solid var(--color-border);
-}
-
-.composer textarea {
-  flex: 1;
-  resize: none;
-  max-height: 10rem;
-  padding: 0.7rem 1rem;
-  border-radius: 22px;
-  border: 1px solid var(--color-border);
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--color-body);
-  font: inherit;
-  line-height: 1.4;
-  field-sizing: content;
-}
-
-.composer textarea:focus-visible {
-  outline: 2px solid var(--color-gold);
-  outline-offset: 1px;
-}
-
-.composer button {
-  border: 0;
+.reactPop > div {
+  min-width: 0;
+  padding: 4px;
   border-radius: 999px;
-  padding: 0.7rem 1.3rem;
-  background: var(--color-gold);
-  color: var(--color-navy);
-  font: inherit;
-  font-weight: 700;
+}
+
+/* Reactions (components/chat/Reactions.js): the quick six and a "+". */
+.quickRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.quickRow > .quickEmoji,
+.emojiRecentRow > .quickEmoji {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--night-cream);
+  font-size: 22px;
+  line-height: 1;
+  text-align: center;
   cursor: pointer;
 }
 
-.composer button:disabled {
+.quickRow > .quickEmoji:hover,
+.emojiRecentRow > .quickEmoji:hover {
+  background: rgba(247, 244, 237, 0.1);
+}
+
+.quickRow > .quickEmoji:focus-visible,
+.emojiRecentRow > .quickEmoji:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: -2px;
+}
+
+/* Your reaction: ringed in gold. */
+.quickRow > .quickMine,
+.emojiRecentRow > .quickMine,
+.quickRow > .quickMine:hover {
+  background: rgba(255, 212, 96, 0.16);
+  box-shadow: inset 0 0 0 2px var(--night-gold);
+}
+
+.quickRow > .quickMore {
+  color: var(--night-mute);
+  box-shadow: inset 0 0 0 1px var(--night-faint);
+}
+
+/* The pill under a bubble's corner: up to three emojis and the total. */
+.reactionRow {
+  /* Positioned, so it's drawn over the bubble's edge (no z-index: that
+     would trap its popup under the next message). */
+  position: relative;
+  display: flex;
+  margin-top: -8px;
+  padding: 0 10px;
+}
+
+.mine .reactionRow {
+  justify-content: flex-end;
+}
+
+.pill {
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--night-deep);
+  box-shadow: 0 0 0 2px var(--night-navy), inset 0 0 0 1px var(--night-faint);
+  color: var(--night-cream);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pill:hover {
+  background: var(--night-steel);
+}
+
+.pill:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
+/* Your own reaction is among them: outlined in gold. */
+.pill.pillMine {
+  box-shadow: 0 0 0 2px var(--night-navy), inset 0 0 0 1.5px var(--night-gold);
+}
+
+.pillCount {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--night-mute);
+}
+
+/* Who reacted, with what (Message info's Reactions): yours first. */
+.whoGroup + .whoGroup {
+  margin-top: 6px;
+}
+
+.whoGroup h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--night-cream);
+}
+
+.whoGroup ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.whoRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--night-cream);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+}
+
+button.whoRow {
+  cursor: pointer;
+}
+
+button.whoRow:hover {
+  background: rgba(247, 244, 237, 0.07);
+}
+
+button.whoRow:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: -2px;
+}
+
+button.whoRow[aria-disabled='true'] {
+  cursor: default;
+}
+
+.whoName2 {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.whoName2 small {
+  font-size: 13px;
+  color: var(--night-mute);
+}
+
+.whoNote {
+  margin: 6px 8px;
+  font-size: 14px;
+  color: var(--night-mute);
+}
+
+/* "Tap to remove" on a touch screen, "Click to remove" with a mouse. */
+.onTouch {
+  display: none;
+}
+
+/* A reply's quote at the top of its bubble (components/chat/ReplyQuote.js):
+   a slightly darker strip with a bar down its side, gold in others'
+   bubbles and navy in your gold ones. */
+.quote {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-left: 3px solid var(--night-gold);
+  border-radius: 6px;
+  background: rgba(20, 29, 41, 0.55);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.quote {
+  cursor: pointer;
+}
+
+button.quote:hover {
+  background: rgba(20, 29, 41, 0.75);
+}
+
+.quoteMine {
+  border-left-color: var(--night-navy);
+  background: rgba(28, 40, 55, 0.14);
+}
+
+button.quoteMine:hover {
+  background: rgba(28, 40, 55, 0.22);
+}
+
+button.quoteMine:focus-visible {
+  outline-color: var(--night-navy);
+}
+
+.quoteWords {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.quoteWords b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--night-gold);
+}
+
+.quoteMine .quoteWords b {
+  color: var(--night-navy);
+}
+
+.quoteText {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  opacity: 0.85;
+}
+
+.quoteText svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.quoteHidden {
+  font-size: 13.5px;
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.quoteThumb {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+/* "Edited", under a bubble in the middle of a run (no time shows there). */
+.edited {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--night-mute);
+}
+
+/* A jump to a quoted message: a gold ring for a moment. */
+.washed .bubble,
+.washed.announcement {
+  animation: wash 1.2s ease-out;
+}
+
+@keyframes wash {
+  0%,
+  35% {
+    box-shadow: 0 0 0 3px var(--night-gold), 0 0 0 9px rgba(255, 212, 96, 0.25);
+  }
+
+  100% {
+    box-shadow: 0 0 0 3px transparent, 0 0 0 9px transparent;
+  }
+}
+
+/* The gold focus ring used everywhere else. */
+.menu button:focus-visible {
+  background: rgba(247, 244, 237, 0.07);
+  outline: 2px solid var(--night-gold);
+  outline-offset: -2px;
+}
+
+.typing {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  color: var(--night-mute);
+}
+
+/* Composer */
+
+.composer {
+  position: relative;
+  flex: none;
+  padding: 14px 28px 20px;
+  border-top: 1px solid var(--night-faint);
+}
+
+.announceToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  color: var(--night-mute);
+  cursor: pointer;
+}
+
+.announceToggle input {
+  accent-color: var(--night-gold);
+}
+
+.composeRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+/* "Replying to Sam" or "Editing message", above the box. */
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.stripBar {
+  flex: none;
+  align-self: stretch;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--night-gold);
+}
+
+.stripWords {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.stripWords b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--night-gold);
+}
+
+.stripWords span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  color: var(--night-mute);
+}
+
+.stripCancel {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--night-mute);
+  cursor: pointer;
+}
+
+.stripCancel:hover {
+  background: rgba(247, 244, 237, 0.08);
+  color: var(--night-cream);
+}
+
+/* Photo and location wait while an edit is open. */
+.attachHidden {
+  display: none !important;
+}
+
+/* The full emoji picker (components/chat/EmojiPicker.js): centred on a
+   computer, a sheet along the bottom on a phone. emoji-picker-element is
+   styled through its own CSS variables, from the night tokens. */
+.emojiSheet {
+  width: min(380px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--night-deep);
+  color: var(--night-cream);
+  box-shadow: inset 0 0 0 1px var(--night-faint), 0 24px 60px rgba(0, 0, 0, 0.5);
+  font-family: var(--night-body);
+}
+
+.emojiSheet::backdrop {
+  background: rgba(10, 15, 22, 0.6);
+}
+
+.emojiPanel {
+  display: flex;
+  flex-direction: column;
+  height: min(520px, calc(100dvh - 24px));
+}
+
+.emojiHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 8px 6px 16px;
+}
+
+.emojiHead h2 {
+  font-size: 16px;
+  color: var(--night-cream);
+}
+
+.emojiRecent {
+  padding: 0 12px 6px;
+}
+
+.emojiRecent h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--night-mute);
+}
+
+.emojiRecentRow {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.emojiHost {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.emojiHost emoji-picker {
+  width: 100%;
+  height: 100%;
+  --background: var(--night-deep);
+  --border-color: var(--night-faint);
+  --border-size: 0;
+  --button-active-background: rgba(255, 212, 96, 0.22);
+  --button-hover-background: rgba(247, 244, 237, 0.1);
+  --category-font-color: var(--night-mute);
+  --indicator-color: var(--night-gold);
+  --input-border-color: rgba(247, 244, 237, 0.25);
+  --input-border-radius: 999px;
+  --input-font-color: var(--night-cream);
+  --input-padding: 0.4rem 0.9rem;
+  --input-placeholder-color: rgba(247, 244, 237, 0.66);
+  --outline-color: var(--night-gold);
+  --emoji-size: 1.5rem;
+  --num-columns: 8;
+}
+
+/* Photo and location. On a phone, one "+" holds both (DMs only). */
+.attach {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: inherit;
+}
+
+.attachItems {
+  display: contents;
+}
+
+.plusButton,
+.iconButton.plusButton {
+  display: none;
+}
+
+/* Words beside the icons only in the phone "+" menu. */
+.attachLabel {
+  display: none;
+}
+
+.iconButton {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.25);
+  color: var(--night-mute);
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled) {
+  color: var(--night-gold);
+  box-shadow: inset 0 0 0 1px var(--night-gold);
+}
+
+/* Who to mention, over the end of the conversation while "@…" is typed
+   (MessageBox.js). It comes and goes with typing, so it doesn't animate. */
+.mentionList {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 6px);
+  left: 28px;
+  width: min(360px, calc(100% - 56px));
+  max-height: min(300px, calc(var(--chat-height, 100vh) * 0.4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--night-deep);
+  box-shadow: inset 0 0 0 1px var(--night-ring), 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.mentionOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--night-cream);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.mentionOption:hover {
+  background: rgba(247, 244, 237, 0.06);
+}
+
+.mentionOption[aria-selected='true'] {
+  background: rgba(255, 212, 96, 0.14);
+}
+
+.mentionOption b {
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mentionOption > span:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--night-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.iconButton:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.announceToggle {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--color-gold);
-  padding-bottom: 0.7rem;
-  white-space: nowrap;
+.input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  max-height: 160px;
+  padding: 13px 20px;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.25);
+  color: var(--night-cream);
+  font: inherit;
+  font-size: 15.5px;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+}
+
+.input::placeholder {
+  color: rgba(247, 244, 237, 0.66);
+}
+
+.input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--night-gold);
+}
+
+.send {
+  flex: none;
+  min-height: 48px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--night-gold);
+  color: var(--night-navy);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.send:hover:not(:disabled) {
+  background: var(--night-gold-soft);
+}
+
+.send:disabled {
+  /* As every disabled button: the same gold, faded to 40%. */
+  opacity: 0.4;
+  cursor: default;
 }
 
 .readOnly {
+  flex: none;
   margin: 0;
-  padding: 1rem 1.5rem;
-  text-align: center;
-  color: rgba(247, 244, 237, 0.6);
-  border-top: 1px solid var(--color-border);
+  padding: 18px 28px 22px;
+  border-top: 1px solid var(--night-faint);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--night-mute);
 }
 
 .placeholder {
   flex: 1;
   display: grid;
   place-items: center;
-  color: rgba(247, 244, 237, 0.55);
+  padding: 24px;
+  font-size: 16px;
+  color: var(--night-mute);
+  text-align: center;
 }
 
 .error {
   position: absolute;
-  left: 1.5rem;
-  right: 1.5rem;
-  bottom: 5.5rem;
+  z-index: 6;
+  left: 28px;
+  right: 28px;
+  bottom: 96px;
   margin: 0;
-  padding: 0.75rem 1rem;
-  border-radius: 10px;
-  background: #4a2530;
-  color: #ffd0d0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--night-deep);
+  box-shadow: inset 0 0 0 1px rgba(242, 184, 168, 0.5), 0 10px 26px rgba(0, 0, 0, 0.35);
+  color: #f2b8a8;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .error button {
-  margin-left: 0.5rem;
+  margin-left: 8px;
+  padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-/* Phones: one pane at a time. */
-@media (max-width: 760px) {
-  .app {
-    grid-template-columns: 1fr;
-    height: calc(100dvh - 72px);
-  }
-  .conversation {
-    display: none;
-  }
-  .hasOpen .sidebar {
-    display: none;
-  }
-  .hasOpen .conversation {
-    display: flex;
-  }
-  .back {
-    display: inline;
-  }
-  .message {
-    max-width: 88%;
-  }
-  .menu {
-    opacity: 1;
-  }
-}
-
-.chatImage {
-  display: block;
-  max-width: min(260px, 100%);
-  border-radius: 12px;
-  margin-bottom: 0.35rem;
-}
-
-.linkButton {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--gold, #ffd460);
+  color: var(--night-cream);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
 }
 
-/* Folders: Active, Unread, Archived (as in the app). */
-.folders {
-  display: flex;
-  gap: 0.4rem;
-  padding: 0.25rem 1rem 0.75rem;
-}
+/* New chat, new group and chat info: a panel over the conversation. */
 
-.folder {
-  padding: 0.4rem 0.9rem;
-  border-radius: 999px;
-  border: 0;
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(247, 244, 237, 0.7);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.folderActive {
-  background: var(--gold, #ffd460);
-  color: #1c2837;
-}
-
-.archiveNote {
-  margin: 0;
-  padding: 1rem 1.25rem 1.5rem;
-  color: rgba(247, 244, 237, 0.45);
-  font-size: 0.82rem;
-  line-height: 1.45;
-  text-align: center;
-}
-
-.attach {
-  flex: none;
-  padding: 0.5rem 0.75rem;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: transparent;
-  color: var(--gold, #ffd460);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.attach:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* Group chats: new group and chat info panels. */
-/* The pen: start a new chat (a member, or a group). */
-.composeButton {
+.panel {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 5;
+  width: min(420px, 100%);
+  overflow-y: auto;
+  animation: slideIn 0.2s cubic-bezier(0.23, 1, 0.32, 1);
   display: grid;
-  place-items: center;
-  width: 2.6rem;
-  height: 2.6rem;
-  border-radius: 50%;
+  gap: 14px;
+  align-content: start;
+  padding: 20px 24px 32px;
+  background: var(--night-deep);
+  box-shadow: inset 1px 0 0 var(--night-faint), -18px 0 40px rgba(0, 0, 0, 0.25);
+  color: var(--night-cream);
+  font-size: 15px;
+}
+
+.panelHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.panelHead h2 {
+  font-size: 20px;
+}
+
+.panelHead h2:focus {
+  outline: none;
+}
+
+/* New chat and new group take the whole conversation pane, in a readable
+   column; the conversation stays underneath, so it keeps its place. */
+.panel.panelFull {
+  inset: 0;
+  width: 100%;
+  padding: 28px max(28px, calc((100% - 560px) / 2)) 40px;
+  box-shadow: none;
+  background: var(--night-navy);
+}
+
+.panelHead button {
+  padding: 6px 2px;
   border: 0;
-  background: rgba(255, 212, 96, 0.14);
-  color: var(--color-gold);
+  background: none;
+  color: var(--night-gold);
+  font: inherit;
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
 }
 
-.composeButton:hover,
-.composeButton:focus-visible {
-  background: rgba(255, 212, 96, 0.24);
+.panel label {
+  display: grid;
+  gap: 7px;
+  font-size: 14.5px;
+  font-weight: 500;
 }
 
-.composeButton:active {
-  transform: scale(0.94);
+.fieldLabel {
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.panel input,
+.panel select {
+  min-height: 46px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(247, 244, 237, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.22);
+  color: var(--night-cream);
+  font: inherit;
+  font-weight: 400;
+}
+
+.panel input:focus,
+.panel select:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--night-gold);
 }
 
 .panel .newChatSearch {
-  padding: 0.75rem 1rem;
   border-radius: 999px;
 }
 
@@ -569,19 +1758,19 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.15rem;
+  gap: 2px;
 }
 
 .newChatList button {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.85rem;
-  padding: 0.55rem 0.6rem;
+  gap: 12px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 8px;
   background: none;
-  color: #f7f4ed;
+  color: var(--night-cream);
   font: inherit;
   font-weight: 600;
   text-align: left;
@@ -590,13 +1779,14 @@
 
 .newChatList button:hover,
 .newChatList button:focus-visible {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(247, 244, 237, 0.06);
+  outline: none;
 }
 
 .newChatList small {
   display: block;
   font-weight: 400;
-  color: rgba(247, 244, 237, 0.55);
+  color: var(--night-mute);
 }
 
 .newGroupIcon {
@@ -606,81 +1796,18 @@
   height: 40px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--color-gold);
-  color: var(--color-navy);
+  background: var(--night-gold);
+  color: var(--night-navy);
 }
 
 .newChatHint {
   margin: 0;
-  color: rgba(247, 244, 237, 0.55);
-}
-
-.system {
-  align-self: center;
-  margin: 0.5rem auto;
-  color: rgba(247, 244, 237, 0.45);
-  font-size: 0.8rem;
-  text-align: center;
-}
-
-.panel {
-  position: absolute;
-  inset: 0 0 0 auto;
-  z-index: 5;
-  width: min(420px, 100%);
-  overflow-y: auto;
-  display: grid;
-  gap: 0.9rem;
-  align-content: start;
-  padding: 1.2rem 1.4rem 2rem;
-  background: #1c2837;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.panelHead {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.panelHead h2 {
-  margin: 0;
-  color: var(--gold, #ffd460);
-  font-size: 1.3rem;
-}
-
-.panelHead button {
-  background: none;
-  border: 0;
-  color: #f7f4ed;
-  cursor: pointer;
-  font: inherit;
-}
-
-.panel label {
-  display: grid;
-  gap: 0.35rem;
-  font-weight: 600;
-}
-
-.fieldLabel {
-  font-weight: 600;
-}
-
-.panel input,
-.panel select {
-  padding: 0.6rem 0.8rem;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.06);
-  color: #f7f4ed;
-  font: inherit;
-  font-weight: 400;
+  color: var(--night-mute);
 }
 
 .picker {
   display: grid;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .picker ul {
@@ -688,7 +1815,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.25rem;
+  gap: 4px;
   max-height: 260px;
   overflow-y: auto;
 }
@@ -697,70 +1824,38 @@
   width: 100%;
   display: flex;
   justify-content: space-between;
-  padding: 0.55rem 0.7rem;
-  border-radius: 10px;
+  padding: 9px 12px;
   border: 0;
-  background: rgba(255, 255, 255, 0.05);
-  color: #f7f4ed;
+  border-radius: 8px;
+  background: rgba(247, 244, 237, 0.05);
+  color: var(--night-cream);
   font: inherit;
   cursor: pointer;
 }
 
 .picker li button[aria-pressed='true'] span:last-child {
-  color: var(--gold, #ffd460);
-  font-weight: 700;
+  color: var(--night-gold);
+  font-weight: 600;
 }
 
 .pickedList {
   margin: 0;
-  color: var(--gold, #ffd460);
-  font-size: 0.9rem;
-}
-
-.primaryButton,
-.secondaryButton,
-.dangerButton {
-  padding: 0.65rem 1.2rem;
-  border-radius: 999px;
-  font-weight: 700;
-  font: inherit;
-  cursor: pointer;
-}
-
-.primaryButton {
-  border: 0;
-  background: var(--gold, #ffd460);
-  color: #1c2837;
-}
-
-.primaryButton:disabled {
-  opacity: 0.5;
-}
-
-.secondaryButton {
-  border: 1px solid rgba(255, 212, 96, 0.6);
-  background: transparent;
-  color: var(--gold, #ffd460);
-}
-
-.dangerButton {
-  border: 1px solid rgba(255, 107, 107, 0.5);
-  background: transparent;
-  color: #ff6b6b;
+  font-size: 14px;
+  color: var(--night-gold);
 }
 
 .panelError {
   margin: 0;
-  color: #ff6b6b;
+  color: #f2b8a8;
 }
 
 .infoPhoto {
   display: grid;
   justify-items: center;
-  gap: 0.6rem;
+  gap: 10px;
 }
 
-.infoPhoto img,
+.infoPhoto > img,
 .infoPhoto > span {
   width: 96px;
   height: 96px;
@@ -772,56 +1867,75 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-steel, #2d4059);
-  color: var(--gold, #ffd460);
-  font-weight: 700;
+  background: var(--night-steel);
+  color: var(--night-gold);
+  font-weight: 600;
 }
 
-.infoPhoto div {
+.infoPhoto > div:not(.infoThumb) {
   display: flex;
-  gap: 0.4rem;
+  gap: 6px;
+}
+
+/* The room's picture as the list shows it (club logo, night cover). */
+.infoThumb {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* "Close" beside the conversation, "Back to the chat" in its place. */
+.infoNarrow {
+  display: none;
 }
 
 .infoPhoto button,
 .renameRow button,
 .memberActions button {
-  padding: 0.35rem 0.8rem;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
   background: transparent;
-  color: #f7f4ed;
+  box-shadow: inset 0 0 0 1px rgba(247, 244, 237, 0.25);
+  color: var(--night-cream);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 14px;
   cursor: pointer;
 }
 
 .renameRow {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .renameRow input {
   flex: 1;
+  min-width: 0;
 }
 
 .infoTitle {
   margin: 0;
+  font-size: 18px;
   text-align: center;
 }
 
 .regardingRow {
   margin: 0;
   text-align: center;
-  color: rgba(247, 244, 237, 0.7);
+  color: var(--night-mute);
 }
 
 .regardingRow a {
-  color: var(--gold, #ffd460);
+  color: var(--night-gold);
 }
 
 .membersTitle {
-  margin: 0.5rem 0 0;
-  font-size: 1rem;
+  margin: 8px 0 0;
+  font-size: 16px;
 }
 
 .memberList {
@@ -829,37 +1943,1028 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.35rem;
 }
 
 .memberList li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.6rem;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(247, 244, 237, 0.08);
+}
+
+.memberList li:first-child {
+  border-top: 0;
 }
 
 .memberList a {
-  color: #f7f4ed;
-  text-decoration: none;
   flex: 1;
+  color: var(--night-cream);
+  text-decoration: none;
+}
+
+.memberList a:hover {
+  color: var(--night-gold);
 }
 
 .adminBadge {
-  font-size: 0.75rem;
-  color: var(--gold, #ffd460);
-  font-weight: 700;
+  font-size: 13px;
+  color: var(--night-gold);
 }
 
 .memberActions {
   display: flex;
-  gap: 0.3rem;
+  gap: 6px;
 }
 
 .addPeople {
   display: grid;
-  gap: 0.6rem;
+  gap: 10px;
+}
+
+/* The read receipt under your latest message (components/chat/
+   ReceiptLine.js): "Read 9.41pm", "Read by 3", "Seen by 42", "Sent". It
+   opens Message info. */
+.receipt {
+  margin: 3px 4px 0;
+  text-align: right;
+}
+
+.receiptAnnouncement {
+  align-self: flex-end;
+  margin: -6px 4px 6px;
+}
+
+.receiptButton {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--night-mute);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.receiptButton:hover {
+  color: var(--night-cream);
+}
+
+.receiptButton:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 1px;
+}
+
+/* A link's card, under the words in its bubble (components/chat/
+   LinkPreviewCard.js): the picture (16:9, a muted block while it loads),
+   the site, the title (two lines) and the description (two lines). In the
+   bubble's own tones, as a reply's quote is. */
+.linkCard {
+  width: 340px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(20, 29, 41, 0.55);
+  color: inherit;
+  text-decoration: none;
+  -webkit-user-drag: none;
+}
+
+a.linkCard:hover {
+  background: rgba(20, 29, 41, 0.75);
+}
+
+a.linkCard:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
+.linkCardMine {
+  background: rgba(28, 40, 55, 0.14);
+}
+
+a.linkCardMine:hover {
+  background: rgba(28, 40, 55, 0.22);
+}
+
+a.linkCardMine:focus-visible {
+  outline-color: var(--night-navy);
+}
+
+.linkCardImage {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  background: rgba(247, 244, 237, 0.08);
+}
+
+.linkCardMine .linkCardImage {
+  background: rgba(28, 40, 55, 0.12);
+}
+
+/* Out of the flow, or a tall picture would stretch the card. */
+.linkCardImage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.linkCardWords {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  min-width: 0;
+}
+
+.linkCardSite {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--night-mute);
+}
+
+.linkCardMine .linkCardSite,
+.linkCardMine .linkCardDescription {
+  color: rgba(28, 40, 55, 0.75);
+}
+
+.linkCardTitle,
+.linkCardDescription {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.linkCardTitle {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.linkCardDescription {
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: rgba(247, 244, 237, 0.75);
+}
+
+/* Message info (components/chat/MessageInfoPanel.js). On a computer, a
+   panel over the right of the conversation (beside it on a laptop, below);
+   on a phone ([data-sheet], a modal dialog), a sheet along the bottom. */
+.messageInfo {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 6;
+  width: min(380px, 100%);
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: var(--night-deep);
+  color: var(--night-cream);
+  box-shadow: inset 1px 0 0 var(--night-faint), -18px 0 40px rgba(0, 0, 0, 0.25);
+  font-family: var(--night-body);
+  font-size: 15px;
+}
+
+.messageInfo[data-sheet] {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  height: auto;
+  border-radius: 14px 14px 0 0;
+  box-shadow: inset 0 1px 0 var(--night-faint), 0 -18px 40px rgba(0, 0, 0, 0.35);
+}
+
+.messageInfo::backdrop {
+  background: rgba(10, 15, 22, 0.6);
+}
+
+.messageInfoPanel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.messageInfo[data-sheet] .messageInfoPanel {
+  max-height: min(80dvh, 640px);
+  /* On the panel, not the dialog: a click on the dialog itself is the
+     backdrop (it closes the sheet). */
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.messageInfoHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 16px 10px 24px;
+}
+
+.messageInfoHead h2 {
+  font-size: 20px;
+}
+
+.messageInfoHead h2:focus {
+  outline: none;
+}
+
+.messageInfoBody {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 22px;
+  align-content: start;
+  padding: 4px 16px 28px;
+}
+
+.infoSection h3 {
+  margin: 0 8px 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--night-cream);
+}
+
+.infoPeople {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.infoPerson {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 8px;
+  font-size: 15px;
+}
+
+.messageInfoNote {
+  margin: 0 8px;
+  font-size: 14.5px;
+  color: var(--night-mute);
+}
+
+.messageInfoNote b {
+  color: var(--night-cream);
+}
+
+/* Laptops: Message info sits beside the conversation, as chat info does. */
+@media (min-width: 1200px) {
+  .messageInfoOpen .convBody {
+    margin-right: 380px;
+  }
+
+  .messageInfoOpen .messageInfo {
+    box-shadow: inset 1px 0 0 var(--night-faint);
+  }
+}
+
+/* Search inside the open chat (components/chat/SearchPanel.js): a panel like
+   Message info; on a phone the whole screen, or the part the keyboard leaves
+   (--chat-top, --chat-height as in app/chat/page.module.css). */
+.searchPanel {
+  width: min(340px, 100%);
+}
+
+.searchPanel[data-sheet] {
+  inset: var(--chat-top, 0px) 0 auto;
+  width: 100%;
+  height: var(--chat-height, 100dvh);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.searchPanel[data-sheet] .messageInfoPanel {
+  max-height: none;
+  padding-top: env(safe-area-inset-top);
+}
+
+.searchField {
+  flex: none;
+  padding: 2px 16px 12px;
+}
+
+/* Smaller, and iPhones zoom the page in on it. */
+.searchPanel[data-sheet] input {
+  font-size: 16px;
+}
+
+.searchBody {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 20px;
+}
+
+.searchNote {
+  margin: 12px 16px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--night-mute);
+}
+
+.searchNote b {
+  display: block;
+  color: var(--night-cream);
+  overflow-wrap: anywhere;
+}
+
+.searchNote button {
+  margin-top: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--night-gold);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.searchResults {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.searchResults > li + li {
+  border-top: 1px solid var(--night-faint);
+}
+
+.searchResult {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--night-cream);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.searchResult:hover {
+  background: rgba(247, 244, 237, 0.06);
+}
+
+.searchResult:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: -2px;
+}
+
+/* The one the chat is showing. */
+.searchResult[aria-current] {
+  background: rgba(255, 212, 96, 0.1);
+}
+
+.searchWords {
+  flex: 1;
+  min-width: 0;
+}
+
+.searchTop {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.searchTop b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.searchTop span {
+  flex: none;
+  font-size: 13px;
+  color: var(--night-mute);
+}
+
+.searchSnippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--night-mute);
+}
+
+/* Bold too, so the match doesn't rest on colour alone. */
+.searchSnippet mark {
+  background: transparent;
+  color: var(--night-gold);
+  font-weight: 700;
+}
+
+.searchButton svg {
+  display: none;
+}
+
+/* Laptops: the search sits beside the conversation (ChatApp's roomBeside),
+   so what's picked is in view next to it. */
+@media (min-width: 1100px) {
+  .searchOpen .convBody {
+    margin-right: 340px;
+  }
+
+  .searchOpen .searchPanel {
+    box-shadow: inset 1px 0 0 var(--night-faint);
+  }
+}
+
+/* Over the end of the messages, taking no room: the way back to the latest
+   ones, and what a jump is doing. */
+.overList {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  height: 0;
+}
+
+.toNewest {
+  position: absolute;
+  right: 20px;
+  bottom: 14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--night-deep);
+  color: var(--night-gold);
+  box-shadow: inset 0 0 0 1px var(--night-ring), 0 8px 20px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.toNewest:hover {
+  color: var(--night-cream);
+}
+
+.toNewest:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+}
+
+/* Only once it has taken a moment. */
+.finding {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--night-deep);
+  box-shadow: inset 0 0 0 1px var(--night-faint), 0 8px 20px rgba(0, 0, 0, 0.35);
+  color: var(--night-cream);
+  font-size: 14px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: appear 0.15s 0.3s both;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+
+/* The one-time note about read receipts (components/chat/
+   ReadReceiptsNote.js), as the site's confirmations look. */
+.note {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  /* The padding is .noteBody's: a click anywhere on the dialog itself is
+     the backdrop (it counts as Done), so none of the dialog may be padding. */
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--night-deep);
+  color: var(--night-cream);
+  box-shadow: inset 0 0 0 1px rgba(255, 212, 96, 0.35), 0 24px 60px rgba(0, 0, 0, 0.5);
+  font-family: var(--night-body);
+}
+
+.note::backdrop {
+  background: rgba(10, 15, 22, 0.7);
+}
+
+.noteBody {
+  padding: 26px 26px 22px;
+}
+
+.noteBody h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.noteButtons {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+/* Laptops: chat info sits beside the conversation instead of over it. */
+@media (min-width: 1200px) {
+  .infoOpen .convBody {
+    margin-right: 380px;
+  }
+
+  .infoOpen .infoPanel {
+    width: 380px;
+    box-shadow: inset 1px 0 0 var(--night-faint);
+  }
+}
+
+/* Narrower: there's no room for a third column, so chat info takes the
+   conversation's place (with "Back to the chat"). The conversation stays
+   underneath, hidden, so it keeps its place for when you go back. */
+@media (max-width: 1199px) {
+  .infoOpen .infoPanel {
+    inset: 0;
+    width: 100%;
+    padding: 24px max(20px, calc((100% - 560px) / 2)) 40px;
+    box-shadow: none;
+    background: var(--night-navy);
+  }
+
+  .infoOpen .convBody {
+    visibility: hidden;
+  }
+
+  .infoWide {
+    display: none;
+  }
+
+  .infoNarrow {
+    display: inline;
+  }
+}
+
+/* Tablets: a narrower list, and the room header wraps rather than cutting
+   the title to a letter. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .app {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+
+  /* One left edge in the narrower list: heading, search, chips and rooms. */
+  .sidebar .chips {
+    padding: 0 14px 10px;
+  }
+
+  .searchRow {
+    padding: 0 14px 8px;
+  }
+
+  .sidebarHead {
+    padding: 0 14px 14px;
+  }
+
+  .sidebar .chips > button {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .room {
+    padding: 10px 14px;
+  }
+
+  .convHead {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding: 12px 20px;
+  }
+
+  .convWho {
+    flex: 1 1 220px;
+  }
+
+  .convActions {
+    margin-left: auto;
+  }
+}
+
+/* Phones: the list first, then the room as its own screen. */
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    padding-top: 6px;
+    background: var(--night-navy);
+    border-right: 0;
+  }
+
+  .conversation {
+    display: none;
+  }
+
+  .hasOpen .sidebar {
+    display: none;
+  }
+
+  .hasOpen .conversation {
+    display: flex;
+  }
+
+  .back {
+    display: grid;
+    place-items: center;
+  }
+
+  .convHead {
+    gap: 10px;
+    padding: 12px 18px;
+  }
+
+  .convWho {
+    gap: 10px;
+  }
+
+  .convText b,
+  .convText h2 {
+    font-size: 16px;
+  }
+
+  .seeNight {
+    display: none;
+  }
+
+  .headButton {
+    padding: 0 8px;
+  }
+
+  /* A magnifying glass, so the chat's name keeps its room. */
+  .searchButton svg {
+    display: block;
+  }
+
+  .searchButton span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .tonight {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 18px;
+  }
+
+  .messages {
+    padding: 16px 18px;
+  }
+
+  .message {
+    max-width: 88%;
+  }
+
+  /* The picker is a sheet along the bottom. */
+  .emojiSheet {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100dvh;
+    margin: auto 0 0;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .emojiPanel {
+    height: min(72dvh, 520px);
+  }
+
+  .composer {
+    padding: 12px 14px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .mentionList {
+    left: 14px;
+    width: calc(100% - 28px);
+  }
+
+  .composeRow {
+    gap: 8px;
+  }
+
+  .attachMany .iconButton.plusButton {
+    display: grid;
+  }
+
+  .attachMany .attachItems {
+    display: none;
+  }
+
+  .attachMany.attachOpen .attachItems {
+    position: absolute;
+    z-index: 5;
+    bottom: calc(100% + 8px);
+    left: 0;
+    display: flex;
+    gap: 8px;
+    padding: 6px;
+    border-radius: 999px;
+    background: var(--night-deep);
+    box-shadow: inset 0 0 0 1px var(--night-faint), 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Labelled in the "+" menu: Photo, Location. */
+  .attachMany.attachOpen .attachItems .iconButton {
+    width: auto;
+    gap: 8px;
+    grid-auto-flow: column;
+    padding: 0 16px 0 12px;
+    border-radius: 999px;
+    color: var(--night-cream);
+  }
+
+  .attachMany.attachOpen .attachLabel {
+    display: inline;
+    font-size: 15px;
+  }
+
+  .iconButton {
+    width: 44px;
+    height: 44px;
+  }
+
+  .input {
+    min-height: 44px;
+    padding: 11px 16px;
+    font-size: 16px;
+  }
+
+  .send {
+    min-height: 44px;
+    padding: 0 18px;
+  }
+
+  .error {
+    left: 14px;
+    right: 14px;
+    bottom: 84px;
+  }
+}
+
+/* Touch screens have no hover: always show the message menu, as a 44px
+   target, and open it as a sheet along the bottom of the screen, so it's
+   never cut off by the edge or the composer. Tapping outside closes it. */
+@media (hover: none) {
+  /* Only More, and only when it's open: press and hold a message for the
+     sheet with the quick reactions and Reply in it. A screen reader still
+     reaches More, which opens the same sheet. */
+  .reactPop,
+  .toolButton {
+    display: none;
+  }
+
+  /* A long press opens the menu, so it doesn't select the words (Copy is
+     in the menu). */
+  .bubble,
+  .announcement {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* Nor does it offer to open or share a card's link: it opens the menu. */
+  .linkCard,
+  .linkCard img {
+    -webkit-touch-callout: none;
+  }
+
+  .receiptButton {
+    min-height: 32px;
+    padding: 6px 4px;
+  }
+
+  .quickRow > .quickEmoji,
+  .emojiRecentRow > .quickEmoji {
+    width: 44px;
+    height: 44px;
+  }
+
+  .onTouch {
+    display: inline;
+  }
+
+  .onPointer {
+    display: none;
+  }
+
+  .stripCancel {
+    width: 44px;
+    height: 44px;
+  }
+
+  .emojiHost emoji-picker {
+    --input-font-size: 16px;
+  }
+
+  .menu summary {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pill {
+    min-height: 32px;
+  }
+
+  .menu[open] > summary::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+    background: rgba(10, 16, 24, 0.6);
+    cursor: default;
+  }
+
+  .menu > div,
+  .menu[data-up] > div,
+  .menu[data-align] > div {
+    position: fixed;
+    z-index: 60;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    min-width: 0;
+    max-width: 480px;
+    margin: 0 auto;
+    animation: slideUp 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+    gap: 2px;
+    padding: 8px;
+    border-radius: 14px;
+  }
+
+  .menu button {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .menuQuote {
+    display: block;
+    margin: 0 0 4px;
+    padding: 8px 14px 12px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    color: var(--night-mute);
+    box-shadow: inset 0 -1px 0 var(--night-faint);
+  }
+
+  .menuCancel {
+    display: block;
+    margin-top: 4px;
+    text-align: center !important;
+    color: var(--night-gold) !important;
+    box-shadow: inset 0 1px 0 var(--night-faint);
+  }
+}
+
+/* Typing on a phone (html[data-chat-keyboard], set by ChatApp while the
+   keyboard is up): a slimmer header and composer, so more of the
+   conversation shows above the keyboard. */
+@media (max-width: 760px) {
+  :global(html[data-chat-keyboard]) .convHead {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  :global(html[data-chat-keyboard]) .convText span {
+    display: none;
+  }
+
+  :global(html[data-chat-keyboard]) .convWho > :first-child {
+    --avatar-size: 32px !important;
+    --cover-thumb: 32px !important;
+  }
+
+  :global(html[data-chat-keyboard]) .tonight {
+    display: none;
+  }
+
+  :global(html[data-chat-keyboard]) .messages {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  :global(html[data-chat-keyboard]) .composer {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composeButton {
+    transition: none;
+  }
+
+  .messages {
+    --tools-fade: 0s;
+  }
+
+  /* Menus and panels fade in, without moving. */
+  .panel,
+  .menu > div,
+  .menu[data-up] > div,
+  .menu[data-align] > div {
+    animation-name: appear;
+  }
+
+  /* The ring shows, still, for as long as the jump's wash lasts. */
+  .washed .bubble,
+  .washed.announcement {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--night-gold);
+  }
+}
+
+/* Chat's notifications banner (components/chat/NotificationsBanner.js),
+   at the top of the chats list. */
+.notify {
+  margin: 2px 20px 14px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: rgba(255, 212, 96, 0.06);
+  box-shadow: inset 0 0 0 1px var(--night-ring);
+}
+
+.notifyTitle {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--night-cream);
+  text-wrap: balance;
+}
+
+.notifyText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--night-mute);
+}
+
+.notifyError {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #f2b8a8;
+}
+
+.notifyButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
 }

@@ -1,0 +1,30 @@
+.actions {
+  border-bottom: 1px solid var(--faint);
+}
+
+.link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.link input {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--night);
+  box-shadow: inset 0 0 0 1px var(--faint);
+  color: var(--cream);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.small {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--mute);
+}

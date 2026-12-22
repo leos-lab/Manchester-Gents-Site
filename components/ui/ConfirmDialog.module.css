@@ -1,0 +1,14 @@
+.dialog {
+  border: 0;
+  padding: 26px 26px 22px;
+  border-radius: 8px;
+  background: #141d29;
+  color: #f7f4ed;
+  box-shadow: inset 0 0 0 1px rgba(255, 212, 96, 0.35), 0 24px 60px rgba(0, 0, 0, 0.5);
+  max-width: min(460px, calc(100vw - 32px));
+  font-family: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.dialog::backdrop {
+  background: rgba(10, 15, 22, 0.7);
+}

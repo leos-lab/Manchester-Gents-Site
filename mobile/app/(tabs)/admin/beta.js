@@ -1,19 +1,22 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../../../src/lib/alert';
 import { api } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
-import { messageTime } from '../../../src/lib/format';
+import { dayLabel, lines } from '../../../src/components/admin/overview';
+import { TestSiteNote } from '../../../src/components/admin/testSite';
+import { TextAction } from '../../../src/components/admin/AdminUI';
 import { Button } from '../../../src/components/Button';
 import { Chip } from '../../../src/components/Chip';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListGroup, ListRow } from '../../../src/components/ListGroup';
-import { colors, radius, space } from '../../../src/theme';
+import { colors, radius, space, type } from '../../../src/theme';
 
 const PHONE = { IOS: 'iPhone', ANDROID: 'Android' };
 
-// Requests to join the app beta, from the website's Get the app pages.
+// App access: requests to test the app, from the website's Get the app pages.
 // Approving lets the member into the dev/UAT site and app, and emails the
 // install steps for their phone.
 export default function AdminBeta() {
@@ -38,8 +41,10 @@ export default function AdminBeta() {
           onPress: async () => {
             setBusy(item.id);
             try {
-              await api.admin.actOnBetaRequest(item.id, action);
+              const result = await api.admin.actOnBetaRequest(item.id, action);
               await reload();
+              // Approved, but their address refused the email.
+              if (result?.notice) Alert.alert('Email not sent', result.notice);
             } catch (e) {
               Alert.alert('Couldn’t update the request', e.message);
             } finally {
@@ -51,16 +56,34 @@ export default function AdminBeta() {
     );
   };
 
+  const resend = (item) =>
+    Alert.alert(`Send the install email to @${item.instagramHandle} again?`, `To ${item.email}.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Send again',
+        onPress: async () => {
+          setBusy(item.id);
+          try {
+            const result = await api.admin.actOnBetaRequest(item.id, 'approve');
+            await reload();
+            if (result?.notice) Alert.alert('Email not sent', result.notice);
+          } catch (e) {
+            Alert.alert('Couldn’t send it again', e.message);
+          } finally {
+            setBusy(null);
+          }
+        }
+      }
+    ]);
+
   return (
     <ScrollView
       style={styles.screen}
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
     >
-      <Content style={styles.content}>
-        {data && !data.pending.length ? (
-          <EmptyState symbol="checkmark.seal" title="All caught up" message="No one is waiting to join the beta." />
-        ) : null}
+      <Content style={styles.content} align={data && !data.pending.length && !data.decided.length ? 'center' : 'leading'}>
+        {data && !data.pending.length ? <EmptyState symbol="checkmark.seal" title="All caught up" message="No one is waiting for the app." /> : null}
         {data?.pending.map((item) => (
           <View key={item.id} style={styles.card}>
             <View style={styles.header}>
@@ -73,12 +96,13 @@ export default function AdminBeta() {
             {item.user ? (
               <Pressable onPress={() => router.push(`/admin/member/${item.user.id}`)} accessibilityRole="link">
                 <Text style={styles.account}>
-                  {item.user.instagramHandle !== item.instagramHandle ? `Account: @${item.user.instagramHandle} · ` : ''}View member
+                  {item.user.instagramHandle !== item.instagramHandle ? `See his details (signed up as @${item.user.instagramHandle})` : 'See his details'}
                 </Text>
               </Pressable>
             ) : null}
             {item.message ? <Text style={styles.message}>“{item.message}”</Text> : null}
-            <Text style={styles.when}>Asked {messageTime(item.createdAt)}</Text>
+            <Text style={styles.when}>Asked on {dayLabel(item.createdAt)}</Text>
+            <TestSiteNote recipients={[item.user || item]} />
             <View style={styles.actions}>
               <Button title="Decline" variant="secondary" style={styles.flex} disabled={busy === item.id} onPress={() => act(item, 'decline')} />
               <Button title="Approve" style={styles.flex} loading={busy === item.id} onPress={() => act(item, 'approve')} />
@@ -91,16 +115,22 @@ export default function AdminBeta() {
             {data.decided.map((item) => (
               <ListRow
                 key={item.id}
-                title={`@${item.instagramHandle} · ${PHONE[item.platform]}`}
-                subtitle={`${item.status === 'APPROVED' ? 'Approved' : 'Declined'} ${messageTime(item.decidedAt)} · ${item.email}`}
-                onPress={
-                  item.status === 'APPROVED'
-                    ? () =>
-                        Alert.alert('Send the install email again?', `To ${item.email}.`, [
-                          { text: 'Cancel', style: 'cancel' },
-                          { text: 'Send again', onPress: () => act(item, 'approve') }
-                        ])
-                    : undefined
+                title={`@${item.instagramHandle}`}
+                subtitle={lines(
+                  `${item.status === 'APPROVED' ? 'Approved' : 'Declined'} on ${dayLabel(item.decidedAt)}, for ${PHONE[item.platform]}.`,
+                  item.email
+                )}
+                // Not a link: the row only says what happened. Resending is
+                // its own small button, and still asks first (M15).
+                chevron={false}
+                right={
+                  item.status === 'APPROVED' ? (
+                    busy === item.id ? (
+                      <ActivityIndicator color={colors.gold} />
+                    ) : (
+                      <TextAction title="Send again" onPress={() => resend(item)} />
+                    )
+                  ) : undefined
                 }
               />
             ))}
@@ -113,14 +143,14 @@ export default function AdminBeta() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { padding: space.lg, gap: space.lg, paddingBottom: 140 },
+  content: { padding: space.lg, gap: space.lg, paddingBottom: space.tabBarClearance },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: space.lg, gap: space.sm },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  handle: { color: colors.gold, fontSize: 17, fontWeight: '700', flexShrink: 1 },
-  email: { color: colors.text, fontSize: 15, textDecorationLine: 'underline' },
-  account: { color: colors.gold, fontSize: 14 },
-  message: { color: colors.text, fontSize: 16, lineHeight: 22, fontStyle: 'italic' },
-  when: { color: colors.textFaint, fontSize: 13 },
+  handle: { ...type.headline, color: colors.gold, fontWeight: '700', flexShrink: 1 },
+  email: { ...type.subhead, color: colors.text, textDecorationLine: 'underline' },
+  account: { ...type.subhead, color: colors.gold },
+  message: { ...type.callout, color: colors.text, fontStyle: 'italic' },
+  when: { ...type.footnote, color: colors.textFaint },
   actions: { flexDirection: 'row', gap: space.md, marginTop: space.sm },
   flex: { flex: 1 }
 });

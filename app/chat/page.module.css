@@ -1,0 +1,20 @@
+/* The chat is pinned to the screen under the nav; the panes scroll, never
+   the page, so Safari's bars can't push the composer out of sight. On a
+   phone, ChatApp sizes it to what the keyboard leaves visible
+   (--chat-top, --chat-height from visualViewport). */
+.page {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--chat-top, 0px);
+  height: var(--chat-height, 100%);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Typing on a phone (ChatApp sets data-chat-keyboard while the keyboard is
+   up): the site nav goes, leaving the chat's own header (back, name, Mute)
+   and more of the conversation above the keyboard. */
+:global(html[data-chat-keyboard]) .page > :first-child {
+  display: none;
+}

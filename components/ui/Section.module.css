@@ -1,0 +1,11 @@
+.section {
+  padding: 34px 0 30px;
+  border-top: 1px solid rgba(247, 244, 237, 0.14);
+  color: #f7f4ed;
+}
+
+@media (max-width: 640px) {
+  .section {
+    padding: 28px 0 24px;
+  }
+}

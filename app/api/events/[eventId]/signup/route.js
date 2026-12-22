@@ -2,11 +2,13 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { eventSignupSchema } from '@/lib/validators';
 import { createRsvp, cancelRsvp, RsvpError } from '@/lib/rsvp';
+import { friendlyError } from '@/lib/friendlyError';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-export async function POST(request, { params }) {
+export async function POST(request, props) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return Response.json({ error: 'Not authenticated.' }, { status: 401 });
@@ -22,17 +24,18 @@ export async function POST(request, { params }) {
     return Response.json({ signup }, { status: 201 });
   } catch (error) {
     if (error instanceof RsvpError) {
-      return Response.json({ error: error.message }, { status: error.status });
+      return Response.json({ error: error.message, code: error.code }, { status: error.status });
     }
     if (error?.name === 'ZodError') {
-      return Response.json({ error: error.issues?.[0]?.message || 'Invalid form submission.' }, { status: 400 });
+      return Response.json({ error: friendlyError(error.issues?.[0]?.message) }, { status: 400 });
     }
     console.error('Event signup error:', error);
     return Response.json({ error: 'Unable to sign up for event.' }, { status: 500 });
   }
 }
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request, props) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return Response.json({ error: 'Not authenticated.' }, { status: 401 });

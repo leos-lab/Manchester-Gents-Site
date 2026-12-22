@@ -1,0 +1,74 @@
+.faces {
+  composes: tokens from './night.module.css';
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 64px);
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.face {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--night-mute);
+}
+
+.link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.link:hover .name {
+  color: var(--night-cream);
+}
+
+.link:hover .disc {
+  box-shadow: 0 0 0 1.5px var(--night-gold);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 3px;
+}
+
+.disc {
+  margin-bottom: 6px;
+}
+
+.name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgba(247, 244, 237, 0.66);
+}
+
+/* The small overlapping stack. */
+.stack {
+  display: inline-flex;
+  margin-bottom: 8px;
+}
+
+.stackDisc {
+  margin-left: -10px;
+  border: 2px solid #1c2837;
+}
+
+.stackDisc:first-child {
+  margin-left: 0;
+}
+
+@media (max-width: 640px) {
+  .faces {
+    gap: 14px;
+  }
+}

@@ -1,6 +1,6 @@
 # Manchester Gents 2027 roadmap
 
-Each phase is its own branch, built on the one before, so it can be tested on its own.
+Phases 1–4 were built on their own branches and are now merged into `dev` and `uat` (2026-11-30: work on `dev`; see `documentation/ENVIRONMENTS.md`).
 
 | Phase | Branch | Status |
 |-------|--------|--------|
@@ -8,7 +8,7 @@ Each phase is its own branch, built on the one before, so it can be tested on it
 | 2. App first version: sign-in, events, RSVP, event chat, profiles, push | `claude/phase-2-app` | Ready to test |
 | 3. App: DMs, photo galleries, admin moderation, RSVP reminders via push | `claude/phase-3` | Ready to test |
 | 4. Website v2: redesign + chat, DMs, gallery and profiles on the web; retire Instagram automation | `claude/phase-4-website` | Ready to test |
-| 5. TestFlight / Play testing, launch for the first 2027 event | — | Next |
+| 5. TestFlight / Play testing, launch for the first 2027 event | `dev` → `uat` → `main` | In progress: UAT builds on TestFlight and Play internal testing |
 
 ## Notes for later phases
 

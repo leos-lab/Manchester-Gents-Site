@@ -1,0 +1,24 @@
+.empty {
+  max-width: 36rem;
+}
+
+.text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: rgba(247, 244, 237, 0.7);
+  text-wrap: pretty;
+}
+
+.action {
+  margin-top: 16px;
+}
+
+.compact .text {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.text a {
+  color: #ffd460;
+}

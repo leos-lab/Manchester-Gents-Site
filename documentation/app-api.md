@@ -5,27 +5,112 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
 `/api/v2` for breaking changes.
 
 ## Auth
+- Every `/api/v1` reply carries `Vary: Authorization, Cookie` and is never
+  kept by the phone: `no-store`, or `private, no-cache` for the routes that
+  used `cacheSeconds` (2026-12-21).
 - `POST /api/v1/auth/login` `{ identifier, password }` → `{ token, user, chatUrl }`.
   Same credentials as the website (email or Instagram handle). The token is an
-  HS256 JWT (`lib/chatToken.js`) signed with `CHAT_TOKEN_SECRET`, valid 60 days,
-  and dies when an admin bumps the session version ("log everyone out").
+  HS256 JWT (`lib/appToken.js`) signed with `APP_TOKEN_SECRET` (falls back to
+  `CHAT_TOKEN_SECRET` until that's set; only the Worker should hold it), valid
+  60 days, and dies when an admin bumps the session version ("log everyone out").
+  Wrong email, handle or password all give the same 401 (2026-12-01). Rate
+  limits: 10/min per IP and account, 40/min per IP.
 - Send it as `Authorization: Bearer <token>`. Website routes still accept the
   NextAuth cookie (`lib/requestUser.js`).
-- `GET /api/v1/chat/token` → short-lived chat token for the website's chat page.
+- Renewal (2026-12-21): once the token in use is over 30 days old,
+  `GET /api/v1/me` adds `refreshedToken` (a new 60-day app token for the same
+  member and session version). Store it in place of the old one. Not sent to
+  the website (cookie sessions) or for younger tokens.
+- While the website shows coming soon (2026-12-21), the app keeps working for
+  everyone: `/api/v1/*`, `/api/register` and any `/api/*` request with
+  `Authorization: Bearer …` or `X-MG-Client: app` skip the gate (middleware.js
+  `isAppApiRequest`). Other `/api/*` callers get `503 { error, comingSoon: true }`
+  (admins with a website session still get through). `/api/*` is answered on
+  both `manchestergents.com` and `www` (no 308 to www for API calls).
+- `GET /api/v1/chat/token` → `{ token, chatUrl }`: a 1-hour chat token. The app and
+  the website's chat page open the WebSocket with this, never with the sign-in
+  token; the chat server only accepts `kind: 'chat'` (2026-12-01).
+- Sign-up (`POST /api/register`) requires `ageConfirmed: true` ("I'm 18 or over",
+  saved as `ageConfirmedAt`) and takes `emailNews?: boolean`. New passwords: 8+.
+  Validation problems: `400 { error, field }`, the first problem in plain words
+  and the field it's about (`lib/registerErrors.js`, 2026-12-21).
+- Email check (2026-12-22): a new member has to open the link we email them.
+  `emailVerified` is in the login reply's `user` and in `GET /api/v1/me`; if
+  it's missing (an older server), treat the member as confirmed. Until then
+  RSVPs, chat tokens, members and profiles, photo uploads, chat pictures,
+  "Your evenings", galleries and registering for push answer
+  `403 { error, code: 'email_unverified' }`. `error` is words to show as they
+  are (older app builds do), `code` is what to check. Signing in, `/api/v1/me`,
+  the routes below and deleting the account keep working.
+  - `GET /api/v1/events/:id` still answers, with `attendees: []` and `canChat: false`.
+  - `POST /api/email/resend` → `{ sent: true, email, emailVerified: false }`, or
+    `{ emailVerified: true }` if there's nothing to confirm. One a minute:
+    `429 { error, retryAfter }`. `429` too after ten confirmation emails in an
+    hour, counted with those from changing address. `502` if the email
+    couldn't be sent.
+  - `POST /api/email/change` `{ email, password }` → `{ email, emailVerified: false, sent }`.
+    The new address has to be confirmed. `sent: false`: it's changed, but the
+    email couldn't be sent (offer "Send it again"). `403` wrong password,
+    `409` in use, `429` after ten confirmation emails in an hour. The member's
+    open chat connections close.
+  - `GET /api/v1/me` has `emailLinkSent` until they confirm: false if no link
+    has gone to their address. Missing (an older server): treat as sent.
+  - Chat server: the WebSocket `auth` answers
+    `{ type: 'error', code: 'email_unverified' }`, and no chat push goes to
+    their phones or browsers. A connection closed after a change of address is
+    an ordinary close: reconnecting asks for a chat token, and its 403 is the
+    sign to show "Check your email".
+  - `POST /api/email/verify` `{ token }` (no sign-in; the website's
+    `/verify-email` page calls it) → `{ emailVerified: true, status }`, or
+    `400 { error, code: 'invalid' | 'expired' }`. Links last 48 hours and work once.
 
 ## Me
-- `GET /api/v1/me` → own profile, incl. `eventsAttended`.
-- `PATCH /api/v1/me` `{ bio?, preferredName?, shareFirstName?, instagramHandle? }`
+- `GET /api/v1/me` → `{ me, refreshedToken? }`: own profile, incl. `eventsAttended` (`refreshedToken`: see Auth).
+- `GET /api/v1/me` also returns `emailNews` (emails about nights and club news);
+  `PATCH /api/v1/me { emailNews }` turns them on or off. Emails carry a signed
+  one-click unsubscribe link (`/api/email/unsubscribe?t=…`, GET or POST).
+- `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, reason? }`
+  → `{ reported: true }`; 409 if this member already reported it. Pushes the admins, except
+  for reports about a test night or from a test member (`User.isTest`).
+  (Chat messages are reported through the chat server's `report`.) Admins see them in
+  `GET /api/v1/admin/reports` → `contentReports`, and act with
+  `POST /api/v1/admin/content-reports/:id { action: 'resolve'|'dismiss' }`.
+- `PATCH /api/v1/me` `{ bio?, preferredName?, shareFirstName?, instagramHandle?, acceptTerms?, generalPhotoConsent?, groupFaceConsent?, otherFaceConsent?, taggingConsent? }` (the four photo preferences are booleans and set `consentUpdatedAt`; `GET` returns them as `photoConsents`, `null` = not answered).
+  `instagramHandle: ''` or `null` clears it (stored as a `noinsta_…` stand-in, never shown: `instagram` is then `null` in every public member shape). `preferredContactMethod`: 3–200 characters, the website's limit (2026-12-21).
+- `POST /api/profile/password` `{ currentPassword, newPassword, pushToken? }` → `{ changed, token }`: other sign-ins end, use the new token (see api-reference.md). The member's other push tokens are removed; send this phone's Expo `pushToken` to keep it (2026-12-21).
 - `DELETE /api/v1/me` `{ password }` → deletes the account and the member's photos (App Store requirement).
 - Avatar (public profile picture, via Pinstripe):
   1. `POST /api/v1/me/avatar` → `{ upload: { url, token, kind, field } }`
   2. POST the image to `upload.url` as multipart (`file`, `kind=avatar`) with `Authorization: Bearer <upload.token>` — straight to Pinstripe
   3. `PUT /api/v1/me/avatar` `{ photoId }` → sets it; `DELETE` removes it
-- `POST /api/v1/push-tokens` `{ token, platform: "ios"|"android" }` / `DELETE` `{ token }`
+- `POST /api/v1/push-tokens` `{ token, platform: "ios"|"android" }` (signed in) / `DELETE` `{ token }`
+  (2026-12-21: no sign-in needed, so a phone whose sign-in has already ended can
+  still stop pushes; knowing the Expo token is the proof, and only that row
+  goes. `400` if it isn't an Expo push token, else `{ ok: true }`).
+  Push tokens are also removed when a member's sign-ins end: password change
+  or reset (that member's), "log everyone out" (everyone's). The app registers
+  again after it next signs in.
+- `GET /api/v1/me/evenings` → "Your evenings", as the website's dashboard (2026-12-01):
+  `{ gentsMet: [{ member, nights }], gentsMetCount, nightsAttended: [card + photoCount?], nightsAttendedCount }`.
+  `gentsMet`: everyone at one of your past nights (public member shape), most nights
+  together first, then by name, at most 24 (`filter=met` on the members wall has them all).
+  `nightsAttended`: past published nights you had a confirmed place at, newest first, as
+  event cards (below); the latest 12 carry `photoCount` when the gallery answers
+  (`nightPhotoCount`: 2.5 s timeout, cached 5 min per night). 3 DB queries.
+  `Cache-Control: private, no-cache` (2026-12-21: was `max-age=60`; iOS's URL cache isn't keyed by sign-in).
 
 ## Events
-- `GET /api/v1/events?scope=upcoming|past` → cards with `attendeeCount`, `spotsLeft`, `myRsvp`.
-- `GET /api/v1/events/:id` → detail; `attendees` only shown to confirmed attendees and admins; `canChat`.
+- `GET /api/v1/events?scope=upcoming|past` → event cards (`lib/eventFields.js` `toEventCard`):
+  `id, slug, title, subtitle, location, startTime, endTime, signupDeadline, capacity,
+  coverImageUrl, coverFocus, colours, createdAt, attendeeCount, spotsLeft, myRsvp`.
+  `createdAt` (when the night was announced) feeds `currentNight()`'s rule: the
+  morning after leads until a new night is announced. Past cards: the latest 12
+  carry `photoCount` when the gallery answers within 2.5 s (the same cached
+  count as the website’s What’s on shelf); missing means unknown. 2 DB queries (Prisma loads your RSVP separately).
+- `GET /api/v1/events/:id` → detail; `attendees` only shown to confirmed attendees and admins; `canChat`;
+  `attendeeCount`/`spotsLeft` count every confirmed place, placeholders included (as the list and
+  the RSVP's capacity check do); `attendees` (faces) leave placeholders out (2026-12-21);
+  `createdAt`; past nights add `photoCount` as above. 3 DB queries (was 4: your RSVP now comes with the guest list).
 - `POST /api/v1/events/:id/rsvp` `{ specialRequests? }` / `DELETE` → RSVP / cancel.
   Same rules as the website (`lib/rsvp.js`). Confirming joins the event chat.
 - `GET /api/v1/events/:id/gallery` → Pinstripe details (`apiBase`, `siteSlug`,
@@ -33,10 +118,29 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   with the Pinstripe API, as the website does.
 
 ## Members
-- `GET /api/v1/members?q=` → search (for starting DMs).
+- `GET /api/v1/members?filter=everyone|new|met|going&q=&cursor=&limit=60` → the members wall,
+  as the website's `/members` (2026-12-01). Everyone but you, no placeholders, by name
+  (`new`: joined in the last 30 days, newest first; `met`: been to a night with you;
+  `going`: going to the next night, falls back to `everyone` when there's none).
+  `q` (2+ characters) searches first/preferred name, shared surnames and Instagram, and
+  combines with the filter (the DM search still sends only `q`). `limit` 1–100.
+  Reply: `{ members, filter, total, clubTotal, metCount, nextNight: { id, title, startTime } | null, nextCursor }`.
+  Each member: the public shape plus `met`, `nightsTogether` (past nights with you),
+  `nightsCount` (past nights), `joined` ("November 2026", London time), `newThisWeek`,
+  `note` (the wall's line: "New this week", "Joined in November", "4 nights", "On the
+  team", "No nights yet"). `clubTotal` (everyone, you included) only on the unfiltered
+  wall. `cursor` is opaque: pass back `nextCursor` (null on the last page).
+  3 DB queries (met counts + next night together, then members with their night
+  counts). `Cache-Control: private, no-cache` (2026-12-21: was `max-age=60`; iOS's URL cache isn't keyed by sign-in).
 - `GET /api/v1/members/:id` → profile: name, `avatarUrl`, bio, `memberSince`,
-  `eventsAttended`, `instagram { handle, url }`, `canMessage`. No posts.
-  Never exposes email, phone, consents or the private reference photo.
+  `eventsAttended`, `instagram { handle, url }`, `canMessage`, `blockedByMe`, `isMe`, and
+  the nights you share, as the website profile: `nightsTogether` (event cards with
+  `isPast`: nights you're both going to, soonest first, at most 3, then nights you've both
+  been to, newest first, at most 9), `nightsTogetherCount` (all past ones) and
+  `bothGoingCount`. Empty on your own profile. No posts. 3 DB queries, run together.
+  No cache (block/unblock reloads it).
+- Never exposes email, phone, consents or the private reference photo (`lib/publicProfile.js`);
+  `e2e/app-gaps.e2e.test.mjs` checks.
 
 ## Chat (WebSocket, `chat-server/`)
 Connect to `wss://<chat host>/ws`, then send `{ "type": "auth", "token": "…" }`
@@ -44,30 +148,102 @@ within 10 seconds. Every request may carry a `ref`, echoed in the reply.
 
 | Send | Reply / effect |
 |------|----------------|
-| `rooms` | `rooms` — event chats + DMs, with `unread`, newest first |
-| `join {roomId}` or `join {eventId}` | `joined` — last 50 messages, `canPost`, `muted` |
+| `rooms` | `rooms` — event chats + DMs, with `unread`, `unreadMentions` and `muted`, newest first |
+| `join {roomId}` or `join {eventId}` | `joined` — last 50 messages, `hasOlder`, `canPost`, `muted` |
 | `dm {userId}` | `joined` — opens (or creates) the DM with that member |
-| `history {roomId, before}` | `history` — 50 older messages |
-| `send {roomId, clientId, body?, imageUrl?, replyToId?}` | `sent` to you, `message` to others; retries with the same `clientId` aren't duplicated |
+| `history {roomId, before?, beforeId?}` | `history` — 50 older messages (no `before`: the newest 50), `hasOlder` |
+| `history {roomId, after, afterId}` | `history` — the next 50 newer ones, `hasNewer` |
+| `history {roomId, around}` | `history` — a message id with up to 25 either side, `hasOlder`, `hasNewer`; `not_found` if it isn't in the chat |
+| `search {roomId, q, before?}` | `search` — `results`, newest first, at most 30, and `more` |
+| `send {roomId, clientId, body?, mentions?, imageUrl?, replyToId?}` | `sent` to you, `message` to others; retries with the same `clientId` aren't duplicated |
 | `announce {roomId, clientId, body}` | admins, event chats only; pushes even to muted members |
-| `read {roomId}` · `mute {roomId, muted}` · `typing {roomId}` | |
+| `edit {messageId, body, mentions?}` | `edited` to you and the chat; never a push |
+| `mention_candidates {roomId, q}` | `mention_candidates` — `people: [{id, name, handle, photoUrl}]`, at most 8 |
+| `mute {roomId, muted}` | `muted {roomId, muted}` to you and to your other devices |
+| `read {roomId}` · `typing {roomId}` | |
 | `delete {messageId}` | own messages; admins in event chats (not DMs) |
 | `report {messageId, reason}` · `block {userId}` · `unblock {userId}` | |
 
-Server-pushed: `message`, `deleted`, `typing`, `removed` (RSVP cancelled),
+Server-pushed: `message`, `deleted`, `typing`, `muted` (from another of your devices), `removed` (RSVP cancelled),
 `rooms_changed`, `error {code, message}`.
+
+**The chat list (2026-12-22).** `rooms_changed` means "ask for `rooms` again". It's sent to every
+connected member who has the chat in their list when a message arrives, is deleted, or is the
+latest one and is edited (a new message isn't told where the chat is open, as it's there already).
+The first goes at once, then at most one every 2 seconds per chat (10 in the community chat)
+covers any that follow; people who've blocked the sender aren't told. Clients put requests
+together too (`mobile/src/lib/chatList.js`, copied to `lib/chatList.js`).
+`rooms[].lastSender` is who sent the message the row shows, `{id, name}` or null; the row
+never shows one from someone you've blocked.
+For the community chat each connection hears at its own moment within 5 seconds.
 
 Rules: event chats are open to confirmed attendees and admins. Any member can DM
 any member. DMs are private to the two people (admins can't read them). A block
 in either direction stops both sides posting in that DM and hides the blocked
 person's messages in group chats.
 
+### Mentions (2026-12-22)
+
+`mentions: [{userId, offset, length}]` sits beside `body` on `send`, `announce`, `edit`
+and every message. Offsets are UTF-16 code units (JavaScript string positions) over
+`body` as stored; the slice starts with `@`. Groups, night chats and the community
+chat; not DMs, and no `@everyone`.
+
+- The server drops, without an error, any mention that isn't a well-formed slice,
+  overlaps another, or names yourself, someone who can't read the chat (or hasn't
+  confirmed their email) or someone blocked either way. At most 20 a message.
+- `mention_candidates` answers only in a chat you can read, with people it would
+  accept, matched on the name and handle members see.
+- A new message sends each person it mentions one push, "Alfie mentioned you in …",
+  even with the chat muted and in the community chat, unless they have the chat open
+  now. They don't get the usual push as well. An edit never pushes.
+- `rooms[].unreadMentions`: unread messages that mention you, deleted ones left out,
+  none from before you were a member.
+- When a `read` clears unread messages or mentions, your other connections get
+  `rooms_changed`.
+- `send` and `announce` on one connection are handled one at a time, in order, so
+  messages sent together (an outbox after reconnecting) keep their order. Other
+  requests don't wait for them.
+- An `edit` without `mentions` (an old build) keeps those whose words didn't move.
+- `ChatMessage.mentions` (JSON, null for none). Without that column the chat server
+  runs as before and mentions are plain text; it looks for it every 30 seconds.
+- All optional: an old app or server ignores the new fields. Against an old server
+  `mention_candidates` fails with `unknown_type` and no picker shows.
+- The rules live in `chat-server/src/mentions.js`; the message box's in
+  `mobile/src/lib/mentions.js` and its copy `lib/chatMentions.js`.
+
+### Search inside a chat, and jumping to a message (2026-12-22)
+
+- `ready` lists what the server can do in `features: ["search"]`. Without it (an older
+  server) the app and website show no Search, and a quote's original is found by loading
+  earlier pages, as before.
+- `search`: messages in one chat whose `body` has `q` in it, whatever the case. `q` is
+  2–100 characters (longer is cut), taken literally (`%` and `_` too); `'` and `’` match
+  each other. The next page: `before`, the last result's id.
+  Results are `{id, kind, body, photo, createdAt, sender: {id, name, photoUrl} | null}`.
+- The same access as `history`, less: deleted messages, group events ("Leo joined"),
+  anything from before you were a member (as the unread count has it) and people you've
+  blocked. `history` itself has no such start: you can scroll back past it.
+- Errors: `too_short`, `forbidden`, `not_found` (a `before` you couldn't have been given; one
+  deleted since is fine) and
+  `rate_limited` (30 searches in 10 seconds on a connection, which run one at a time).
+- `history` with `around` has a limit of its own: 30 in 10 seconds. Other pages have none.
+- It marks nothing read. No index: a search with no match in a chat of 200,000 messages
+  takes about 0.13 s.
+- `beforeId` and `afterId` settle messages sent in the same instant. History pages are full
+  even when they'd have had messages from people you've blocked.
+- The list on screen is one unbroken run of messages, whatever is loaded, jumped to or
+  arrives meanwhile: `mobile/src/lib/chatWindow.js`, with its copy `lib/chatWindow.js`. The
+  search itself is `chatSearch.js`, beside each of them.
+
 ## Website → chat server notifications
 
 The website sends `pg_notify('mg_chat', …)` (`lib/chatNotify.js`) so changes
 apply to open chats immediately:
 - `{ type: "message_deleted", roomId, messageId }` — admin removed a reported message
-- `{ type: "user_changed", userId }` — chat ban/unban (the server reloads the member)
+- `{ type: "user_changed", userId }` — chat ban/unban, read receipts, or a changed email
+  address (the server reloads the member, and closes their connections if the
+  address has to be confirmed)
 
 ## Push from the website
 

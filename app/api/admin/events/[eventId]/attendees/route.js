@@ -2,6 +2,8 @@ import { randomUUID } from 'crypto';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { hashPassword } from '@/lib/password';
+import { pushToUsers } from '@/lib/expoPush';
+import { londonDateLabel } from '@/lib/adminTime';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -35,9 +37,7 @@ function parseBooleanCell(value) {
   if (value === undefined || value === null) {
     return null;
   }
-  const normalised = String(value)
-    .trim()
-    .toLowerCase();
+  const normalised = String(value).trim().toLowerCase();
   if (!normalised || normalised === 'null') {
     return null;
   }
@@ -60,9 +60,7 @@ function splitRow(line) {
   if (line.includes(',')) {
     return line.split(',').map((cell) => cell.trim());
   }
-  return line
-    .split(/\s{2,}/)
-    .map((cell) => cell.trim());
+  return line.split(/\s{2,}/).map((cell) => cell.trim());
 }
 
 function parsePlaceholderTable(rawTable = '') {
@@ -124,6 +122,7 @@ const USER_SUMMARY_SELECT = {
   preferredName: true,
   shareFirstName: true,
   isPlaceholder: true,
+  isTest: true,
   generalPhotoConsent: true,
   groupFaceConsent: true,
   otherFaceConsent: true,
@@ -216,6 +215,25 @@ function buildPlaceholderUpdate(entry, currentUser) {
   return update;
 }
 
+// Gents already on the list who'd given their place back (CANCELLED) or were
+// waiting (WAITLISTED) go to going, as "Move to going" does
+// ([userId]/route.js PATCH: admins may go over the night's capacity, and the
+// gent is told straight away). Returns the ids moved.
+async function confirmExistingSignups(eventId, signups) {
+  const ids = signups.filter((signup) => signup.status !== 'CONFIRMED').map((signup) => signup.userId);
+  if (!ids.length) return new Set();
+  await prisma.eventSignup.updateMany({ where: { eventId, userId: { in: ids } }, data: { status: 'CONFIRMED' } });
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { id: true, title: true, startTime: true } });
+  if (event) {
+    await pushToUsers(ids, {
+      title: `You’re going to ${event.title}`,
+      body: `A place came up for ${londonDateLabel(event.startTime)}, and it’s yours. See you there.`,
+      data: { eventId: event.id, path: `/event/${event.id}` }
+    }).catch((error) => console.error('Moved-to-going push failed', error));
+  }
+  return new Set(ids);
+}
+
 async function handlePlaceholderTable(event, rawTable) {
   const rows = parsePlaceholderTable(rawTable);
   if (!rows.length) {
@@ -274,11 +292,7 @@ async function handlePlaceholderTable(event, rawTable) {
     }
   }
 
-  const targetUsers = dedupeUsers(
-    rows
-      .map((row) => (row.handle ? usersByHandle.get(row.handle) : null))
-      .filter(Boolean)
-  );
+  const targetUsers = dedupeUsers(rows.map((row) => (row.handle ? usersByHandle.get(row.handle) : null)).filter(Boolean));
   const uniqueUserIds = targetUsers.map((user) => user.id);
 
   if (!uniqueUserIds.length) {
@@ -301,11 +315,13 @@ async function handlePlaceholderTable(event, rawTable) {
       eventId: event.id,
       userId: { in: uniqueUserIds }
     },
-    select: { userId: true }
+    select: { userId: true, status: true }
   });
-  const alreadySigned = new Set(existingSignups.map((signup) => signup.userId));
+  const movedToGoing = await confirmExistingSignups(event.id, existingSignups);
+  // Already going (moved-to-going gents count as added).
+  const alreadySigned = new Set(existingSignups.filter((signup) => !movedToGoing.has(signup.userId)).map((signup) => signup.userId));
 
-  const signupTargets = uniqueUserIds.filter((userId) => !alreadySigned.has(userId));
+  const signupTargets = uniqueUserIds.filter((userId) => !alreadySigned.has(userId) && !movedToGoing.has(userId));
   if (signupTargets.length) {
     await prisma.eventSignup.createMany({
       data: signupTargets.map((userId) => ({ eventId: event.id, userId })),
@@ -316,21 +332,25 @@ async function handlePlaceholderTable(event, rawTable) {
   const added = targetUsers.filter((user) => !alreadySigned.has(user.id));
   const already = targetUsers.filter((user) => alreadySigned.has(user.id));
 
-  return Response.json({
-    event,
-    stats: {
-      createdPlaceholders: dedupeUsers(createdPlaceholders),
-      updatedPlaceholders: dedupeUsers(updatedPlaceholders),
-      matchedMembers: dedupeUsers(matchedMembers),
-      matchedPlaceholders: dedupeUsers(matchedPlaceholders),
-      added: dedupeUsers(added),
-      already: dedupeUsers(already),
-      skipped
-    }
-  }, { status: added.length ? 201 : 200 });
+  return Response.json(
+    {
+      event,
+      stats: {
+        createdPlaceholders: dedupeUsers(createdPlaceholders),
+        updatedPlaceholders: dedupeUsers(updatedPlaceholders),
+        matchedMembers: dedupeUsers(matchedMembers),
+        matchedPlaceholders: dedupeUsers(matchedPlaceholders),
+        added: dedupeUsers(added),
+        already: dedupeUsers(already),
+        skipped
+      }
+    },
+    { status: added.length ? 201 : 200 }
+  );
 }
 
-export async function POST(request, { params }) {
+export async function POST(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (!session.user) {
     return session;
@@ -385,8 +405,9 @@ export async function POST(request, { params }) {
         eventId: event.id,
         userId: { in: userIds }
       },
-      select: { userId: true }
+      select: { userId: true, status: true }
     });
+    const movedToGoing = await confirmExistingSignups(event.id, existing);
     const existingIds = new Set(existing.map((signup) => signup.userId));
 
     const toCreate = users.filter((user) => !existingIds.has(user.id));
@@ -397,12 +418,16 @@ export async function POST(request, { params }) {
       });
     }
 
-    const skipped = users.filter((user) => existingIds.has(user.id));
+    const moved = users.filter((user) => movedToGoing.has(user.id));
+    // Only gents who were already going are skipped.
+    const skipped = users.filter((user) => existingIds.has(user.id) && !movedToGoing.has(user.id));
 
     return Response.json(
       {
         event,
-        created: toCreate,
+        // New signups and gents moved to going from the waiting list or "gave his place back".
+        created: [...toCreate, ...moved],
+        movedToGoing: moved,
         skipped
       },
       { status: 201 }

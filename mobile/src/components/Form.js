@@ -1,14 +1,33 @@
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { colors, radius, space } from '../theme';
+import { useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Host, Switch } from '@expo/ui';
+import { colors, radius, space, type } from '../theme';
 import { useKeyboardDone } from './KeyboardDone';
 
-// Labelled text field used by the join, profile and admin forms.
-export function Field({ label, hint, error, style, inputStyle, ...input }) {
+// Labelled text field used by the join, profile and admin forms. The label
+// stays above the field while typing; `error` replaces the hint in red.
+//
+// `autoFocus` focuses the field once it's on screen, not as it mounts: a
+// field focused before its keyboard Done bar existed came up without the bar,
+// and the phone pad then had no way to close (N2).
+export function Field({ label, hint, error, style, inputStyle, autoFocus, ref, ...input }) {
   const keyboard = useKeyboardDone();
+  const own = useRef(null);
+  const setRef = (node) => {
+    own.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  };
+  useEffect(() => {
+    if (!autoFocus) return undefined;
+    const timer = setTimeout(() => own.current?.focus(), 350);
+    return () => clearTimeout(timer);
+  }, [autoFocus]);
   return (
     <View style={[styles.field, style]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <TextInput
+        ref={setRef}
         style={[styles.input, input.multiline && styles.multiline, error && styles.inputError, inputStyle]}
         placeholderTextColor={colors.textFaint}
         accessibilityLabel={label}
@@ -36,14 +55,10 @@ export function ToggleRow({ title, description, value, onValueChange, disabled }
         <Text style={styles.toggleTitle}>{title}</Text>
         {description ? <Text style={styles.toggleDescription}>{description}</Text> : null}
       </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        disabled={disabled}
-        trackColor={{ true: colors.gold, false: colors.card }}
-        thumbColor={colors.text}
-        importantForAccessibility="no"
-      />
+      {/* @expo/ui's native switch (SwiftUI on iOS, Compose on Android), in gold. */}
+      <Host matchContents ignoreSafeArea="all" colorScheme="dark" seedColor={colors.gold}>
+        <Switch value={Boolean(value)} onValueChange={onValueChange} disabled={disabled} />
+      </Host>
     </Pressable>
   );
 }
@@ -53,32 +68,34 @@ export function SectionTitle({ children }) {
 }
 
 const styles = StyleSheet.create({
-  field: { gap: 6 },
-  label: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
+  field: { gap: space.xs + space.xxs },
+  label: { ...type.subhead, color: colors.textMuted, fontWeight: '600' },
   input: {
     backgroundColor: colors.card,
     borderRadius: radius.md,
+    borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     color: colors.text,
-    fontSize: 16,
+    fontSize: type.callout.fontSize,
     paddingHorizontal: space.lg,
     paddingVertical: 13
   },
   multiline: { minHeight: 96, textAlignVertical: 'top', paddingTop: 13 },
   inputError: { borderColor: colors.danger },
-  error: { color: colors.danger, fontSize: 13 },
-  hint: { color: colors.textFaint, fontSize: 13 },
+  error: { ...type.footnote, color: colors.danger },
+  hint: { ...type.footnote, color: colors.textFaint },
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
     backgroundColor: colors.card,
     borderRadius: radius.md,
+    borderCurve: 'continuous',
     padding: space.lg
   },
-  toggleText: { flex: 1, gap: 4 },
-  toggleTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  toggleDescription: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
-  section: { color: colors.gold, fontSize: 15, fontWeight: '700', marginTop: space.md }
+  toggleText: { flex: 1, gap: space.xs },
+  toggleTitle: { ...type.callout, color: colors.text, fontWeight: '600' },
+  toggleDescription: { ...type.subhead, lineHeight: 20, color: colors.textMuted },
+  section: { ...type.subhead, color: colors.gold, fontWeight: '700', marginTop: space.md }
 });

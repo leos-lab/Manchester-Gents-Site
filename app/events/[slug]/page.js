@@ -1,71 +1,77 @@
+import { getConfirmedSession } from '@/lib/session';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
-import EventThemeSection from '@/components/EventThemeSection';
 import EventSignupButton from '@/components/EventSignupButton';
+import { Cover, CoverAside, FaceStack, Faces, NightPanel, NightSentence, Timeline } from '@/components/night';
+import GalleryGrid from '@/components/ui/GalleryGrid';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
-import { getServerSession } from 'next-auth';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
-import { notFound } from 'next/navigation';
-import { format } from 'date-fns';
-import Link from 'next/link';
+import { agreedToLatest } from '@/lib/adminData';
+import { coverForEvent } from '@/lib/covers';
+import { CLUB_LINE } from '@/lib/og';
+import { clockTime, londonParts, nightDateLabel, nightPhase, venueShortName } from '@/lib/tonight';
+import {
+  NIGHT_SELECT,
+  bookingClosed,
+  calendarFilename,
+  calendarHref,
+  canSeeGuests,
+  chatHref,
+  directionsHref,
+  galleryPhotos,
+  goingCount,
+  guestList,
+  hasStarted,
+  isFull,
+  nightHref,
+  photosHref,
+  photosLine,
+  placesLine,
+  waitlistCount
+} from '../_lib/nights';
 import ClientAdminControls from './client-admin-controls';
-import { getGalleryHighlights } from '@/lib/galleryHighlights';
-import { coverPosition } from '@/lib/eventFields';
 import styles from './page.module.css';
+import Button, { ButtonRow } from '@/components/ui/Button';
+import TextLink from '@/components/ui/TextLink';
+import SectionHeading from '@/components/ui/SectionHeading';
+import PageShell from '@/components/ui/PageShell';
+
+export const dynamic = 'force-dynamic';
 
 async function getEvent(slug) {
-  return prisma.event.findUnique({
-    where: { slug },
-    include: {
-      attendees: {
-        include: {
-          user: {
-            select: {
-              id: true,
-              avatarUrl: true,
-              instagramHandle: true,
-              firstName: true,
-              lastName: true,
-              preferredName: true,
-              shareFirstName: true,
-              role: true,
-              eventsSignedUp: {
-                select: {
-                  status: true,
-                  event: {
-                    select: { startTime: true }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  });
+  return prisma.event.findUnique({ where: { slug }, select: NIGHT_SELECT });
 }
 
-function getGuestDisplayName(user) {
-  const preferred = user.preferredName?.trim();
-  const first = user.firstName?.trim();
-  const handle = user.instagramHandle?.trim();
-  if (user.shareFirstName === false) {
-    return preferred || (handle ? `@${handle}` : 'Member');
-  }
-  return preferred || first || (handle ? `@${handle}` : 'Member');
+// The last night before this one at the same venue ("Last time here").
+async function lastTimeHere(event) {
+  const short = venueShortName(event.location);
+  if (!short) return null;
+  return prisma.event
+    .findFirst({
+      where: {
+        published: true,
+        id: { not: event.id },
+        startTime: { lt: new Date(event.startTime) },
+        location: { startsWith: short, mode: 'insensitive' }
+      },
+      orderBy: { startTime: 'desc' },
+      select: { id: true, slug: true, title: true, startTime: true, galleryUrl: true, featuredPhotoIds: true }
+    })
+    .catch(() => null);
 }
 
-export async function generateMetadata({ params }) {
+export async function generateMetadata(props) {
+  const params = await props.params;
   const event = await prisma.event.findUnique({
-    where: { slug: params.slug },
+    where: { slug: params.slug, published: true }, // a draft's title stays private
     select: { title: true, description: true }
   });
   if (!event) {
     return { title: 'Event not found | Manchester Gents' };
   }
-  const description =
-    event.description || 'Relaxed socials for suited gents at The Lodge in Manchester.';
+  const description = event.description || CLUB_LINE;
   return {
     title: `${event.title} | Manchester Gents`,
     description,
@@ -83,251 +89,313 @@ export async function generateMetadata({ params }) {
   };
 }
 
-export default async function EventDetailPage({ params }) {
-  const session = await getServerSession(authOptions);
+export default async function EventDetailPage(props) {
+  const params = await props.params;
+  const session = await getConfirmedSession();
   const event = await getEvent(params.slug);
 
   if (!event || !event.published) {
     notFound();
   }
 
-  const photoNoticeConfig = await getPhotoNoticeConfig();
+  const now = new Date();
+  const user = session?.user || null;
+  const isAdmin = user?.role === 'ADMIN';
+  const started = hasStarted(event, now);
+  const phase = nightPhase(event, now);
 
-  const attendeeConsentRecord = session?.user?.id
-    ? await prisma.user.findUnique({
-        where: { id: session.user.id },
-        select: {
-          consentUpdatedAt: true,
-          termsConsentCulture: true,
-          termsSafeSpace: true,
-          termsNoHate: true,
-          termsPrivacy: true,
-          termsGuidelines: true,
-          generalPhotoConsent: true,
-          groupFaceConsent: true,
-          otherFaceConsent: true,
-          taggingConsent: true
-        }
-      })
-    : null;
+  const [photoNoticeConfig, signup, consentRecord, previous] = await Promise.all([
+    getPhotoNoticeConfig(),
+    user
+      ? prisma.eventSignup.findUnique({
+          where: { eventId_userId: { eventId: event.id, userId: user.id } },
+          select: { status: true, specialRequests: true }
+        })
+      : null,
+    user
+      ? prisma.user.findUnique({
+          where: { id: user.id },
+          select: {
+            consentUpdatedAt: true,
+            termsConsentCulture: true,
+            termsSafeSpace: true,
+            termsNoHate: true,
+            termsPrivacy: true,
+            termsGuidelines: true,
+            photoNoticeAgreedAt: true
+          }
+        })
+      : null,
+    lastTimeHere(event)
+  ]);
 
-  const existingSignup = session
-    ? event.attendees.find((signup) => signup.userId === session.user.id)
-    : null;
+  // Cancelled signups count as none: the member can book again.
+  const status = signup && signup.status !== 'CANCELLED' ? signup.status : null;
+  const isGoing = status === 'CONFIRMED';
+  // Who's coming is for guests and admins; who came to a night that has
+  // happened is for every signed-in member (as "nights together" is).
+  const allowed = Boolean(user) && (canSeeGuests(status, user.role) || started);
+  const going = goingCount(event);
 
-  const schedule = event.startTime
-    ? format(new Date(event.startTime), 'EEEE, MMMM d') +
-      ' · ' +
-      format(new Date(event.startTime), 'h:mmaaa')
-    : 'Date to be confirmed';
+  const [guests, waiting, gallery, previousGallery] = await Promise.all([
+    allowed ? guestList(event.id).catch(() => []) : null,
+    isGoing ? waitlistCount(event.id).catch(() => 0) : 0,
+    // Gallery photos are for signed-in members only; the count is for everyone.
+    started ? galleryPhotos(event, user ? 9 : 0) : { photos: [], total: null },
+    previous ? galleryPhotos(previous, 0) : { photos: [], total: null }
+  ]);
+  const photos = user ? gallery.photos : [];
+  const cover = await coverForEvent(event, { photos: user ? photos : undefined });
 
-  const attendeeConsent = attendeeConsentRecord
-    ? {
-        ...attendeeConsentRecord,
-        consentUpdatedAt: attendeeConsentRecord.consentUpdatedAt
-          ? attendeeConsentRecord.consentUpdatedAt.toISOString()
-          : null
-      }
-    : null;
+  const closed = bookingClosed(event, now);
+  const full = isFull(event);
+  const canChat = Boolean(user) && event.chatEnabled && (isGoing || isAdmin);
+  const thisYear = londonParts(now)?.year;
+  const withYear = londonParts(event.startTime)?.year !== thisYear;
+  const whenLine = `${nightDateLabel(event, { year: withYear })}${event.location ? `, at ${event.location}` : ''}`;
+  const directions = directionsHref(event.location);
+  const signInForPhotos = `/login?redirect=${encodeURIComponent(photosHref(event))}`;
 
-  const palette = {
-    primaryColor: event.primaryColor,
-    accentColor: event.accentColor,
-    backgroundColor: event.backgroundColor,
-    textColor: event.textColor
-  };
-  const sortedAttendees = event.attendees
-    .map((signup) => {
-      const user = signup.user;
-      const displayName = getGuestDisplayName(user);
-      const confirmedAttendances = (user.eventsSignedUp || []).filter(
-        (record) => record.status === 'CONFIRMED'
-      );
-      const attendanceCount = confirmedAttendances.length;
-      const latestAttendance = confirmedAttendances
-        .map((record) => record.event?.startTime)
-        .filter(Boolean)
-        .map((date) => new Date(date).getTime())
-        .sort((a, b) => b - a)[0] || null;
-      const normalisedHandle = user.instagramHandle || '';
-      const rawSortName = displayName.replace(/^@/, '').trim();
-      const sortName = (rawSortName || normalisedHandle).toLowerCase();
-      return {
-        signup,
-        displayName,
-        handle: normalisedHandle,
-        isAdmin: user.role === 'ADMIN',
-        attendanceCount,
-        latestAttendance,
-        sortName
-      };
-    })
-    .sort((a, b) => {
-      if (a.isAdmin && !b.isAdmin) {
-        return -1;
-      }
-      if (!a.isAdmin && b.isAdmin) {
-        return 1;
-      }
-      if (b.attendanceCount !== a.attendanceCount) {
-        return b.attendanceCount - a.attendanceCount;
-      }
-      if (a.latestAttendance && b.latestAttendance) {
-        if (b.latestAttendance !== a.latestAttendance) {
-          return b.latestAttendance - a.latestAttendance;
-        }
-      } else if (a.latestAttendance) {
-        return -1;
-      } else if (b.latestAttendance) {
-        return 1;
-      }
-      return a.sortName.localeCompare(b.sortName);
-    });
-  const attendeeCount = event.attendees.length;
-  const attendeeLabel = attendeeCount === 1 ? '1 attendee' : `${attendeeCount} attendees`;
-  const eventHasStarted = event.startTime ? new Date(event.startTime) <= new Date() : false;
-  const signupDeadlinePassed = event.signupDeadline
-    ? new Date(event.signupDeadline) < new Date()
-    : false;
-  const isOpenForRsvp = !eventHasStarted && !signupDeadlinePassed;
-  const isGoing = existingSignup?.status === 'CONFIRMED';
-  const canChat = Boolean(session?.user) && event.chatEnabled && (isGoing || session.user.role === 'ADMIN');
-  // Gallery photos are for signed-in members only.
-  const highlights = session?.user && eventHasStarted ? await getGalleryHighlights(event, 6) : [];
+  // The cover's buttons: the one thing to do now first.
+  const actions = [];
+  if (!started) {
+    if (isGoing) {
+      if (canChat) actions.push({ label: 'Open the night’s chat', href: chatHref(event) });
+      if (phase === 'tonight' && directions) actions.push({ label: 'Directions', href: directions });
+      else actions.push({ label: 'Add to calendar', href: calendarHref(event), download: calendarFilename(event) });
+    } else if (!status && !closed && !full) {
+      actions.push({ label: 'Count me in', href: '#rsvp' });
+    }
+  } else {
+    if (phase === 'tonight') {
+      if (canChat) actions.push({ label: 'Open the chat', href: chatHref(event) });
+      if (directions) actions.push({ label: 'Directions', href: directions });
+    }
+    actions.push(user ? { label: 'See the photos', href: photosHref(event) } : { label: 'Sign in for the photos', href: signInForPhotos });
+  }
+  const shownActions = actions.filter((a) => a.href).slice(0, 2);
+
+  // The cover's aside: where things stand.
+  // Faces only when we can show whose they are: blank circles read as broken
+  // pictures, so guests get the count on its own.
+  const stack = guests?.length ? <FaceStack people={guests.slice(0, 4)} /> : null;
+  let aside = null;
+  if (started) {
+    const count = photosLine(gallery.total);
+    if (going || count) aside = <CoverAside faces={stack} title={going ? `${going} came` : count}>{going ? count : null}</CoverAside>;
+  } else if (isGoing) {
+    aside = (
+      // The panel below says "You're going.", so the cover gives the count.
+      <CoverAside faces={stack} title={`${going} going`}>
+        {`Including you${waiting > 0 ? `, and ${waiting} on the waiting list` : ''}`}
+      </CoverAside>
+    );
+  } else if (status === 'WAITLISTED') {
+    aside = <CoverAside title="You’re on the waiting list">{`${going} going`}</CoverAside>;
+  } else if (going) {
+    aside = (
+      <CoverAside faces={stack} title={`${going} going`}>
+        {closed ? 'The guest list has closed' : placesLine(event)}
+      </CoverAside>
+    );
+  } else if (placesLine(event)) {
+    aside = <CoverAside title={placesLine(event)}>{closed ? 'The guest list has closed' : 'Be the first to say you’re coming'}</CoverAside>;
+  }
+
+  // The evening, when the night has its times.
+  const timeline = event.endTime
+    ? [
+        { time: clockTime(event.startTime), text: 'Doors open' },
+        { time: clockTime(event.endTime), text: 'The night wraps up' }
+      ]
+    : [];
+
+  let consentSnapshot = null;
+  if (consentRecord) {
+    const { photoNoticeAgreedAt, consentUpdatedAt, ...terms } = consentRecord;
+    consentSnapshot = {
+      ...terms,
+      consentUpdatedAt: consentUpdatedAt ? consentUpdatedAt.toISOString() : null,
+      // Agreed to the current photography notice (not an older version).
+      photoNoticeAgreed: agreedToLatest(photoNoticeAgreedAt, photoNoticeConfig.updatedAt)
+    };
+  }
 
   return (
-    <div className={styles.page}>
-      <NavBar />
-      <section className={styles.cover} aria-labelledby="event-title">
-        {event.coverImageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={event.coverImageUrl} alt="" className={styles.coverImage} fetchPriority="high" style={{ objectPosition: coverPosition(event) }} />
-        ) : (
-          <div className={styles.coverCloth} aria-hidden="true" />
-        )}
-        <div className={styles.coverText}>
-          <h1 id="event-title" className="heading-font">{event.title}</h1>
-          {event.subtitle && <p className={styles.coverSubtitle}>{event.subtitle}</p>}
-          <p className={styles.coverSchedule}>
-            {schedule}
-            {event.location ? <span>{event.location}</span> : null}
-          </p>
-        </div>
-      </section>
-      <main className={styles.eventMain}>
-        <EventThemeSection palette={palette}>
-          <div className={styles.eventGrid}>
-            <div className={styles.eventInfo}>
-              {event.description && <p className={styles.eventBody}>{event.description}</p>}
-              <ClientAdminControls isAdmin={session?.user?.role === 'ADMIN'} slug={event.slug} />
-              <EventSignupButton
-                eventId={event.id}
-                deadline={event.signupDeadline}
-                existingSignup={existingSignup}
-                consentSnapshot={attendeeConsent}
-                photoNoticeEnabled={photoNoticeConfig.enabled && isOpenForRsvp}
-              />
-              {canChat && !eventHasStarted ? (
-                <Link href={`/chat?event=${encodeURIComponent(event.id)}`} className={styles.chatLink}>
-                  Open the event chat
-                </Link>
-              ) : null}
-            </div>
-            <aside className={`${styles.eventSidebar} glass-panel`}>
-              {eventHasStarted && (
-                <div className={styles.sidebarSection}>
-                  <span className="heading-font">Event gallery</span>
-                  {highlights.length ? (
-                    <ul className={styles.galleryStrip}>
-                      {highlights.map((photo) => (
-                        <li key={photo.id}>
-                          <Link href={`/events/${event.slug}/photos`} aria-label="Open the photo gallery">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={photo.src} srcSet={photo.srcSet} sizes="(min-width: 900px) 160px, 33vw" alt="" loading="lazy" decoding="async" />
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
+    <PageShell>
+      <main>
+        <Cover cover={cover} seed={event.id} top={<NavBar />} aside={aside} style={{ zIndex: 2 }} aria-labelledby="event-title">
+          <NightSentence
+            tone={phase === 'tonight' ? 'gold' : 'cream'}
+            sub={
+              <>
+                {event.subtitle ? (
+                  <>
+                    {event.subtitle}
+                    <br />
+                  </>
+                ) : null}
+                {`${whenLine}.`}
+              </>
+            }
+          >
+            <span id="event-title">{event.title}</span>
+          </NightSentence>
+          {shownActions.length ? (
+            <ButtonRow>
+              {shownActions.map((action, i) => (
+                <Button
+                  key={action.label}
+                  href={action.href}
+                  download={action.download}
+                  variant={i === 0 ? 'gold' : 'ghost'}
+                  className={action.href === '#rsvp' ? styles.countMeIn : undefined}
+                >
+                  {action.label}
+                </Button>
+              ))}
+            </ButtonRow>
+          ) : null}
+        </Cover>
+
+        <div className={styles.ev}>
+          <div className={styles.main}>
+            <ClientAdminControls isAdmin={isAdmin} slug={event.slug} />
+            {event.description ? <p className={styles.lede}>{event.description}</p> : null}
+
+            {timeline.length ? (
+              <section aria-labelledby="the-evening" className={styles.section}>
+                <SectionHeading id="the-evening">
+                  The evening
+                </SectionHeading>
+                <Timeline items={timeline} label="The evening" />
+              </section>
+            ) : null}
+
+            {!started ? (
+              <section id="rsvp" aria-label="Your place" className={styles.rsvp}>
+                <EventSignupButton
+                  eventId={event.id}
+                  deadline={event.signupDeadline}
+                  existingSignup={status ? { status, specialRequests: signup.specialRequests } : null}
+                  consentSnapshot={consentSnapshot}
+                  photoNoticeEnabled={photoNoticeConfig.enabled && !closed}
+                  closed={started}
+                  full={full}
+                  chatHref={canChat ? chatHref(event) : null}
+                  whenLine={whenLine}
+                />
+              </section>
+            ) : null}
+
+            {started ? (
+              <section aria-labelledby="the-photos" className={styles.section}>
+                <SectionHeading id="the-photos">
+                  From the night
+                </SectionHeading>
+                {user ? (
+                  photos.length ? (
+                    <>
+                      <GalleryGrid photos={photos} columns={4} href={photosHref(event)} label={`${event.title} photos`} />
+                      <p className={styles.more}>
+                        <TextLink tone="inline" href={photosHref(event)}>
+                          {gallery.total ? `See all ${photosLine(gallery.total)}` : 'See all the photos'}
+                        </TextLink>
+                      </p>
+                    </>
                   ) : (
-                    <p className={styles.sidebarCopy}>
-                      Relive the night and download your favourite shots from the club photographer.
+                    <p className={styles.copy}>
+                      The photos aren’t up yet.{' '}
+                      <TextLink tone="inline" href={photosHref(event)}>
+                        Add yours to the gallery
+                      </TextLink>
                     </p>
-                  )}
-                  {session?.user ? (
-                    <Link href={`/events/${event.slug}/photos`} className={styles.galleryLink}>
-                      View photo gallery
-                    </Link>
-                  ) : (
-                    <Link
-                      href={`/login?redirect=${encodeURIComponent(`/events/${event.slug}/photos`)}`}
-                      className={styles.galleryLink}
-                    >
-                      Sign in to view photo gallery
-                    </Link>
-                  )}
-                </div>
-              )}
-              <div className={styles.sidebarSection}>
-                <div className={styles.guestListHeader}>
-                  <span className="heading-font">Guest list</span>
-                  <span className={styles.guestCount}>{attendeeLabel}</span>
-                </div>
-                {!photoNoticeConfig.enabled && (
-                  <Link href={`/events/${event.slug}/consent`} className={styles.consentLink}>
-                    Review other attendees&apos; photo consent
-                  </Link>
+                  )
+                ) : (
+                  <p className={styles.copy}>
+                    The photos are for members.{' '}
+                    <TextLink tone="inline" href={signInForPhotos}>
+                      Sign in to see them
+                    </TextLink>
+                  </p>
                 )}
-                <ul className={styles.guestList}>
-                  {sortedAttendees.map(({ signup, displayName, handle }) => {
-                    const avatarUrl = signup.user.avatarUrl;
-                    const showHandle = handle && !handle.startsWith('noinsta_');
-                    const handleLabel = showHandle ? `@${handle}` : '';
-                    const showName = Boolean(session?.user);
-                    const isFallbackName =
-                      !displayName || displayName === 'Member' || displayName.startsWith('@');
-                    const shouldCombine =
-                      showName &&
-                      !isFallbackName &&
-                      handleLabel &&
-                      displayName !== handleLabel;
-                    const listLabel = (() => {
-                      if (showName && !isFallbackName) {
-                        return shouldCombine ? `${displayName} · ${handleLabel}` : displayName;
-                      }
-                      return handleLabel || displayName || 'Member';
-                    })();
-                    const avatar = avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={avatarUrl} alt="" className={styles.guestAvatar} loading="lazy" />
-                    ) : (
-                      <span className={styles.guestAvatar} aria-hidden="true">
-                        {(listLabel.replace(/^@/, '')[0] || 'M').toUpperCase()}
-                      </span>
-                    );
-                    return (
-                      <li key={signup.id}>
-                        {session?.user ? (
-                          <Link href={`/members/${signup.userId}`} className={styles.guest}>
-                            {avatar}
-                            <span>{listLabel}</span>
-                          </Link>
-                        ) : (
-                          <span className={styles.guest}>
-                            {avatar}
-                            <span>{listLabel}</span>
-                          </span>
-                        )}
-                      </li>
-                    );
-                  })}
-                  {event.attendees.length === 0 && <li>Be the first to join.</li>}
-                </ul>
-              </div>
-            </aside>
+              </section>
+            ) : null}
+
+            <section aria-labelledby="whos-coming" className={styles.section}>
+              <SectionHeading id="whos-coming">
+                {started ? 'Who came' : 'Who’s coming'}
+              </SectionHeading>
+              {guests?.length ? (
+                <>
+                  <Faces people={guests} max={6} moreHref="#guest-list" label={started ? 'Who came' : 'Who’s coming'} />
+                  {guests.length > 6 ? (
+                    <details className={styles.everyone}>
+                      <summary>{`All ${guests.length} on the guest list`}</summary>
+                      {/* "and N more" links here; going to it opens the list. */}
+                      <ul id="guest-list">
+                        {guests.map((guest) => (
+                          <li key={guest.id}>
+                            <Link href={guest.href}>{guest.name}</Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
+                </>
+              ) : (
+                <p className={styles.copy}>
+                  {going === 0
+                    ? started
+                      ? 'No one was on the guest list.'
+                      : 'No one has said they’re coming yet.'
+                    : `${going === 1 ? 'One gent' : `${going} gents`} ${started ? (going === 1 ? 'was' : 'were') : going === 1 ? 'is' : 'are'} on the guest list.${
+                        started || allowed ? '' : ' You’ll see who once you’re on it too.'
+                      }`}
+                </p>
+              )}
+            </section>
           </div>
-        </EventThemeSection>
+
+          {event.location || previous || (event.signupDeadline && !closed) ? (
+            <NightPanel className={styles.side}>
+              {event.location ? (
+                <>
+                  <h4>Getting there</h4>
+                  <p>
+                    {event.location}.{' '}
+                    {directions ? (
+                      <TextLink tone="inline" href={directions}>
+                        Directions
+                      </TextLink>
+                    ) : null}
+                  </p>
+                </>
+              ) : null}
+              {event.signupDeadline && !closed ? (
+                <>
+                  <h4>The guest list</h4>
+                  <p>{`It closes ${nightDateLabel({ startTime: event.signupDeadline }, { time: false })} at ${clockTime(event.signupDeadline)}.`}</p>
+                </>
+              ) : null}
+              {previous ? (
+                <>
+                  <h4>Last time here</h4>
+                  <p>
+                    <TextLink tone="inline" href={user ? photosHref(previous) : nightHref(previous)}>
+                      {previous.title}
+                    </TextLink>
+                    {`, ${nightDateLabel(previous, { time: false, year: londonParts(previous.startTime)?.year !== thisYear })}${
+                      photosLine(previousGallery.total) ? `: ${photosLine(previousGallery.total)}` : ''
+                    }.`}
+                  </p>
+                </>
+              ) : null}
+            </NightPanel>
+          ) : null}
+        </div>
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

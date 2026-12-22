@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import NavBar from '@/components/NavBar';
-import Footer from '@/components/Footer';
+
 import { getHomeContent } from '@/lib/homeContent';
 import { isTestSite } from '@/lib/siteStage';
 import BetaSection from './BetaSection';
-import { FeedbackNote, TestingNotice } from './shared';
+import { phoneNight } from './night';
+import { AppFootnote, AppLayout, AppSteps, FeedbackNote, TestingNotice, TestSiteNote } from './shared';
 import styles from './page.module.css';
+import Button from '@/components/ui/Button';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,45 +16,69 @@ export const metadata = {
 
 // Pick your phone. The home page's buttons go straight to /get-the-app/ios
 // and /get-the-app/android. On dev and UAT, members request to join the beta
-// here too (and land here if they aren't in it yet).
-export default async function GetTheAppPage({ searchParams }) {
-  const testing = isTestSite();
-  const links = testing ? await getHomeContent() : null;
+// here too (and land here if they aren't in it yet). On the live site the
+// buttons go straight to the stores once an admin has set the links.
+export default async function GetTheAppPage(props) {
+  const searchParams = await props.searchParams;
+  const testing = await isTestSite();
+  const [links, night] = await Promise.all([getHomeContent(), phoneNight()]);
   // Sent here by middleware: signed in, but not a beta tester yet.
   const betaRequired = testing && searchParams?.beta === 'required';
+  const iosHref = !testing && links.iosAppUrl ? links.iosAppUrl : '/get-the-app/ios';
+  const androidHref = !testing && links.androidAppUrl ? links.androidAppUrl : '/get-the-app/android';
+  const external = (href) => (href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {});
+
   return (
-    <div className={styles.page}>
-      <NavBar />
-      <main className={`${styles.main} glass-panel`}>
-        <h1 className="heading-font">Get the app</h1>
-        {betaRequired ? (
+    <AppLayout
+      night={night}
+      notice={
+        betaRequired ? (
           <p className={styles.formDone} role="status">
             This test version of the site is for beta testers. Request to join below, and you’ll be able to use it once you’re
             approved. Until then you can still see the home page.
           </p>
-        ) : null}
-        <p className={styles.intro}>
-          RSVPs, event chats, messages and photos from every social, on your phone. Event chats have moved off Instagram and
-          into the app.
-        </p>
-        <div className={styles.choices}>
-          <Link href="/get-the-app/ios" className={styles.choice}>
-            <strong>iPhone</strong>
-            <span>{testing ? 'Through TestFlight, iOS 16.4 or later' : 'From the App Store'}</span>
-          </Link>
-          <Link href="/get-the-app/android" className={styles.choice}>
-            <strong>Android</strong>
-            <span>{testing ? 'Through Google Play testing, Android 7 or later' : 'From Google Play'}</span>
-          </Link>
-        </div>
-        {testing ? <BetaSection links={links} /> : null}
-        {testing ? <TestingNotice /> : null}
-        {testing ? <FeedbackNote /> : null}
-        <p className={styles.note}>
+        ) : null
+      }
+      sentence="Your nights, chats and photos, on your phone."
+      sub="Every night’s chat lives in the app now, along with your place on the list and the photos the morning after."
+      actions={
+        <>
+          <Button href={iosHref} {...external(iosHref)}>
+            Get the app for iPhone
+          </Button>
+          <Button href={androidHref} variant="line" {...external(androidHref)}>
+            Get the app for Android
+          </Button>
+        </>
+      }
+    >
+      {testing ? (
+        <>
+          <p className={styles.small}>For an iPhone on iOS 16.4 or later, or an Android phone on Android 7 or later.</p>
+          <AppSteps>
+            <li>
+              <b>Ask to join the test</b> below. Your details come from your account, so it’s one tap.
+            </li>
+            <li>
+              <b>We approve you</b>, usually within a day, and email you an invite.
+            </li>
+            <li>
+              <b>Install it from the invite</b>: through TestFlight on iPhone, or Google Play testing on Android.
+            </li>
+            <li>
+              <b>Open MCR Gents</b> (the app’s name on your home screen), sign in, and allow notifications so you hear about new messages and nights.
+            </li>
+          </AppSteps>
+          <TestSiteNote />
+          <BetaSection links={links} />
+          <TestingNotice />
+          <FeedbackNote />
+        </>
+      ) : (
+        <AppFootnote>
           Can’t use the app? <Link href="/chat">Chats also work on the website.</Link>
-        </p>
-      </main>
-      <Footer />
-    </div>
+        </AppFootnote>
+      )}
+    </AppLayout>
   );
 }

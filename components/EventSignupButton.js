@@ -1,20 +1,46 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { termsChecklist } from '@/lib/consentContent';
-import PhotographyNotice from './PhotographyNotice';
+import { photographyNotice, termsChecklist } from '@/lib/consentContent';
+import { NightPanel } from '@/components/night';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
+import Field from '@/components/ui/Field';
+import Note from '@/components/ui/Note';
+import styles from './EventSignupButton.module.css';
+import { buttonClass } from '@/components/ui/Button';
+import SectionHeading from '@/components/ui/SectionHeading';
+import TextLink from '@/components/ui/TextLink';
+import { friendlyError } from '@/lib/friendlyError';
+import { flushSync } from 'react-dom';
 
-const TOTAL_STEPS = 3;
-
+// Saying you're coming, on a night's page (the panel at #rsvp under the
+// cover). One name all the way through, as in the app: "Count me in" on the
+// cover, "Before you come", "Count me in", then "You're going".
+//   signed out          sign in (or join) first
+//   open                hidden until the cover's "Count me in" (#rsvp) opens
+//                       it, so the button isn't on the page twice; then one
+//                       step, as in the app (mobile/app/rsvp.js): the club's
+//                       promises and the photography notice (one line when
+//                       already agreed), a note for the team, "Count me in"
+//   going               "You're going", the chat, give your place back
+//   waiting list        leave the waiting list
+//   full / closed       says so
+// existingSignup: { status: 'CONFIRMED' | 'WAITLISTED', specialRequests } or null.
+// consentSnapshot: the five promises (true when agreed), consentUpdatedAt and
+// photoNoticeAgreed (agreed to the current photography notice).
 export default function EventSignupButton({
   eventId,
   deadline,
   existingSignup,
   consentSnapshot,
-  groupChatLink,
-  photoNoticeEnabled = true
+  photoNoticeEnabled = true,
+  closed = false,
+  full = false,
+  chatHref = null,
+  whenLine = ''
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -23,123 +49,162 @@ export default function EventSignupButton({
   const [note, setNote] = useState(existingSignup?.specialRequests || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  // Give your place back asks in a dialog: nothing on the page moves, and
+  // focus comes back to the button if you keep your place.
+  const [confirmDialog, confirm] = useConfirm();
   const [error, setError] = useState(null);
-  const [step, setStep] = useState(existingSignup ? TOTAL_STEPS + 1 : 1);
+  // Booked in this visit (before the page refreshes with the signup).
+  const [justBooked, setJustBooked] = useState(false);
+  // "Show them": the promises and notice, when they're folded into one line.
+  const [showTerms, setShowTerms] = useState(false);
+  // The open panel stays folded away until "Count me in" (a link to #rsvp)
+  // or a return from signing in (?rsvpStep=) opens it.
+  const [expanded, setExpanded] = useState(false);
+  // Just gave a place back (or left the waiting list) in this visit: say so.
+  const [leftWith, setLeftWith] = useState(null); // 'place' | 'waiting' | null
 
-  const redirectStep = useMemo(() => {
-    const rawStep = searchParams?.get('rsvpStep');
-    const parsed = rawStep ? Number.parseInt(rawStep, 10) : null;
-    if (!Number.isFinite(parsed)) {
-      return null;
+  // Back from signing in (?rsvpStep=1): open the panel.
+  const redirectStep = Boolean(searchParams?.get('rsvpStep'));
+
+  useEffect(() => {
+    const check = () => {
+      if (window.location.hash === '#rsvp') setExpanded(true);
+    };
+    // The cover's Count me in: open the panel first, then scroll once. Left
+    // to the browser, the link jumps to the still-empty panel and the page
+    // scrolls again when it opens, with a frame of bare cover in between.
+    const onClick = (e) => {
+      const link = e.target?.closest?.('a[href="#rsvp"]');
+      if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (window.location.hash !== '#rsvp') window.history.pushState(null, '', '#rsvp');
+      flushSync(() => setExpanded(true));
+      document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
+    };
+    check();
+    window.addEventListener('hashchange', check);
+    document.addEventListener('click', onClick);
+    return () => {
+      window.removeEventListener('hashchange', check);
+      document.removeEventListener('click', onClick);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (redirectStep) setExpanded(true);
+  }, [redirectStep]);
+
+  // Once it opens, bring the panel into view (the cover's link already
+  // scrolled there when the panel was empty) and move focus to its heading,
+  // so a keyboard carries on from Before you come.
+  useEffect(() => {
+    if (!expanded) return;
+    setLeftWith(null);
+    document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
+    focusPanelHeading();
+  }, [expanded]);
+
+  // While the panel is open, the cover hides its own "Count me in"
+  // (app/events/[slug]/page.module.css .countMeIn).
+  const panelOpen = expanded;
+  useEffect(() => {
+    const root = document.documentElement;
+    if (panelOpen) root.dataset.rsvpOpen = 'true';
+    else delete root.dataset.rsvpOpen;
+    return () => {
+      delete root.dataset.rsvpOpen;
+    };
+  }, [panelOpen]);
+
+  const fold = () => {
+    setExpanded(false);
+    setShowTerms(false);
+    setError(null);
+    if (window.location.hash === '#rsvp') {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
     }
-    return Math.min(TOTAL_STEPS, Math.max(1, parsed));
-  }, [searchParams]);
+    // Back to the cover's Count me in, once it shows again.
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('a[href="#rsvp"]')?.focus()));
+  };
 
   useEffect(() => {
     setNote(existingSignup?.specialRequests || '');
-    setShowCancelConfirm(false);
     setError(null);
-    if (existingSignup) {
-      setStep(TOTAL_STEPS + 1);
-      return;
-    }
-    if (redirectStep) {
-      setStep(redirectStep);
-      return;
-    }
-    setStep(1);
-  }, [existingSignup, redirectStep]);
+    if (!existingSignup) setJustBooked(false);
+  }, [existingSignup]);
 
+  const giveBackRef = useRef(null);
   const isLoggedIn = Boolean(session);
-  const isLoading = status === 'loading';
-  const isRegistered = Boolean(existingSignup);
-  const isGroupChatAdded = Boolean(existingSignup?.groupChatAdded);
-  const showReservedState = isRegistered || step === TOTAL_STEPS + 1;
+  const isWaitlisted = existingSignup?.status === 'WAITLISTED';
+  const isRegistered = Boolean(existingSignup) && !isWaitlisted;
+  const showReservedState = isRegistered || (!existingSignup && justBooked);
+
+  // Going now (or not any more): the heading that changed takes focus. Not
+  // on the first render, only when it changes in this visit.
+  const wasGoing = useRef(showReservedState);
+  useEffect(() => {
+    if (wasGoing.current === showReservedState) return;
+    wasGoing.current = showReservedState;
+    // Bring the confirmation (or what replaced it) to the top of the screen.
+    document.getElementById('rsvp')?.scrollIntoView({ block: 'start' });
+    focusPanelHeading();
+  }, [showReservedState]);
+
+  // Gave a place back: once the line saying so shows, it takes focus.
+  useEffect(() => {
+    if (leftWith && !showReservedState && !expanded) focusPanelHeading();
+  }, [leftWith, showReservedState, expanded]);
 
   const isClosed = useMemo(() => {
-    if (!deadline) {
-      return false;
-    }
+    if (closed) return true;
+    if (!deadline) return false;
     return new Date(deadline) < new Date();
-  }, [deadline]);
+  }, [closed, deadline]);
 
   const consentNeedsAttention = useMemo(() => {
-    if (!consentSnapshot) {
-      return false;
-    }
+    if (!consentSnapshot) return false;
     return termsChecklist.some((term) => consentSnapshot[term.key] !== true);
   }, [consentSnapshot]);
 
+  // The photography notice still to agree to (this version of it): shown in
+  // full, and agreed to by saying you're coming, as in the app.
+  const noticeNeeded = photoNoticeEnabled && consentSnapshot?.photoNoticeAgreed !== true;
+
   const consentUpdatedAtText = useMemo(() => {
-    if (!consentSnapshot?.consentUpdatedAt) {
-      return null;
-    }
+    if (!consentSnapshot?.consentUpdatedAt) return null;
     try {
-      return new Intl.DateTimeFormat('en-GB', {
-        dateStyle: 'medium',
-        timeStyle: 'short'
-      }).format(new Date(consentSnapshot.consentUpdatedAt));
-    } catch (err) {
-      return consentSnapshot.consentUpdatedAt;
+      return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Europe/London' }).format(
+        new Date(consentSnapshot.consentUpdatedAt)
+      );
+    } catch {
+      return null;
     }
   }, [consentSnapshot]);
 
-  const chatHostname = useMemo(() => {
-    if (!groupChatLink) {
-      return null;
-    }
-    try {
-      const url = new URL(groupChatLink);
-      return url.hostname.replace(/^www\./, '');
-    } catch (err) {
-      return groupChatLink;
-    }
-  }, [groupChatLink]);
-
+  // Back to this panel after signing in.
   const redirectTarget = useMemo(() => {
-    const basePath = pathname || '/';
     const query = new URLSearchParams();
-    if (searchParams) {
-      searchParams.forEach((value, key) => {
-        query.append(key, value);
-      });
-    }
-    query.set('rsvpStep', '2');
-    const queryString = query.toString();
-    return queryString ? `${basePath}?${queryString}` : basePath;
+    searchParams?.forEach((value, key) => query.append(key, value));
+    query.set('rsvpStep', '1');
+    return `${pathname || '/'}?${query.toString()}#rsvp`;
   }, [pathname, searchParams]);
 
-  const loginUrl = useMemo(
-    () => `/login?redirect=${encodeURIComponent(redirectTarget)}`,
-    [redirectTarget]
-  );
-
-  const handleNext = () => {
-    if (!isLoggedIn) {
-      router.push(loginUrl);
-      return;
-    }
-    if (step < TOTAL_STEPS) {
-      setStep((prev) => Math.min(TOTAL_STEPS, prev + 1));
-    }
-  };
-
-  const handleBack = () => {
-    setStep((prev) => Math.max(1, prev - 1));
-  };
+  const loginUrl = `/login?redirect=${encodeURIComponent(redirectTarget)}`;
+  const registerUrl = `/register?redirect=${encodeURIComponent(redirectTarget)}`;
 
   const handleReserve = async () => {
     if (!isLoggedIn) {
       router.push(loginUrl);
       return;
     }
-    if (isClosed || isSubmitting) {
-      return;
-    }
+    if (isClosed || isSubmitting) return;
     setIsSubmitting(true);
     setError(null);
     try {
+      if (noticeNeeded) {
+        const agreed = await fetch('/api/photo-notice/acknowledge', { method: 'POST' });
+        if (!agreed.ok) throw new Error('We couldn’t save your place just now. Try again in a minute.');
+      }
       const payload = note.trim().length ? { specialRequests: note.trim() } : {};
       const response = await fetch(`/api/events/${eventId}/signup`, {
         method: 'POST',
@@ -147,497 +212,334 @@ export default function EventSignupButton({
         body: JSON.stringify(payload)
       });
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data?.error || 'Unable to reserve your spot right now.');
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || 'We couldn’t add you to the guest list just now. Try again in a minute.');
       }
-      setStep(TOTAL_STEPS + 1);
+      setJustBooked(true);
       router.refresh();
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  // While the question is up, the button that asked it steps aside (it would
+  // otherwise sit under the dialog's own Keep my place / Give it back).
+  const [asking, setAsking] = useState(false);
+  const askToGiveBack = async () => {
+    if (isCancelling) return;
+    setAsking(true);
+    const ok = await confirm({
+      title: 'Give your place back?',
+      body: 'Someone on the waiting list can have it, and you’ll also leave the night’s chat.',
+      cancel: 'Keep my place',
+      action: 'Give it back'
+    });
+    setAsking(false);
+    if (ok) handleCancel();
+    else requestAnimationFrame(() => giveBackRef.current?.focus());
+  };
+
+  // Gives a place back, or leaves the waiting list (the same request).
   const handleCancel = async () => {
     if (!isLoggedIn) {
       router.push(loginUrl);
       return;
     }
-    if (isCancelling) {
-      return;
-    }
+    if (isCancelling) return;
     setIsCancelling(true);
     setError(null);
     try {
-      const response = await fetch(`/api/events/${eventId}/signup`, {
-        method: 'DELETE'
-      });
+      const response = await fetch(`/api/events/${eventId}/signup`, { method: 'DELETE' });
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data?.error || 'Unable to cancel your RSVP.');
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || 'We couldn’t give your place back just now. Try again in a minute.');
       }
+      setLeftWith(isWaitlisted ? 'waiting' : 'place');
+      setExpanded(false);
+      if (window.location.hash === '#rsvp') {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      }
+      setJustBooked(false);
       router.refresh();
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
       setIsCancelling(false);
     }
   };
 
-  if (isLoading) {
-    return null;
+  if (status === 'loading') return null;
+
+  const errorLine = error ? (
+    <p className={styles.error} role="alert">
+      {error}
+    </p>
+  ) : null;
+
+  // Going.
+  if (showReservedState) {
+    const request = existingSignup?.specialRequests || note.trim() || null;
+    return (
+      <NightPanel as="div" className={styles.panel}>
+        <h2 className={styles.title}>You’re going.</h2>
+        <p className={styles.copy}>
+          {whenLine ? `${whenLine}. ` : ''}
+          {chatHref
+            ? 'You’re in the night’s chat with everyone else who’s going.'
+            : 'We’ll see you there.'}
+        </p>
+        {request ? <p className={styles.request}>Your note for the team: {request}</p> : null}
+        {confirmDialog}
+        {isRegistered ? (
+          // The cover above already offers "Open the night’s chat".
+          // Not disabled while it works: a disabled button drops focus.
+          <div className={styles.actions}>
+            <button
+              type="button"
+              ref={giveBackRef}
+              className={buttonClass({ variant: 'line', size: 'sm' })}
+              aria-disabled={isCancelling || undefined}
+              style={asking ? { visibility: 'hidden' } : undefined}
+              onClick={askToGiveBack}
+            >
+              {isCancelling ? 'Giving it back…' : 'Give your place back'}
+            </button>
+          </div>
+        ) : (
+          <p className={styles.hint} aria-live="polite">
+            Adding you to the guest list…
+          </p>
+        )}
+        {errorLine}
+      </NightPanel>
+    );
   }
 
-  const pendingRequests = existingSignup?.specialRequests || (step === TOTAL_STEPS + 1 ? note.trim() : null);
-  const canCancel = isRegistered;
-  const showChatLink = Boolean(groupChatLink);
-  const primaryCtaLabel = !isLoggedIn && step === 1 ? 'Create Account & RSVP' : 'Continue';
+  // On the waiting list.
+  if (isWaitlisted) {
+    return (
+      <NightPanel as="div" className={styles.panel}>
+        <h2 className={styles.title}>You’re on the waiting list</h2>
+        <p className={styles.copy}>
+          If a place comes up, the team will move you onto the guest list and let you know.
+        </p>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={buttonClass({ variant: 'line', size: 'sm' })}
+            disabled={isCancelling}
+            onClick={handleCancel}
+          >
+            {isCancelling ? 'Leaving…' : 'Leave the waiting list'}
+          </button>
+        </div>
+        {errorLine}
+      </NightPanel>
+    );
+  }
+
+  if (isClosed) {
+    return closed ? null : (
+      <NightPanel as="div" className={styles.panel}>
+        <SectionHeading>The guest list has closed</SectionHeading>
+        <p className={styles.copy}>The guest list for this night has closed. See you at the next one.</p>
+      </NightPanel>
+    );
+  }
+
+  if (full) {
+    return (
+      <NightPanel as="div" className={styles.panel}>
+        <SectionHeading>This night is full</SectionHeading>
+        <p className={styles.copy}>
+          Every place is taken. Places sometimes come back when someone can’t make it, so check again nearer the night.
+        </p>
+      </NightPanel>
+    );
+  }
+
+  // Just gave a place back: a line to say it's done.
+  if (leftWith && !expanded) {
+    return (
+      <NightPanel as="div" className={styles.panel}>
+        <h2 className={styles.title}>{leftWith === 'waiting' ? 'You’ve left the waiting list.' : 'You’ve given your place back.'}</h2>
+        <p className={styles.copy} role="status">
+          {leftWith === 'waiting'
+            ? 'Changed your mind? Count me in is still at the top of the page.'
+            : 'Thanks for letting us know. Changed your mind? Count me in is at the top of the page while places last.'}
+        </p>
+      </NightPanel>
+    );
+  }
+
+  // Folded away until "Count me in" on the cover opens it.
+  if (!expanded) return null;
+
+  const notNow = (
+    <button type="button" className={buttonClass({ variant: 'line' })} onClick={fold}>
+      Not now
+    </button>
+  );
+
+  // Signed out: sign in (or join) first.
+  if (!isLoggedIn) {
+    return (
+      <NightPanel as="div" className={styles.panel}>
+        <SectionHeading>Before you come</SectionHeading>
+        <p className={styles.copy}>Sign in to say you’re coming. New to the club? Join first, and you’ll come straight back here.</p>
+        <div className={styles.actions}>
+          <Link href={loginUrl} className={buttonClass({ variant: 'gold' })}>
+            Sign in
+          </Link>
+          <Link href={registerUrl} className={buttonClass({ variant: 'line' })}>
+            Join the club
+          </Link>
+        </div>
+      </NightPanel>
+    );
+  }
+
+  const termsList = (
+    <ul className={styles.terms}>
+      {termsChecklist.map((term) => {
+        const accepted = consentSnapshot?.[term.key] === true;
+        return (
+          <li key={term.key} className={accepted ? styles.agreed : styles.missing}>
+            <span className={styles.tick} aria-hidden="true">
+              {accepted ? (
+                <svg viewBox="0 0 16 16" width="14" height="14" focusable="false">
+                  <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : null}
+            </span>
+            <span>
+              <b>{term.title}</b>
+              {accepted ? <span className={styles.srOnly}> (agreed)</span> : <span className={styles.termState}>Not agreed yet</span>}
+              <span className={styles.termText}>{term.description}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const noticeBlock = (
+    <Note title="Photography notice" className={styles.block}>
+      <p>{photographyNotice.paragraphs[2]}</p>
+      <p>{photographyNotice.paragraphs[3]}</p>
+      <p>
+        <Link href="/photo-notice">Read the photography notice</Link>
+      </p>
+    </Note>
+  );
+
+  // Everything already agreed: one line, with the full text a tap away.
+  const allAgreed = !consentNeedsAttention && !noticeNeeded;
 
   return (
-    <div className="rsvp-container">
-      {showReservedState ? (
-        <div className="reserved-card">
-          <span className="reserved-eyebrow">🎩 You are confirmed for this event.</span>
-          {pendingRequests && (
-            <p className="reserved-note">Special request: {pendingRequests}</p>
-          )}
-          <p className="hint hint-success">
-            You have been added to the attendee&apos;s group chat, please cheked your instgram DMs or under the
-            Request tab.
+    <NightPanel as="div" className={styles.panel}>
+      <SectionHeading>Before you come</SectionHeading>
+
+      {allAgreed ? (
+        <>
+          <p className={styles.copy}>
+            {photoNoticeEnabled
+              ? 'You’ve agreed to the community guidelines and the photography notice.'
+              : 'You’ve agreed to the community guidelines.'}{' '}
+            <TextLink tone="inline" aria-expanded={showTerms} onClick={() => setShowTerms((shown) => !shown)}>
+              {showTerms ? 'Hide them' : 'Show them'}
+            </TextLink>
           </p>
-          {showChatLink ? (
+          {showTerms ? (
             <>
-              <p className="hint">
-                If you haven&apos;t been added, please use this link below to add yourseld to the group chat. (If
-                you are visiting from the instagram browswer, you will need to click the 3 dots on the top right
-                to open in an external browswer)
+              {termsList}
+              {photoNoticeEnabled ? noticeBlock : null}
+              {consentUpdatedAtText ? <p className={styles.hint}>You agreed on {consentUpdatedAtText}.</p> : null}
+              <p className={styles.hint}>
+                <Link href="/guidelines">Read the full community guidelines</Link>
               </p>
-              <a
-                href={groupChatLink}
-                className="chat-link"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Use this link to add yourself to the group chat{chatHostname ? ` on ${chatHostname}` : ''}
-              </a>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {consentNeedsAttention ? (
+            <>
+              <p className={styles.copy}>
+                What every member agrees to, from the <Link href="/guidelines">community guidelines</Link>.
+              </p>
+              {termsList}
+              <Note tone="gold" className={styles.block}>
+                <p>A few of these still need your agreement. Agree to them on your profile, then come back here.</p>
+                <p>
+                  <Link href="/profile">Review them on your profile</Link>
+                </p>
+              </Note>
             </>
           ) : (
-            <p className="hint">We will share the attendee chat link soon.</p>
+            <p className={styles.copy}>
+              You’ve agreed to the community guidelines.{' '}
+              <TextLink tone="inline" href="/guidelines">
+                Read them again
+              </TextLink>
+            </p>
           )}
-          {canCancel ? (
-            showCancelConfirm ? (
-              <div className="cancel-panel">
-                <p>Need to free up your spot?</p>
-                <div className="button-row">
-                  <button
-                    type="button"
-                    className="secondary-btn"
-                    disabled={isCancelling}
-                    onClick={() => setShowCancelConfirm(false)}
-                  >
-                    Keep my reservation
-                  </button>
-                  <button
-                    type="button"
-                    className="danger-btn"
-                    disabled={isCancelling}
-                    onClick={handleCancel}
-                  >
-                    {isCancelling ? 'Cancelling…' : 'Cancel RSVP'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => setShowCancelConfirm(true)}
-              >
-                Cancel my RSVP
-              </button>
-            )
-          ) : (
-            <p className="hint">We are confirming your reservation…</p>
-          )}
-        </div>
-      ) : isClosed ? null : (
-        <div className="step-card">
-          <div className="step-header">
-            <span className="step-count">Step {step} of {TOTAL_STEPS}</span>
-            <h3 className="step-title">
-              {step === 1 && 'Refresh the Manchester Gents code'}
-              {step === 2 && 'Share any special requirements'}
-              {step === 3 && 'Lock in your spot & meet the attendees'}
-            </h3>
-          </div>
-          <div className="step-content">
-            {step === 1 && (
-              <>
-                <p className="step-copy">
-                  Here is a quick refresher of the promises on your profile.
-                  Update them anytime from the member profile page.
-                </p>
-                <div className="consent-columns">
-                  <div className="consent-column">
-                    <span className="section-eyebrow">Community commitments</span>
-                    <ul className="consent-list">
-                      {termsChecklist.map((term) => {
-                        const accepted = consentSnapshot?.[term.key] === true;
-                        return (
-                          <li key={term.key} className={accepted ? 'consent-ok' : 'consent-missing'}>
-                            <span className="consent-label">
-                              {accepted ? '✓' : '•'} {term.title}
-                            </span>
-                            <p>{term.description}</p>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                </div>
-                {photoNoticeEnabled && <PhotographyNotice />}
-                {consentUpdatedAtText && (
-                  <p className="step-note">Last updated {consentUpdatedAtText}.</p>
-                )}
-                {consentNeedsAttention && (
-                  <div className="step-warning">
-                    <p>It looks like a few items still need your approval. Please review your profile before confirming your RSVP.</p>
-                    <button type="button" className="secondary-btn" onClick={() => router.push('/profile')}>
-                      Review my consents
-                    </button>
-                  </div>
-                )}
-                {!isLoggedIn && (
-                  <p className="step-note">Sign in to continue with your RSVP.</p>
-                )}
-              </>
-            )}
-            {step === 2 && (
-              <>
-                <p className="step-copy">
-                  Let us know about dietary needs, accessibility considerations, or anything else we should prepare.
-                </p>
-                <label className="request-field">
-                  <span>Special requests (optional)</span>
-                  <textarea
-                    rows={4}
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    placeholder="Drop any needs we should know about before the social."
-                  />
-                </label>
-              </>
-            )}
-            {step === 3 && (
-              <>
-                <p className="step-copy">
-                  Ready to reserve your place? Once confirmed, you’ll join this event’s chat in the MCR Gents app and under Chats on the website, where you can meet the other attendees.
-                </p>
-                <div className="chat-preview">
-                  <span className="section-eyebrow">Attendee chat</span>
-                  {showChatLink ? (
-                    <p>
-                      We will open the chat{' '}
-                      {chatHostname ? `on ${chatHostname}` : 'with the link below'} after you confirm.
-                    </p>
-                  ) : (
-                    <p>The chat invite will be shared once it is ready.</p>
-                  )}
-                </div>
-                {consentNeedsAttention && (
-                  <p className="step-warning-text">
-                    Update your consents before confirming — the RSVP button will unlock once everything is agreed.
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-          <div className="button-row">
-            {step > 1 && (
-              <button type="button" className="secondary-btn" onClick={handleBack}>
-                Back
-              </button>
-            )}
-            {step < TOTAL_STEPS && (
-              <button
-                type="button"
-                className="primary-btn"
-                onClick={handleNext}
-                disabled={isClosed}
-              >
-                {isClosed ? 'Registration closed' : primaryCtaLabel}
-              </button>
-            )}
-            {step === TOTAL_STEPS && (
-              <button
-                type="button"
-                className="primary-btn"
-                onClick={handleReserve}
-                disabled={isSubmitting || isClosed || consentNeedsAttention}
-              >
-                {isClosed ? 'Registration closed' : isSubmitting ? 'Reserving…' : 'Confirm RSVP'}
-              </button>
-            )}
-          </div>
-        </div>
+          {noticeNeeded ? (
+            <>
+              <p className={styles.copy}>Saying you’re coming means you agree to the photography notice.</p>
+              {noticeBlock}
+            </>
+          ) : null}
+        </>
       )}
-      {(!showReservedState && isClosed) && null}
-      {error && <p className="error">{error}</p>}
-      <style jsx>{`
-        .rsvp-container {
-          display: flex;
-          flex-direction: column;
-          gap: 0.85rem;
-        }
-        .step-card {
-          display: flex;
-          flex-direction: column;
-          gap: 1.25rem;
-          padding: 1.5rem;
-          border-radius: 18px;
-          background: rgba(11, 21, 35, 0.72);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-        }
-        .step-header {
-          display: flex;
-          flex-direction: column;
-          gap: 0.4rem;
-        }
-        .step-count {
-          font-size: 0.75rem;
-          letter-spacing: 0.18em;
-          text-transform: uppercase;
-          opacity: 0.65;
-        }
-        .step-title {
-          margin: 0;
-          font-size: 1.1rem;
-        }
-        .step-content {
-          display: flex;
-          flex-direction: column;
-          gap: 1rem;
-        }
-        .step-copy {
-          margin: 0;
-          font-size: 0.9rem;
-          opacity: 0.78;
-          line-height: 1.5;
-        }
-        .step-note {
-          margin: 0;
-          font-size: 0.8rem;
-          opacity: 0.7;
-        }
-        .step-warning {
-          display: flex;
-          flex-direction: column;
-          gap: 0.6rem;
-          padding: 0.9rem 1rem;
-          border-radius: 14px;
-          background: rgba(255, 197, 45, 0.12);
-          border: 1px solid rgba(255, 197, 45, 0.4);
-        }
-        .step-warning p {
-          margin: 0;
-          font-size: 0.85rem;
-          color: #ffd460;
-        }
-        .step-warning-text {
-          margin: 0;
-          font-size: 0.82rem;
-          color: #ffd460;
-        }
-        .consent-columns {
-          display: grid;
-          gap: 1rem;
-          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        }
-        .consent-column {
-          display: flex;
-          flex-direction: column;
-          gap: 0.6rem;
-        }
-        .section-eyebrow {
-          font-size: 0.75rem;
-          letter-spacing: 0.18em;
-          text-transform: uppercase;
-          opacity: 0.7;
-        }
-        .consent-list {
-          margin: 0;
-          padding: 0;
-          list-style: none;
-          display: flex;
-          flex-direction: column;
-          gap: 0.6rem;
-        }
-        .consent-list li {
-          padding: 0.85rem 1rem;
-          border-radius: 14px;
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          background: rgba(12, 20, 33, 0.65);
-          display: flex;
-          flex-direction: column;
-          gap: 0.35rem;
-        }
-        .consent-ok {
-          border-color: rgba(132, 255, 198, 0.35);
-          background: rgba(132, 255, 198, 0.08);
-        }
-        .consent-missing {
-          border-color: rgba(255, 148, 148, 0.35);
-          background: rgba(255, 148, 148, 0.08);
-        }
-        .consent-label {
-          font-size: 0.78rem;
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-        }
-        .photo-value {
-          font-size: 0.75rem;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-          opacity: 0.72;
-        }
-        .request-field {
-          display: flex;
-          flex-direction: column;
-          gap: 0.6rem;
-        }
-        .request-field span {
-          font-size: 0.78rem;
-          letter-spacing: 0.16em;
-          text-transform: uppercase;
-          opacity: 0.7;
-        }
-        textarea {
-          border-radius: 12px;
-          padding: 0.75rem 1rem;
-          background: rgba(11, 21, 35, 0.75);
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          color: inherit;
-          resize: vertical;
-          min-height: 120px;
-        }
-        .chat-preview {
-          display: flex;
-          flex-direction: column;
-          gap: 0.5rem;
-          padding: 0.9rem 1rem;
-          border-radius: 14px;
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          background: rgba(12, 20, 33, 0.65);
-        }
-        .button-row {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 0.75rem;
-          align-items: center;
-        }
-        .primary-btn {
-          padding: 0.85rem 1.8rem;
-          border-radius: 999px;
-          font-size: 0.95rem;
-          font-weight: 700;
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-          color: #0f1727;
-          background: linear-gradient(120deg, var(--color-gold), var(--color-amber));
-          box-shadow: 0 20px 30px rgba(255, 212, 96, 0.25);
-          border: none;
-        }
-        .primary-btn:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-        }
-        .secondary-btn {
-          padding: 0.7rem 1.6rem;
-          border-radius: 12px;
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-          background: rgba(20, 32, 49, 0.7);
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          color: var(--color-gold);
-          cursor: pointer;
-        }
-        .secondary-btn:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-        }
-        .danger-btn {
-          padding: 0.7rem 1.6rem;
-          border-radius: 12px;
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-          background: rgba(255, 104, 104, 0.15);
-          border: 1px solid rgba(255, 104, 104, 0.35);
-          color: #ffb4b4;
-        }
-        .reserved-card {
-          display: flex;
-          flex-direction: column;
-          gap: 0.9rem;
-          padding: 1.2rem 1.4rem;
-          border-radius: 18px;
-          background: rgba(52, 211, 153, 0.12);
-          border: 1px solid rgba(52, 211, 153, 0.35);
-        }
-        .reserved-eyebrow {
-          font-size: 0.88rem;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-        }
-        .reserved-note {
-          margin: 0;
-          font-size: 0.85rem;
-          opacity: 0.8;
-        }
-        .chat-link {
-          display: inline-flex;
-          align-items: center;
-          justify-content: flex-start;
-          gap: 0.4rem;
-          padding: 0.75rem 1.2rem;
-          border-radius: 12px;
-          background: rgba(15, 23, 39, 0.85);
-          border: 1px solid rgba(255, 212, 96, 0.45);
-          color: var(--color-gold);
-          text-transform: uppercase;
-          letter-spacing: 0.12em;
-          font-size: 0.78rem;
-        }
-        .cancel-panel {
-          display: flex;
-          flex-direction: column;
-          gap: 0.6rem;
-        }
-        .cancel-panel p {
-          margin: 0;
-          font-size: 0.85rem;
-          opacity: 0.8;
-        }
-        .hint {
-          margin: 0;
-          font-size: 0.8rem;
-          opacity: 0.7;
-        }
-        .hint-success {
-          color: #84ffc6;
-          opacity: 1;
-        }
-        .error {
-          margin: 0;
-          font-size: 0.8rem;
-          color: #ff9f9f;
-        }
-        @media (max-width: 640px) {
-          .step-card {
-            padding: 1.2rem;
-          }
-        }
-      `}</style>
-    </div>
+
+      <Field
+        as="textarea"
+        label="A note for the team (optional)"
+        hint="Anything we should know? For example, you need step-free access, or it’s your first night. Please don’t share medical details."
+        rows={3}
+        maxLength={500}
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+      />
+      <p className={styles.copy}>
+        Once you’re going, you’ll join the night’s chat in the Manchester Gents app and under Chat on the website, where
+        you can say hello to everyone else who’s going.
+      </p>
+
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={`${buttonClass({ variant: 'gold' })} ${styles.submit}`}
+          onClick={handleReserve}
+          disabled={isSubmitting || consentNeedsAttention}
+        >
+          {isSubmitting ? (
+            <>
+              <span className={styles.busyLong}>Counting you in…</span>
+              <span className={styles.busyShort}>Adding you…</span>
+            </>
+          ) : (
+            'Count me in'
+          )}
+        </button>
+        {notNow}
+      </div>
+      {errorLine}
+    </NightPanel>
   );
+}
+
+// The panel's heading, focused without scrolling (a heading takes focus only
+// when asked to, so it gets tabindex -1).
+function focusPanelHeading() {
+  requestAnimationFrame(() => {
+    const heading = document.querySelector('#rsvp h2');
+    if (!heading) return;
+    heading.setAttribute('tabindex', '-1');
+    heading.style.outline = 'none';
+    heading.focus({ preventScroll: true });
+  });
 }

@@ -1,0 +1,161 @@
+.strips {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.strip {
+  composes: tokens from './night.module.css';
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 132px;
+  padding: 22px 28px;
+  border-radius: 2px;
+  background: var(--night-deep);
+  color: var(--night-cream);
+  text-decoration: none;
+}
+
+.picture {
+  z-index: -2;
+}
+
+/* Dark on the left behind the name, lighter in the middle, dark again on the right. */
+.strip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(20, 29, 41, 0.88) 0%, rgba(20, 29, 41, 0.3) 55%, rgba(20, 29, 41, 0.7) 100%);
+}
+
+.big {
+  min-height: 210px;
+}
+
+.words {
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--night-heading);
+  font-weight: 400;
+  font-size: 46px;
+  line-height: 0.9;
+  letter-spacing: 0.01em;
+  color: var(--night-gold);
+  text-wrap: balance;
+}
+
+.big .name {
+  font-size: 60px;
+}
+
+.when {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--night-cream);
+}
+
+.status {
+  flex: none;
+  max-width: 18rem;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  text-align: right;
+  color: var(--night-mute);
+}
+
+.status b {
+  display: block;
+  font-weight: 600;
+  color: var(--night-cream);
+}
+
+.status .highlight {
+  color: var(--night-gold);
+}
+
+/* No venue yet: no picture. */
+.plain {
+  min-height: 96px;
+  box-shadow: inset 0 0 0 1px var(--night-faint);
+}
+
+.plain::after {
+  display: none;
+}
+
+.plain .name {
+  font-size: 38px;
+  color: var(--night-cream);
+}
+
+.plain .when {
+  color: var(--night-mute);
+}
+
+.linked:hover .name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+
+.linked:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .strips {
+    gap: 10px;
+  }
+
+  /* The status goes under the name. */
+  .strip {
+    min-height: 110px;
+    padding: 18px;
+    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+  }
+
+  .big {
+    min-height: 150px;
+  }
+
+  .name {
+    font-size: 32px;
+  }
+
+  .big .name {
+    font-size: 40px;
+  }
+
+  .plain {
+    min-height: 80px;
+  }
+
+  .plain .name {
+    font-size: 28px;
+  }
+
+  .when {
+    margin-top: 6px;
+    font-size: 15px;
+  }
+
+  .status {
+    font-size: 14px;
+    text-align: left;
+  }
+}

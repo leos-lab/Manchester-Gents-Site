@@ -1,0 +1,162 @@
+.page {
+  max-width: 1120px;
+}
+
+.cmp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 40px;
+  align-items: start;
+}
+
+.form {
+  min-width: 0;
+  max-width: 620px;
+}
+
+.night {
+  max-width: 380px;
+}
+
+.pl {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 20px 0 8px;
+}
+
+.fields {
+  margin-top: 18px;
+}
+
+.prev {
+  position: sticky;
+  top: 20px;
+}
+
+.lock {
+  border-radius: 22px;
+  padding: 30px 12px 40px;
+  background: radial-gradient(90% 80% at 50% 0%, #3c5272, #1c2837 70%);
+}
+
+.push {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 10px;
+  background: rgba(247, 244, 237, 0.14);
+  backdrop-filter: blur(6px);
+  border-radius: 16px;
+  padding: 12px;
+}
+
+.ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--navy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.push b {
+  font-size: 14px;
+}
+
+.push p {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--cream);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.push em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.mail {
+  background: var(--navy);
+  box-shadow: inset 0 0 0 1px var(--faint);
+  color: var(--cream);
+  border-radius: 6px;
+  padding: 22px;
+}
+
+.mailFrom {
+  display: block;
+  font-size: 18px;
+  color: var(--gold);
+  margin: 0 0 14px;
+}
+
+.mail b {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+
+.mail p {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
+.mailBtn {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--navy);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 44px;
+  margin-top: 44px;
+}
+
+.sent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sent li {
+  padding: 12px 0;
+  border-top: 1px solid var(--faint);
+}
+
+.sent b {
+  display: block;
+  font-size: 15px;
+}
+
+.sent span {
+  font-size: 14px;
+  color: var(--mute);
+  line-height: 1.45;
+}
+
+@media (max-width: 960px) {
+  .cmp,
+  .lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prev {
+    position: static;
+  }
+}

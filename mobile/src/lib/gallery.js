@@ -3,6 +3,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { filePart } from './filePart';
+import { fileExtension, imageExtension, isTextReply } from './imageType';
 
 const PAGE_SIZE = 60;
 
@@ -54,18 +55,40 @@ async function json(res) {
   return body.data;
 }
 
-export async function loadPhotos(gallery, page = 1) {
+export async function loadPhotos(gallery, page = 1, limit = PAGE_SIZE) {
   const params = new URLSearchParams({
     status: 'uploaded',
     page: String(page),
-    limit: String(PAGE_SIZE),
+    limit: String(limit),
     createIfMissing: 'true',
     eventTitle: gallery.eventTitle,
     eventDate: gallery.eventDate
   });
   const data = await json(await fetch(`${galleryPath(gallery)}/photos?${params}`));
   const photos = (data.photos || []).map(normalise).filter((p) => p.thumb && p.full);
-  return { photos, total: Number(data.total) || photos.length, hasMore: page * PAGE_SIZE < (Number(data.total) || 0) };
+  return { photos, total: Number(data.total) || photos.length, hasMore: page * limit < (Number(data.total) || 0) };
+}
+
+// A past night with photos but no cover or featured photo shows its first
+// photo on the shelf instead of the placeholder (L17). One small request per
+// night, kept for the session.
+const firstPhotos = new Map();
+export function firstPhotoCover(eventId, getGallery) {
+  if (!firstPhotos.has(eventId)) {
+    firstPhotos.set(
+      eventId,
+      getGallery(eventId)
+        .then(({ gallery }) => loadPhotos(gallery, 1, 1))
+        .then(({ photos }) =>
+          photos[0] ? { url: photos[0].medium, focus: { x: 50, y: 50 }, mobileFocus: null, credit: null, source: 'featured', from: null } : null
+        )
+        .catch(() => {
+          firstPhotos.delete(eventId);
+          return null;
+        })
+    );
+  }
+  return firstPhotos.get(eventId);
 }
 
 // Members can add photos, like on the website: a short-lived upload token
@@ -81,10 +104,7 @@ export async function uploadPhotos(gallery, assets, onProgress, uploaderName) {
   onProgress?.(0.2);
   const form = new FormData();
   assets.forEach((asset, i) =>
-    form.append(
-      'images[]',
-      filePart({ uri: asset.uri, mimeType: asset.mimeType || 'image/jpeg', fileName: asset.fileName || `photo-${Date.now()}-${i}.jpg` })
-    )
+    form.append('images[]', filePart({ uri: asset.uri, mimeType: asset.mimeType || 'image/jpeg', fileName: asset.fileName || `photo-${Date.now()}-${i}.jpg` }))
   );
   form.append('uploaderName', uploaderName || gallery.uploaderName || 'Manchester Gents member');
   form.append('source', 'app');
@@ -99,27 +119,90 @@ export async function uploadPhotos(gallery, assets, onProgress, uploaderName) {
   return result; // { succeeded, failed, total }
 }
 
-export async function savePhotoToLibrary(photo) {
-  const permission = await MediaLibrary.requestPermissionsAsync(true);
-  if (!permission.granted) throw new Error('Allow photo library access in Settings to save photos.');
+// Thrown when the member hasn't let the app add to Photos (see
+// src/lib/saveBlocked.js for the message with a way to Settings).
+export class SaveBlockedError extends Error {
+  constructor() {
+    super('To save photos, allow MCR Gents to add to your Photos.');
+    this.code = 'save-blocked';
+  }
+}
+
+// The photo itself, downloaded to the app's cache (the backup copy if the
+// main one fails): for saving to Photos, and for sharing the picture rather
+// than a link to the photo server (F6). Always the original upload, never
+// the compressed copies the grid and viewer show. The file is named by what
+// its bytes are (a PNG stays a PNG), and an error page is never kept.
+export async function downloadPhoto(photo) {
   const dir = new Directory(Paths.cache, 'mg-photos');
   dir.create({ idempotent: true });
-  const download = (url) => {
-    const ext = (url.split('?')[0].match(/\.(jpe?g|png|webp|heic|gif)$/i)?.[1] || 'jpg').toLowerCase();
-    return File.downloadFileAsync(url, new File(dir, `${photo.id}.${ext}`), { idempotent: true });
+  const download = async (url) => {
+    // A non-2xx reply rejects here (expo-file-system checks the status).
+    const file = await File.downloadFileAsync(url, new File(dir, `${photo.id}.download`), { idempotent: true });
+    let head = null;
+    try {
+      const handle = file.open();
+      try {
+        head = await handle.readBytes(64);
+      } finally {
+        handle.close();
+      }
+    } catch {
+      // Unreadable: fall back to the photo's own file name below.
+    }
+    const ext = imageExtension(head) || (isTextReply(head) ? null : fileExtension(photo.filename) || 'jpg');
+    if (!ext) {
+      try {
+        file.delete();
+      } catch {}
+      throw new Error('That photo couldn’t be downloaded. Try again in a moment.');
+    }
+    const named = new File(dir, `${photo.id}.${ext}`);
+    await file.move(named, { overwrite: true });
+    return file;
   };
-  const file = await download(photo.original).catch((error) => {
+  return download(photo.original).catch((error) => {
     if (!photo.backupOriginal) throw error;
     return download(photo.backupOriginal);
   });
+}
+
+// The photo under a readable name for the share sheet ("Manchester Gents
+// photo 9.jpg"), not the photo server's id (N4).
+// "2026 Summer Event 9.jpg": named after the night and the photo's number (N4).
+export function shareFileName(title, number, ext = 'jpg') {
+  const name = String(title || '')
+    .replace(/[\/\\:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  return `${name || 'Manchester Gents photo'} ${number}.${ext}`;
+}
+
+export async function photoToShare(photo, number, title) {
+  const file = await downloadPhoto(photo);
+  const ext = (file.uri.match(/\.(\w+)$/)?.[1] || 'jpg').toLowerCase();
+  const dir = new Directory(Paths.cache, 'mg-share');
+  dir.create({ idempotent: true });
+  const named = new File(dir, shareFileName(title, number, ext));
+  await file.copy(named, { overwrite: true });
+  return named;
+}
+
+export async function savePhotoToLibrary(photo) {
+  const permission = await MediaLibrary.requestPermissionsAsync(true);
+  if (!permission.granted) throw new SaveBlockedError();
+  const file = await downloadPhoto(photo);
   await MediaLibrary.Asset.create(file.uri);
 }
 
 // The photos the full-screen viewer (app/photos.js) pages through, set by the
-// screen that opens it.
-let viewerSession = { photos: [], index: 0 };
-export function openViewerSession(photos, index) {
-  viewerSession = { photos, index };
+// screen that opens it: the ones loaded so far, the gallery's total (so the
+// viewer counts "1 of 79", not of the 60 loaded), a way to load the next
+// page, and the night, for reporting a photo.
+let viewerSession = { photos: [], index: 0, total: 0, loadMore: null, eventId: null, title: null };
+export function openViewerSession(photos, index, { total, loadMore = null, eventId = null, title = null } = {}) {
+  viewerSession = { photos, index, total: Math.max(total || 0, photos.length), loadMore, eventId, title };
 }
 export function getViewerSession() {
   return viewerSession;

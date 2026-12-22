@@ -12,7 +12,8 @@ const LINK_HOURS = 72;
 // their email is out of date so reset emails don't reach them). Replaces any
 // earlier link. After resetting, the member is signed in and asked to check
 // their details.
-export async function POST(request, { params }) {
+export async function POST(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (session instanceof Response) return session;
   const user = await prisma.user.findUnique({

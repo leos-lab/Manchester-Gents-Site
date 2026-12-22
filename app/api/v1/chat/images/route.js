@@ -23,4 +23,4 @@ export const POST = v1(async ({ request, user }) => {
     mimeType: file.type
   });
   return { imageUrl: toPinstripeRef(photo.id) };
-});
+}, { emailCheck: true });

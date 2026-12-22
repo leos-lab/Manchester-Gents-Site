@@ -1,6 +1,6 @@
 import { useId, useMemo } from 'react';
-import { InputAccessoryView, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, space } from '../theme';
+import { InputAccessoryView, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors, space, type } from '../theme';
 
 // A "Done" bar above the iPhone keyboard to put it away. Each text field gets
 // its own bar (that also works inside sheets): spread `inputProps` onto the
@@ -12,17 +12,23 @@ import { colors, space } from '../theme';
 export function useKeyboardDone() {
   const id = `keyboard-done-${useId()}`;
   return useMemo(() => {
-    if (Platform.OS !== 'ios') return { inputProps: {}, bar: null };
+    if (process.env.EXPO_OS !== 'ios') return { inputProps: {}, bar: null };
     return {
       inputProps: { inputAccessoryViewID: id },
+      // The bar shows above the keyboard, but an empty view of its size stays
+      // here, at the top of its container and over the field: taps went to
+      // that, so a field couldn't be opened again once its keyboard had
+      // closed. The wrapper lets them through.
       bar: (
-        <InputAccessoryView nativeID={id}>
-          <View style={styles.bar}>
-            <Pressable onPress={Keyboard.dismiss} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide keyboard">
-              <Text style={styles.done}>Done</Text>
-            </Pressable>
-          </View>
-        </InputAccessoryView>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <InputAccessoryView nativeID={id}>
+            <View style={styles.bar}>
+              <Pressable onPress={Keyboard.dismiss} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide keyboard">
+                <Text style={styles.done}>Done</Text>
+              </Pressable>
+            </View>
+          </InputAccessoryView>
+        </View>
       )
     };
   }, [id]);
@@ -36,7 +42,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: colors.slate,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255, 255, 255, 0.12)'
+    borderTopColor: colors.border
   },
-  done: { color: colors.gold, fontSize: 17, fontWeight: '600' }
+  done: { ...type.headline, color: colors.gold }
 });

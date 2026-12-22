@@ -1,0 +1,81 @@
+'use client';
+
+// A night's photos from Pinstripe, for admin pickers: [{ id, src, srcSet,
+// thumb, width, height }] (as components/admin/PhotoPicker.js maps them).
+// Galleries are fetched straight from Pinstripe, which allows this site.
+const cache = new Map();
+
+export function mapPhoto(p) {
+  const a = p.assets?.[0] || {};
+  const local = a.provider === 'local';
+  return {
+    id: String(p.id),
+    src: local ? a.mediumUrl : a.mediumUrl || a.displayUrl || a.url,
+    srcSet: local && a.displayUrl ? `${a.mediumUrl} 1080w, ${a.displayUrl} 2048w` : undefined,
+    thumb: local ? a.thumbUrl || a.mediumUrl : a.mediumUrl || a.url,
+    width: p.width || null,
+    height: p.height || null,
+    uploader: p.uploaderName || p.uploadedByName || p.photographer || null
+  };
+}
+
+// create: { title, date } makes the gallery if it doesn't exist yet (the
+// night's promo gallery), as the old assets page did.
+export async function fetchGallery(apiBase, siteSlug, gallerySlug, { limit = 100, fresh = false, create = null } = {}) {
+  if (!apiBase || !gallerySlug) return [];
+  const key = `${siteSlug}/${gallerySlug}/${limit}`;
+  if (!fresh && cache.has(key)) return cache.get(key);
+  const params = new URLSearchParams({ status: 'uploaded', page: '1', limit: String(limit) });
+  if (create) {
+    params.set('createIfMissing', 'true');
+    params.set('eventTitle', create.title || gallerySlug);
+    if (create.date) params.set('eventDate', create.date);
+  }
+  const request = fetch(`${apiBase}/api/sites/${encodeURIComponent(siteSlug)}/events/${encodeURIComponent(gallerySlug)}/photos?${params}`, {
+    cache: 'no-store'
+  })
+    .then((res) => res.json().catch(() => null).then((json) => ({ res, json })))
+    .then(({ res, json }) => {
+      // A gallery that doesn't exist yet is just empty.
+      if (res.status === 404) return [];
+      if (!json?.success) throw new Error(json?.error || 'The photos couldn’t be loaded.');
+      return (json.data?.photos || []).map(mapPhoto).filter((p) => p.src);
+    });
+  cache.set(key, request);
+  request.catch(() => cache.delete(key));
+  return request;
+}
+
+const ACCEPTED = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_BYTES = 20 * 1024 * 1024;
+
+// Upload photos to a gallery (the night's promo photos), as the old assets
+// page did: a one-off upload token from Pinstripe, then a bulk upload.
+export async function uploadToGallery(apiBase, siteSlug, gallerySlug, files, uploaderName) {
+  const list = Array.from(files || []);
+  if (!list.length) return 0;
+  if (list.some((f) => !ACCEPTED.has(f.type) || f.size > MAX_BYTES)) {
+    throw new Error('Use JPG, PNG, WebP or GIF photos under 20 MB.');
+  }
+  const tokenRes = await fetch(`${apiBase}/api/public/upload-token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ siteSlug, eventSlug: gallerySlug })
+  });
+  const tokenJson = await tokenRes.json().catch(() => null);
+  const token = tokenJson?.data?.token || tokenJson?.token;
+  if (!tokenRes.ok || !token) throw new Error(tokenJson?.error || 'Uploads aren’t open for this gallery yet.');
+  const form = new FormData();
+  list.forEach((file) => form.append('images[]', file));
+  form.append('uploaderName', uploaderName || 'Manchester Gents');
+  form.append('source', 'website');
+  const res = await fetch(`${apiBase}/api/sites/${encodeURIComponent(siteSlug)}/events/${encodeURIComponent(gallerySlug)}/photos/bulk-upload`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.success === false) throw new Error(json?.error || 'The upload didn’t work. Try again.');
+  for (const key of cache.keys()) if (key.startsWith(`${siteSlug}/${gallerySlug}/`)) cache.delete(key);
+  return list.length;
+}

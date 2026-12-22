@@ -1,14 +1,13 @@
 import prisma from '@/lib/prisma';
-import { verifyPassword } from '@/lib/password';
+import { verifyPasswordOrDummy } from '@/lib/password';
 import { getDisplayName } from '@/lib/displayName';
 import { getSessionVersion } from '@/lib/sessionVersion';
-import { signChatToken } from '@/lib/chatToken';
+import { appTokenConfigured, signAppToken } from '@/lib/appToken';
 import { requestHost, stageFromHost } from '@/lib/stage';
+import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-
-const APP_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 60; // 60 days; "log everyone out" still works via session version
 
 // Same login as the website (email or Instagram handle + password), returning a
 // bearer token the app keeps in the iOS Keychain / Android Keystore.
@@ -19,15 +18,19 @@ export async function POST(request) {
   if (!identifier || !password) {
     return Response.json({ error: 'Enter your email or Instagram handle and password.' }, { status: 400 });
   }
-  if (!process.env.CHAT_TOKEN_SECRET) {
+  // Per IP and account: stops password guessing without blocking a shared network.
+  // Plus a looser per-IP limit across all accounts (one password tried on every handle).
+  if ((await isRateLimited(request, 'RL_LOGIN', identifier)) || (await isRateLimited(request, 'RL_LOGIN_IP'))) return tooManyRequests();
+  if (!appTokenConfigured()) {
     return Response.json({ error: 'App sign-in is not configured.' }, { status: 500 });
   }
 
   const user = await prisma.user.findFirst({
     where: { OR: [{ email: identifier }, { instagramHandle: identifier.replace(/^@/, '') }] }
   });
-  const valid = user && !user.isPlaceholder && (await verifyPassword(password, user.passwordHash));
-  if (!valid) {
+  // A password check runs even for unknown accounts, so timing doesn't say who's a member.
+  const passwordOk = await verifyPasswordOrDummy(password, user?.passwordHash);
+  if (!user || user.isPlaceholder || !passwordOk) {
     return Response.json({ error: 'Email, handle or password is incorrect.' }, { status: 401 });
   }
 
@@ -41,11 +44,7 @@ export async function POST(request) {
   }
 
   const sv = await getSessionVersion();
-  const token = signChatToken(
-    { sub: user.id, role: user.role, sv, uv: user.sessionVersion, kind: 'app' },
-    process.env.CHAT_TOKEN_SECRET,
-    APP_TOKEN_TTL_SECONDS
-  );
+  const token = signAppToken({ sub: user.id, sv, uv: user.sessionVersion });
 
   return Response.json({
     token,
@@ -55,7 +54,10 @@ export async function POST(request) {
       instagramHandle: user.instagramHandle,
       profilePhotoUrl: user.profilePhotoUrl || null,
       isAdmin: user.role === 'ADMIN',
-      termsAgreed: user.termsAgreed
+      termsAgreed: user.termsAgreed,
+      // False: the app shows "Check your email" until they've confirmed it.
+      email: user.email,
+      emailVerified: Boolean(user.emailVerifiedAt)
     },
     chatUrl: process.env.CHAT_SERVER_URL || null
   });

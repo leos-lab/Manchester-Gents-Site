@@ -1,8 +1,8 @@
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { colors } from '../theme';
 
-const LIQUID_GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable();
+const LIQUID_GLASS = process.env.EXPO_OS === 'ios' && isLiquidGlassAvailable();
 
 // Liquid Glass on iOS 26+/27 builds; a translucent panel elsewhere.
 export function Glass({ style, children, interactive = false, tint }) {
@@ -18,7 +18,7 @@ export function Glass({ style, children, interactive = false, tint }) {
 
 const styles = StyleSheet.create({
   fallback: {
-    backgroundColor: 'rgba(28, 40, 55, 0.92)',
+    backgroundColor: colors.glassFallback,
     borderColor: colors.border,
     borderWidth: StyleSheet.hairlineWidth
   }

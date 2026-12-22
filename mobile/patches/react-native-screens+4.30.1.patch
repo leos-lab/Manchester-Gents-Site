@@ -1,0 +1,18 @@
+diff --git a/node_modules/react-native-screens/ios/RNSSearchBar.mm b/node_modules/react-native-screens/ios/RNSSearchBar.mm
+index 2345734..4bf531f 100644
+--- a/node_modules/react-native-screens/ios/RNSSearchBar.mm
++++ b/node_modules/react-native-screens/ios/RNSSearchBar.mm
+@@ -46,6 +46,13 @@ - (void)initCommonProps
+ #endif
+ 
+   _controller.searchBar.delegate = self;
++#if !TARGET_OS_TV
++  // MCR Gents: the app is dark only. Without this the header search came up
++  // as light-grey glass with a light keyboard over the members wall (L18).
++  _controller.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
++  _controller.searchBar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
++  _controller.searchBar.searchTextField.keyboardAppearance = UIKeyboardAppearanceDark;
++#endif
+ 
+   _isObscureBackgroundSet = NO;
+   _isHideNavigationBarSet = NO;

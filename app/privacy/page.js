@@ -1,23 +1,43 @@
-import NavBar from '@/components/NavBar';
-import Footer from '@/components/Footer';
-import { privacyPolicy } from '@/lib/consentContent';
-import styles from './page.module.css';
+import Link from 'next/link';
+import LongformPage, { LongformBlocks, LongformSection } from '@/components/longform/LongformPage';
+import { recentNightCover } from '@/components/longform/recentCover';
+import { privacyPolicy, PRIVACY_EMAIL } from '@/lib/consentContent';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Privacy | Manchester Gents'
 };
 
-export default function PrivacyPage() {
+// The policy text, headings included, lives in lib/consentContent.js (the app
+// shows the same words as plain paragraphs).
+export default async function PrivacyPage() {
+  const cover = await recentNightCover();
+  const { sections, updated } = privacyPolicy;
   return (
-    <div className={styles.page}>
-      <NavBar />
-      <main className={`${styles.privacyMain} glass-panel`}>
-        <h1>{privacyPolicy.title}</h1>
-        {privacyPolicy.paragraphs.map((text) => (
-          <p key={text}>{text}</p>
-        ))}
-      </main>
-      <Footer />
-    </div>
+    <LongformPage
+      title="Privacy"
+      cover={cover}
+      lede="What we keep about you, who can see it, and how to have it removed."
+      updated={`Last updated ${updated}`}
+      sections={sections.map(({ id, title }) => ({ id, title }))}
+      also={[
+        { href: '/delete-account', label: 'Delete your account' },
+        { href: '/guidelines', label: 'Community guidelines' },
+        { href: '/photo-notice', label: 'Photography notice' }
+      ]}
+    >
+      {sections.map((section) => (
+        <LongformSection key={section.id} id={section.id} title={section.title}>
+          <LongformBlocks blocks={section.body} />
+          {section.id === 'your-rights' ? (
+            <p>
+              <Link href="/delete-account">How to delete your account</Link>, or email{' '}
+              <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>.
+            </p>
+          ) : null}
+        </LongformSection>
+      ))}
+    </LongformPage>
   );
 }

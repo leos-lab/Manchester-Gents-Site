@@ -4,6 +4,8 @@ node_modules
 .env.local
 .env.development
 .env.production
+.env.dev
+.env.uat
 pnpm-lock.yaml
 package-lock.json
 yarn.lock
@@ -19,3 +21,12 @@ public/uploads
 *.p8
 *.p12
 *.mobileprovision
+
+# Cloudflare Workers (OpenNext) build output
+.open-next/
+.wrangler/
+.dev.vars*
+.env*.cf-hidden
+
+# The app update signing key lives in ~/.config/mg-ota and 1Password, never here
+private-key.pem

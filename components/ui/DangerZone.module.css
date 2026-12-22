@@ -1,0 +1,28 @@
+.zone {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-top: 44px;
+  padding: 20px 22px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(240, 144, 126, 0.5);
+  background: rgba(240, 144, 126, 0.05);
+}
+
+.title {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f0907e;
+}
+
+.text {
+  display: block;
+  font-size: 14px;
+  color: var(--night-mute, rgba(247, 244, 237, 0.7));
+  line-height: 1.5;
+  margin-top: 4px;
+  max-width: 34rem;
+}

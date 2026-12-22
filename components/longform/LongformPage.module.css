@@ -1,0 +1,255 @@
+/* Reading pages (documentation/mockups/all-pages-members.html, "Guidelines,
+   privacy and the photo notice"): a short cover band, a column under 70
+   characters a line, and the sections listed alongside. */
+
+.band {
+  min-height: 330px;
+}
+
+/* 76px on a wide screen, the full width of the band. */
+.title.title {
+  max-width: none;
+  margin: 0;
+  font-size: clamp(2.6rem, 1.4rem + 4.2vw, 4.75rem);
+  line-height: 0.95;
+}
+
+.doc {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 68ch) 240px;
+  gap: 72px;
+  justify-content: start;
+  padding: 20px var(--night-gutter) 70px;
+}
+
+.text {
+  min-width: 0;
+}
+
+.section {
+  scroll-margin-top: 80px;
+}
+
+.heading {
+  margin: 34px 0 10px;
+  font-size: 22px;
+  line-height: 1.3;
+  text-wrap: balance;
+  /* Clear of Safari's toolbar when it comes back after a jump. */
+  scroll-margin-top: 80px;
+}
+
+.text p {
+  font-size: 17.5px;
+  line-height: 1.72;
+  color: rgba(247, 244, 237, 0.86);
+  margin: 0 0 14px;
+  text-wrap: pretty;
+}
+
+.text .lede {
+  margin: 0 0 10px;
+  font-size: 21px;
+  line-height: 1.6;
+  color: var(--night-cream);
+}
+
+.text .updated {
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--night-mute);
+  margin-bottom: 34px;
+}
+
+/* Lists and the two-column table (the privacy policy). */
+.list {
+  margin: 0 0 18px;
+  padding: 0 0 0 1.1em;
+  list-style: disc;
+}
+
+.list li {
+  margin: 0 0 10px;
+  padding-left: 4px;
+  font-size: 17.5px;
+  line-height: 1.68;
+  color: rgba(247, 244, 237, 0.86);
+}
+
+.list li::marker {
+  color: var(--night-gold);
+}
+
+.list b {
+  font-weight: 600;
+  color: var(--night-cream);
+}
+
+.table {
+  width: 100%;
+  margin: 4px 0 20px;
+  border-collapse: collapse;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.table th,
+.table td {
+  padding: 12px 16px 12px 0;
+  border-top: 1px solid var(--night-faint);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table thead th {
+  padding-top: 0;
+  border-top: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--night-mute);
+}
+
+.table tbody th {
+  width: 44%;
+  font-weight: 600;
+  color: var(--night-cream);
+}
+
+.table td {
+  color: rgba(247, 244, 237, 0.86);
+}
+
+.text a {
+  color: var(--night-gold);
+  text-decoration: none;
+}
+
+.text a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.text a:focus-visible,
+.links a:focus-visible {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Side column. */
+.side {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  padding-top: 6px;
+}
+
+.sideTitle {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.links a {
+  display: block;
+  padding: 6px 0 6px 14px;
+  border-left: 1.5px solid var(--night-faint);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--night-mute);
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.links a:hover {
+  color: var(--night-cream);
+}
+
+.links a.current {
+  color: var(--night-cream);
+  border-left-color: var(--night-gold);
+}
+
+.note + .also,
+.toc + .also {
+  margin-top: 28px;
+}
+
+.why {
+  margin: 0;
+  max-width: 240px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--night-mute);
+}
+
+/* The agree row at the foot of the photography notice. */
+.agree {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 30px;
+  padding-top: 28px;
+  border-top: 1px solid var(--night-faint);
+}
+
+@media (max-width: 900px) {
+  .doc {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding-top: 12px;
+  }
+
+  /* On a narrow screen the side column follows the text, so the notice
+     itself is the first thing to read. */
+  .side {
+    position: static;
+    padding: 24px 0 0;
+    border-top: 1px solid var(--night-faint);
+  }
+
+  .why {
+    max-width: 38rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .band {
+    min-height: 250px;
+  }
+
+  .doc {
+    padding-bottom: 48px;
+  }
+
+  .text .lede {
+    font-size: 18.5px;
+  }
+
+  .text p,
+  .list li {
+    font-size: 16.5px;
+  }
+
+  .table tbody th {
+    width: 40%;
+  }
+
+  .heading {
+    font-size: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .links a {
+    transition: none;
+  }
+}

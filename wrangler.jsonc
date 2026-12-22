@@ -1,0 +1,99 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Manchester Gents website on Cloudflare Workers (OpenNext). One Worker per
+  // environment: dev (top level), uat, prod. See documentation/HOSTING-PLAN.md.
+  //   npm run cf:deploy:dev | cf:deploy:uat | cf:deploy:prod
+  // Secrets (wrangler secret put NAME [--env uat|prod]): NEXTAUTH_SECRET,
+  // CHAT_TOKEN_SECRET, PINSTRIPE_MANAGEMENT_TOKEN, SMTP_USER, SMTP_PASS,
+  // EXPO_ACCESS_TOKEN (optional).
+  "main": ".open-next/worker.js",
+  "name": "mg-site-dev",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [{ "pattern": "dev.manchestergents.com", "custom_domain": true }],
+  // Postgres on PinstripeHQ DB (db.pinstripehq.com) through Hyperdrive.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "78c3d0389a424840b4c6839d75996453",
+      // Only for `CF_DEV=1 next dev` / `opennextjs-cloudflare preview` on the Mac.
+      "localConnectionString": "postgresql://localhost:5432/manchester_gents_dev"
+    }
+  ],
+  // Per-IP limits on the open routes (lib/rateLimit.js); per minute, per location.
+  "ratelimits": [
+    { "name": "RL_UPLOAD", "namespace_id": "1101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "RL_SIGNUP", "namespace_id": "1102", "simple": { "limit": 3, "period": 60 } },
+    { "name": "RL_RESET", "namespace_id": "1103", "simple": { "limit": 3, "period": 60 } },
+    { "name": "RL_LOGIN", "namespace_id": "1104", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_LOGIN_IP", "namespace_id": "1105", "simple": { "limit": 40, "period": 60 } }
+  ],
+  "vars": {
+    "NEXTAUTH_URL": "https://dev.manchestergents.com",
+    "CHAT_SERVER_URL": "wss://chat-dev.manchestergents.com/ws",
+    "EMAIL_FROM": "Manchester Gents <dev@manchestergents.com>",
+    "SMTP_HOST": "heracles.mxrouting.net",
+    "SMTP_PORT": "465",
+    "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
+    "MAINTENANCE_MODE": "0"
+  },
+  "env": {
+    "uat": {
+      "name": "mg-site-uat",
+      // Environments inherit the top-level routes unless they set their own:
+      // without this, deploying UAT takes over dev.manchestergents.com.
+      "routes": [],
+      "workers_dev": false,
+      "preview_urls": false,
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "8d77fe4456c14694b1436eadb1f89c8d", "localConnectionString": "postgresql://localhost:5432/manchester_gents_uat" }],
+      "ratelimits": [
+        { "name": "RL_UPLOAD", "namespace_id": "1201", "simple": { "limit": 5, "period": 60 } },
+        { "name": "RL_SIGNUP", "namespace_id": "1202", "simple": { "limit": 3, "period": 60 } },
+        { "name": "RL_RESET", "namespace_id": "1203", "simple": { "limit": 3, "period": 60 } },
+        { "name": "RL_LOGIN", "namespace_id": "1204", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_LOGIN_IP", "namespace_id": "1205", "simple": { "limit": 40, "period": 60 } }
+      ],
+      "vars": {
+        "NEXTAUTH_URL": "https://uat.manchestergents.com",
+        "CHAT_SERVER_URL": "wss://chat-uat.manchestergents.com/ws",
+        "EMAIL_FROM": "Manchester Gents <uat@manchestergents.com>",
+        "SMTP_HOST": "heracles.mxrouting.net",
+        "SMTP_PORT": "465",
+        "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
+        "MAINTENANCE_MODE": "0"
+      }
+    },
+    "prod": {
+      "name": "mg-site",
+      // Cutover only (Leo's go-ahead): deploying prod takes both hostnames.
+      // The middleware redirects the bare domain to www.
+      "routes": [
+        { "pattern": "www.manchestergents.com", "custom_domain": true },
+        { "pattern": "manchestergents.com", "custom_domain": true }
+      ],
+      "workers_dev": false,
+      "preview_urls": false,
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "daa188ad53b445f5a3bfa6a732d964c6", "localConnectionString": "postgresql://localhost:5432/manchester_gents_prod" }],
+      "ratelimits": [
+        { "name": "RL_UPLOAD", "namespace_id": "1301", "simple": { "limit": 5, "period": 60 } },
+        { "name": "RL_SIGNUP", "namespace_id": "1302", "simple": { "limit": 3, "period": 60 } },
+        { "name": "RL_RESET", "namespace_id": "1303", "simple": { "limit": 3, "period": 60 } },
+        { "name": "RL_LOGIN", "namespace_id": "1304", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_LOGIN_IP", "namespace_id": "1305", "simple": { "limit": 40, "period": 60 } }
+      ],
+      "vars": {
+        "NEXTAUTH_URL": "https://www.manchestergents.com",
+        "CHAT_SERVER_URL": "wss://chat.manchestergents.com/ws",
+        "EMAIL_FROM": "Manchester Gents <info@manchestergents.com>",
+        "SMTP_HOST": "heracles.mxrouting.net",
+        "SMTP_PORT": "465",
+        "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
+        "MAINTENANCE_MODE": "0"
+      }
+    }
+  }
+}

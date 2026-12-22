@@ -26,6 +26,7 @@ Stores member identity, authentication, and consent preferences.
 | `otherFaceConsent` | `Boolean?` | Consent for close-ups / individual shots (nullable). |
 | `taggingConsent` | `Boolean?` | OK to tag on social posts (nullable). |
 | `isPlaceholder` | `Boolean` | Marks lightweight records created for historical attendees. |
+| `isTest` | `Boolean` | An automated test account (the e2e members, set by `e2e/setup.mjs`). Their RSVPs, reports and beta requests don't push to admins, and a guest list holding only test members shows no test-site warning. Returned by admin APIs only. |
 | `termsConsentCulture`, `termsSafeSpace`, `termsNoHate`, `termsPrivacy`, `termsGuidelines` | `Boolean` | Individual agreements to key guidelines. |
 | `termsAgreed` | `Boolean` | Derived flag indicating all terms are acknowledged. |
 | `termsSignedAt` | `DateTime?` | Timestamp of the latest consent agreement. |
@@ -45,8 +46,6 @@ Represents a social experience members can RSVP for.
 | `title`, `subtitle`, `description` | `String` | Marketing copy. |
 | `location` | `String?` | Venue details. |
 | `startTime`, `endTime` | `DateTime` | Scheduling. |
-| `groupChatLink` | `String?` | Legacy: link to the old Instagram group chat (unused since chats moved in-app). |
-| `threadId` | `String?` | Legacy: old Instagram thread id (unused). |
 | `chatEnabled` / `chatLockedAt` | `Boolean` / `DateTime?` | In-app event chat on/off, and read-only once locked. |
 | `galleryUrl` | `String?` | Optional URL to the post-event photo gallery. |
 | `primaryColor`, `secondaryColor`, `accentColor`, `backgroundColor`, `textColor` | `String?` | Theme palette values. |

@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { buttonClass } from '@/components/ui/Button';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import styles from './ChatApp.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Member search for picking people (group chats).
 function MemberPicker({ picked, setPicked, exclude = [] }) {
@@ -48,8 +51,8 @@ function MemberPicker({ picked, setPicked, exclude = [] }) {
   );
 }
 
-// New chat: search for a member to message, or start a group (like the app).
-export function NewChatPanel({ Avatar, onPick, onNewGroup, onClose }) {
+// New message: search for a member to message, or start a group (like the app).
+export function NewChatPanel({ Avatar, onPick, onNewGroup, onClose, full = false }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -70,9 +73,9 @@ export function NewChatPanel({ Avatar, onPick, onNewGroup, onClose }) {
   }, [q]);
 
   return (
-    <div className={styles.panel}>
+    <div className={`${styles.panel} ${full ? styles.panelFull : ''}`} role="region" aria-labelledby="new-chat-title">
       <header className={styles.panelHead}>
-        <h2>New chat</h2>
+        <h2 id="new-chat-title">New message</h2>
         <button type="button" onClick={onClose}>
           Cancel
         </button>
@@ -118,7 +121,7 @@ export function NewChatPanel({ Avatar, onPick, onNewGroup, onClose }) {
 }
 
 // New group chat: a name, optionally the event it's about, and people.
-export function NewGroupPanel({ client, onCreated, onClose }) {
+export function NewGroupPanel({ client, onCreated, onClose, full = false }) {
   const [title, setTitle] = useState('');
   const [events, setEvents] = useState([]);
   const [eventId, setEventId] = useState('');
@@ -140,15 +143,15 @@ export function NewGroupPanel({ client, onCreated, onClose }) {
       const reply = await client.request('create_group', { title: title.trim(), userIds: [...picked.keys()], eventId: eventId || null });
       onCreated(reply);
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
       setBusy(false);
     }
   };
 
   return (
-    <form className={styles.panel} onSubmit={create}>
+    <form className={`${styles.panel} ${full ? styles.panelFull : ''}`} onSubmit={create} aria-labelledby="new-group-title">
       <header className={styles.panelHead}>
-        <h2>New group</h2>
+        <h2 id="new-group-title">New group</h2>
         <button type="button" onClick={onClose}>
           Cancel
         </button>
@@ -171,7 +174,7 @@ export function NewGroupPanel({ client, onCreated, onClose }) {
       <span className={styles.fieldLabel}>People</span>
       <MemberPicker picked={picked} setPicked={setPicked} exclude={[]} />
       {error ? <p className={styles.panelError}>{error}</p> : null}
-      <button type="submit" className={styles.primaryButton} disabled={busy || !title.trim() || !picked.size}>
+      <button type="submit" className={buttonClass({ size: 'sm' })} disabled={busy || !title.trim() || !picked.size}>
         {busy ? 'Creating…' : 'Create group'}
       </button>
     </form>
@@ -180,21 +183,32 @@ export function NewGroupPanel({ client, onCreated, onClose }) {
 
 // A chat's details and who's in it. Group admins manage the picture, name,
 // admins and members; site admins manage the community and event chats.
-export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
+// title and thumb: the room's name and picture as the chat list shows them
+// ("Community chat" with the club logo, a night's cover, a group's picture).
+export function ChatInfoPanel({ client, room, title, thumb = null, me, onClose, onLeft }) {
   const [members, setMembers] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const headingRef = useRef(null);
   const [name, setName] = useState(room.title || '');
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState(new Map());
   const [error, setError] = useState(null);
   const [photoUrl, setPhotoUrl] = useState(room.photoUrl || null);
   const fileRef = useRef(null);
+  const [confirmDialog, confirm] = useConfirm();
   const isGroup = room.kind === 'GROUP';
 
   const load = () =>
     client
       .request('group_members', { roomId: room.roomId })
-      .then((reply) => setMembers(reply.members))
-      .catch((e) => setError(e.message));
+      .then((reply) => {
+        setMembers(reply.members || []);
+        setLoaded(true);
+      })
+      .catch((e) => setError(friendlyError(e)));
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -206,7 +220,7 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
       await fn();
       await load();
     } catch (e) {
-      setError(e.message);
+      setError(friendlyError(e));
     }
   };
 
@@ -227,8 +241,9 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
       setPhotoUrl(null);
     });
 
-  const leave = () => {
-    if (!window.confirm('Leave this group? You won’t see its messages unless someone adds you back.')) return;
+  const leave = async () => {
+    const ok = await confirm({ title: 'Leave this group?', body: 'You won’t see its messages unless someone adds you back.', action: 'Leave the group', danger: true });
+    if (!ok) return;
     act(async () => {
       await client.request('leave_group', { roomId: room.roomId });
       onLeft();
@@ -236,11 +251,17 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
   };
 
   return (
-    <aside className={styles.panel} aria-label="Chat info">
+    <aside className={`${styles.panel} ${styles.infoPanel}`} aria-labelledby="chat-info-title">
+      {confirmDialog}
       <header className={styles.panelHead}>
-        <h2>{isGroup ? 'Group info' : 'Chat info'}</h2>
+        <h2 id="chat-info-title" ref={headingRef} tabIndex={-1}>
+          {isGroup ? 'Group info' : 'Chat info'}
+        </h2>
+        {/* Beside the conversation on a laptop it closes; on narrower screens
+            it takes the conversation's place, so it goes back to it. */}
         <button type="button" onClick={onClose}>
-          Close
+          <span className={styles.infoWide}>Close</span>
+          <span className={styles.infoNarrow}>Back to the chat</span>
         </button>
       </header>
 
@@ -248,6 +269,8 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
         {photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photoUrl} alt="" />
+        ) : thumb ? (
+          <div className={styles.infoThumb}>{thumb}</div>
         ) : (
           <span aria-hidden="true">{(room.title || 'MG').slice(0, 2).toUpperCase()}</span>
         )}
@@ -278,7 +301,7 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
           <button type="submit">Save name</button>
         </form>
       ) : (
-        <h3 className={styles.infoTitle}>{room.title}</h3>
+        <h3 className={styles.infoTitle}>{title || room.title}</h3>
       )}
       {room.regarding ? (
         <p className={styles.regardingRow}>
@@ -287,9 +310,15 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
         </p>
       ) : null}
 
-      <h3 className={styles.membersTitle}>
-        {members.length} {room.kind === 'EVENT' ? 'going' : 'members'}
-      </h3>
+      {loaded ? (
+        <h3 className={styles.membersTitle}>
+          {members.length
+            ? `${members.length} ${room.kind === 'EVENT' ? 'going' : members.length === 1 ? 'member' : 'members'}`
+            : room.kind === 'EVENT'
+              ? 'Everyone going to the night is in this chat'
+              : 'Nobody else here yet'}
+        </h3>
+      ) : null}
       <ul className={styles.memberList}>
         {members.map((m) => (
           <li key={m.id}>
@@ -302,7 +331,10 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.confirm(`Remove ${m.name} from the group?`) && act(() => client.request('remove_member', { roomId: room.roomId, userId: m.id }))}
+                  onClick={async () => {
+                    const ok = await confirm({ title: `Remove ${m.name} from the group?`, action: 'Remove', danger: true });
+                    if (ok) act(() => client.request('remove_member', { roomId: room.roomId, userId: m.id }));
+                  }}
                 >
                   Remove
                 </button>
@@ -318,7 +350,7 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
             <MemberPicker picked={picked} setPicked={setPicked} exclude={members.map((m) => m.id)} />
             <button
               type="button"
-              className={styles.primaryButton}
+              className={buttonClass({ size: 'sm' })}
               disabled={!picked.size}
               onClick={() =>
                 act(async () => {
@@ -332,13 +364,13 @@ export function ChatInfoPanel({ client, room, me, onClose, onLeft }) {
             </button>
           </div>
         ) : (
-          <button type="button" className={styles.secondaryButton} onClick={() => setAdding(true)}>
+          <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={() => setAdding(true)}>
             Add people
           </button>
         )
       ) : null}
       {isGroup ? (
-        <button type="button" className={styles.dangerButton} onClick={leave}>
+        <button type="button" className={buttonClass({ variant: 'danger', size: 'sm' })} onClick={leave}>
           Leave group
         </button>
       ) : null}

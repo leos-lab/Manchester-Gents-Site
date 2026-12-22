@@ -1,110 +1,186 @@
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Alert } from '../src/lib/alert';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { api } from '../src/lib/api';
 import { loadContent } from '../src/lib/content';
 import { useAuth } from '../src/context/AuthContext';
 import { useSheetPadding } from '../src/lib/layout';
+import { addNightToCalendar } from '../src/lib/useNightActions';
+import { notifyNightsChanged } from '../src/lib/nightEvents';
+import { nightDateLabel } from '../src/lib/tonight';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
-import { colors, radius, space } from '../src/theme';
+import { ShortSheetHeader } from '../src/components/ShortSheetHeader';
+import { fitSheet } from '../src/navigation';
+import { ThemedText } from '../src/components/ThemedText';
+import { colors, radius, shadows, space } from '../src/theme';
 
-// Reserving a spot, in two steps: a reminder of the community guidelines (and
-// the photography notice when admins have it switched on) to confirm, then an
-// optional note for the hosts.
-export default function ConfirmRsvp() {
+// Saying you're coming, with the same words as the website: "Count me in"
+// on the night opens this sheet, "Before you come" (what every member agrees
+// to, the photography notice when it's switched on and hasn't been agreed,
+// and an optional note), then "Count me in" again, then "You're going".
+export default function CountMeIn() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const gutter = useSheetPadding(space.lg);
-  const { user, refreshMe } = useAuth();
+  const { user, updateUser } = useAuth();
   const [content, setContent] = useState(null);
+  const [event, setEvent] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState('guidelines'); // then 'note'
   const [note, setNote] = useState('');
+  const [done, setDone] = useState(null); // 'CONFIRMED' | 'WAITLISTED'
 
   useEffect(() => {
     loadContent()
       .then(setContent)
       .catch(() => setContent({ guidelines: [], photographyNotice: { required: false } }));
-  }, []);
+    api
+      .event(id)
+      .then(({ event: e }) => setEvent(e))
+      .catch(() => {});
+  }, [id]);
 
   const notice = content?.photographyNotice;
   const agreedAt = user?.photoNoticeAgreedAt ? new Date(user.photoNoticeAgreedAt) : null;
   // Shown (and agreed to by confirming) when it's on and they haven't
   // accepted this version of it yet.
   const needsNotice = Boolean(notice?.required) && !(agreedAt && (!notice.updatedAt || agreedAt >= new Date(notice.updatedAt)));
+  // Members who've already agreed to the community guidelines see one line
+  // about them instead of the list.
+  const termsAgreed = Boolean(user?.termsSignedAt) && user?.termsAgreed !== false;
+  const guidelines = content?.guidelines || [];
 
-  const reserve = async () => {
+  const countMeIn = async () => {
+    if (busy) return;
     setBusy(true);
     try {
-      if (needsNotice) {
-        await api.updateMe({ photoNoticeAgreed: true });
-        await refreshMe().catch(() => {});
+      // Counting in agrees to what this sheet showed: the guidelines (the
+      // server refuses an RSVP without them) and the photography notice.
+      const agreeing = { ...(termsAgreed ? {} : { acceptTerms: true }), ...(needsNotice ? { photoNoticeAgreed: true } : {}) };
+      if (Object.keys(agreeing).length) {
+        const { me } = await api.updateMe(agreeing);
+        await updateUser(me);
       }
-      await api.rsvp(id, note.trim());
+      const reply = await api.rsvp(id, note.trim());
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      router.back();
+      setDone(reply?.rsvp?.status === 'WAITLISTED' ? 'WAITLISTED' : 'CONFIRMED');
+      // Home, What's on and the night's page update now, not on a pull.
+      notifyNightsChanged(id);
     } catch (e) {
-      Alert.alert('Couldn’t reserve your spot', e.message);
+      // Already going (counted in elsewhere since this page loaded): that's
+      // the outcome he wanted, so it's shown as success, not an error (F2).
+      if (/already (going|booked)/i.test(e.message || '')) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        setDone('CONFIRMED');
+        notifyNightsChanged(id);
+        return;
+      }
+      Alert.alert('Couldn’t save your place', e.message);
+    } finally {
       setBusy(false);
     }
   };
 
-  if (step === 'note') {
+  if (done) {
+    const going = done === 'CONFIRMED';
     return (
-      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <Stack.Screen options={{ title: 'A note for the hosts' }} />
-        <Text style={styles.lede}>Anything the hosts should know: dietary needs, accessibility, or that you’re bringing a friend to join. Optional.</Text>
-        <Field label="Note for the hosts" value={note} onChangeText={setNote} multiline maxLength={500} placeholder="Optional" autoFocus />
-        <Button title="Reserve my spot" onPress={reserve} loading={busy} />
-        <Button title="Back" variant="secondary" onPress={() => setStep('guidelines')} disabled={busy} />
+      <ScrollView style={fitSheet} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never">
+        {/* The big sentence says it; the header doesn't repeat it (L9). */}
+        <Stack.Screen options={{ title: '' }} />
+        <View style={styles.done}>
+          <Icon name={going ? 'checkmark.seal.fill' : 'clock'} size={44} color={colors.gold} />
+          <ThemedText variant="displayM" tone="gold" style={styles.center}>
+            {going ? 'You’re going.' : 'You’re on the waiting list.'}
+          </ThemedText>
+          <ThemedText variant="callout" tone="muted" style={styles.center}>
+            {going
+              ? `See you ${event ? `on ${nightDateLabel(event)}` : 'there'}. You’re in the night’s chat too, with everyone else who’s going.`
+              : 'If a place comes up, the team will move you onto the guest list and let you know.'}
+          </ThemedText>
+        </View>
+        {going && event ? <Button title="Add to calendar" variant="outline" onPress={() => addNightToCalendar(event)} /> : null}
+        <Button title="Done" onPress={() => router.back()} />
       </ScrollView>
     );
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]} contentInsetAdjustmentBehavior="never">
-      <Stack.Screen options={{ title: 'Before you RSVP' }} />
-      <Text style={styles.lede}>A quick reminder of what every gent agrees to. By confirming, you agree to them for this social.</Text>
-      {(content?.guidelines || []).map((g) => (
-        <View key={g.key} style={styles.item}>
-          <Icon name="checkmark.seal.fill" size={18} color={colors.gold} style={styles.icon} />
-          <View style={styles.itemText}>
-            <Text style={styles.title}>{g.title}</Text>
-            <Text style={styles.body}>{g.description}</Text>
-          </View>
-        </View>
-      ))}
+    <ScrollView
+      style={fitSheet}
+      contentContainerStyle={[styles.content, gutter]}
+      contentInsetAdjustmentBehavior="never"
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
+      <Stack.Screen options={{ title: 'Before you come' }} />
+      <ShortSheetHeader title="Before you come" />
+      {/* One link to the community guidelines on this sheet (N6). */}
+      {termsAgreed ? (
+        <ThemedText variant="callout" tone="muted">
+          You’ve agreed to the community guidelines.{' '}
+          <ThemedText variant="callout" tone="gold" weight="600" onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
+            Read them again
+          </ThemedText>
+        </ThemedText>
+      ) : (
+        <>
+          <ThemedText variant="callout" tone="muted">
+            What every gent agrees to. Saying you’re coming means you agree to them for this night.
+          </ThemedText>
+          {guidelines.map((g) => (
+            <View key={g.key} style={styles.item}>
+              <Icon name="checkmark.seal.fill" size={18} color={colors.gold} style={styles.icon} />
+              <View style={styles.itemText}>
+                <ThemedText variant="callout" weight="600">
+                  {g.title}
+                </ThemedText>
+                <ThemedText variant="subhead" tone="muted">
+                  {g.description}
+                </ThemedText>
+              </View>
+            </View>
+          ))}
+          <ThemedText variant="subhead" tone="gold" style={styles.link} onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
+            Read the full community guidelines
+          </ThemedText>
+        </>
+      )}
       {needsNotice ? (
         <View style={styles.notice}>
-          <Text style={styles.title}>{notice.title}</Text>
-          {notice.paragraphs.map((p, i) => (
-            <Text key={i} style={styles.body}>
+          <ThemedText variant="callout" weight="600">
+            {notice.title}
+          </ThemedText>
+          {(notice.paragraphs || []).map((p, i) => (
+            <ThemedText key={i} variant="subhead" tone="muted">
               {p}
-            </Text>
+            </ThemedText>
           ))}
         </View>
       ) : null}
-      <Text style={styles.link} onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
-        Read the full community guidelines
-      </Text>
-      <Button title="Confirm my spot" onPress={() => setStep('note')} disabled={!content} />
-      <Button title="Not now" variant="secondary" onPress={() => router.back()} />
+      <Field
+        label="Anything we should know?"
+        hint="For example, you need step-free access, or it’s your first night. Please don’t share medical details."
+        value={note}
+        onChangeText={setNote}
+        multiline
+        maxLength={500}
+      />
+      {/* Cancel (top left) is the way out; no second "Not now" (N11). */}
+      <Button title="Count me in" onPress={countMeIn} loading={busy} disabled={!content} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.navy },
-  content: { paddingTop: space.lg, paddingBottom: space.xl * 2, gap: space.md },
-  lede: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
-  item: { flexDirection: 'row', gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, padding: space.md },
-  icon: { marginTop: 2 },
-  itemText: { flex: 1, gap: 4 },
-  title: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  body: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
-  notice: { gap: space.sm, borderRadius: radius.lg, padding: space.md, borderWidth: 1, borderColor: 'rgba(255, 212, 96, 0.4)' },
-  link: { color: colors.gold, fontSize: 15, textAlign: 'center', paddingVertical: space.sm }
+  content: { paddingTop: space.lg, paddingBottom: space.xxl, gap: space.md },
+  item: { flexDirection: 'row', gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.md },
+  icon: { marginTop: space.xxs },
+  itemText: { flex: 1, gap: space.xs },
+  notice: { gap: space.sm, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.md, boxShadow: shadows.goldEdge },
+  link: { textAlign: 'center', paddingVertical: space.sm },
+  done: { alignItems: 'center', gap: space.md, paddingVertical: space.xl },
+  center: { textAlign: 'center' }
 });

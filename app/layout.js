@@ -1,7 +1,12 @@
 import './globals.css';
 import Providers from '@/components/Providers';
+import { getSession } from '@/lib/session';
+import SkipLink from '@/components/SkipLink';
+import ServiceWorker from '@/components/ServiceWorker';
+import EmailCheckGate from '@/components/EmailCheckGate';
 import localFont from 'next/font/local';
 import { Inter } from 'next/font/google';
+import { CLUB_LINE } from '@/lib/og';
 
 const DEFAULT_PRIMARY_URL = 'https://manchestergents.com';
 const LOCAL_FALLBACK_URL = 'http://localhost:3000';
@@ -60,12 +65,10 @@ const bodyFont = Inter({
 export const metadata = {
   metadataBase: new URL(APP_URL),
   title: 'Manchester Gents',
-  description:
-    'Relaxed socials for suited gents at The Lodge in Manchester — drinks, conversation, and effortless style.',
+  description: CLUB_LINE,
   openGraph: {
     title: 'Manchester Gents',
-    description:
-      'Relaxed socials for suited gents at The Lodge in Manchester — drinks, conversation, and effortless style.',
+    description: CLUB_LINE,
     url: APP_URL,
     siteName: 'Manchester Gents',
     type: 'website',
@@ -82,8 +85,7 @@ export const metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Manchester Gents',
-    description:
-      'Relaxed socials for suited gents at The Lodge in Manchester — drinks, conversation, and effortless style.',
+    description: CLUB_LINE,
     images: ['/opengraph-image']
   },
   icons: {
@@ -107,11 +109,22 @@ export const metadata = {
   }
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  // The session from the server (shared with the page through getSession's
+  // cache), so the nav is right on the first paint instead of showing the
+  // signed-out links until /api/auth/session answers. If reading it fails,
+  // undefined (not null, which means signed out): the browser asks
+  // /api/auth/session itself, so a server hiccup never looks like a sign-out
+  // (components/ServiceWorker.js removes a signed-out browser's notifications).
+  const session = await getSession().catch(() => undefined);
   return (
-    <html lang="en" className={`${headingFont.variable} ${bodyFont.variable}`}>
+    <html lang="en-GB" className={`${headingFont.variable} ${bodyFont.variable}`} suppressHydrationWarning>
       <body>
-        <Providers>{children}</Providers>
+        <SkipLink />
+        <Providers session={session}>
+          <EmailCheckGate>{children}</EmailCheckGate>
+          <ServiceWorker />
+        </Providers>
       </body>
     </html>
   );

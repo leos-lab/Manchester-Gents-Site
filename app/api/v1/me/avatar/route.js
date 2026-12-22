@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 //      then POST the image to upload.url as multipart (field "file", plus
 //      "kind"), with "Authorization: Bearer <upload.token>".
 //   2. PUT { photoId } → sets it as your avatar.
-export const POST = v1(async ({ user }) => ({ upload: memberUploadTarget(user.id, 'avatar') }));
+export const POST = v1(async ({ user }) => ({ upload: memberUploadTarget(user.id, 'avatar') }), { emailCheck: true });
 
 export const PUT = v1(async ({ request, user }) => {
   const { photoId } = z.object({ photoId: z.string().min(1).max(64) }).parse(await request.json());
@@ -26,7 +26,7 @@ export const PUT = v1(async ({ request, user }) => {
     await deleteMemberPhoto(previous.avatarPhotoId).catch(() => null);
   }
   return { avatarUrl: photo.url };
-});
+}, { emailCheck: true });
 
 export const DELETE = v1(async ({ user }) => {
   const previous = await prisma.user.findUnique({ where: { id: user.id }, select: { avatarPhotoId: true } });

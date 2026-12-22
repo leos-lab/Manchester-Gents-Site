@@ -30,7 +30,8 @@ function normalizeEventInput(data) {
   return eventData;
 }
 
-export async function PUT(request, { params }) {
+export async function PUT(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (!session.user) {
     return session;
@@ -44,12 +45,20 @@ export async function PUT(request, { params }) {
     });
     return Response.json({ event });
   } catch (error) {
+    if (error?.name === 'ZodError') {
+      const field = error.issues?.[0]?.path?.[0];
+      return Response.json({ error: field ? `Check the ${field} field.` : 'Check the night’s details.' }, { status: 400 });
+    }
+    if (error?.code === 'P2002') {
+      return Response.json({ error: 'Another night already uses that web address. Choose a different one.' }, { status: 409 });
+    }
     console.error('Update event error:', error);
     return Response.json({ error: 'Unable to update event.' }, { status: 500 });
   }
 }
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (!session.user) {
     return session;

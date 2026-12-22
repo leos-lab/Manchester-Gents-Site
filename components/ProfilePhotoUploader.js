@@ -1,18 +1,20 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { buttonClass } from '@/components/ui/Button';
+
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Cropper from 'react-easy-crop';
 import 'react-easy-crop/react-easy-crop.css';
 import { getCroppedImage } from '@/lib/cropImage';
 import Image from 'next/image';
 import { photoSrc } from '@/lib/memberPhotoRef';
+import { REFERENCE_PHOTO_NOTE } from '@/lib/consentContent';
+import { friendlyError } from '@/lib/friendlyError';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-const REFERENCE_NOTE =
-  'Upload a suited photo so the admin team can recognise you when editing event imagery. We keep the original private — only the team can access it.';
 
 export default function ProfilePhotoUploader({
   value,
@@ -20,7 +22,7 @@ export default function ProfilePhotoUploader({
   disabled = false,
   required = false,
   label = 'Private reference photo',
-  note = REFERENCE_NOTE
+  note = REFERENCE_PHOTO_NOTE
 }) {
   const [isOriginalUploading, setIsOriginalUploading] = useState(false);
   const [isCroppedUploading, setIsCroppedUploading] = useState(false);
@@ -29,6 +31,8 @@ export default function ProfilePhotoUploader({
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
   const [cropSource, setCropSource] = useState(null);
+  // Where focus goes when the crop dialog closes, if its opener has gone.
+  const uploaderRef = useRef(null);
   const [cropSourceIsObjectUrl, setCropSourceIsObjectUrl] = useState(false);
   const [showCropper, setShowCropper] = useState(false);
   const [isPortalReady, setIsPortalReady] = useState(false);
@@ -142,7 +146,7 @@ export default function ProfilePhotoUploader({
       setCropSourceIsObjectUrl(false);
       setShowCropper(false);
     } catch (cropError) {
-      setError(cropError.message || 'Unable to crop image.');
+      setError(friendlyError(cropError, 'Couldn’t save the crop. Try again.'));
     } finally {
       setIsCroppedUploading(false);
       setIsOriginalUploading(false);
@@ -192,21 +196,24 @@ export default function ProfilePhotoUploader({
 
   return (
     <>
-      <div className="uploader">
-        <label className="upload-label">
-          <span>
-            {label}
-            {required ? ' (required)' : ''}
-          </span>
+      <div className="uploader" ref={uploaderRef}>
+        <p className="upload-title">
+          {label}
+          {required ? '' : ' (optional)'}
+        </p>
+        {note ? <p className="upload-note">{note}</p> : null}
+        {/* The browser's file input, as one of the site's buttons. */}
+        <label className={`${buttonClass({ variant: 'line', size: 'sm' })} upload-button`}>
+          {value?.croppedUrl ? 'Choose a different photo' : 'Choose a photo'}
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp"
             onChange={handleFileSelection}
             disabled={disabled || isOriginalUploading || isCroppedUploading}
             aria-required={required}
+            aria-label={`${label}: ${value?.croppedUrl ? 'choose a different photo' : 'choose a photo'}`}
           />
         </label>
-        {note ? <p className="upload-note">{note}</p> : null}
         {(isOriginalUploading || isCroppedUploading) && <p className="upload-status">Uploading…</p>}
         {error && <p className="upload-error">{error}</p>}
         {value?.croppedUrl ? (
@@ -221,7 +228,7 @@ export default function ProfilePhotoUploader({
             />
             <div className="preview-actions">
               <button type="button" onClick={handleReCrop} disabled={disabled}>
-                Re-crop
+                Adjust the crop
               </button>
               <button type="button" onClick={handleRemovePhoto} disabled={disabled}>
                 Remove
@@ -243,6 +250,7 @@ export default function ProfilePhotoUploader({
                 onCancel={handleCropCancel}
                 onConfirm={handleCropConfirm}
                 isSaving={isCroppedUploading}
+                fallbackRef={uploaderRef}
               />,
               document.body
             )
@@ -254,27 +262,39 @@ export default function ProfilePhotoUploader({
           flex-direction: column;
           gap: 0.6rem;
         }
-        .upload-label {
-          display: inline-flex;
-          flex-direction: column;
-          gap: 0.4rem;
-          font-size: 0.78rem;
-          letter-spacing: 0.16em;
-          text-transform: uppercase;
-          opacity: 0.8;
-        }
-        .upload-label input[type='file'] {
-          color: inherit;
+        .upload-title {
+          margin: 0;
+          font-size: 15px;
+          font-weight: 600;
+          color: #f7f4ed;
         }
         .upload-note {
           margin: 0;
-          font-size: 0.75rem;
-          opacity: 0.65;
+          max-width: 36rem;
+          font-size: 14px;
+          line-height: 1.5;
+          color: rgba(247, 244, 237, 0.75);
+        }
+        .upload-button {
+          position: relative;
+          align-self: flex-start;
+          cursor: pointer;
+        }
+        .upload-button input[type='file'] {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          opacity: 0;
+          pointer-events: none;
+        }
+        .upload-button:focus-within {
+          outline: 2px solid #ffd460;
+          outline-offset: 3px;
         }
         .upload-status {
           margin: 0;
-          font-size: 0.78rem;
-          opacity: 0.7;
+          font-size: 14px;
+          color: rgba(247, 244, 237, 0.75);
         }
         .upload-error {
           margin: 0;
@@ -302,11 +322,11 @@ export default function ProfilePhotoUploader({
           background: transparent;
           border: 1px solid rgba(255, 255, 255, 0.18);
           border-radius: 999px;
-          padding: 0.3rem 0.8rem;
-          font-size: 0.7rem;
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-          color: var(--color-gold);
+          min-height: 36px;
+          padding: 0.3rem 0.9rem;
+          font-size: 0.85rem;
+          color: #ffd460;
+          cursor: pointer;
         }
       `}</style>
     </>
@@ -340,20 +360,77 @@ function CropperModal({
   onCropComplete,
   onCancel,
   onConfirm,
-  isSaving
+  isSaving,
+  fallbackRef
 }) {
+  const titleId = useId();
+  const dialogRef = useRef(null);
+  const closeRef = useRef(null);
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+  const savingRef = useRef(isSaving);
+  savingRef.current = isSaving;
+
+  // Take focus on open, keep Tab inside, close on Escape, and give focus
+  // back to whatever opened it.
+  useEffect(() => {
+    const opener = document.activeElement;
+    const fallback = fallbackRef?.current;
+    closeRef.current?.focus();
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!savingRef.current) cancelRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const items = [...dialogRef.current.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (!dialogRef.current.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      // After the state settles (the file input is disabled while it uploads):
+      // the opener if it can still take focus, else the uploader's first control.
+      window.setTimeout(() => {
+        const usable = (el) => el && el.isConnected && !el.disabled && el !== document.body;
+        if (usable(opener)) opener.focus();
+        else fallback?.querySelector('input[type="file"]:not([disabled]), button:not([disabled])')?.focus();
+      }, 0);
+    };
+  }, [fallbackRef]);
+
   return (
-    <div className="cropper-overlay" role="dialog" aria-modal="true">
+    <div className="cropper-overlay" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialogRef}>
       <div className="cropper-container">
-        <button
-          type="button"
-          className="close-button"
-          onClick={onCancel}
-          disabled={isSaving}
-          aria-label="Close photo cropper"
-        >
-          ✕
-        </button>
+        <div className="cropper-head">
+          <h2 id={titleId}>Adjust the crop</h2>
+          <button
+            type="button"
+            className="close-button"
+            onClick={onCancel}
+            disabled={isSaving}
+            aria-label="Close without saving"
+            ref={closeRef}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <p className="cropper-hint">Drag the photo to centre your face in the circle.</p>
         <div className="cropper-frame">
           <Cropper
             image={image}
@@ -414,10 +491,26 @@ function CropperModal({
           overflow: hidden;
           box-sizing: border-box;
         }
+        .cropper-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 1rem;
+        }
+        .cropper-head h2 {
+          margin: 0;
+          font-family: var(--font-body, Inter, system-ui, sans-serif);
+          font-size: 20px;
+          font-weight: 600;
+          color: #f7f4ed;
+        }
+        .cropper-hint {
+          margin: -0.5rem 0 0;
+          font-size: 14px;
+          color: rgba(247, 244, 237, 0.75);
+        }
         .close-button {
-          position: absolute;
-          top: clamp(0.5rem, 2vw, 1rem);
-          right: clamp(0.5rem, 2vw, 1rem);
+          flex: none;
           background: rgba(15, 23, 39, 0.75);
           border: 1px solid rgba(255, 255, 255, 0.15);
           border-radius: 999px;
@@ -426,9 +519,17 @@ function CropperModal({
           display: flex;
           align-items: center;
           justify-content: center;
-          font-size: 1rem;
-          color: var(--color-gold);
+          color: #ffd460;
           cursor: pointer;
+        }
+        .close-button:hover {
+          border-color: #ffd460;
+        }
+        .close-button:focus-visible,
+        .cropper-buttons button:focus-visible,
+        .cropper-controls input[type='range']:focus-visible {
+          outline: 2px solid #ffd460;
+          outline-offset: 2px;
         }
         .close-button:disabled {
           opacity: 0.6;
@@ -464,12 +565,11 @@ function CropperModal({
           align-items: center;
           justify-content: space-between;
           gap: 1rem;
-          font-size: 0.8rem;
-          text-transform: uppercase;
-          letter-spacing: 0.12em;
+          font-size: 0.9rem;
         }
         .cropper-controls input[type='range'] {
           width: 100%;
+          accent-color: #ffd460;
         }
         .cropper-buttons {
           display: flex;
@@ -483,9 +583,7 @@ function CropperModal({
           border: 1px solid rgba(255, 255, 255, 0.18);
           background: transparent;
           color: var(--color-gold);
-          letter-spacing: 0.12em;
-          text-transform: uppercase;
-          font-size: 0.75rem;
+          font-size: 0.9rem;
         }
         .cropper-buttons button:last-child {
           background: linear-gradient(120deg, var(--color-gold), var(--color-amber));
@@ -505,9 +603,8 @@ function CropperModal({
             padding: 1rem;
           }
           .close-button {
-            width: 32px;
-            height: 32px;
-            font-size: 0.9rem;
+            width: 40px;
+            height: 40px;
           }
           .cropper-controls {
             padding: 0.75rem;

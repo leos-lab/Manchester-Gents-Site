@@ -1,15 +1,26 @@
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { notifyChat } from '@/lib/chatNotify';
 import { v1, ApiError } from '@/lib/apiV1';
 import { verifyPassword } from '@/lib/password';
 import { deleteAllMemberPhotos } from '@/lib/pinstripeMedia';
 import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib/publicProfile';
 import { getDisplayName } from '@/lib/displayName';
 import { photoSrc } from '@/lib/memberPhotoRef';
+import { refreshedAppToken } from '@/lib/appToken';
+import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
+import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
+import { isLinkSent } from '@/lib/emailVerification';
+import { forgetMemberPreviews } from '@/lib/linkPreview';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+// Photo preferences (the profile page's toggles; admins see them on the
+// member list and attendee pages).
+const PHOTO_CONSENT_KEYS = ['generalPhotoConsent', 'groupFaceConsent', 'otherFaceConsent', 'taggingConsent'];
+const PHOTO_CONSENT_SELECT = Object.fromEntries(PHOTO_CONSENT_KEYS.map((key) => [key, true]));
 
 async function loadMe(userId) {
   const [user, eventsAttended] = await Promise.all([
@@ -18,13 +29,19 @@ async function loadMe(userId) {
       select: {
         ...PUBLIC_MEMBER_SELECT,
         email: true,
+        emailVerifiedAt: true,
         phoneNumber: true,
         preferredContactMethod: true,
         profilePhotoUrl: true,
         termsAgreed: true,
         termsSignedAt: true,
         photoNoticeAgreedAt: true,
-        avatarPromptDoneAt: true
+        avatarPromptDoneAt: true,
+        emailNews: true,
+        readReceipts: true,
+        readReceiptsNoteSeenAt: true,
+        ...PHOTO_CONSENT_SELECT,
+        consentUpdatedAt: true
       }
     }),
     prisma.eventSignup.count({ where: eventsAttendedWhere(userId) })
@@ -33,6 +50,10 @@ async function loadMe(userId) {
   return {
     ...toPublicMember(user, { eventsAttended }),
     email: user.email,
+    // False until they confirm it (POST /api/email/resend, /api/email/change).
+    emailVerified: Boolean(user.emailVerifiedAt),
+    // Only until then: false if the link couldn't be sent.
+    ...(user.emailVerifiedAt ? {} : { emailLinkSent: await isLinkSent({ id: userId, email: user.email }) }),
     firstName: user.firstName,
     lastName: user.lastName,
     preferredName: user.preferredName,
@@ -44,49 +65,93 @@ async function loadMe(userId) {
     termsAgreed: user.termsAgreed,
     termsSignedAt: user.termsSignedAt,
     photoNoticeAgreedAt: user.photoNoticeAgreedAt,
-    avatarPromptDoneAt: user.avatarPromptDoneAt
+    avatarPromptDoneAt: user.avatarPromptDoneAt,
+    // Emails about nights and club news (PATCH { emailNews }).
+    emailNews: user.emailNews,
+    // Chat read receipts (PATCH { readReceipts }), and whether the one-time
+    // note about them has been seen (PATCH { readReceiptsNoteSeen: true }).
+    readReceipts: user.readReceipts,
+    readReceiptsNoteSeen: Boolean(user.readReceiptsNoteSeenAt),
+    // How they'd like to appear in event photos (null = not answered yet).
+    photoConsents: Object.fromEntries(PHOTO_CONSENT_KEYS.map((key) => [key, user[key] ?? null])),
+    consentUpdatedAt: user.consentUpdatedAt
   };
 }
 
-export const GET = v1(async ({ user }) => ({ me: await loadMe(user.id) }));
+// `refreshedToken` (app only): a new app token once the one in use is over 30
+// days old; the app stores it in place of the old one.
+export const GET = v1(async ({ user }) => {
+  const me = await loadMe(user.id);
+  const refreshedToken = refreshedAppToken(user);
+  return refreshedToken ? { me, refreshedToken } : { me };
+});
 
 const optional = (schema) =>
-  z.union([schema, z.literal(''), z.null()]).transform((v) => v || null).optional();
+  z
+    .union([schema, z.literal(''), z.null()])
+    .transform((v) => v || null)
+    .optional();
 
 // Everything the website's profile page can change, plus the bio and handle.
 const updateSchema = z.object({
+  emailNews: z.boolean().optional(),
   bio: z.string().trim().max(300).nullable().optional(),
   firstName: z.string().trim().min(1, 'Please provide your first name.').max(60).optional(),
   lastName: z.string().trim().min(1, 'Please provide your last name.').max(60).optional(),
   preferredName: optional(z.string().trim().min(1).max(60)),
   shareFirstName: z.boolean().optional(),
   phoneNumber: optional(z.string().trim().min(7, 'Please provide at least 7 digits.').max(30)),
-  preferredContactMethod: optional(z.string().trim().min(3, 'Please let us know how to reach you.').max(120)),
+  // Same limit as the website's profile and sign-up forms (lib/validators.js).
+  preferredContactMethod: optional(z.string().trim().min(3, 'Please let us know how to reach you.').max(200)),
+  // '' or null clears it (stored as a noinsta_ stand-in: see lib/instagramHandle.js).
   instagramHandle: z
-    .string()
-    .trim()
-    .transform((v) => v.replace(/^@/, '').toLowerCase())
-    .pipe(z.string().regex(/^[a-z0-9_.]{2,30}$/, 'That doesn’t look like an Instagram username.'))
+    .union([
+      z.literal(''),
+      z.null(),
+      z
+        .string()
+        .trim()
+        .transform((v) => v.replace(/^@/, '').toLowerCase())
+        .pipe(z.union([z.literal(''), z.string().regex(/^[a-z0-9_.]{2,30}$/, 'That doesn’t look like an Instagram username.')]))
+    ])
+    .transform((v) => v || null)
     .optional(),
   // A "pinstripe:<id>" ref from POST /api/profile/photo.
   referencePhoto: z.string().min(1).optional(),
   acceptTerms: z.literal(true).optional(),
   photoNoticeAgreed: z.literal(true).optional(),
   // The app's one-off "what's new / choose an avatar" prompt is done.
-  avatarPromptDone: z.literal(true).optional()
+  avatarPromptDone: z.literal(true).optional(),
+  // Chat read receipts on or off, and the one-time note about them is done.
+  readReceipts: z.boolean().optional(),
+  readReceiptsNoteSeen: z.literal(true).optional(),
+  generalPhotoConsent: z.boolean().optional(),
+  groupFaceConsent: z.boolean().optional(),
+  otherFaceConsent: z.boolean().optional(),
+  taggingConsent: z.boolean().optional()
 });
 
 export const PATCH = v1(async ({ request, user }) => {
-  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, referencePhoto, ...data } = updateSchema.parse(
+  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
     await request.json()
   );
   const current = await prisma.user.findUnique({ where: { id: user.id } });
+  // Their own stand-in sent back unchanged (older app builds showed it).
+  if (data.instagramHandle && data.instagramHandle === current.instagramHandle) delete data.instagramHandle;
   if (data.instagramHandle) {
+    if (isFallbackHandle(data.instagramHandle)) throw new ApiError('That doesn’t look like an Instagram username.');
     const taken = await prisma.user.findFirst({
       where: { instagramHandle: data.instagramHandle, NOT: { id: user.id } },
       select: { id: true }
     });
     if (taken) throw new ApiError('That Instagram handle is already linked to another member.', 409);
+  } else if (data.instagramHandle === null) {
+    // Cleared: keep their stand-in if they already have one.
+    data.instagramHandle = isFallbackHandle(current.instagramHandle)
+      ? current.instagramHandle
+      : await generateFallbackHandle(data.firstName ?? current.firstName, data.lastName ?? current.lastName, async (candidate) =>
+          Boolean(await prisma.user.findUnique({ where: { instagramHandle: candidate }, select: { id: true } }))
+        );
   }
   const next = { ...current, ...data };
   if (next.shareFirstName === false && !next.preferredName) {
@@ -110,8 +175,11 @@ export const PATCH = v1(async ({ request, user }) => {
       consentUpdatedAt: now
     });
   }
+  if (PHOTO_CONSENT_KEYS.some((key) => key in data)) update.consentUpdatedAt = now;
   if (photoNoticeAgreed) update.photoNoticeAgreedAt = now;
   if (avatarPromptDone) update.avatarPromptDoneAt = now;
+  const receipts = readReceiptsUpdate(current, { readReceipts, readReceiptsNoteSeen }, now);
+  Object.assign(update, receipts);
 
   const previousPhotos = [current.profilePhotoUrl, current.profilePhotoOriginalUrl];
   const nextPhotos = referencePhoto ? [referencePhoto, referencePhoto] : previousPhotos;
@@ -126,6 +194,8 @@ export const PATCH = v1(async ({ request, user }) => {
 
   await prisma.user.update({ where: { id: user.id }, data: update });
   if (referencePhoto) await deleteReplacedPhotos(previousPhotos, nextPhotos);
+  // Open chats apply the change live (and the member's other devices update).
+  if (Object.keys(receipts).length) await notifyChat({ type: 'user_changed', userId: user.id }).catch(() => {});
   return { me: await loadMe(user.id) };
 });
 
@@ -139,10 +209,18 @@ export const DELETE = v1(async ({ request, user }) => {
   if (!account || !password || !(await verifyPassword(password, account.passwordHash))) {
     throw new ApiError('Enter your password to delete your account.', 403);
   }
+  // The club always keeps at least one admin.
+  if (user.role === 'ADMIN' && (await prisma.user.count({ where: { role: 'ADMIN' } })) <= 1) {
+    throw new ApiError('You’re the only admin. Make someone else an admin before you delete your account.', 409);
+  }
   await deleteAllMemberPhotos(user.id).catch((error) => {
     console.error('Deleting member photos failed', error);
     throw new ApiError('Could not delete your photos just now. Please try again.', 503);
   });
   await prisma.user.delete({ where: { id: user.id } });
+  // Link cards for their page in chats go now, not when the link is next posted.
+  await forgetMemberPreviews(user.id).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));
+  // Their open chat connections close (the chat server finds no such member).
+  await notifyChat({ type: 'user_changed', userId: user.id }).catch(() => {});
   return { deleted: true };
 });

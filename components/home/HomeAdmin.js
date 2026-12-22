@@ -6,6 +6,7 @@ import { useAdminMode } from '@/components/AdminModeProvider';
 import AdminPhotoCurator from '@/components/admin/AdminPhotoCurator';
 import { AppFields, EveningFields, HeroFields, ShowcaseFields } from '@/components/admin/HomeSectionEditors';
 import styles from './HomeAdmin.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Admins edit the home page in place: with the site's admin mode on (the
 // switch in the nav bar), an Edit button appears on each editable section.
@@ -85,7 +86,7 @@ function EditPanel({ section, eventId, picker, onClose }) {
       router.refresh();
       onClose();
     } catch (e) {
-      setStatus(e.message);
+      setStatus(friendlyError(e));
     }
   };
 

@@ -1,0 +1,265 @@
+// Hooks for the list + detail layout (see src/lib/duoLayout.js for the rules
+// and src/components/SplitView.js for the layout itself).
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { View, useWindowDimensions } from 'react-native';
+import { useIsFocused, useNavigation, useRouter } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { canSplit, defaultDetailStep, forgetDetail, keptAtTop, keptDistance, listFoldStep, shouldCollapseDetail } from './duoLayout';
+import { colors } from '../theme';
+
+// Whether this window has room for list and detail side by side. Call it from
+// a screen, not from inside a pane (panes get their own insets).
+export function useSplit() {
+  const { width, height, fontScale } = useWindowDimensions();
+  const { left, right } = useSafeAreaInsets();
+  return canSplit({ width, height, left, right, fontScale });
+}
+
+// The open chat, event or member for each list ('chats', 'events',
+// 'members'). It lives outside the screens so it survives folding, the list
+// re-rendering as one pane or two, and a pushed detail going back into the
+// pane. Values are route params, e.g. { roomId } or { id }.
+const selections = new Map();
+const listeners = new Set();
+
+export function setSelection(key, value) {
+  if (selections.get(key) === value) return;
+  selections.set(key, value);
+  listeners.forEach((listener) => listener());
+}
+
+// Signing out: the next member shouldn't find the last one's chat open.
+export function clearSelections() {
+  selections.clear();
+  keptScroll.clear();
+  restingInsets.clear();
+  defaulted.clear();
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useSelection(key) {
+  const value = useSyncExternalStore(subscribe, () => selections.get(key) ?? null);
+  const select = useCallback((next) => setSelection(key, next), [key]);
+  return [value, select];
+}
+
+// On the list screen: when the window folds (split -> single) with an item
+// open in the detail pane, push it, so the folded phone keeps showing it.
+// `href(selected)` gives the route to push.
+export function useFoldToStack({ split, selected, href }) {
+  const router = useRouter();
+  const focused = useIsFocused();
+  const state = useRef({ wasSplit: split, pending: false });
+  useEffect(() => {
+    const step = listFoldStep({ ...state.current, split, selected, focused });
+    state.current = { wasSplit: split, pending: step.pending };
+    if (step.push) router.push(href(selected));
+    // href is a plain formatter; re-running for a new function would push twice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [split, selected, focused, router]);
+}
+
+// On a detail screen pushed from a list (its route has `pane=<list key>`):
+// when the window unfolds, select this item in that list and go back to it,
+// so it reopens in the detail pane beside the list. With `forget`, going back
+// to the list while folded closes it for good (chats: an old one reopened by
+// unfolding would be marked read).
+export function useCollapseIntoSplit({ pane, selection, forget = false }) {
+  const router = useRouter();
+  const navigation = useNavigation();
+  const focused = useIsFocused();
+  const split = useSplit();
+  const done = useRef(false);
+  const splitRef = useRef(split);
+  splitRef.current = split;
+  useEffect(
+    () => () => {
+      if (forget && pane && forgetDetail({ split: splitRef.current, movedToPane: done.current })) setSelection(pane, null);
+    },
+    [forget, pane]
+  );
+  // Worked out while rendering, so the screen can draw nothing at full width
+  // for the moment before it's popped (unfolding flashed the pushed chat
+  // across the whole open display, then animated a pop: round 3 M2).
+  const collapsing = done.current || shouldCollapseDetail({ split, focused, fromList: Boolean(pane), canGoBack: router.canGoBack() });
+  // A layout effect, so the placeholder and the options go in the same
+  // commit; the pop waits a frame for the options (popping straight away
+  // still slid, with the back chevron over the list's title: M2).
+  useLayoutEffect(() => {
+    if (done.current) return;
+    if (!shouldCollapseDetail({ split, focused, fromList: Boolean(pane), canGoBack: router.canGoBack() })) return;
+    done.current = true;
+    setSelection(pane, selection);
+    // No pop animation: the item is already showing in the pane beside the
+    // list. No back button either, so none shows over the list's title.
+    navigation.setOptions({ animation: 'none', headerBackVisible: false });
+    requestAnimationFrame(() => router.back());
+    // selection is a fresh object each render; the item doesn't change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [split, focused, pane, router]);
+  return collapsing;
+}
+
+// What a pushed detail draws while it's moving back into the pane.
+export function CollapsingPlaceholder() {
+  return <View style={{ flex: 1, backgroundColor: colors.navy }} />;
+}
+
+// A list's scroll position across a posture change (iPhone Duo folding,
+// unfolding, half-open). The list sits under a see-through header with
+// automatic insets, so its raw offset counts from above the bars: at rest at
+// the top it is minus the list's adjusted top inset. That inset is the
+// header plus, when the large title is showing (the folded display), the
+// large title's band, which useHeaderHeight() leaves out, so adding the
+// header height alone put the list back about one band (~60pt) off (N9).
+// So the hook learns the real resting inset for each layout from the scroll
+// view itself (the offset iOS sets when the list settles at its top: the
+// first event after it lays out, or the end of a flick back to the top),
+// and keeps the distance from the top of the list (offset + that inset) per
+// list, outside the layout. After `split` changes it puts the same distance
+// back once the layout has settled, with the new layout's inset (the header
+// height until it has been seen).
+//   const kept = useKeptScroll('events', split);
+//   <ScrollView key={kept.listKey} ref={kept.ref} {...kept.scrollProps} scrollEventThrottle={32} …/>
+const keptScroll = new Map();
+const LARGE_TITLE_BAND = 52;
+const restingInsets = new Map(); // `${key}:${split}` -> the inset seen at rest
+
+export function useKeptScroll(key, split) {
+  const headerHeight = useHeaderHeight();
+  const header = useRef(headerHeight);
+  header.current = headerHeight;
+  const ref = useRef(null);
+  const first = useRef(true);
+  const layout = `${key}:${split ? 'split' : 'single'}`;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  // Until someone drags it, a scroll event is iOS settling the list at rest.
+  const touched = useRef(false);
+  const restoring = useRef(false);
+  // A finger is scrolling it, or it's still gliding from one.
+  const scrolling = useRef(false);
+
+  // At the top when the layout changes: a new list, which iOS places at rest
+  // under its own title. The old one could be left where the other layout's
+  // top was, with its first rows behind the header.
+  const [shown, setShown] = useState({ layout, fresh: 0 });
+  if (shown.layout !== layout) setShown({ layout, fresh: shown.fresh + (keptAtTop(keptScroll.get(key)) ? 1 : 0) });
+
+  // Not seen yet: the header, plus the large title's band in one pane (the
+  // lists using this show a large title only when not split), which
+  // useHeaderHeight() leaves out (round 3 M1: "Coming up" landed under it).
+  const inset = () => restingInsets.get(layoutRef.current) ?? header.current + (layoutRef.current.endsWith(':single') ? LARGE_TITLE_BAND : 0);
+
+  const onScroll = useCallback(
+    (event) => {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      const y = contentOffset.y;
+      // Put back further than this layout goes: to its end instead (iOS
+      // allows any offset, for the ones near the top: see scrollProps).
+      if (restoring.current && y > 0 && y > contentSize.height - layoutMeasurement.height) {
+        restoring.current = false;
+        touched.current = true; // where it goes now isn't the top
+        ref.current?.scrollToEnd?.({ animated: false });
+        return;
+      }
+      if (!touched.current && !restoring.current && y <= 0 && keptAtTop(keptScroll.get(key))) {
+        // It can settle in steps (the bar, then the large title): the last is the furthest.
+        restingInsets.set(layoutRef.current, Math.max(restingInsets.get(layoutRef.current) ?? 0, -y));
+      }
+      keptScroll.set(key, keptDistance({ y, inset: inset(), scrolling: scrolling.current, kept: keptScroll.get(key) }));
+    },
+    // inset() reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key]
+  );
+
+  const onScrollBeginDrag = useCallback(() => {
+    touched.current = true;
+    restoring.current = false;
+    scrolling.current = true;
+  }, []);
+  // Let go: over, unless it glides on.
+  const onScrollEndDrag = useCallback(() => {
+    scrolling.current = false;
+  }, []);
+  const onMomentumScrollBegin = useCallback(() => {
+    if (touched.current) scrolling.current = true;
+  }, []);
+
+  // A flick that ends at the top (not a pull to refresh, which stops lower):
+  // that offset is the resting inset.
+  const onMomentumScrollEnd = useCallback((event) => {
+    scrolling.current = false;
+    const y = event.nativeEvent.contentOffset.y;
+    const known = restingInsets.get(layoutRef.current);
+    if (y <= 0 && (known == null || Math.abs(-y - known) < 120)) restingInsets.set(layoutRef.current, -y);
+  }, []);
+
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return undefined;
+    }
+    touched.current = false;
+    scrolling.current = false;
+    restoring.current = false;
+    const saved = keptScroll.get(key);
+    // At (or within a few points of) the top: a new list, at rest already.
+    if (keptAtTop(saved)) return undefined;
+    // Two frames: the header and insets settle after the new layout (and
+    // iOS's own settling event, if any, teaches this layout's inset).
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        restoring.current = true;
+        const offset = saved - inset();
+        const list = ref.current;
+        if (list?.scrollToOffset) list.scrollToOffset({ offset, animated: false });
+        else list?.scrollTo?.({ y: offset, animated: false });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+    // inset() reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, split]);
+
+  return {
+    ref,
+    onScroll,
+    listKey: `${key}:${shown.fresh}`,
+    scrollProps: {
+      onScroll,
+      onScrollBeginDrag,
+      onScrollEndDrag,
+      onMomentumScrollBegin,
+      onMomentumScrollEnd,
+      // Near the top the offset is negative (the list runs under the bar),
+      // and without this iOS puts the list at 0 instead, behind the header.
+      scrollToOverflowEnabled: true
+    }
+  };
+}
+
+// On a list + detail screen with nothing open yet: open `candidate` (a
+// selection value, e.g. { id } or { roomId }) in the detail pane, so half the
+// screen isn't an empty "Choose one" pane. Only while split, and once per
+// list, so closing the pane again is respected. The rule is
+// defaultDetailStep (src/lib/duoLayout.js).
+const defaulted = new Set();
+
+export function useDefaultSelection({ key, split, selected, select, candidate }) {
+  const focused = useIsFocused();
+  const id = candidate ? JSON.stringify(candidate) : null;
+  useEffect(() => {
+    // The store as it is now: `selected` is from the last render.
+    const step = defaultDetailStep({ split, focused, current: selections.get(key), candidate: id, done: defaulted.has(key) });
+    if (step) defaulted.add(key);
+    if (step === 'open') select(JSON.parse(id));
+  }, [key, split, focused, selected, select, id]);
+}

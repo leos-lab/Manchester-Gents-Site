@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 // Nav bar bell (as in the app's toolbar): opens /notifications and shows how
-// many are unread. Checks again on each page change and every few minutes.
+// many are unread. Checks again on each page change, every few minutes while
+// the tab is visible, and when you come back to the tab.
 export default function NotificationBell() {
   const pathname = usePathname();
   const [unread, setUnread] = useState(0);
@@ -17,11 +18,15 @@ export default function NotificationBell() {
         .then((res) => (res.ok ? res.json() : null))
         .then((json) => !cancelled && json && setUnread(json.unread))
         .catch(() => {});
+    const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
     check();
-    const timer = setInterval(check, 3 * 60 * 1000);
+    const timer = setInterval(() => visible() && check(), 3 * 60 * 1000);
+    const onVisible = () => visible() && check();
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [pathname]);
 

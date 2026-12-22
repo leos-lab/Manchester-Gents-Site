@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const rethrow = (error) => {
-  if (error instanceof RsvpError) throw new ApiError(error.message, error.status);
+  if (error instanceof RsvpError) throw new ApiError(error.message, error.status, error.code);
   throw error;
 };
 

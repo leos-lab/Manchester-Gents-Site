@@ -9,7 +9,8 @@ export const runtime = 'nodejs';
 // "remove" deletes the message for everyone (live in open chats) and resolves
 // every open report on it; "remove_and_ban" also stops the author posting in
 // any chat until unbanned.
-export async function POST(request, { params }) {
+export async function POST(request, props) {
+  const params = await props.params;
   const session = await requireAuth('ADMIN');
   if (session instanceof Response) return session;
 
@@ -26,7 +27,11 @@ export async function POST(request, { params }) {
 
   const now = new Date();
   if (action === 'dismiss') {
-    await prisma.chatReport.update({ where: { id: report.id }, data: { status: 'DISMISSED', resolvedAt: now } });
+    // Every open report on the same message is dealt with together.
+    await prisma.chatReport.updateMany({
+      where: { messageId: report.messageId, status: 'OPEN' },
+      data: { status: 'DISMISSED', resolvedAt: now }
+    });
     return Response.json({ ok: true });
   }
 

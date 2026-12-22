@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { InstagramGlyph } from './InstagramGlyph';
-import { colors, radius, space } from '../theme';
+import { colors, radius, space, type } from '../theme';
 
 // symbol: an SF Symbol name, or "instagram" for the Instagram glyph.
 export function Chip({ label, symbol, onPress, tone = 'default', accessibilityLabel, style }) {
@@ -28,8 +28,8 @@ export function Chip({ label, symbol, onPress, tone = 'default', accessibilityLa
 
 const TONES = {
   default: { container: { backgroundColor: colors.card }, text: { color: colors.text } },
-  gold: { container: { backgroundColor: 'rgba(255, 212, 96, 0.16)' }, text: { color: colors.gold } },
-  success: { container: { backgroundColor: 'rgba(111, 211, 155, 0.16)' }, text: { color: colors.success } }
+  gold: { container: { backgroundColor: colors.goldWash }, text: { color: colors.gold } },
+  success: { container: { backgroundColor: colors.successWash }, text: { color: colors.success } }
 };
 
 const styles = StyleSheet.create({
@@ -42,5 +42,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill
   },
   icon: { width: 15, height: 15, marginRight: 6 },
-  label: { fontSize: 14, fontWeight: '600' }
+  label: { ...type.subhead, fontWeight: '600' }
 });

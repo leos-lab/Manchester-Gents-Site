@@ -3,8 +3,10 @@ import { format } from "date-fns";
 import prisma from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { getBaseUrl } from "@/lib/appUrl";
-import { sendRsvpReminderEmail } from "@/lib/email";
+import { sendRsvpReminderEmail, sendAdminMessageEmail, emailNight } from "@/lib/email";
+import { unsubscribeUrl } from "@/lib/unsubscribe";
 import { pushToUsers, hasPushToken } from "@/lib/expoPush";
+import { relayWebPush } from "@/lib/webPushRelay";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,6 +41,9 @@ export async function POST(request) {
 
   const userId = typeof payload?.userId === "string" ? payload.userId : "";
   const eventId = typeof payload?.eventId === "string" ? payload.eventId : "";
+  // "rsvp" (default): ask someone who hasn't replied. "going": remind someone
+  // on the guest list about the night (Admin → a night's guest list).
+  const kind = payload?.kind === "going" ? "going" : "rsvp";
 
   if (!userId || !eventId) {
     return NextResponse.json(
@@ -61,6 +66,7 @@ export async function POST(request) {
           shareFirstName: true,
           role: true,
           isPlaceholder: true,
+          emailNews: true,
         },
       }),
       prisma.event.findUnique({
@@ -70,12 +76,19 @@ export async function POST(request) {
           slug: true,
           title: true,
           startTime: true,
+          location: true,
           published: true,
         },
       }),
     ]);
 
-    if (!member || member.isPlaceholder || member.role !== "MEMBER") {
+    if (kind === "going") {
+      return remindGoing(member, event);
+    }
+
+    // Anyone who hasn't replied can be reminded, organisers included
+    // (lib/memberCounts.js notRepliedWhere): the same people as the lists.
+    if (!member || member.isPlaceholder) {
       return NextResponse.json({ error: "Member not found." }, { status: 404 });
     }
 
@@ -89,11 +102,15 @@ export async function POST(request) {
     // everyone else still gets the Instagram DM.
     // (The admin table always sends its message template; that text is for the
     // Instagram DM, so app users get the short push version instead.)
-    if (await hasPushToken(member.id)) {
-      const dateLabel = format(new Date(event.startTime), "EEE d MMM");
+    const dateLabel = format(new Date(event.startTime), "EEE d MMM");
+    const push = {
+      title: `Are you coming to ${event.title}?`,
+      body: `Hi ${memberName}, are you joining us on ${dateLabel}? Tap to count yourself in.`,
+    };
+    const onApp = await hasPushToken(member.id);
+    if (onApp) {
       const delivered = await pushToUsers([member.id], {
-        title: `RSVP for ${event.title}`,
-        body: `Hi ${memberName}, are you joining us on ${dateLabel}? Tap to reserve your spot.`,
+        ...push,
         data: { eventId: event.id, url: `mcrgents://event/${event.id}` },
       });
       if (delivered > 0) {
@@ -102,9 +119,9 @@ export async function POST(request) {
     }
 
     // Everyone else gets an email (replaces the old Instagram DM).
-    if (!member.email) {
+    if (!member.email || !member.emailNews) {
       return NextResponse.json(
-        { error: "Member has no email address and isn't on the app." },
+        { error: member.email ? "They've turned off emails about nights and aren't on the app." : "Member has no email address and isn't on the app." },
         { status: 400 }
       );
     }
@@ -114,6 +131,8 @@ export async function POST(request) {
       eventTitle: event.title,
       dateLabel: format(new Date(event.startTime), "EEEE d MMMM"),
       eventUrl: `${getBaseUrl()}/events/${event.slug}`,
+      night: emailNight(event),
+      unsubscribeUrl: unsubscribeUrl(member.id),
     });
     if (!emailResult.sent) {
       return NextResponse.json(
@@ -121,6 +140,9 @@ export async function POST(request) {
         { status: 503 }
       );
     }
+    // Not on the app: his browsers get it too, alongside the email (an app
+    // member's browsers already had it from pushToUsers).
+    if (!onApp) await browserReminder(member.id, { ...push, path: `/events/${event.slug}` });
     return NextResponse.json({ ok: true, via: "email" });
   } catch (error) {
     console.error("Admin RSVP reminder send error:", error);
@@ -129,4 +151,57 @@ export async function POST(request) {
       { status: 500 }
     );
   }
+}
+
+// A reminder to a gent who is going: a push if he has the app, else an email.
+async function remindGoing(member, event) {
+  if (!member || member.isPlaceholder) {
+    return NextResponse.json({ error: "Member not found." }, { status: 404 });
+  }
+  if (!event) {
+    return NextResponse.json({ error: "Event not found." }, { status: 404 });
+  }
+  const signup = await prisma.eventSignup.findUnique({
+    where: { eventId_userId: { eventId: event.id, userId: member.id } },
+    select: { status: true },
+  });
+  if (signup?.status !== "CONFIRMED") {
+    return NextResponse.json({ error: "He isn't going to this night." }, { status: 409 });
+  }
+  const name = getFriendlyFirstName(member);
+  const when = format(new Date(event.startTime), "EEEE d MMMM");
+  const venue = event.location ? ` at ${event.location.split(",")[0].trim()}` : "";
+  const title = `See you at ${event.title}`;
+  const body = `Hi ${name}, a reminder that you're going on ${when}${venue}. If you can't make it any more, give your place back so someone on the waiting list can come.`;
+  const onApp = await hasPushToken(member.id);
+  if (onApp) {
+    const delivered = await pushToUsers([member.id], {
+      title,
+      body,
+      data: { eventId: event.id, path: `/event/${event.id}` },
+    });
+    if (delivered > 0) return NextResponse.json({ ok: true, via: "push" });
+  }
+  if (!member.email) {
+    return NextResponse.json({ error: "He has no email address and isn't on the app." }, { status: 400 });
+  }
+  const result = await sendAdminMessageEmail({
+    to: member.email,
+    name,
+    title,
+    body: `A reminder that you're going on ${when}${venue}.\n\nIf you can't make it any more, give your place back so someone on the waiting list can come.`,
+    action: { label: "See the night", url: `${getBaseUrl()}/events/${event.slug}` },
+    night: emailNight(event),
+  });
+  if (!result.sent) {
+    return NextResponse.json({ error: "Email isn't set up on the website (SMTP settings missing)." }, { status: 503 });
+  }
+  if (!onApp) await browserReminder(member.id, { title, body, path: `/events/${event.slug}` });
+  return NextResponse.json({ ok: true, via: "email" });
+}
+
+// Browser notifications never replace the email: a browser can't confirm
+// anyone saw it. A failure here doesn't fail the reminder.
+async function browserReminder(userId, message) {
+  await relayWebPush([userId], message).catch((error) => console.error("Browser reminder failed", error?.code || error?.message));
 }

@@ -1,0 +1,27 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { REPORT_REASONS, reportHref, reportReason } from '../src/lib/report.js';
+
+test('six reasons, in the agreed words', () => {
+  assert.deepEqual(REPORT_REASONS, [
+    'Harassment or bullying',
+    'Sexual or explicit content',
+    'Hate or abuse',
+    'Spam or scam',
+    'Someone’s privacy',
+    'Something else'
+  ]);
+});
+
+test('the note follows the reason', () => {
+  assert.equal(reportReason('Spam or scam'), 'Spam or scam');
+  assert.equal(reportReason('Spam or scam', '  sells watches '), 'Spam or scam: sells watches');
+});
+
+test('report sheet links', () => {
+  assert.deepEqual(reportHref({ kind: 'photo', targetId: 12, eventId: 'e1' }), {
+    pathname: '/report',
+    params: { kind: 'photo', targetId: '12', eventId: 'e1' }
+  });
+  assert.deepEqual(reportHref({ kind: 'member', targetId: 'm1', name: 'Bertie' }).params, { kind: 'member', targetId: 'm1', name: 'Bertie' });
+});

@@ -1,12 +1,17 @@
+import { getSession } from '@/lib/session';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import prisma from '@/lib/prisma';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
 import { notFound, redirect } from 'next/navigation';
+import { Cover, NightSentence } from '@/components/night';
+import { coverForEvent } from '@/lib/covers';
+import { londonParts } from '@/lib/tonight';
 import EventPhotosClient from './EventPhotosClient';
 import styles from './page.module.css';
 import { getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
+import { nightWhere } from '../../_lib/nights';
+import PageShell from '@/components/ui/PageShell';
 
 
 function getPinstripeApiBase() {
@@ -23,6 +28,10 @@ async function getEvent(slug) {
       description: true,
       startTime: true,
       galleryUrl: true,
+      location: true,
+      coverImageUrl: true,
+      coverFocus: true,
+      featuredPhotoIds: true,
       photosOgTitle: true,
       photosOgSubtitle: true,
       published: true
@@ -30,7 +39,8 @@ async function getEvent(slug) {
   });
 }
 
-export async function generateMetadata({ params }) {
+export async function generateMetadata(props) {
+  const params = await props.params;
   const event = await getEvent(params.slug);
 
   if (!event || !event.published) {
@@ -39,7 +49,7 @@ export async function generateMetadata({ params }) {
 
   const title = event.photosOgTitle || `${event.title} photos | Manchester Gents`;
   const description =
-    event.photosOgSubtitle || event.description || 'Photos from a Manchester Gents event at The Lodge.';
+    event.photosOgSubtitle || event.description || 'Photos from a Manchester Gents night.';
 
   return {
     title,
@@ -58,11 +68,13 @@ export async function generateMetadata({ params }) {
   };
 }
 
-export default async function EventPhotosPage({ params }) {
-  const session = await getServerSession(authOptions);
+export default async function EventPhotosPage(props) {
+  const params = await props.params;
+  const session = await getSession();
   if (!session?.user) {
     redirect(`/login?redirect=${encodeURIComponent(`/events/${params.slug}/photos`)}`);
   }
+  if (needsEmailCheck(session.user)) redirect(verifyEmailHref(`/events/${params.slug}/photos`));
 
   const event = await getEvent(params.slug);
 
@@ -70,9 +82,20 @@ export default async function EventPhotosPage({ params }) {
     notFound();
   }
 
+  // Signed in (above), so the cover may come from the night's featured photos.
+  const cover = await coverForEvent(event, { fetchFeatured: true });
+  const credit = cover?.source === 'featured' ? 'Cover chosen from this night’s photos' : undefined;
+  const now = new Date();
+  const when = nightWhere(event, now);
+  const ahead = (londonParts(event.startTime)?.dayNumber ?? 0) - (londonParts(now)?.dayNumber ?? 0);
+
   return (
-    <div className={styles.pageShell}>
-      <NavBar />
+    <PageShell>
+      <Cover cover={cover} seed={event.id} size="short" top={<NavBar />} credit={credit} style={{ zIndex: 2 }} className={styles.cover}>
+        <NightSentence size="page" tone="gold" sub={`${when}. ${ahead > 0 ? 'Photos go up here after the night, for members only.' : 'For members only.'}`}>
+          {event.title}
+        </NightSentence>
+      </Cover>
       <main className={styles.photosMain}>
         <EventPhotosClient
           apiBase={getPinstripeApiBase()}
@@ -82,9 +105,10 @@ export default async function EventPhotosPage({ params }) {
           eventTitle={event.title}
           eventDate={event.startTime?.toISOString() || ''}
           eventPageHref={`/events/${event.slug}`}
+          hideTitle
         />
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

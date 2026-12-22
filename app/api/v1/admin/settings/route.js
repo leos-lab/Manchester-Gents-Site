@@ -10,10 +10,14 @@ export const runtime = 'nodejs';
 export const GET = v1(
   async () => {
     const [comingSoon, photoNotice] = await Promise.all([getComingSoonConfig(), getPhotoNoticeConfig()]);
+    const disableAt = comingSoon.disableAt ? new Date(comingSoon.disableAt) : null;
     return {
       comingSoon: {
         enabled: Boolean(comingSoon.enabled),
-        disableAt: comingSoon.disableAt ? new Date(comingSoon.disableAt).toISOString() : null
+        disableAt: disableAt ? disableAt.toISOString() : null,
+        // Showing right now: on, and its switch-off time (if any) not yet
+        // reached. The same rule as POST /api/admin/coming-soon and the middleware.
+        active: Boolean(comingSoon.enabled) && !(disableAt && Date.now() >= disableAt.getTime())
       },
       photoNotice: {
         enabled: Boolean(photoNotice.enabled),

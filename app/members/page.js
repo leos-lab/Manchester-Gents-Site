@@ -1,93 +1,161 @@
+import { getSession } from '@/lib/session';
+import { needsEmailCheck, verifyEmailHref } from '@/lib/emailCheck';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
+import Avatar from '@/components/ui/Avatar';
+import Chips from '@/components/ui/Chips';
+import MembersSearch from './MembersSearch';
+import EmptyState from '@/components/ui/EmptyState';
+import { NightSentence } from '@/components/night';
 import prisma from '@/lib/prisma';
-import { authOptions } from '@/lib/auth';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
+import { gentsMetCounts, nightsAttendedCounts } from '@/lib/memberNights';
+import { nightName } from '@/lib/tonight';
+import { DAY, NEW_WINDOW_DAYS, sortWall, wallNames, wallNote } from '@/lib/memberWall';
+import { memberSearch } from '@/lib/memberSearch';
+import { REAL_NIGHT } from '@/lib/testNights';
 import styles from './members.module.css';
+import Button from '@/components/ui/Button';
+import PageShell from '@/components/ui/PageShell';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Members | Manchester Gents' };
 
-// Find a member to message. Without a search it shows people you've been to
-// socials with, rather than a directory of everyone.
-export default async function MembersPage({ searchParams }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) redirect('/login?redirect=/members');
-  const q = String(searchParams?.q || '').trim().replace(/^@/, '').slice(0, 60);
+const PAGE = 60;
+const MAX = 600;
 
-  const members = q.length >= 2
-    ? await prisma.user.findMany({
-        where: {
-          isPlaceholder: false,
-          NOT: { id: session.user.id },
-          OR: [
-            { instagramHandle: { contains: q, mode: 'insensitive' } },
-            { preferredName: { contains: q, mode: 'insensitive' } },
-            { firstName: { contains: q, mode: 'insensitive' } },
-            { AND: [{ shareFirstName: true }, { lastName: { contains: q, mode: 'insensitive' } }] }
-          ]
-        },
-        take: 30,
-        orderBy: { firstName: 'asc' },
-        select: PUBLIC_MEMBER_SELECT
-      })
-    : await prisma.user.findMany({
-        where: {
-          isPlaceholder: false,
-          NOT: { id: session.user.id },
-          eventsSignedUp: {
-            some: {
-              status: 'CONFIRMED',
-              event: { attendees: { some: { userId: session.user.id, status: 'CONFIRMED' } } }
-            }
-          }
-        },
-        take: 30,
-        orderBy: { firstName: 'asc' },
-        select: PUBLIC_MEMBER_SELECT
-      });
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function href(params) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v));
+  const text = query.toString();
+  return text ? `/members?${text}` : '/members';
+}
+
+// The members wall: every gent's portrait, and under the ones you've been to
+// a night with, how many nights you've shared. Search by name or Instagram; filter by new members,
+// gents you've met, or who's going to the next night.
+export default async function MembersPage(props) {
+  const searchParams = await props.searchParams;
+  const session = await getSession();
+  if (!session?.user) redirect('/login?redirect=/members');
+  if (needsEmailCheck(session.user)) redirect(verifyEmailHref('/members'));
+  const me = session.user.id;
+  const now = new Date();
+
+  const q = String(searchParams?.q || '').trim().replace(/^@/, '').slice(0, 60);
+  const searching = q.length >= 2;
+  const requested = Math.min(MAX, Math.max(PAGE, Number.parseInt(searchParams?.n, 10) || PAGE));
+
+  const [total, met, next] = await Promise.all([
+    // The others: the wall never shows you, so its count doesn't either.
+    prisma.user.count({ where: { isPlaceholder: false, NOT: { id: me } } }),
+    gentsMetCounts(me, { now }),
+    prisma.event.findFirst({
+      where: { published: true, ...REAL_NIGHT, startTime: { gte: now } },
+      orderBy: { startTime: 'asc' },
+      select: { id: true, title: true }
+    })
+  ]);
+  const show = ['new', 'met', 'next'].includes(searchParams?.show) && (searchParams.show !== 'next' || next) ? searchParams.show : 'everyone';
+
+  const where = { isPlaceholder: false, NOT: { id: me } };
+  const and = [];
+  if (searching) and.push(...memberSearch(q));
+  if (show === 'new') and.push({ createdAt: { gte: new Date(now.getTime() - NEW_WINDOW_DAYS * DAY) } });
+  if (show === 'met') and.push({ id: { in: [...met.keys()] } });
+  if (show === 'next') and.push({ eventsSignedUp: { some: { eventId: next.id, status: 'CONFIRMED' } } });
+  if (and.length) where.AND = and;
+
+  const found = await prisma.user.findMany({ where, take: MAX, select: PUBLIC_MEMBER_SELECT });
+  const everyone = found.map((user) => toPublicMember(user));
+  // Each tile's name (all different) and the order by it.
+  const names = wallNames(everyone);
+  const members = sortWall(everyone, show, names);
+  const shown = members.slice(0, requested);
+  const nights = await nightsAttendedCounts(shown.map((m) => m.id), { now });
+
+  const metCount = met.size;
+  const sentence = metCount
+    ? `${total} other members. You’ve met ${metCount} of them.`
+    : `${total} other members. You’ll meet them at the nights.`;
+
+  const chips = [
+    { key: 'everyone', label: 'Everyone' },
+    { key: 'new', label: 'New' },
+    { key: 'met', label: 'Been to a night with you' },
+    next ? { key: 'next', label: `Going to ${nightName(next.title)}` } : null
+  ]
+    .filter(Boolean)
+    .map((chip) => ({ ...chip, href: href({ q: searching ? q : '', show: chip.key === 'everyone' ? '' : chip.key }) }));
+
+  const empty = searching
+    ? `No one matches “${q}”. Try a first name or an Instagram username.`
+    : show === 'met'
+      ? 'Once you’ve been to a night, the gents you met will be here.'
+      : show === 'new'
+        ? 'No one has joined in the last month.'
+        : show === 'next'
+          ? `No one else is going to ${nightName(next?.title)} yet.`
+          : 'No members to show yet.';
 
   return (
-    <div className={styles.page}>
+    <PageShell>
       <NavBar />
-      <main className={styles.directory}>
-        <h1 className="heading-font">Members</h1>
-        <form className={styles.search} role="search">
-          <label htmlFor="q" className={styles.srOnly}>Search members</label>
-          <input id="q" name="q" type="search" defaultValue={q} placeholder="Search by name or @instagram" autoComplete="off" />
-          <button type="submit">Search</button>
-        </form>
-        <h2 className={styles.listTitle}>{q.length >= 2 ? `Members matching “${q}”` : 'People you’ve been to socials with'}</h2>
-        {members.length ? (
-          <ul className={styles.people}>
-            {members.map((u) => {
-              const m = toPublicMember(u);
+      <main className={styles.wallPage}>
+        <NightSentence size="page" sub={metCount ? 'Under each name: how many nights you’ve been to together.' : 'Come to a night, and the gents you meet will say so here.'}>
+          {sentence}
+        </NightSentence>
+
+        <div className={styles.tools}>
+          <MembersSearch q={q} show={show === 'everyone' ? '' : show} />
+          <Chips items={chips} current={show} label="Show" />
+        </div>
+
+        {searching ? (
+          <p className={styles.found} role="status">
+            {members.length ? `${plural(members.length, 'member matches', 'members match')} “${q}”.` : null}
+          </p>
+        ) : null}
+
+        {shown.length ? (
+          <ul className={styles.wall}>
+            {shown.map((member) => {
+              const shared = met.get(member.id);
+              const name = names.get(member.id) || member.name;
               return (
-                <li key={m.id}>
-                  <Link href={`/members/${m.id}`} className={styles.person}>
-                    {m.avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={m.avatarUrl} alt="" loading="lazy" />
-                    ) : (
-                      <span className={styles.initial} aria-hidden="true">{(m.name[0] || 'M').toUpperCase()}</span>
-                    )}
-                    <span className={styles.personName}>{m.name}</span>
-                    {m.instagram ? <span className={styles.personHandle}>@{m.instagram.handle}</span> : null}
+                <li key={member.id}>
+                  <Link href={`/members/${member.id}`} className={styles.member}>
+                    <Avatar shape="portrait" src={member.avatarUrl} name={name} className={styles.memberPortrait} />
+                    <b className={name.startsWith('@') ? `${styles.memberName} ${styles.memberHandle}` : styles.memberName} title={name}>
+                      {name}
+                    </b>
+                    <span className={shared ? `${styles.memberNote} ${styles.metNote}` : styles.memberNote}>
+                      {shared ? `${plural(shared, 'night', 'nights')} together` : wallNote(member, nights.get(member.id) || 0, now)}
+                    </span>
                   </Link>
                 </li>
               );
             })}
           </ul>
         ) : (
-          <p className={styles.note}>
-            {q.length >= 2 ? 'No members found. Try a first name or an Instagram handle.' : 'Once you’ve been to a social, the gents you met will show here. Search for anyone above.'}
-          </p>
+          <EmptyState>{empty}</EmptyState>
         )}
+
+        {members.length > shown.length ? (
+          <p className={styles.more}>
+            <Button href={href({ q: searching ? q : '', show: show === 'everyone' ? '' : show, n: String(requested + PAGE) })} variant="line" size="sm" scroll={false}>
+              Show more members
+            </Button>
+            <span>
+              {shown.length} of {members.length} shown
+            </span>
+          </p>
+        ) : null}
       </main>
       <Footer />
-    </div>
+    </PageShell>
   );
 }

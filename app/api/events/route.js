@@ -2,6 +2,8 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { eventSchema } from '@/lib/validators';
 import { pushToUsers } from '@/lib/expoPush';
+import { relayWebPush, webPushPathFor } from '@/lib/webPushRelay';
+import { browserOnlyIds } from '@/lib/webPushRules';
 import { format } from 'date-fns';
 
 export const dynamic = 'force-dynamic';
@@ -56,21 +58,37 @@ export async function POST(request) {
     await announceNewEvent(event).catch((error) => console.error('New event push failed', error));
     return Response.json({ event }, { status: 201 });
   } catch (error) {
+    if (error?.name === 'ZodError') {
+      const field = error.issues?.[0]?.path?.[0];
+      return Response.json({ error: field ? `Check the ${field} field.` : 'Check the night’s details.' }, { status: 400 });
+    }
+    if (error?.code === 'P2002') {
+      return Response.json({ error: 'Another night already uses that web address. Choose a different one.' }, { status: 409 });
+    }
     console.error('Create event error:', error);
     return Response.json({ error: 'Unable to create event.' }, { status: 500 });
   }
 }
 
-// Lets every member with the app know a new event is open for RSVPs.
+// Lets every member with the app know a new event is open for RSVPs, and
+// every member with browser notifications on (their browsers, alongside).
 async function announceNewEvent(event) {
   if (!event.published || new Date(event.startTime) <= new Date()) return;
   const members = await prisma.pushToken.findMany({ distinct: ['userId'], select: { userId: true } });
-  await pushToUsers(
-    members.map((m) => m.userId),
-    {
-      title: 'New Manchester Gents event',
-      body: `${event.title} · ${format(new Date(event.startTime), 'EEE d MMM')}. Tap to reserve your spot.`,
-      data: { eventId: event.id, url: `mcrgents://event/${event.id}` }
-    }
-  );
+  const appIds = members.map((m) => m.userId);
+  const message = {
+    title: 'A new Manchester Gents night',
+    body: `${event.title} on ${format(new Date(event.startTime), 'EEEE d MMMM')}. Tap to say you’re coming.`,
+    data: { eventId: event.id, url: `mcrgents://event/${event.id}` }
+  };
+  // pushToUsers also reaches the app members' browsers; these are the rest.
+  const browserOnly = async () => {
+    const browsers = await prisma.webPushSubscription.findMany({ distinct: ['userId'], select: { userId: true } });
+    const ids = browserOnlyIds(appIds, browsers.map((b) => b.userId));
+    if (ids.length) await relayWebPush(ids, { title: message.title, body: message.body, path: await webPushPathFor(message.data) });
+  };
+  await Promise.all([
+    pushToUsers(appIds, message),
+    browserOnly().catch((error) => console.error('New event browser notifications failed', error?.code || error?.message))
+  ]);
 }

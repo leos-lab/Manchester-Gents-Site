@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import { profileUpdateSchema } from '@/lib/validators';
 import { getDisplayName } from '@/lib/displayName';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
+import { friendlyError } from '@/lib/friendlyError';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -70,7 +71,7 @@ export async function PATCH(request) {
     }
     if (error?.name === 'ZodError') {
       return Response.json(
-        { error: error.issues?.[0]?.message || 'Invalid profile update.' },
+        { error: friendlyError(error.issues?.[0]?.message) },
         { status: 400 }
       );
     }

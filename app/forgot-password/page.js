@@ -1,36 +1,30 @@
-import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
+import AuthShell from '@/components/AuthShell';
 import { ForgotPasswordForm } from '@/components/AuthForm';
-import styles from '../login/page.module.css';
+import { getAuthNight } from '@/lib/authNight';
+import shell from '@/components/AuthShell.module.css';
+import TextLink from '@/components/ui/TextLink';
 
 export const metadata = {
-  title: 'Forgot password | Manchester Gents'
+  title: 'Forgot your password? | Manchester Gents'
 };
 
-export default function ForgotPasswordPage() {
+// The night on the cover comes from the database, so render on each request.
+export const dynamic = 'force-dynamic';
+
+export default async function ForgotPasswordPage() {
+  const night = await getAuthNight();
+
   return (
-    <div className={styles.page}>
-      <NavBar />
-      <main className={styles.authMain}>
-        <section className={`${styles.authCard} glass-panel`}>
-          <div className={styles.authContent}>
-            <span className="heading-font">Forgot password</span>
-            <h1>Send a reset link</h1>
-            <p>
-              Enter the email or Instagram username linked to your account and we&rsquo;ll email you a
-              link to set a new password.
-            </p>
-            <ForgotPasswordForm />
-          </div>
-          <div className={styles.authSide}>
-            <span className="heading-font">Ready to return?</span>
-            <p>Use your reset link to sign back in and reserve your spot at the next Lodge social.</p>
-            <a href="/login" className={styles.authLink}>
-              Back to login →
-            </a>
-          </div>
-        </section>
-      </main>
+    <div className={shell.page}>
+      <AuthShell night={night} page="password">
+        <ForgotPasswordForm />
+        <p className={shell.alt}>
+          <TextLink tone="inline" href="/login">
+            Back to sign in
+          </TextLink>
+        </p>
+      </AuthShell>
       <Footer />
     </div>
   );

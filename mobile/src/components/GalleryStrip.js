@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api } from '../lib/api';
 import { loadPhotos } from '../lib/gallery';
 import { BackupImage } from './BackupImage';
-import { colors, radius, space } from '../theme';
+import { colors, PHOTO_TILE_POSITION, radius, space, type } from '../theme';
 
 // A row of the event's latest photos that opens the full gallery.
 export function GalleryStrip({ eventId, onOpen }) {
@@ -31,9 +31,9 @@ export function GalleryStrip({ eventId, onOpen }) {
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <Text style={styles.title}>Photos{total ? ` · ${total}` : ''}</Text>
+        <Text style={styles.title} accessibilityRole="header">From the night</Text>
         <Pressable onPress={onOpen} hitSlop={10} accessibilityRole="button">
-          <Text style={styles.link}>{photos.length ? 'See all' : 'Add photos'}</Text>
+          <Text style={styles.link}>{photos.length ? (total ? `See all ${total}` : 'See them all') : 'Add yours'}</Text>
         </Pressable>
       </View>
       {photos.length ? (
@@ -45,12 +45,12 @@ export function GalleryStrip({ eventId, onOpen }) {
           contentContainerStyle={styles.row}
           renderItem={({ item }) => (
             <Pressable onPress={onOpen} accessibilityRole="imagebutton" accessibilityLabel="Open gallery">
-              <BackupImage uri={item.thumb} backupUri={item.backupThumb} style={styles.thumb} contentFit="cover" transition={120} />
+              <BackupImage uri={item.thumb} backupUri={item.backupThumb} style={styles.thumb} contentFit="cover" contentPosition={PHOTO_TILE_POSITION} transition={120} />
             </Pressable>
           )}
         />
       ) : (
-        <Text style={styles.empty}>No photos yet. Be the first to share some.</Text>
+        <Text style={styles.empty}>The photos aren’t up yet. Took some on the night? Add them to the gallery.</Text>
       )}
     </View>
   );
@@ -59,9 +59,9 @@ export function GalleryStrip({ eventId, onOpen }) {
 const styles = StyleSheet.create({
   wrap: { gap: space.md },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { color: colors.gold, fontSize: 13, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
-  link: { color: colors.gold, fontSize: 15, fontWeight: '600' },
+  title: { ...type.title2, color: colors.text },
+  link: { ...type.subhead, color: colors.gold, fontWeight: '600' },
   row: { gap: space.sm },
-  thumb: { width: 120, height: 150, borderRadius: radius.sm, backgroundColor: colors.card },
-  empty: { color: colors.textMuted, fontSize: 15 }
+  thumb: { width: 120, height: 150, borderRadius: radius.xs, borderCurve: 'continuous', backgroundColor: colors.card },
+  empty: { ...type.subhead, color: colors.textMuted, lineHeight: 22 }
 });

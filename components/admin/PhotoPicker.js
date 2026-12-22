@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import styles from './PhotoPicker.module.css';
+import { friendlyError } from '@/lib/friendlyError';
 
 // Browse an event's gallery (from Pinstripe) and act on photos. `events` are
 // { id, title, gallerySlug }; renderPhoto(photo) returns the tile's controls.
@@ -40,7 +41,7 @@ export default function PhotoPicker({ events, apiBase, siteSlug, eventId, onEven
           })
         );
       })
-      .catch((e) => !cancelled && setError(e.message));
+      .catch((e) => !cancelled && setError(friendlyError(e)));
     return () => {
       cancelled = true;
     };

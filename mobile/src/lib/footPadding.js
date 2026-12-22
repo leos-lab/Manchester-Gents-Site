@@ -1,0 +1,19 @@
+import { createContext, use } from 'react';
+import { interpolate, useAnimatedStyle } from 'react-native-reanimated';
+import { space } from '../theme';
+
+// The window's own bottom inset, for a screen that measures its own
+// (ScreenInsets). The screen's can come out as nothing just after an iPhone
+// Duo folds; what's under the window's home indicator is under the screen's.
+export const WindowFoot = createContext(0);
+
+// Bottom padding for a bar at the foot of a screen that rides the keyboard:
+// clear of the home indicator (or the tab bar) at rest, a small gap once the
+// keyboard is up, as that covers the inset. `progress` is the keyboard's (0 to
+// 1). `rest` is a plain number, so a new inset makes a new style at once
+// (through a shared value, one that arrived after folding didn't show until
+// the keyboard next moved: Duo 17).
+export function useFootPadding(progress, bottom, least = space.sm) {
+  const rest = Math.max(bottom, use(WindowFoot), least);
+  return useAnimatedStyle(() => ({ paddingBottom: interpolate(progress.get(), [0, 1], [rest, space.sm]) }), [rest]);
+}

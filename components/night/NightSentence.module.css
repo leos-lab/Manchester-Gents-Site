@@ -1,0 +1,68 @@
+.say {
+  composes: tokens from './night.module.css';
+  margin: 0;
+  font-family: var(--night-heading);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--night-cream);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.gold {
+  color: var(--night-gold);
+}
+
+/* 92px on a wide screen down to about 54px at phone width. */
+.hero {
+  font-size: clamp(3.2rem, 2rem + 5.4vw, 5.75rem);
+  line-height: 0.94;
+  max-width: 13ch;
+}
+
+.page {
+  font-size: clamp(2.6rem, 1.6rem + 3.6vw, 4rem);
+  line-height: 0.95;
+  margin-bottom: 8px;
+}
+
+.compact {
+  font-size: clamp(2rem, 1.5rem + 1.6vw, 2.75rem);
+  line-height: 0.92;
+}
+
+.sub {
+  margin: 18px 0 24px;
+  max-width: 34rem;
+  font-size: 19px;
+  line-height: 1.55;
+  color: rgba(247, 244, 237, 0.7);
+  text-wrap: pretty;
+}
+
+.sub_page {
+  margin: 0 0 18px;
+  font-size: 16px;
+}
+
+.sub_compact {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: #f7f4ed;
+}
+
+@media (max-width: 640px) {
+  .sub {
+    margin: 14px 0 18px;
+    font-size: 16.5px;
+  }
+
+  .sub_page {
+    margin: 0 0 16px;
+    font-size: 15px;
+  }
+
+  .sub_compact {
+    margin-top: 6px;
+  }
+}

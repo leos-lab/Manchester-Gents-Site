@@ -12,8 +12,37 @@ Work through these in order. A ✅ means it's already done. **Tell Claude** mean
 - ✅ dev.manchestergents.com and chat-dev: the same setup for dev.
 - ✅ Branches `dev` → `uat` → `main`.
 - ✅ The UAT app build is set up: it's called "MCR Gents", has a UAT badge, and uses bundle id `com.manchestergents.app.uat`.
+- ✅ Expo / EAS: project `@leos-lab/manchester-gents` (id `b34f34bb-…`). Checked 2026-11-30.
+- ✅ App Store Connect record for the UAT app (`ascAppId` 6829331248 in `eas.json`); UAT iOS builds 4–6 finished on EAS (latest 2 Nov 2026).
+- ✅ Android: Firebase `google-services.json` is stored in EAS (`GOOGLE_SERVICES_JSON`, preview environment); UAT Android builds 2–3 finished (latest 2 Nov 2026).
+- ✅ Members ask to join the beta on /get-the-app and admins approve them in the app.
+- ✅ End-to-end tests for the app's API and chat: `e2e/` (see `e2e/README.md`).
+
+> **Not on this Mac any more (2026-11-30):** the App Store Connect key (`~/.appstoreconnect/private_keys/AuthKey_D4ZX6QGKA9.p8`) and the Play upload key (`~/.google-play/mcr-gents-uat-play-upload.json`) that `eas.json` uses to submit. Restore them (or store them in 1Password) before the next `eas submit`.
 
 ---
+
+## ⚠️ Dev and UAT sites were still on Neon (found 2026-11-30)
+
+The 7 Nov database move switched prod but not the Vercel `mg-dev` and `mg-uat` projects. Their `DATABASE_URL` still pointed at Neon, while the N100 chat servers used the new PinstripeHQ databases.
+
+- ✅ **Dev fixed 2026-11-30:**
+  - `mg-dev` `DATABASE_URL` / `DIRECT_DATABASE_URL` now point at `manchester_gents_dev`, and `dev` (`f2a3953`) is redeployed.
+  - Migration `20261130120000` is applied on dev.
+  - All 14 e2e tests pass against dev.manchestergents.com.
+  - Anything written to Neon dev between 7 and 30 Nov wasn't copied across.
+- ✅ **UAT fixed 2026-11-30:**
+  - `mg-uat` now points at `manchester_gents_uat`, and the `uat` branch (`0384de9`) is redeployed.
+  - All 14 e2e tests pass against uat.manchestergents.com.
+  - Leo chose not to re-sync from Neon. Only prod data matters, and prod (`mg-new`) has been on `manchester_gents_prod` since 7 Nov (checked 2026-11-30).
+- ✅ Prod confirmed on PinstripeHQ DB, so nothing live uses Neon any more.
+- [ ] Delete the Neon project `polished-queen-68642608` in the Neon console. Nothing uses it now.
+
+## ⚠️ UAT database note (2026-12-01)
+
+Migrations `20261130120000_drop_instagram_chat_columns` and `20261201090000_door_check_in` were applied to `manchester_gents_uat` while uat.manchestergents.com still ran the old `uat` code (Vercel). The old code reads the dropped columns, so they were **re-added by hand straight away** (`Event.groupChatLink`, `Event.thread_id`, `EventSignup.groupChatAdded`, `EventSignup.chatValidationCode` + unique index), empty. Prisma still records the drop as applied.
+
+**When UAT moves to the new code:** add a new migration that drops those four columns again, and run it after the switch. Lesson: always check `prisma migrate status` for the pending list before `migrate deploy` on a database that older code still uses.
 
 ## 2. Check the UAT website (15 min)
 
@@ -28,7 +57,7 @@ Work through these in order. A ✅ means it's already done. **Tell Claude** mean
 
 ---
 
-## 3. Expo / EAS (5 min)
+## 3. Expo / EAS (done ✅, kept for reference)
 
 The cloud service that builds the apps.
 
@@ -42,7 +71,7 @@ The cloud service that builds the apps.
 
 ---
 
-## 4. Apple: TestFlight for iPhone
+## 4. Apple: TestFlight for iPhone (record and builds done ✅; check testers and the public link)
 
 ### What you need
 
@@ -78,7 +107,7 @@ The cloud service that builds the apps.
 
 ---
 
-## 5. Google: testing for Android
+## 5. Google: testing for Android (Firebase and builds done ✅; check the tester list and the 12-tester / 14-day clock)
 
 ### What you need
 
@@ -135,3 +164,10 @@ Not needed now, but on the list:
 - Prod app records: "MCR Gents" in the App Store and Google Play.
 - Merge `uat` into `main`, run the database migrations on prod (Claude never does this without you), and deploy `mg-new`.
 - Swap the home page's app buttons to the real App Store and Google Play links.
+
+- 2026-12-01: additive migration `20261201150000_age_email_reports` applied to the UAT DB
+  (`migrate status` checked first: only this one pending). Adds `User.ageConfirmedAt`,
+  `User.emailNews` (default true), the `ContentReport` table and two `EventSignup`
+  indexes. Nothing dropped; uat.manchestergents.com (old code) still returns 200.
+  UAT's home-page "How an evening goes" intro still has the old tailoring sentence:
+  change it in the admin home-page editor (dev was updated directly).

@@ -1,14 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { colors, fonts, radius, space } from '../theme';
+import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../theme';
 import { eventDay } from '../lib/format';
 import { Chip } from './Chip';
 import { PressableScale } from './Motion';
 import { coverPosition } from '../lib/cover';
 
 // Image-led card: cover photo with the date stamped on it. Events without a
-// cover get a text-only card.
-export function EventCard({ event, onPress, compact = false }) {
+// cover get a text-only card. `selected`: the event open beside the list
+// (iPhone Duo unfolded).
+export function EventCard({ event, onPress, compact = false, selected = false }) {
   const day = eventDay(event.startTime);
   const accent = event.accentColor || event.primaryColor || colors.gold;
   const status =
@@ -25,6 +26,7 @@ export function EventCard({ event, onPress, compact = false }) {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${event.title}, ${day.weekday} ${day.day} ${day.month}${status ? `, ${status.label}` : ''}`}
+      accessibilityState={{ selected }}
       style={styles.card}
     >
       {event.coverImageUrl ? (
@@ -43,6 +45,7 @@ export function EventCard({ event, onPress, compact = false }) {
           <Details event={event} status={status} style={styles.textOnlyBody} />
         </View>
       )}
+      {selected ? <View pointerEvents="none" style={styles.selected} /> : null}
     </PressableScale>
   );
 }
@@ -60,7 +63,7 @@ function DateStamp({ day, accent, style }) {
 function Details({ event, status, style }) {
   return (
     <View style={[styles.body, style]}>
-      <Text style={styles.title} numberOfLines={2}>{event.title}</Text>
+      <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>{event.title}</Text>
       {event.subtitle ? <Text style={styles.subtitle} numberOfLines={1}>{event.subtitle}</Text> : null}
       <View style={styles.meta}>
         {event.location ? <Text style={styles.location} numberOfLines={1}>{event.location}</Text> : <View />}
@@ -71,29 +74,31 @@ function Details({ event, status, style }) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden' },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' },
+  selected: { ...StyleSheet.absoluteFill, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: colors.gold },
   // Event covers are 16:9 everywhere (website too).
   cover: { aspectRatio: 16 / 9, justifyContent: 'flex-end' },
   coverCompact: {},
-  shade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(20, 29, 41, 0.25)' },
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: colors.dim },
   dateOnCover: { position: 'absolute', top: space.md, left: space.md },
   textOnly: { flexDirection: 'row', alignItems: 'flex-start', padding: space.lg, gap: space.lg },
   textOnlyBody: { flex: 1, padding: 0 },
   date: {
-    backgroundColor: 'rgba(20, 29, 41, 0.82)',
+    backgroundColor: colors.scrim,
     borderRadius: radius.sm,
+    borderCurve: 'continuous',
     borderWidth: 1.5,
     paddingVertical: 6,
     paddingHorizontal: 10,
     alignItems: 'center',
     minWidth: 58
   },
-  dateMonth: { color: colors.gold, fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
-  dateDay: { color: colors.text, fontSize: 24, fontWeight: '700' },
-  dateWeekday: { color: colors.textMuted, fontSize: 12 },
-  body: { padding: space.lg, gap: 4 },
-  title: { color: colors.gold, fontFamily: fonts.heading, fontSize: 24 },
-  subtitle: { color: colors.text, fontSize: 15 },
+  dateMonth: { ...type.caption, color: colors.gold, fontWeight: '700' },
+  dateDay: { ...type.title2, color: colors.text, fontWeight: '700' },
+  dateWeekday: { ...type.caption, color: colors.textMuted },
+  body: { padding: space.lg, gap: space.xs },
+  title: { ...type.displayS, color: colors.gold },
+  subtitle: { ...type.subhead, color: colors.text },
   meta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.sm, gap: space.sm },
-  location: { color: colors.textMuted, fontSize: 14, flexShrink: 1 }
+  location: { ...type.subhead, color: colors.textMuted, flexShrink: 1 }
 });
