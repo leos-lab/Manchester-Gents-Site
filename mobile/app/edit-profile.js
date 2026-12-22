@@ -218,7 +218,7 @@ export default function EditProfile() {
             onFocus={reveal('contact')}
           />
         </View>
-        <Text style={styles.hint}>Email: {user?.email}. Contact the team to change it.</Text>
+        <Text style={styles.hint}>Email: {user?.email}. To change it, go to Your account on your profile.</Text>
 
         <View {...at('reference')}>
           <SectionTitle>Reference photo (only the team sees this)</SectionTitle>

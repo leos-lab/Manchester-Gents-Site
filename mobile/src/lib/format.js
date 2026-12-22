@@ -30,7 +30,18 @@ export function messageTime(iso) {
   if (days === 0) return londonClock(iso);
   if (days === 1) return 'Yesterday';
   if (days > 1 && days < 6) return p.weekday.slice(0, 3);
-  return `${p.day} ${MONTHS_SHORT[p.month - 1]}${p.year !== today.year ? ` ${p.year}` : ''}`;
+  return shortDate(p, today);
+}
+
+const shortDate = (p, today) => `${p.day} ${MONTHS_SHORT[p.month - 1]}${p.year !== today.year ? ` ${p.year}` : ''}`;
+
+// In the notification inbox: "8.52pm" while the heading above names the day,
+// "10 Jan" under the ones that don't ("Over a week ago", a month).
+export function inboxTime(iso, now = new Date()) {
+  const p = londonParts(iso);
+  const today = londonParts(now);
+  if (!p || !today) return '';
+  return today.dayNumber - p.dayNumber < 7 ? clockTime(iso) : shortDate(p, today);
 }
 
 // The time inside a chat, where day dividers already say the day: "8.52pm".

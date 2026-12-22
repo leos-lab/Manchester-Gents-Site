@@ -21,6 +21,11 @@ import styles from './ChatApp.module.css';
 //   onKeyDown   any other key, as the textarea gets it
 const finePointer = () => window.matchMedia('(pointer: fine)').matches;
 
+// A press on one of these leaves the focus, and a phone's keyboard, with the
+// box. Both events: Safari still moves the focus on the mousedown it sends
+// after a touch, whatever pointerdown said.
+const keepFocus = { onPointerDown: (e) => e.preventDefault(), onMouseDown: (e) => e.preventDefault() };
+
 export default function MessageBox({ store, client, mentionsIn, inputRef, placeholder, label, sendLabel, sendText, canSend, onTyping, onSend, onKeyDown }) {
   const draft = useSyncExternalStore(store.subscribe, store.get, () => EMPTY_DRAFT);
   // The cursor, or null (nothing typed yet, or some text is selected).
@@ -116,7 +121,7 @@ export default function MessageBox({ store, client, mentionsIn, inputRef, placeh
               role="option"
               aria-selected={i === current}
               className={styles.mentionOption}
-              onPointerDown={(e) => e.preventDefault()}
+              {...keepFocus}
               onClick={() => choose(person)}
             >
               <Avatar name={person.name} src={person.photoUrl} size={32} />
@@ -147,7 +152,7 @@ export default function MessageBox({ store, client, mentionsIn, inputRef, placeh
         aria-activedescendant={count ? `${listId}-${current}` : undefined}
       />
       {/* Pressing Send doesn't take focus from the box, so a phone keeps its keyboard. */}
-      <button type="submit" className={styles.send} disabled={!canSend(draft.text)} onPointerDown={(e) => e.preventDefault()} aria-label={sendLabel}>
+      <button type="submit" className={styles.send} disabled={!canSend(draft.text)} {...keepFocus} aria-label={sendLabel}>
         {sendText}
       </button>
     </>

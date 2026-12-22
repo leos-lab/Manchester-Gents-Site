@@ -13,6 +13,12 @@ export const stackScreenOptions = {
   headerTransparent: process.env.EXPO_OS === 'ios',
   headerShadowVisible: false,
   headerBackButtonDisplayMode: 'minimal',
+  // The clock and battery are always light, on every screen. Without this iOS
+  // asks the screen, not <StatusBar> in app/_layout.js, and react-native-screens
+  // answers from whatever light or dark setting is current at that moment:
+  // now and then that was light, and they went black on navy (after a fold,
+  // the photo picker, or a header search).
+  ...(process.env.EXPO_OS === 'ios' ? { statusBarStyle: 'light' } : null),
   contentStyle: { backgroundColor: colors.navy }
 };
 
@@ -65,9 +71,10 @@ export const formSheet = PAGE ? { flex: 1, backgroundColor: colors.navy } : fitS
 // a large one changes height as the list scrolls, and iOS 27 hides a
 // see-through bar altogether, and both moved the pane beside the list. Every
 // key is given both ways, as options left out keep their last value.
-// useKeptScroll needs to know: { solid: true }.
-export const listHeaderOptions = (split) => ({
-  headerLargeTitle: !split,
+// useKeptScroll needs to know: { solid: true }, and says whether the large
+// title may show (`large`: kept.largeTitle).
+export const listHeaderOptions = (split, large = true) => ({
+  headerLargeTitle: !split && large,
   headerTransparent: process.env.EXPO_OS === 'ios' && !split,
   headerStyle: split || process.env.EXPO_OS === 'android' ? { backgroundColor: colors.navy } : undefined
 });

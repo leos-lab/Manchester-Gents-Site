@@ -29,7 +29,7 @@ export function SearchField({ label, inputRef, value, onChangeText, maxWidth = M
           style={styles.input}
           value={value}
           onChangeText={onChangeText}
-          placeholderTextColor={colors.textFaint}
+          placeholderTextColor={colors.textMuted}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
@@ -69,5 +69,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.card
   },
-  input: { ...type.callout, flex: 1, color: colors.text, paddingVertical: space.sm }
+  // No line height: iOS puts a field's words at the foot of the line, so they
+  // sat below the middle of the box. Android's font padding does the same.
+  input: { fontSize: type.callout.fontSize, flex: 1, color: colors.text, paddingVertical: space.sm, includeFontPadding: false, textAlignVertical: 'center' }
 });

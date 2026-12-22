@@ -135,10 +135,11 @@ export default function Events() {
 
   return (
     <>
-      <Stack.Screen options={{ ...listHeaderOptions(split), ...large.options }} />
+      <Stack.Screen options={{ ...listHeaderOptions(split, kept.largeTitle), ...large.options }} />
       <NotificationToolbar />
       <SplitView
         split={split}
+        scrolls
         list={list}
         detail={
           selected ? (

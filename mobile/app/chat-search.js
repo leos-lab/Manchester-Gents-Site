@@ -105,7 +105,8 @@ export default function ChatSearchScreen() {
         keyExtractor={(m) => m.id}
         renderItem={({ item }) => <Result message={item} words={foundFor} myId={myId} gutter={gutter} onPress={() => open(item)} />}
         ItemSeparatorComponent={Separator}
-        ListEmptyComponent={empty}
+        // Centred on the search box, beside an iPhone Duo's rail.
+        ListEmptyComponent={<View style={gutter}>{empty}</View>}
         onEndReached={() => search.loadMore()}
         onEndReachedThreshold={0.6}
         ListFooterComponent={

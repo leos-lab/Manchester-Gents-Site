@@ -18,6 +18,7 @@ import {
 import { createDraftStore, putBack } from '@/lib/chatDraft';
 import { EMPTY_DRAFT, applyMuted, canMention, draftOf, isWaiting, sameMentions, trimDraft } from '@/lib/chatMentions';
 import { BIG_EMOJI_SIZE, bigEmojiIn } from '@/lib/chatBigEmoji';
+import { START, countText, latestLabel, seenNow, unseen } from '@/lib/chatBelow';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
 import { isMac, isSearchKey } from '@/lib/chatSearchKeys';
@@ -80,6 +81,11 @@ const GROUP_GAP_MS = 5 * 60 * 1000;
 const HIGHLIGHT_MS = 1200;
 // Press and hold on a touch screen opens a message's menu.
 const LONG_PRESS_MS = 450;
+// How long after typing ends the site nav comes back (phones).
+const NAV_BACK_MS = 300;
+// How much of a message has to be on screen for it to have been seen.
+const SEEN_PX = 40;
+const toEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight;
 // The clear gap between a bubble and its toolbar (.tools' border, CSS).
 const TOOLS_GAP = 6;
 
@@ -425,6 +431,11 @@ export default function ChatApp({ me, initialOpen }) {
   // On the way back to the newest messages from an older part of the chat.
   const toNewest = useRef(false);
   const [scrolledUp, setScrolledUp] = useState(false);
+  // New messages below what's on screen, and the newest that has been on it
+  // (lib/chatBelow.js).
+  const [below, setBelow] = useState(0);
+  const belowRef = useRef(0);
+  const seen = useRef(null);
   // Ends holding a message just jumped to in view (holdInView).
   const settling = useRef(null);
   useEffect(() => () => settling.current?.(), []);
@@ -451,7 +462,13 @@ export default function ChatApp({ me, initialOpen }) {
     }
     modeRef.current = next;
     setModeState(next);
-    if (next) requestAnimationFrame(() => inputRef.current?.focus());
+    if (!next) return;
+    requestAnimationFrame(() => {
+      const box = inputRef.current;
+      box?.focus();
+      // An edit goes on from the end of the message.
+      if (next.kind === 'edit' && modeRef.current === next) box?.setSelectionRange(box.value.length, box.value.length);
+    });
   }, [draftStore]);
 
   // The full emoji picker, for this message id (loaded the first time).
@@ -480,13 +497,14 @@ export default function ChatApp({ me, initialOpen }) {
 
   // Marks a chat read, but only while it's really on screen (the spec: the
   // website marks read only when the tab is visible and focused) with its
-  // newest messages: not further back after a jump, or on the way there, as
-  // the new ones haven't been shown.
+  // newest messages: not further back after a jump, or on the way there, or
+  // with new ones still below, as those haven't been shown.
   // Its count in the list goes at once.
   const markRead = useCallback(
     (roomId) => {
       const client = clientRef.current;
       if (!client || !roomId || winRef.current.hasNewer || finding.current || !onScreenNow(client)) return;
+      if (unseen(winRef.current, seen.current, me.id)) return;
       client
         .markRead(roomId)
         .then((reply) => {
@@ -496,7 +514,7 @@ export default function ChatApp({ me, initialOpen }) {
         })
         .catch(() => {});
     },
-    [refreshRooms]
+    [refreshRooms, me.id]
   );
 
   // Connect once; tokens are fetched fresh on every (re)connect.
@@ -604,6 +622,8 @@ export default function ChatApp({ me, initialOpen }) {
         shownRoom.current = reply.roomId;
         setOpen(reply);
         updateWindow((w) => openLatest({ ...EMPTY_WINDOW, opened: w.opened }, reply));
+        // It opens at its newest end.
+        seen.current = seenNow(winRef.current, START, () => true);
         setReadStates(reply.readStates || []);
         setAnnounce(false);
         markRead(reply.roomId);
@@ -616,7 +636,8 @@ export default function ChatApp({ me, initialOpen }) {
         }
       } catch (e) {
         if (turn === opening.current.turn) {
-          setError(friendlyError(e));
+          // The server's words for it are about a night's chat.
+          setError(target.roomId && e.code === 'forbidden' ? 'That chat isn’t available.' : friendlyError(e));
           // With no chat on screen, one that only failed because the
           // connection did keeps its link: a reload tries it again.
           if (shownRoom.current || (e.code !== 'disconnected' && e.code !== 'timeout')) fixAddress();
@@ -713,11 +734,14 @@ export default function ChatApp({ me, initialOpen }) {
   // The chat page is pinned to the screen (app/chat/page.module.css). On a
   // phone, size it to the part the keyboard and the browser's bars leave
   // visible, so the header and composer stay in view while typing.
+  const fitRef = useRef(null);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return undefined;
     const root = document.documentElement;
+    let navBack = null;
     const fit = () => {
+      fitRef.current = fit;
       root.style.setProperty('--chat-top', `${vv.offsetTop}px`);
       root.style.setProperty('--chat-height', `${vv.height}px`);
       // The keyboard is up (the visible part is much shorter than the page,
@@ -728,8 +752,18 @@ export default function ChatApp({ me, initialOpen }) {
       const field = document.activeElement?.matches?.('textarea, input:not([type="checkbox"]):not([type="radio"])');
       const touch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
       const keyboard = (vv.scale < 1.05 && window.innerHeight - vv.height > 150) || (touch && field);
-      if (keyboard) root.dataset.chatKeyboard = 'true';
-      else delete root.dataset.chatKeyboard;
+      if (keyboard) {
+        clearTimeout(navBack);
+        navBack = null;
+        root.dataset.chatKeyboard = 'true';
+      } else if (root.dataset.chatKeyboard && navBack === null) {
+        // Not at once: a tap on the chat's header takes the focus first, and
+        // the nav coming back would push the button out from under it.
+        navBack = setTimeout(() => {
+          navBack = null;
+          delete root.dataset.chatKeyboard;
+        }, NAV_BACK_MS);
+      }
     };
     fit();
     vv.addEventListener('resize', fit);
@@ -737,15 +771,25 @@ export default function ChatApp({ me, initialOpen }) {
     document.addEventListener('focusin', fit);
     document.addEventListener('focusout', fit);
     return () => {
+      fitRef.current = null;
       vv.removeEventListener('resize', fit);
       vv.removeEventListener('scroll', fit);
       document.removeEventListener('focusin', fit);
       document.removeEventListener('focusout', fit);
+      clearTimeout(navBack);
       root.style.removeProperty('--chat-top');
       root.style.removeProperty('--chat-height');
       delete root.dataset.chatKeyboard;
     };
   }, []);
+
+  // A panel closing takes the field being typed in with it, and Safari says
+  // nothing of the focus going.
+  useEffect(() => {
+    fitRef.current?.();
+    // What came under it is on screen now.
+    lookRef.current();
+  }, [panel]);
 
   // Escape closes an open message menu first, then a panel. A click outside
   // a message menu closes it. Dialogs (confirmations) handle their own Escape.
@@ -809,7 +853,6 @@ export default function ChatApp({ me, initialOpen }) {
         if (message.roomId === roomId) {
           upsert(message);
           setTyping(null);
-          markRead(roomId);
         }
         refreshRooms();
       }),
@@ -964,7 +1007,11 @@ export default function ChatApp({ me, initialOpen }) {
     const el = listRef.current;
     const following = wasNewest.current && !win.hasNewer && !finding.current;
     wasNewest.current = !win.hasNewer;
-    if (el && (showNewest.current || (following && fromEnd.current < 200))) el.scrollTop = el.scrollHeight;
+    if (el && (showNewest.current || (following && fromEnd.current < 200))) {
+      el.scrollTop = el.scrollHeight;
+      // Now, not at its scroll event: the next change may come before that.
+      fromEnd.current = 0;
+    }
     showNewest.current = false;
   }, [messages, win.hasNewer]);
   // When the list gets shorter (the phone keyboard comes up, the site nav
@@ -992,22 +1039,26 @@ export default function ChatApp({ me, initialOpen }) {
       if (last.height > before.height && last.top >= before.top && fromEnd.current < 40 && !finding.current) return pin();
       fromEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight;
     };
+    const settle = () => {
+      pin();
+      lookRef.current();
+    };
     const onResize = () => {
       resizedAt = Date.now();
-      pin();
+      settle();
       clearTimeout(timer);
-      timer = setTimeout(pin, 350);
+      timer = setTimeout(settle, 350);
     };
     const observer = new ResizeObserver(onResize);
     el.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize);
     // Photos have no height until they load, and would push the end down.
-    el.addEventListener('load', pin, true);
+    el.addEventListener('load', settle, true);
     observer.observe(el);
     return () => {
       el.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
-      el.removeEventListener('load', pin, true);
+      el.removeEventListener('load', settle, true);
       observer.disconnect();
       clearTimeout(timer);
     };
@@ -1064,14 +1115,34 @@ export default function ChatApp({ me, initialOpen }) {
     const el = listRef.current;
     if (!el || finding.current || toNewest.current) return;
     const { hasNewer, away } = winRef.current;
-    const below = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setScrolledUp(below > el.clientHeight * 1.5);
+    look();
     if (el.scrollTop < 60) fetchOlder();
-    if (hasNewer && !away && below < Math.max(el.clientHeight, 400)) fetchNewer();
+    if (hasNewer && !away && toEnd(el) < Math.max(el.clientHeight, 400)) fetchNewer();
   };
+  // What's below the part on screen: whether that's far, and how many new
+  // messages. Once they've all been on it, the chat's read. Looked at as it's
+  // scrolled, and as the list or its place changes (a message, a photo).
+  const look = () => {
+    const el = listRef.current;
+    // Nor under New message or New group, which cover it.
+    if (!el || !seen.current || finding.current || el.closest('[inert]')) return;
+    setScrolledUp(toEnd(el) > el.clientHeight * 1.5);
+    const before = belowRef.current || unseen(winRef.current, seen.current, me.id);
+    const foot = el.getBoundingClientRect().bottom + 1;
+    seen.current = seenNow(winRef.current, seen.current, (m) => {
+      const row = document.getElementById(`msg-${m.id}`)?.getBoundingClientRect();
+      return Boolean(row) && row.top + Math.min(row.height, SEEN_PX) <= foot;
+    });
+    belowRef.current = unseen(winRef.current, seen.current, me.id);
+    setBelow(belowRef.current);
+    if (before && !belowRef.current && openRef.current) markRead(openRef.current.roomId);
+  };
+  const lookRef = useRef(look);
+  lookRef.current = look;
   const checkEndsRef = useRef(checkEnds);
   checkEndsRef.current = checkEnds;
   useEffect(() => {
+    lookRef.current();
     const el = listRef.current;
     if (el && (win.hasNewer || el.scrollHeight <= el.clientHeight)) checkEndsRef.current();
   }, [win]);
@@ -1181,6 +1252,7 @@ export default function ChatApp({ me, initialOpen }) {
   const endJump = () => {
     finding.current = null;
     setShowFinding(false);
+    look();
     if (openRef.current) markRead(openRef.current.roomId);
   };
   // One you've blocked can't be opened.
@@ -2321,14 +2393,15 @@ export default function ChatApp({ me, initialOpen }) {
                   Finding that message…
                 </p>
               ) : null}
-              {win.hasNewer || scrolledUp ? (
+              {win.hasNewer || scrolledUp || below ? (
                 <button
                   type="button"
                   className={styles.toNewest}
                   onClick={goToNewest}
-                  aria-label="Go to the latest messages"
+                  aria-label={latestLabel(below)}
                   title="Go to the latest messages"
                 >
+                  {below ? <span className={styles.newCount}>{countText(below)}</span> : null}
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M6 9.5l6 6 6-6" />
                   </svg>

@@ -34,13 +34,15 @@ export default function TabsLayout() {
     // The bar stays full size: shrunk to one icon on scroll, organisers didn't
     // know to tap it, and it covered the Messages screen's Send button.
     <NativeTabs tintColor={colors.gold} minimizeBehavior="never" {...ANDROID_BAR}>
-      {/* Home and Profile lead with a full-bleed cover under the bars, so they
-          handle their own insets on iOS (otherwise iOS insets their first scroll view). */}
+      {/* Home and Profile lead with a full-bleed cover under the bars, and a
+          night's photos do in all three of these, so they handle their own
+          insets on iOS. Otherwise the tab turns a page's "never" into
+          "automatic" as it opens, and the cover starts below the header. */}
       <NativeTabs.Trigger name="home" disableAutomaticContentInsets={OWN_INSETS}>
         <NativeTabs.Trigger.Icon sf="house.fill" md="home" />
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="events">
+      <NativeTabs.Trigger name="events" disableAutomaticContentInsets={OWN_INSETS}>
         <NativeTabs.Trigger.Icon sf="calendar" md="event" />
         <NativeTabs.Trigger.Label>What’s on</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
-import { clockTime } from '../src/lib/format';
+import { inboxTime } from '../src/lib/format';
 import { notificationTitle } from '../src/lib/notificationWords';
 import { groupByDay } from '../src/lib/dayGroups';
 import { useTabHref } from '../src/lib/useNightActions';
@@ -14,7 +14,8 @@ import { colors, radius, space, MAX_CONTENT_WIDTH, type } from '../src/theme';
 // admins) sign-ups, app requests and reports. Opening it marks everything
 // read; what was unread when it opened stays under "New" while the screen is
 // open, the rest is "Earlier". Both are grouped under Today, Yesterday,
-// weekdays and older headings, so each row shows only its time.
+// weekdays and older headings, so each row shows its time, or its date where
+// the heading isn't one day.
 export default function NotificationsScreen() {
   const router = useRouter();
   // What a notification opens stays in the tab the inbox is in (N10).
@@ -99,7 +100,7 @@ export default function NotificationsScreen() {
               <Text style={[styles.title, fresh.current.has(item.id) && styles.unread]} numberOfLines={2}>
                 {notificationTitle(item.title)}
               </Text>
-              <Text style={styles.time}>{clockTime(item.createdAt)}</Text>
+              <Text style={styles.time}>{inboxTime(item.createdAt)}</Text>
             </View>
             <Text style={styles.body}>{item.body}</Text>
           </View>

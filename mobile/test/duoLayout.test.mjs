@@ -5,7 +5,7 @@
 // ordinary iPhones and iPads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canSplit, chatPane, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, defaultDetailStep, forgetDetail, keptAtTop, keptDistance, putBack, restingInset, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
+import { backAtTop, canSplit, chatPane, splitPanes, paneInsets, listFoldStep, shouldCollapseDetail, defaultDetailStep, forgetDetail, keepsSmallTitle, keptAtTop, keptDistance, putBack, restingInset, MIN_PANE_WIDTH } from '../src/lib/duoLayout.js';
 
 test('splits only where two phone-sized panes fit', () => {
   // iPhone Duo folded (outer display), portrait and landscape, rail on a side.
@@ -225,4 +225,20 @@ test('a list is put back after folding, and after unfolding unless iOS does it',
   assert.equal(putBack({ split: true, solid: false, kept: 0 }), false);
   assert.equal(putBack({ split: true, solid: false, kept: 300 }), true);
   assert.equal(putBack({ split: true, solid: true, kept: 0 }), true);
+});
+
+test('folding a scrolled list keeps the small title until it is back at the top (Duo N1)', () => {
+  assert.equal(keepsSmallTitle({ split: false, largeTitle: true, kept: 300 }), true);
+  // At the top, or as good as: the large title, as before.
+  assert.equal(keepsSmallTitle({ split: false, largeTitle: true, kept: 0 }), false);
+  assert.equal(keepsSmallTitle({ split: false, largeTitle: true, kept: undefined }), false);
+  // Unfolding, and lists that never have a large one (Admin's).
+  assert.equal(keepsSmallTitle({ split: true, largeTitle: true, kept: 300 }), false);
+  assert.equal(keepsSmallTitle({ split: false, largeTitle: false, kept: 300 }), false);
+
+  assert.equal(backAtTop({ y: 184, inset: 116, scrolling: false }), false);
+  assert.equal(backAtTop({ y: -92, inset: 116, scrolling: false }), false);
+  assert.equal(backAtTop({ y: -116, inset: 116, scrolling: true }), false); // a finger is on it
+  assert.equal(backAtTop({ y: -176, inset: 116, scrolling: false }), false); // pulled to refresh
+  assert.equal(backAtTop({ y: -115.67, inset: 116, scrolling: false }), true);
 });
