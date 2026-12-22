@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // One-off: copy members' private reference photos from Cloudinary into
-// Pinstripe (home server disk only) and point the User rows at them.
+// Pinstripe (private storage, never a public address) and point the User rows at them.
 //
 //   node scripts/migrate-photos-to-pinstripe.mjs --dry-run
 //   node scripts/migrate-photos-to-pinstripe.mjs
@@ -8,7 +8,7 @@
 // Needs DATABASE_URL, PINSTRIPE_API_URL (or NEXT_PUBLIC_PINSTRIPE_API_URL) and
 // PINSTRIPE_MANAGEMENT_TOKEN. Safe to re-run: rows already on Pinstripe are skipped.
 // Cloudinary files are left in place; delete them once you've checked the site.
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../lib/prisma.js';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const API = (process.env.PINSTRIPE_API_URL || process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '');
@@ -21,7 +21,7 @@ if (!API || !TOKEN) {
   process.exit(1);
 }
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 async function copyToPinstripe(userId, url) {
   const download = await fetch(url);
