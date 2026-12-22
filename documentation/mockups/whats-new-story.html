@@ -171,7 +171,7 @@ const SLIDES = [
   { secs: 7, title: 'Every night has its own page.', text: 'See how long there is to go, who’s coming, and your place on the list. If you can’t make it, give your place back there too.' },
   { secs: 7, title: 'Our chats have moved here.', text: 'They used to be on Instagram. Now each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.' },
   { secs: 6.5, title: 'The photos, the morning after.', text: 'Every night keeps its photos in one place. Look through them, and save the ones you like.' },
-  { secs: 6.5, title: 'Remember who you’ve met.', text: () => `Members have profiles now, and yours shows you the people you’ve shared a night with.${state.app ? '' : ' Add a photo so they know you too.'}` },
+  { secs: 6.5, title: 'Remember who you’ve met.', text: 'Members have profiles now, and yours shows you the people you’ve shared a night with.' },
   { secs: 7.5, title: 'And there’s an app.', text: () => state.stores ? 'Your nights, chats and photos, on your phone. Sign in with the same email and password.' : 'Your nights, chats and photos, on your phone. It’s on its way to the App Store and Google Play, and we’ll tell you when it’s there.',
     act: () => state.stores ? '<a class="btn gold" href="#" data-go="The App Store opens.">Get it for iPhone</a><a class="btn line" href="#" data-go="Google Play opens.">Get it for Android</a>' : '' },
   { secs: 0, title: 'If the club means something to you, you can help look after it.', text: 'Keeping Manchester Gents going has a few costs, and some members like to chip in. If you’d rather not, nothing changes.',
@@ -182,9 +182,12 @@ SLIDES.forEach((slide, i) => (slide.scene = i));
 // rules). It ends on the profile photo, which the app asks for once today.
 const APP_SLIDES = [
   { scene: 5, secs: 7, title: 'You’re one of the first on the app.', text: 'Thanks for getting in early. You’ll hear about new messages and nights right here, and everything’s on the website too, with the same email and password.' },
-  { scene: 7, secs: 0, title: 'Add a photo, so people know you.', text: 'Members see it on your profile and next to your messages. Your reference photo stays private to the team unless you choose to use it.',
+  { scene: 7, secs: 0, title: 'Now add your photo.', text: 'Members see it on your profile and next to your messages. Your reference photo stays private unless you use it here.',
     act: '<button class="btn gold" data-go="Their photos open, and then Home.">Choose a photo</button><button class="btn line" data-go="Their reference photo becomes their profile photo, and then Home.">Use my reference photo</button><button class="btn quiet" data-go="Home. They can add one later from their profile.">Not now</button>' }
 ];
+// On the website the same photo slide comes before the app, waits for an
+// answer, and carries on with the story afterwards. Only for members without one.
+const WEB_PHOTO = { ...APP_SLIDES[1], waits: true, act: APP_SLIDES[1].act.replace(/data-go="[^"]*"/g, 'data-on') };
 
 // Where each light is on each slide: x, y, width, height (% of the stage), colour, and the rest.
 const amb = (x, y, s, c, o = .5) => ({ x, y, w: s, h: s, c, o, b: 3 });
@@ -236,7 +239,7 @@ const lights = [...Array(9)].map((_, n) => {
   return el;
 });
 const PAUSE = '<svg viewBox="0 0 18 18" fill="currentColor"><path d="M4 3h3.4v12H4zM10.6 3H14v12h-3.4z"/></svg>', PLAY = '<svg viewBox="0 0 18 18" fill="currentColor"><path d="M4.5 2.5 15 9 4.5 15.5z"/></svg>';
-const shown = () => (state.app ? [...SLIDES.slice(0, 5), ...APP_SLIDES] : SLIDES.filter((_, i) => i < 6 || state.support));
+const shown = () => (state.app ? [...SLIDES.slice(0, 5), ...APP_SLIDES] : [...SLIDES.slice(0, 5), WEB_PHOTO, SLIDES[5], ...(state.support ? [SLIDES[6]] : [])]);
 const val = (v) => (typeof v === 'function' ? v() : v || '');
 
 function build() {
@@ -265,13 +268,14 @@ function show(i, spoken = true) {
   if (spoken) $('live').textContent = `${state.i + 1} of ${last + 1}. ${shown()[state.i].title} ${val(shown()[state.i].text)}`;
   bars();
 }
-const waits = () => state.i === shown().length - 1;
+const isLast = () => state.i === shown().length - 1;
+const waits = () => isLast() || Boolean(shown()[state.i].waits);
 function bars() {
   [...$('bars').children].forEach((b, n) => b.style.setProperty('--p', n < state.i ? 1 : n > state.i ? 0 : waits() || state.still ? 1 : Math.min(1, state.spent / shown()[n].secs)));
   const stopped = state.paused;
   $('pause').innerHTML = stopped ? PLAY : PAUSE; $('pause').setAttribute('aria-label', stopped ? 'Play' : 'Pause');
   $('pause').style.visibility = waits() || state.still ? 'hidden' : '';
-  $('skip').hidden = waits(); // the last slide has its own way out
+  $('skip').hidden = isLast(); // the last slide has its own way out
 }
 let before = performance.now();
 function tick(now) {
@@ -303,7 +307,7 @@ addEventListener('keydown', (e) => {
 $('next').onclick = () => show(state.i + 1); $('back').onclick = () => show(state.i - 1);
 $('pause').onclick = () => { state.paused = !state.paused; bars(); };
 $('skip').onclick = () => finish('Skipped. They go to the page they were going to, and won’t see this again.');
-$('words').addEventListener('click', (e) => { const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); finish(go.dataset.go); } });
+$('words').addEventListener('click', (e) => { if (e.target.closest('[data-on]')) return show(state.i + 1); const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); finish(go.dataset.go); } });
 $('again').onclick = restart; $('mRestart').onclick = restart;
 const flip = (id, key, words) => ($(id).onclick = () => { state[key] = !state[key]; $(id).setAttribute('aria-pressed', state[key]); if (words) $(id).textContent = words[Number(state[key])]; document.body.classList.toggle('still', state.still); $('mSupport').hidden = $('mStores').hidden = state.app; build(); $('end').hidden = true; show(key === 'app' ? 0 : state.i); });
 flip('mApp', 'app', ['On the website', 'In the app']); flip('mSupport', 'support', ['Support isn’t open', 'Support is open']); flip('mStores', 'stores', ['App isn’t in the stores', 'App is in the stores']); flip('mStill', 'still');

@@ -52,8 +52,9 @@ The 41 placeholders (made-up addresses, can't sign in) are left alone: they conf
   3. Chats have moved here from Instagram
   4. Photos from the night, to look through and save
   5. Members, and the gents you've met
-  6. The app. Store buttons only once an admin has set the store links; until then it says the app is on its way
-  7. Support the club. Only when support is open (`isSupportOpen()`) and only for members who don't already support it. Otherwise the app slide is last
+  6. Add a profile photo (choose one, use the reference photo, or not now). Waits for an answer, then the story carries on. Only for members without a public photo; the same choices as the app's, and it sets `avatarPromptDoneAt` too
+  7. The app. Store buttons only once an admin has set the store links; until then it says the app is on its way
+  8. Support the club. Only when support is open (`isSupportOpen()`) and only for members who don't already support it. Otherwise the app slide is last
 - Navy, gold and Thelorin. No tailoring motifs. Nothing that says the club is only for men beyond the club's own name for its members.
 - **In the app** the first five slides are the same, then:
   6. "You're one of the first on the app", in place of "And there's an app". From February 2027 it says "The app goes where you go" instead, as they no longer are *(call)*
