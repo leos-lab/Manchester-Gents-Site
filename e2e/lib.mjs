@@ -60,6 +60,32 @@ export async function login(baseUrl, identifier, password) {
   return json; // { token, chatToken, user, chatUrl }
 }
 
+// A website sign-in (NextAuth cookie), as the login form does it.
+export async function webSignIn(baseUrl, identifier, password) {
+  const jar = new Map();
+  const keep = (res) => {
+    for (const line of res.headers.getSetCookie?.() || []) {
+      const [pair] = line.split(';');
+      const i = pair.indexOf('=');
+      jar.set(pair.slice(0, i).trim(), pair.slice(i + 1));
+    }
+  };
+  const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
+  const csrfRes = await fetch(`${baseUrl}/api/auth/csrf`);
+  keep(csrfRes);
+  const { csrfToken } = await csrfRes.json();
+  const res = await fetch(`${baseUrl}/api/auth/callback/credentials`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie: cookie() },
+    body: new URLSearchParams({ csrfToken, identifier, password, json: 'true' }),
+    redirect: 'manual'
+  });
+  keep(res);
+  // With json=true NextAuth answers { url } (the error is in its query) rather than redirecting.
+  const body = await res.json().catch(() => null);
+  return { cookie: cookie(), location: res.headers.get('location') || body?.url || '' };
+}
+
 // Minimal chat client: every reply/push is kept in `inbox`; `waitFor` resolves
 // on the first message matching a predicate (already received or future).
 export class ChatSocket {
