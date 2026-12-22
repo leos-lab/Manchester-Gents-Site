@@ -151,7 +151,7 @@ function table(defaults = () => ({})) {
 }
 
 export const db = {
-  user: table(() => ({ sessionVersion: 0, role: 'MEMBER', isPlaceholder: false })),
+  user: table(() => ({ sessionVersion: 0, role: 'MEMBER', isPlaceholder: false, whatsNewSeenAt: null })),
   emailVerificationToken: table(),
   passwordResetToken: table(),
   pushToken: table(),

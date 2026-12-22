@@ -87,9 +87,12 @@ model User {
   // Bumped when this member resets their password: signs out their other
   // sessions only (GlobalSetting sessionVersion still logs everyone out).
   sessionVersion          Int                      @default(0)
-  // Set once the member has seen the app's "what's new" prompt and chosen a
-  // public avatar (or none), so it isn't shown again.
+  // Set once the member has been asked for a public avatar and chosen one (or
+  // none), so they aren't asked again.
   avatarPromptDoneAt      DateTime?
+  // When they finished or skipped the "what's new" story, on the website or in
+  // the app. Set at sign-up: it's for members from the old site.
+  whatsNewSeenAt          DateTime?
   announcementsMade       Announcement[]
   notifications           Notification[]
   groupChatsCreated       ChatRoom[]               @relation("ChatRoomCreatedBy")

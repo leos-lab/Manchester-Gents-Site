@@ -1,0 +1,658 @@
+/* The "what's new" story, from the approved mock-up
+   (documentation/mockups/whats-new-story.html). The nine lights' places are in
+   lib/storyScenes.js; here is how they look and move. Sizes inside the lights
+   are cqw: a part of the stage, so a slide looks the same at any size. */
+
+.story {
+  composes: tokens from '../night/night.module.css';
+  --story-mute: rgba(247, 244, 237, 0.74);
+  --story-ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --story-gutter: clamp(22px, 5vw, 72px);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: radial-gradient(90% 60% at 70% 38%, rgba(62, 88, 123, 0.62), transparent 70%), linear-gradient(180deg, #141d29, #1a2636 46%, #1c2837);
+  color: var(--night-cream);
+  font-family: var(--night-body);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.story:not([open]) {
+  display: none;
+}
+
+.story:focus,
+.story:focus-visible {
+  outline: none;
+}
+
+.top {
+  position: relative;
+  z-index: 3;
+  padding: max(12px, env(safe-area-inset-top)) var(--story-gutter) 0;
+}
+
+.bars {
+  display: flex;
+  gap: 5px;
+}
+
+.bars i {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(247, 244, 237, 0.24);
+  overflow: hidden;
+}
+
+.bars i::after {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--night-gold);
+  transform: scaleX(var(--p, 0));
+  transform-origin: 0 50%;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+.mark {
+  width: 22px;
+  height: 27px;
+}
+
+.mark img,
+.emblem img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.name {
+  margin: 0 auto 0 10px;
+  color: var(--night-gold);
+  font-family: var(--night-heading);
+  font-size: 17px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+}
+
+.tool {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tool:hover {
+  color: var(--night-gold);
+}
+
+.tool svg {
+  width: 18px;
+  height: 18px;
+}
+
+.view {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0 var(--story-gutter);
+  container-type: size;
+}
+
+.stage {
+  position: relative;
+  width: min(100cqw, 100cqh, 620px);
+  aspect-ratio: 1;
+  container-type: inline-size;
+}
+
+/* ---------- The nine lights ---------- */
+
+.light {
+  position: absolute;
+  top: calc(var(--y) * 1%);
+  left: calc(var(--x) * 1%);
+  width: calc(var(--w) * 1%);
+  height: calc(var(--h) * 1%);
+  border-radius: var(--r);
+  background: var(--c);
+  opacity: var(--o);
+  filter: blur(var(--b));
+  overflow: hidden;
+  transition: left 0.95s var(--story-ease), top 0.95s var(--story-ease), width 0.95s var(--story-ease), height 0.95s var(--story-ease),
+    border-radius 0.8s var(--story-ease), background-color 0.7s ease, opacity 0.7s ease, filter 0.8s ease;
+  transition-delay: calc(var(--i) * 34ms);
+}
+
+[data-scene='hello'] .light,
+[data-scene='support'] .light {
+  animation: drift 7s ease-in-out calc(var(--i) * -1.3s) infinite alternate;
+}
+
+@keyframes drift {
+  from {
+    translate: -1.1cqw 0.8cqw;
+  }
+  to {
+    translate: 1.2cqw -1.4cqw;
+  }
+}
+
+.in {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.in.on {
+  opacity: 1;
+  transition: opacity 0.4s ease 0.62s;
+}
+
+.in > * {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+
+.in p {
+  margin: 0;
+}
+
+.emblem {
+  position: absolute;
+  top: 29%;
+  left: 33%;
+  width: 34%;
+  height: 41%;
+  opacity: 0;
+  transform: scale(0.94);
+  transition: opacity 0.5s ease, transform 0.9s var(--story-ease);
+  filter: drop-shadow(0 0 5cqw rgba(255, 212, 96, 0.45));
+}
+
+.emblem.on {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.45s;
+}
+
+/* ---------- What's in them ---------- */
+
+.fills {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.say {
+  font-family: var(--night-heading);
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+}
+
+.in > .nightCard {
+  align-content: end;
+  gap: 2cqw;
+  padding: 5cqw;
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.15), rgba(20, 29, 41, 0.3) 40%, rgba(20, 29, 41, 0.9)),
+    radial-gradient(circle at 20% 26%, rgba(255, 187, 110, 0.5) 0 5.4cqw, transparent 6.6cqw),
+    radial-gradient(circle at 36% 14%, rgba(200, 215, 255, 0.34) 0 4cqw, transparent 5cqw),
+    radial-gradient(circle at 60% 30%, rgba(255, 207, 92, 0.5) 0 6.4cqw, transparent 7.8cqw),
+    radial-gradient(circle at 80% 15%, rgba(255, 187, 110, 0.36) 0 4.6cqw, transparent 5.8cqw),
+    radial-gradient(circle at 88% 40%, rgba(200, 215, 255, 0.3) 0 5.6cqw, transparent 7cqw),
+    radial-gradient(circle at 46% 46%, rgba(255, 182, 87, 0.3) 0 3.4cqw, transparent 4.4cqw), #2b3d55;
+}
+
+.nightCard .say {
+  max-width: 11ch;
+  font-size: 10.4cqw;
+}
+
+.nightCard p:last-child {
+  color: var(--story-mute);
+  font-size: 3.5cqw;
+}
+
+.in > .face,
+.in > .pill,
+.in > .icon {
+  place-items: center;
+  color: var(--night-navy);
+  font-weight: 600;
+}
+
+.face {
+  font-size: calc(var(--f) * 1cqw);
+}
+
+.pill {
+  font-size: 3.5cqw;
+  white-space: nowrap;
+}
+
+.icon svg {
+  width: 46%;
+  height: 46%;
+}
+
+.in > .bubble,
+.in > .phoneNote {
+  align-content: center;
+  padding: 0 4.4cqw;
+  font-size: 3.9cqw;
+  line-height: 1.35;
+}
+
+.bubble b {
+  color: var(--night-gold);
+  font-size: 3.2cqw;
+  font-weight: 600;
+}
+
+.bubble.mine {
+  color: var(--night-navy);
+}
+
+.in > .dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5cqw;
+}
+
+.dots i {
+  width: 1.8cqw;
+  height: 1.8cqw;
+  border-radius: 50%;
+  background: var(--night-cream);
+  opacity: 0.7;
+}
+
+/* A photo, or evening lights where there isn't one. */
+.shot {
+  background-image: linear-gradient(180deg, transparent 40%, rgba(20, 29, 41, 0.5)), radial-gradient(circle at var(--ax) var(--ay), rgba(255, 187, 110, 0.55) 0 7cqw, transparent 8.8cqw),
+    radial-gradient(circle at var(--bx) var(--by), rgba(200, 215, 255, 0.4) 0 6cqw, transparent 7.5cqw);
+}
+
+.shot0 {
+  --ax: 28%;
+  --ay: 30%;
+  --bx: 74%;
+  --by: 48%;
+}
+
+.shot1 {
+  --ax: 70%;
+  --ay: 60%;
+  --bx: 40%;
+  --by: 26%;
+}
+
+.shot2 {
+  --ax: 50%;
+  --ay: 34%;
+  --bx: 22%;
+  --by: 74%;
+}
+
+.shot3 {
+  --ax: 30%;
+  --ay: 28%;
+  --bx: 68%;
+  --by: 62%;
+}
+
+.shot4 {
+  --ax: 66%;
+  --ay: 44%;
+  --bx: 28%;
+  --by: 26%;
+}
+
+.in > .letter {
+  place-items: center;
+  padding-top: 3cqw;
+  color: var(--night-cream);
+  font-family: var(--night-heading);
+  font-size: 27cqw;
+  line-height: 1;
+}
+
+.in > .screen {
+  align-content: end;
+  gap: 1.6cqw;
+  padding: 4.4cqw;
+  background: linear-gradient(180deg, rgba(20, 29, 41, 0.1), rgba(20, 29, 41, 0.86) 82%),
+    radial-gradient(circle at 24% 30%, rgba(255, 187, 110, 0.5) 0 4.6cqw, transparent 5.6cqw),
+    radial-gradient(circle at 66% 22%, rgba(255, 207, 92, 0.45) 0 5.6cqw, transparent 6.8cqw),
+    radial-gradient(circle at 82% 42%, rgba(200, 215, 255, 0.34) 0 4cqw, transparent 5cqw), #2b3d55;
+}
+
+.screen .say {
+  font-size: 7.4cqw;
+}
+
+.screen p:last-child {
+  color: var(--story-mute);
+  font-size: 2.9cqw;
+}
+
+.in > .tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  color: var(--story-mute);
+  font-size: 2.5cqw;
+}
+
+.tabs b {
+  color: var(--night-gold);
+  font-weight: 600;
+}
+
+.in > .phoneNote {
+  padding: 0 3.4cqw;
+  color: var(--night-navy);
+  font-size: 3.2cqw;
+}
+
+.phoneNote b {
+  font-weight: 600;
+}
+
+/* ---------- The words ---------- */
+
+.words {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  align-items: start;
+  min-height: 15.5rem;
+  padding: 14px var(--story-gutter) max(26px, env(safe-area-inset-bottom));
+}
+
+.slide {
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0s 0.2s;
+}
+
+.slide.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.45s ease 0.25s;
+}
+
+.slide h2 {
+  max-width: 15ch;
+  margin: 0;
+  font-family: var(--night-heading);
+  font-size: clamp(2.35rem, 1.7rem + 2.7vw, 4.3rem);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+
+.slide p {
+  max-width: 30rem;
+  margin: 12px 0 0;
+  color: var(--story-mute);
+  font-size: 17px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.slide p.problem {
+  color: var(--night-gold);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 10px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.quiet:hover {
+  color: var(--night-gold);
+}
+
+.initial {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding-top: 2px;
+  border-radius: 50%;
+  background: var(--night-steel);
+  box-shadow: 0 0 0 1.5px rgba(255, 212, 96, 0.3);
+  color: var(--night-cream);
+  font-family: var(--night-heading);
+  font-size: 17px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+}
+
+/* So the photo's two buttons fit side by side on a phone. */
+@media (max-width: 480px) {
+  .act > :not(.quiet) {
+    padding: 0 20px;
+  }
+}
+
+/* ---------- Back and on ---------- */
+
+/* A phone has the whole screen to tap; these are for mice and keyboards. */
+.turn {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  display: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 29, 41, 0.5);
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.3);
+  color: inherit;
+  cursor: pointer;
+}
+
+.back {
+  left: 8px;
+}
+
+.next {
+  right: 8px;
+}
+
+.turn:hover {
+  box-shadow: inset 0 0 0 1.5px var(--night-gold);
+  color: var(--night-gold);
+}
+
+.turn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.turn:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.turn:focus-visible {
+  display: grid;
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---------- Wide windows: words on the left, lights on the right ---------- */
+
+@media (min-width: 900px) {
+  .story {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.05fr);
+  }
+
+  .top {
+    grid-column: 1 / -1;
+    padding-top: 18px;
+  }
+
+  .words {
+    grid-area: 2 / 1;
+    align-items: center;
+    padding: 0 0 4vh calc(var(--story-gutter) + 60px);
+  }
+
+  .view {
+    grid-area: 2 / 2;
+    padding: 0 calc(var(--story-gutter) + 72px) 4vh 40px;
+  }
+
+  .turn {
+    display: grid;
+  }
+
+  .back {
+    left: calc(var(--story-gutter) - 24px);
+  }
+
+  .next {
+    right: calc(var(--story-gutter) - 24px);
+  }
+}
+
+/* ---------- Short windows: a phone on its side, or an iPhone Duo's cover ---------- */
+
+@media (max-height: 640px) and (max-width: 899px) {
+  .words {
+    min-height: 12.4rem;
+    padding-top: 6px;
+    padding-bottom: 16px;
+  }
+
+  .slide h2 {
+    font-size: 2.05rem;
+  }
+
+  .slide p {
+    margin-top: 8px;
+    font-size: 15.5px;
+    line-height: 1.45;
+  }
+
+  .act {
+    margin-top: 12px;
+  }
+
+  .act > * {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 15px;
+  }
+
+  .act > .quiet {
+    padding-left: 0;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 899px) {
+  .story {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, 0.9fr);
+  }
+
+  .top {
+    grid-column: 1 / -1;
+  }
+
+  .words {
+    grid-area: 2 / 1;
+    align-items: center;
+    min-height: 0;
+    padding-right: 0;
+  }
+
+  .view {
+    grid-area: 2 / 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .light,
+  .in,
+  .in.on,
+  .emblem,
+  .slide,
+  .slide.on {
+    transition: none;
+  }
+
+  [data-scene] .light {
+    animation: none;
+  }
+}

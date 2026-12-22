@@ -39,6 +39,7 @@ async function loadMe(userId) {
         termsSignedAt: true,
         photoNoticeAgreedAt: true,
         avatarPromptDoneAt: true,
+        whatsNewSeenAt: true,
         emailNews: true,
         readReceipts: true,
         readReceiptsNoteSeenAt: true,
@@ -69,6 +70,8 @@ async function loadMe(userId) {
     termsSignedAt: user.termsSignedAt,
     photoNoticeAgreedAt: user.photoNoticeAgreedAt,
     avatarPromptDoneAt: user.avatarPromptDoneAt,
+    // Null: the "what's new" story is still to come (GET /api/v1/me/whats-new).
+    whatsNewSeenAt: user.whatsNewSeenAt,
     // Emails about nights and club news (PATCH { emailNews }).
     emailNews: user.emailNews,
     // Chat read receipts (PATCH { readReceipts }), and whether the one-time
@@ -123,8 +126,10 @@ const updateSchema = z.object({
   referencePhoto: z.string().min(1).optional(),
   acceptTerms: z.literal(true).optional(),
   photoNoticeAgreed: z.literal(true).optional(),
-  // The app's one-off "what's new / choose an avatar" prompt is done.
+  // They've been asked for a public avatar, and seen (or skipped) the "what's
+  // new" story. Each once, on the website or in the app.
   avatarPromptDone: z.literal(true).optional(),
+  whatsNewSeen: z.literal(true).optional(),
   // Chat read receipts on or off, and the one-time note about them is done.
   readReceipts: z.boolean().optional(),
   readReceiptsNoteSeen: z.literal(true).optional(),
@@ -135,7 +140,7 @@ const updateSchema = z.object({
 });
 
 export const PATCH = v1(async ({ request, user }) => {
-  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
+  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, whatsNewSeen, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
     await request.json()
   );
   const current = await prisma.user.findUnique({ where: { id: user.id } });
@@ -181,6 +186,7 @@ export const PATCH = v1(async ({ request, user }) => {
   if (PHOTO_CONSENT_KEYS.some((key) => key in data)) update.consentUpdatedAt = now;
   if (photoNoticeAgreed) update.photoNoticeAgreedAt = now;
   if (avatarPromptDone) update.avatarPromptDoneAt = now;
+  if (whatsNewSeen && !current.whatsNewSeenAt) update.whatsNewSeenAt = now;
   const receipts = readReceiptsUpdate(current, { readReceipts, readReceiptsNoteSeen }, now);
   Object.assign(update, receipts);
 

@@ -1,5 +1,6 @@
 // The ways to /support-the-club (npm run test:unit): the member's menu and
-// their profile, and the home page's invitation (supportHome.test.mjs). Nowhere
+// their profile, the home page's invitation (supportHome.test.mjs) and the end
+// of the "what's new" story (story.test.mjs). Nowhere
 // else mentions it. The database and sign-in are the
 // stand-ins from helpers/site.mjs. The panel is clicked through in
 // supportCancelStep.test.mjs.
@@ -138,6 +139,6 @@ test('the sitemap, footer and public pages don’t mention it', () => {
     /support-the-club|Support the club|SupportSection/.test(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'))
   );
   // The page itself and its parts, and the places for signed-in members.
-  const allowed = /^(app\/support-the-club\/|components\/support\/|components\/NavBar\.js$|components\/home\/SupportInvite\.js$|components\/profile\/SupportSection\.js$|app\/profile\/page\.js$)/;
+  const allowed = /^(app\/support-the-club\/|components\/support\/|components\/NavBar\.js$|components\/home\/SupportInvite\.js$|components\/story\/Story\.js$|components\/profile\/SupportSection\.js$|app\/profile\/page\.js$)/;
   assert.deepEqual(mentions.filter((path) => !allowed.test(path)), []);
 });

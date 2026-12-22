@@ -1,0 +1,83 @@
+import { isOpenBeforeEmailCheck } from '@/lib/emailCheck';
+
+// The "what's new" story's slides, in order, for one member. Plain functions,
+// no React (test/story.test.mjs). The app's are in mobile/src/lib/story.js.
+//   scene   which picture (lib/storyScenes.js)
+//   secs    how long it stays before moving on; 0 waits for an answer
+//   needsPhoto   no public photo yet, so the story asks for one
+//   reference    the reference photo we hold can be shown to them
+//   support      supporting is open, and they don't already
+//   stores       { ios, android } links once the app is out, else null
+export function storySlides({ firstName, needsPhoto, reference, support, stores }) {
+  const slides = [
+    {
+      key: 'hello',
+      scene: 'hello',
+      secs: 5,
+      title: `Good to see you again${firstName ? `, ${firstName}` : ''}.`,
+      text: 'Manchester Gents has a new home. Here’s what’s changed since you were last here.'
+    },
+    {
+      key: 'night',
+      scene: 'night',
+      secs: 7,
+      title: 'Every night has its own page.',
+      text: 'See how long there is to go, who’s coming, and your place on the list. If you can’t make it, give your place back there too.'
+    },
+    {
+      key: 'chat',
+      scene: 'chat',
+      secs: 7,
+      title: 'Our chats have moved here.',
+      text: 'They used to be on Instagram. Now each night has its own chat, which opens once you’ve booked, and there’s one for the whole club.'
+    },
+    {
+      key: 'photos',
+      scene: 'photos',
+      secs: 6.5,
+      title: 'The photos, the morning after.',
+      text: 'Every night keeps its photos in one place. Look through them, and save the ones you like.'
+    },
+    {
+      key: 'people',
+      scene: 'people',
+      secs: 6.5,
+      title: 'Remember who you’ve met.',
+      text: 'Members have profiles now, and yours shows you the people you’ve shared a night with.'
+    },
+    {
+      key: 'app',
+      scene: 'app',
+      secs: 7.5,
+      title: 'And there’s an app.',
+      text: stores
+        ? 'Your nights, chats and photos, on your phone. Sign in with the same email and password.'
+        : 'Your nights, chats and photos, on your phone. It’s on its way to the App Store and Google Play, and we’ll tell you when it’s there.'
+    }
+  ];
+  if (needsPhoto) {
+    slides.push({
+      key: 'photo',
+      scene: reference ? 'photo' : 'initial',
+      secs: 0,
+      title: reference ? 'Use this as your profile photo?' : 'Now add your photo.',
+      text: reference
+        ? 'It’s your reference photo, which only the team can see for now. As your profile photo, every member sees it.'
+        : 'Members see it on your profile and next to your messages.'
+    });
+  }
+  if (support) {
+    slides.push({
+      key: 'support',
+      scene: 'support',
+      secs: 0,
+      title: 'If the club means something to you, you can help look after it.',
+      text: 'Keeping Manchester Gents going has a few costs, and some members like to chip in. If you’d rather not, nothing changes.'
+    });
+  }
+  return slides;
+}
+
+// Pages the story waits behind: signing in and confirming, the notices, admin.
+// It opens on the next page after them.
+export const storyWaits = (pathname) => isOpenBeforeEmailCheck(pathname) || /^\/(admin|offline)(\/|$)/.test(pathname || '');
