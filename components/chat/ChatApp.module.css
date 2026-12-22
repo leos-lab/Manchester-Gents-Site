@@ -2430,6 +2430,22 @@ a.linkCardMine:focus-visible {
   cursor: pointer;
 }
 
+.newCount {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--night-gold);
+  color: var(--night-deep);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
 .toNewest:hover {
   color: var(--night-cream);
 }
