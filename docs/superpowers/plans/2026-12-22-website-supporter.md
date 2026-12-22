@@ -495,6 +495,28 @@ The last two aren't in the mock-up: Leo sees them before it goes live. "Change y
 
 ---
 
+### Task 15: A rounded total, and three loose ends (runs after Task 14)
+
+Added 2026-12-22. The final review showed that the exact total, next to the named list, let members work out what the last person to join gives. Leo: "sure" to rounding it. The loose ends are from the re-review of its fixes.
+
+**Files:** Modify `lib/support/money.js`, `app/support-the-club/SupportPage.js`, `lib/consentContent.js`, `lib/support/service.js`, `lib/support/messages.js`, `app/api/admin/members/[userId]/route.js`, `app/api/register/route.js` only if a line there goes dead, `documentation/data-model.md`, `documentation/ENVIRONMENTS.md` where they'd be untrue, and the spec's lines on the total. Test: the existing `test/support*.test.mjs`.
+
+- [ ] **Step 1: The total, tests first.** In `supportSummary`, everything shown comes from figures already rounded, so nothing finer reaches the browser:
+  - Not covered: the total to the nearest £5. If that reaches the costs, the highest multiple of £5 below them. `fraction` is that figure over the costs, to the nearest tenth, never above 0.9.
+  - Covered (still decided by the exact total): the extra to the nearest £5, and no sentence about extras when that's 0. `fraction` is costs over (costs + that extra), to the nearest tenth; 1 when there's no extra.
+  - With costs of £47: `[499, 300, 1000, 200]` → "Together that’s about £20 of the £47 a month it costs to run.", 0.4. Nine of 499 and one of 478 → £45, 0.9 at most. Ten of 499 → covered, no extra, 1. The twelve amounts in the present test (£11 extra) → "The other £10 goes on extras for the club.", 0.8. With costs of £30 and a total of £29 → £25.
+  - A test that one more supporter at £3 and at £4.99 can give the same line.
+  - Below three paying supporters: as now.
+- [ ] **Step 2: The words.** On the page, "and we never show amounts" becomes "and we never show what each person gives". In the policy, "They never see how much you pay." becomes "We never show them how much you pay."
+- [ ] **Step 3: Loose ends, tests first.**
+  - `endSupport`: when nothing can block the leaving, ask Stripe with `quick`, so nobody who never paid waits half a minute for a silent Stripe.
+  - `endForGoneMember` and `dropCustomer`: if a cancel throws, admins are still told that a payment may have ended and a refund may be due, as the next message would find nothing live. Say "may have" only in that case. It still throws where it threw before.
+  - Making someone a placeholder: once their payments have ended, their `Supporter` row goes, so no later step (a claim, or "Make X a full member" with a new email) can hand their Stripe page to someone else. Their paid records stay at Stripe. Late messages about them are still handled by the metadata path. If removing the row fails, the step fails with the same 503 and can be tried again.
+- [ ] **Step 4: Run** the tests, then `npm run test:unit` and `npm run lint`. Expected: PASS.
+- [ ] **Step 5: Commit** `Supporters: a rounded total that gives nobody away`
+
+---
+
 ### Task 10: Try it for real on dev
 
 **Files:** Create `e2e/support.e2e.test.mjs`. Modify `e2e/lib.mjs` (move `webSignIn` here from `hardening.e2e.test.mjs`), `e2e/README.md`.
