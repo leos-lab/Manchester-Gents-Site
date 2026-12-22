@@ -3,6 +3,7 @@ import { v1, ApiError } from '@/lib/apiV1';
 import { getDisplayName } from '@/lib/displayName';
 import { getPinstripeAssetsSlug, getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { ensureGallery } from '@/lib/pinstripeMedia';
+import { galleryPass } from '@/lib/galleryPass';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -10,6 +11,8 @@ export const runtime = 'nodejs';
 // Tells the app which Pinstripe gallery belongs to an event. The app then lists
 // photos and uploads straight to Pinstripe, exactly as the website does.
 // ?assets=1 (admins only): the event's private "Event assets" gallery instead.
+// `pass` goes with each request to Pinstripe. It lasts about 12 hours: ask here
+// again for a new one (mobile/src/lib/passFetch.js).
 export const GET = v1(async ({ request, params, user }) => {
   const assets = new URL(request.url).searchParams.get('assets') === '1';
   if (assets && user.role !== 'ADMIN') throw new ApiError('Only admins can open event assets.', 403);
@@ -34,7 +37,9 @@ export const GET = v1(async ({ request, params, user }) => {
     gallery: {
       apiBase,
       siteSlug: PINSTRIPE_SITE_SLUG,
+      eventId: event.id,
       eventSlug,
+      pass: galleryPass(eventSlug, { upload: true }),
       eventTitle,
       assets,
       eventDate: event.startTime.toISOString().slice(0, 10),

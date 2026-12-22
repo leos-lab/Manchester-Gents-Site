@@ -202,9 +202,8 @@ The full app checklist is in `mobile/README.md`. Highlights:
 - **iPhone Duo:** the app relies on responsive layouts only. It doesn't use `ArrangementView` or `expo-hinge` yet.
 - **Open uploads (not new):**
   - `/api/profile/photo` accepts uploads without signing in, because registration needs it.
-  - Pinstripe's public upload token is open to anyone.
-  - Pinstripe's gallery list API is public to anyone who knows an event's slug.
-  - Consider rate limiting all three.
+  - Pinstripe's upload token and gallery list are open to anyone who knows an event's slug, until its `MEMBERS_ONLY_SITES` setting is on (gallery passes, `documentation/app-api.md`).
+  - Consider rate limiting them.
 - **Legacy database columns (2026-11-30):** the code no longer uses `groupChatLink`, `threadId`, `groupChatAdded` or `chatValidationCode`, and migration `20261130120000_drop_instagram_chat_columns` drops them. Run it on each database only **after** that environment runs the new code. `actionRequiredMessageId`, `/api/event-action-message` and `lib/makeWebhook.js` (Make.com sign-up and RSVP webhooks) are still live; decide whether Make.com is still needed before removing them.
 - **Old pages not redesigned:** the dashboard, profile, login and register pages keep the old design. Only the home, events, event, chat and members pages were redesigned.
 - **Test database shim:** the chat server's tests use a small test shim instead of the real `pg` driver, so run them once with real packages installed.
@@ -233,6 +232,7 @@ The full app checklist is in `mobile/README.md`. Highlights:
 | Website ↔ chat server | `lib/chatNotify.js` sends database notifications on channel `mg_chat` with types `membership`, `message_deleted` and `user_changed` |
 | App and chat tokens | HS256, `lib/chatToken.js`, which mirrors `chat-server/src/token.js`. Claims are `sub`, `sv` (session version) and `kind`. |
 | Pinstripe photo tokens | Signed with a key derived from `PINSTRIPE_MANAGEMENT_TOKEN`. `lib/pinstripeMedia.js` must match Pinstripe's `src/lib/mediaTokens.js`. |
+| Gallery passes | Signed with another key derived from `PINSTRIPE_MANAGEMENT_TOKEN`. `lib/galleryPass.js` must match Pinstripe's `src/lib/galleryPass.js`. |
 | Private photo references | Stored as `pinstripe:<id>` in `User.profilePhotoUrl` and `profilePhotoOriginalUrl`. Show them with `photoSrc(ref, 'thumb' or 'medium' or 'display' or 'original')` from `lib/memberPhotoRef.js`. |
 | Member data shown to other members | Only `lib/publicProfile.js` (`toPublicMember`). Never expose email, phone, consents or `profilePhotoUrl`. |
 | Push | Chat pushes come from the chat server. Reminder and new-event pushes come from the website (`lib/expoPush.js`). |

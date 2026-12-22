@@ -11,6 +11,7 @@ import EventPhotosClient from './EventPhotosClient';
 import styles from './page.module.css';
 import { getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { ensureGallery } from '@/lib/pinstripeMedia';
+import { galleryPass } from '@/lib/galleryPass';
 import { nightWhere } from '../../_lib/nights';
 import PageShell from '@/components/ui/PageShell';
 
@@ -105,6 +106,7 @@ export default async function EventPhotosPage(props) {
           apiBase={getPinstripeApiBase()}
           siteSlug={PINSTRIPE_SITE_SLUG}
           eventSlug={getPinstripeEventSlug(event)}
+          pass={galleryPass(getPinstripeEventSlug(event), { upload: true })}
           eventId={event.id}
           eventTitle={event.title}
           eventDate={event.startTime?.toISOString() || ''}

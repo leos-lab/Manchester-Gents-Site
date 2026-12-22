@@ -20,7 +20,7 @@ import { samePhoto } from '@/lib/photoUrls';
 // its photos, the photos card's three lines, and the night's promo photos
 // (its own admin-only gallery, never in the members' gallery) with "use as
 // the cover".
-export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, assetsSlug, uploaderName }) {
+export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, assetsSlug, assetsPass, uploaderName }) {
   const router = useRouter();
   const [form, setForm] = useState({
     photosOgTitle: event.photosOgTitle || '',
@@ -39,7 +39,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
   const [dialog, confirm] = useConfirm();
 
   const load = (fresh = false) =>
-    fetchGallery(apiBase, siteSlug, assetsSlug, { fresh })
+    fetchGallery(apiBase, siteSlug, assetsSlug, { fresh, pass: assetsPass, eventId: event.id, assets: true })
       .then(setPhotos)
       .catch((e) => {
         setPhotos([]);
@@ -70,7 +70,7 @@ export default function SharingPanel({ event, defaultDetail, apiBase, siteSlug, 
     setBusy(true);
     setPromoStatus({ ok: 'Uploading…' });
     try {
-      const n = await uploadToGallery(apiBase, siteSlug, assetsSlug, files, uploaderName, event.id);
+      const n = await uploadToGallery(apiBase, siteSlug, assetsSlug, files, uploaderName, event.id, assetsPass);
       setPromoStatus({ ok: `${n} ${n === 1 ? 'photo' : 'photos'} uploaded.` });
       await load(true);
     } catch (e) {

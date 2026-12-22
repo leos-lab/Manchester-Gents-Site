@@ -3,8 +3,9 @@
 // the same venue (GET /api/v1/admin/cover-options, which also says where
 // Pinstripe is), and the night's promo photos. Galleries are read straight
 // from Pinstripe, as the website does.
-import { request } from '../../lib/api';
+import { api, request } from '../../lib/api';
 import { normalise } from '../../lib/gallery';
+import { passFetch } from '../../lib/passFetch';
 import { venueShortName } from '../../lib/tonight';
 
 const PER_NIGHT = 24;
@@ -13,7 +14,8 @@ const enc = encodeURIComponent;
 // One gallery's photos, normalised as the app's gallery screens use them.
 // create: { title, date } for a gallery our server makes (cover-options): if it
 // isn't there yet, it reads as empty.
-async function galleryPhotos(b, slug, { limit = 100, create = null } = {}) {
+// pass, newPass: as src/lib/passFetch.js takes them.
+async function galleryPhotos(b, slug, { limit = 100, create = null, pass, newPass } = {}) {
   if (!b || !slug) return [];
   const params = new URLSearchParams({ status: 'uploaded', page: '1', limit: String(limit) });
   if (create) {
@@ -22,7 +24,7 @@ async function galleryPhotos(b, slug, { limit = 100, create = null } = {}) {
     if (create.date) params.set('eventDate', create.date);
   }
   try {
-    const res = await fetch(`${b.apiBase}/api/sites/${enc(b.siteSlug)}/events/${enc(slug)}/photos?${params}`);
+    const res = await passFetch(pass, newPass)(`${b.apiBase}/api/sites/${enc(b.siteSlug)}/events/${enc(slug)}/photos?${params}`);
     if (res.status === 404) return [];
     const body = await res.json().catch(() => null);
     if (!res.ok || !body?.success) return [];
@@ -31,6 +33,8 @@ async function galleryPhotos(b, slug, { limit = 100, create = null } = {}) {
     return [];
   }
 }
+
+const newPass = (eventId, options) => () => api.admin.galleryPass(eventId, options).then((r) => r.gallery.pass);
 
 const dateOnly = (value) => (value ? new Date(value).toISOString().slice(0, 10) : undefined);
 
@@ -54,19 +58,21 @@ export async function loadCoverPhotos({ eventId, title, location, startTime, upl
   const by = (p) => (p.uploaderName ? `, photo by ${p.uploaderName}` : '');
   const create = night ? { title: `${name} promo photos`, date: dateOnly(startTime) } : null;
 
+  const promo = night ? { pass: night.assetsPass, newPass: newPass(night.id, { assets: true }) } : null;
+
   const [nightPhotos, venuePhotos, promoPhotos] = await Promise.all([
-    night ? galleryPhotos(b, night.gallerySlug) : [],
+    night ? galleryPhotos(b, night.gallerySlug, { pass: night.galleryPass, newPass: newPass(night.id) }) : [],
     Promise.all(
       venueNights.slice(0, 4).map(async (n) => {
         const label = `${n.title}${short ? ` at ${short}` : ''}`;
         const own = n.coverImageUrl
           ? [{ id: `cover-${n.id}`, thumb: n.coverImageUrl, medium: n.coverImageUrl, full: n.coverImageUrl, width: null, height: null, label: `the cover of ${label}` }]
           : [];
-        const photos = await galleryPhotos(b, n.gallerySlug, { limit: PER_NIGHT });
+        const photos = await galleryPhotos(b, n.gallerySlug, { limit: PER_NIGHT, pass: n.galleryPass, newPass: newPass(n.id) });
         return [...own, ...photos.filter((p) => p.full !== n.coverImageUrl).map((p) => ({ ...p, label: `${label}${by(p)}` }))];
       })
     ).then((lists) => lists.flat()),
-    night ? galleryPhotos(b, night.assetsSlug, { create }) : []
+    night ? galleryPhotos(b, night.assetsSlug, { create, ...promo }) : []
   ]);
 
   return {
@@ -81,6 +87,7 @@ export async function loadCoverPhotos({ eventId, title, location, startTime, upl
             apiBase: b.apiBase,
             siteSlug: b.siteSlug,
             eventSlug: night.assetsSlug,
+            ...promo,
             eventTitle: create.title,
             eventDate: create.date,
             uploaderName: uploaderName || 'Manchester Gents'

@@ -78,17 +78,17 @@ export default function CoverPicker({ eventId, title, location, startTime, cover
     const venueNights = options.venueNights || [];
     onVenueCover?.(venueNights.find((n) => n.coverImageUrl) || null);
     Promise.all([
-      night ? fetchGallery(apiBase, siteSlug, night.gallerySlug).catch(() => []) : [],
+      night ? fetchGallery(apiBase, siteSlug, night.gallerySlug, { pass: night.galleryPass, eventId: night.id }).catch(() => []) : [],
       Promise.all(
         venueNights.slice(0, 4).map(async (n) => {
           const label = `${n.title}${venueShortName(location) ? ` at ${venueShortName(location)}` : ''}`;
           const own = n.coverImageUrl ? [{ id: `cover-${n.id}`, src: n.coverImageUrl, thumb: n.coverImageUrl, label: `the cover of ${label}` }] : [];
-          const gallery = await fetchGallery(apiBase, siteSlug, n.gallerySlug, { limit: PER_NIGHT }).catch(() => []);
+          const gallery = await fetchGallery(apiBase, siteSlug, n.gallerySlug, { limit: PER_NIGHT, pass: n.galleryPass, eventId: n.id }).catch(() => []);
           return [...own, ...gallery.filter((p) => !samePhoto(p.src, n.coverImageUrl)).map((p) => ({ ...p, label: `${label}${p.uploader ? `, photo by ${p.uploader}` : ''}` }))];
         })
       ).then((lists) => lists.flat()),
       night
-        ? fetchGallery(apiBase, siteSlug, night.assetsSlug).catch(() => [])
+        ? fetchGallery(apiBase, siteSlug, night.assetsSlug, { pass: night.assetsPass, eventId: night.id, assets: true }).catch(() => [])
         : []
     ]).then(([nightPhotos, venuePhotos, promoPhotos]) => {
       if (cancelled) return;

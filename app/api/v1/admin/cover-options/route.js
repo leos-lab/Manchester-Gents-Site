@@ -4,6 +4,7 @@ import { normaliseLocation } from '@/lib/covers';
 import { venueShortName } from '@/lib/tonight';
 import { getPinstripeEventSlug, getPinstripeAssetsSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { ensureGallery } from '@/lib/pinstripeMedia';
+import { galleryPass } from '@/lib/galleryPass';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -12,9 +13,11 @@ export const runtime = 'nodejs';
 //   thisNight   the night's own gallery and its promo (assets) gallery
 //   venueNights earlier nights at the same venue (venue compared loosely, as
 //               lib/covers.js does), newest first, with their galleries
+// Each gallery comes with its pass (lib/galleryPass.js); cover photos are
+// uploaded to the promo gallery only.
 // GET ?eventId=…&location=…&before=ISO (location and before default to the night's).
 export const GET = v1(
-  async ({ request }) => {
+  async ({ request, user }) => {
     const params = new URL(request.url).searchParams;
     const eventId = params.get('eventId') || null;
     const event = eventId
@@ -49,7 +52,8 @@ export const GET = v1(
           title: c.title,
           startTime: c.startTime,
           coverImageUrl: c.coverImageUrl,
-          gallerySlug: getPinstripeEventSlug(c)
+          gallerySlug: getPinstripeEventSlug(c),
+          galleryPass: galleryPass(getPinstripeEventSlug(c))
         }));
     }
     // Cover photos are uploaded to the promo gallery.
@@ -58,7 +62,16 @@ export const GET = v1(
       // Where to load the galleries from (drafts have no public gallery route yet).
       apiBase: (process.env.NEXT_PUBLIC_PINSTRIPE_API_URL || '').replace(/\/+$/, '') || null,
       siteSlug: PINSTRIPE_SITE_SLUG || null,
-      thisNight: event ? { id: event.id, title: event.title, gallerySlug: getPinstripeEventSlug(event), assetsSlug: getPinstripeAssetsSlug(event) } : null,
+      thisNight: event
+        ? {
+            id: event.id,
+            title: event.title,
+            gallerySlug: getPinstripeEventSlug(event),
+            galleryPass: galleryPass(getPinstripeEventSlug(event)),
+            assetsSlug: getPinstripeAssetsSlug(event),
+            assetsPass: galleryPass(getPinstripeAssetsSlug(event), { upload: user.emailVerified })
+          }
+        : null,
       venueNights
     };
   },
