@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   dateWeekday: { ...type.caption, color: colors.textMuted },
   body: { padding: space.lg, gap: space.xs },
   title: { ...type.displayS, color: colors.gold },
-  subtitle: { ...type.subhead, color: colors.text },
+  subtitle: { ...type.tagline, fontSize: 17, lineHeight: 23, color: colors.text },
   meta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.sm, gap: space.sm },
   location: { ...type.subhead, color: colors.textMuted, flexShrink: 1 }
 });

@@ -38,6 +38,7 @@ const STANDINS = {
       'export const useRouter = () => ({}); export const usePathname = () => "/"; export const useSearchParams = () => new URLSearchParams();'
   ),
   'next/link': stand('export default ({ children, prefetch, ...props }) => globalThis.__site.createElement("a", props, children);'),
+  'next/font/local': stand('export default () => ({ className: "", variable: "" });'),
   'next/headers': stand('export const headers = async () => new Headers({ host: "www.manchestergents.com" }); export const cookies = async () => new Map();'),
   'next-auth/react': stand('export const useSession = () => ({ data: globalThis.__site.cookie.session, status: "authenticated", update: async () => {} }); export const getCsrfToken = async () => ""; export const signOut = async () => {}; export const signIn = async () => {};'),
   // The picture itself isn't drawn: `element` and `options` say what would be.

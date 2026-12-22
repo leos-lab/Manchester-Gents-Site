@@ -177,7 +177,10 @@ function Navigator() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({ Thelorin: require('../assets/fonts/Thelorin.otf') });
+  const [fontsLoaded] = useFonts({
+    Thelorin: require('../assets/fonts/Thelorin.otf'),
+    PlayfairDisplay: require('../assets/fonts/PlayfairDisplay-Medium.ttf')
+  });
   // After maintenance, start the screens afresh so they reload their data.
   const recoveries = useMaintenanceRecoveries();
   if (!fontsLoaded) return null;

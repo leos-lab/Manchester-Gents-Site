@@ -14,7 +14,7 @@ import { firstPhotoCover } from '../lib/gallery';
 import Animated from 'react-native-reanimated';
 import { ScreenInsets, ScrollEdgeFade, useScrollEdge } from '../components/ScreenInsets';
 import { usePane } from '../components/SplitView';
-import { CoverAside, Faces, NightActions, NightBand, NightCover, NightPanel, NightSentence, NightSub, Timeline } from '../components/night';
+import { CoverAside, Faces, NightActions, NightBand, NightCover, NightPanel, NightSentence, NightSub, NightTagline, Timeline } from '../components/night';
 import { clockTime, nightDateLabel, nightPhase, londonParts } from '../lib/tonight';
 import { coverHeaderOptions } from '../navigation';
 import { coverActions, coverAside, lastTimeHere, nightWhen, rsvpStatus } from '../lib/nights';
@@ -201,10 +201,8 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
           <NightSentence gold={phase === 'tonight'} size={titleSize}>
             {event.title}
           </NightSentence>
-          <NightSub>
-            {event.subtitle ? `${event.subtitle}\n` : ''}
-            {`${nightWhen(event, now)}.`}
-          </NightSub>
+          <NightTagline>{event.subtitle}</NightTagline>
+          <NightSub>{`${nightWhen(event, now)}.`}</NightSub>
           <NightActions actions={actions} onAction={(action) => runAction(action, event)} />
         </NightCover>
 

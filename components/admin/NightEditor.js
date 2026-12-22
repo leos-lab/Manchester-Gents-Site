@@ -449,7 +449,7 @@ export default function NightEditor({ event = null, going = 0, apiBase, siteSlug
         />
       </div>
 
-      <MomentsPreview night={{ title: form.title, location: form.location, startTime: startIso }} cover={previewCover} seed={event?.id || form.slug} />
+      <MomentsPreview night={{ title: form.title, subtitle: form.subtitle, location: form.location, startTime: startIso }} cover={previewCover} seed={event?.id || form.slug} />
       {dirty ? (
         <div className={styles.saveBar} role="region" aria-label="Unsaved changes">
           <p className={status?.error ? a.error : styles.saveText} role="status">

@@ -74,6 +74,14 @@
   color: var(--night-mute);
 }
 
+.tagline {
+  display: block;
+  font-size: 17px;
+  line-height: 1.35;
+  color: var(--night-cream);
+  text-wrap: balance;
+}
+
 .status b {
   display: block;
   font-weight: 600;

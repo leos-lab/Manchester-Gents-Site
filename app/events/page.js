@@ -56,10 +56,10 @@ async function getNights(session, now) {
 
 function stripStatus(event, status, now) {
   if (status === 'CONFIRMED') return { title: 'You’re going', text: placesLine(event), highlight: true };
-  if (status === 'WAITLISTED') return { title: 'You’re on the waiting list', text: event.subtitle };
-  if (bookingClosed(event, now)) return { title: 'The guest list has closed', text: event.subtitle };
-  if (!event.location) return { title: 'Save the date', text: event.subtitle };
-  return { title: placesLine(event) || 'Count me in', text: event.subtitle };
+  if (status === 'WAITLISTED') return { title: 'You’re on the waiting list', tagline: event.subtitle };
+  if (bookingClosed(event, now)) return { title: 'The guest list has closed', tagline: event.subtitle };
+  if (!event.location) return { title: 'Save the date', tagline: event.subtitle };
+  return { title: placesLine(event) || 'Count me in', tagline: event.subtitle };
 }
 
 export default async function EventsPage() {

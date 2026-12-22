@@ -30,9 +30,10 @@ import {
   NightSentence,
   NightStrip,
   NightSub,
+  NightTagline,
   sentenceSize
 } from '../../../src/components/night';
-import { nightSentence } from '../../../src/lib/tonight';
+import { nightHeadline } from '../../../src/lib/tonight';
 import { coverActions, coverAside, nightWhere, placesLine, rsvpStatus, shelfDate, shelfDetail, stripStatus, whoYoullSee } from '../../../src/lib/nights';
 import { roomTitle } from '../../../src/lib/chatNames';
 import { lastSaidBy } from '../../../src/lib/chatList';
@@ -46,9 +47,9 @@ const TAB = 'home';
 // The centred column under the cover, with its side padding.
 const CONTENT_WIDTH = MAX_CONTENT_WIDTH + 2 * space.gutter;
 
-// Home: the night that matters right now, full-bleed under its cover with the
-// sentence of the moment (src/lib/tonight.js), then what goes with that
-// moment, what's waiting in the chats, later nights and past nights.
+// Home: the night that matters right now, full-bleed under its cover with its
+// name, one-liner and details for the moment (src/lib/tonight.js), then what
+// goes with that moment, what's waiting in the chats, later nights and past nights.
 export default function Home() {
   return (
     <ScreenInsets>
@@ -115,8 +116,7 @@ function HomeScreen() {
   const status = rsvpStatus(info);
   const photoCount = Number.isInteger(info?.photoCount) ? info.photoCount : null;
   const canChat = Boolean(leadDetail?.canChat);
-  // The member's name goes in the sentence on Profile ("Your evenings"), not here.
-  const words = event ? nightSentence(event, now, { photoCount: photoCount ?? undefined }) : null;
+  const words = event ? nightHeadline(event, now, { photoCount: photoCount ?? undefined }) : null;
   const guests = leadDetail?.attendees || [];
   const others = guests.filter((g) => g.id !== user?.id);
   const actions = event ? coverActions(info, { now, status, canChat }) : [];
@@ -139,14 +139,20 @@ function HomeScreen() {
   const size = sentenceSize(win.width, win.height);
   const wide = win.width >= 640;
 
-  // The sub line: the moment's line, plus your place on announced nights.
-  let sub = words?.sub || null;
+  // The details: when and where for the moment, plus your place on announced
+  // nights (the website's words: app/events/_lib/moment.js).
+  let sub = words?.details || null;
   if (lead?.phase === 'announced' && status === 'CONFIRMED') {
     const names = others.slice(0, 2).map((g) => g.name.split(' ')[0]);
     const rest = Math.max(0, (info.attendeeCount || guests.length) - 1 - names.length);
     sub = `${sub} You’re going${names.length ? `, and so are ${names.join(', ')}${rest ? ` and ${rest} ${rest === 1 ? 'other' : 'others'}` : ''}` : ''}.`;
   } else if (lead?.phase === 'thisWeek' && canChat) {
     sub = `${sub} Say hello in the chat before you get there.`;
+  } else if (lead?.phase === 'after') {
+    sub =
+      status === 'CONFIRMED'
+        ? `${sub} Thanks for coming. Find yourself in the photos, and say hello to the gents you met.`
+        : `${sub} Have a look at the photos, and say hello to the gents who were there.`;
   }
 
   // Can't make it? Give the place back from here (it also leaves the chat).
@@ -200,8 +206,9 @@ function HomeScreen() {
             aside={aside ? <CoverAside {...aside} people={facesBelow ? null : guests.slice(0, 4)} link={giveBack} align={wide ? 'right' : 'left'} /> : null}
           >
             <NightSentence gold={lead.phase === 'tonight'} size={size} onPress={() => router.push(nightHref(event.id, TAB))}>
-              {words?.sentence || event.title}
+              {words?.title || event.title}
             </NightSentence>
+            <NightTagline>{words?.tagline}</NightTagline>
             <NightSub>{sub}</NightSub>
             <NightActions actions={actions.length ? actions : [{ key: 'night', label: 'See the night' }]} onAction={(action) => runAction(action, info)} />
           </NightCover>

@@ -1,7 +1,8 @@
 'use client';
 
 import { CoverImage } from '@/components/night';
-import { nightSentence } from '@/lib/tonight';
+import { posterSerif } from '@/components/night/posterSerif';
+import { nightHeadline } from '@/lib/tonight';
 import styles from './NightEditor.module.css';
 import SectionHeading from '@/components/ui/SectionHeading';
 
@@ -16,8 +17,8 @@ const MOMENTS = [
 ];
 
 // How the home page will look at each moment: the cover (or the fallback the
-// home page would use) with the sentence lib/tonight.js writes. Updates as the
-// name, venue, date and focus point change.
+// home page would use) with the words lib/tonight.js writes. Updates as the
+// name, one-liner, venue, date and focus point change.
 export default function MomentsPreview({ night, cover, seed }) {
   const start = night.startTime ? new Date(night.startTime).getTime() : NaN;
   return (
@@ -26,14 +27,14 @@ export default function MomentsPreview({ night, cover, seed }) {
         How the home page will look
       </SectionHeading>
       <p className={styles.previewSub}>
-        The sentence writes itself from the date and the guest list. You only choose the photo.
+        Your name and one-liner, then a line that writes itself from the date and the guest list.
       </p>
       {Number.isNaN(start) ? (
         <p className={styles.previewSub}>Add the date and start time to see it.</p>
       ) : (
         <div className={styles.strip}>
           {MOMENTS.map((m) => {
-            const said = nightSentence({ title: night.title || 'The night', location: night.location, startTime: night.startTime }, new Date(m.now(start)));
+            const said = nightHeadline(night, new Date(m.now(start)));
             return (
               <div key={m.key}>
                 <div className={styles.mini}>
@@ -42,7 +43,9 @@ export default function MomentsPreview({ night, cover, seed }) {
                   </span>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img className={styles.miniLogo} src="/images/Logo.svg" alt="" width={14} height={17} />
-                  <b className={`${styles.miniSay} ${m.key === 'tonight' ? styles.miniGold : ''}`}>{said?.sentence || night.title}</b>
+                  <b className={`${styles.miniSay} ${m.key === 'tonight' ? styles.miniGold : ''}`}>{said?.title || night.title}</b>
+                  {said?.tagline ? <span className={`${posterSerif.className} ${styles.miniTagline}`}>{said.tagline}</span> : null}
+                  {said ? <span className={styles.miniDetails}>{said.details}</span> : null}
                   <span className={styles.miniBtn} aria-hidden="true" />
                 </div>
                 <b className={styles.momentTitle}>{m.title}</b>
