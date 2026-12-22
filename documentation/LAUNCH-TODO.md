@@ -29,7 +29,7 @@ Written 2026-12-22. A ✅ means done. **Leo** means only Leo can do it.
 Checked in the code 2026-12-22:
 
 - ✅ Account deletion in the app (`mobile/app/delete-account.js`, with the password and a confirmation). Apple 5.1.1(v).
-- ✅ Report a message (`ChatRoom` menu "Report this message") and block a member (chat info and their profile). Admins see reports at `/admin/chat-reports`. Apple 1.2 (user-generated content).
+- ✅ Report a message (`ChatRoom` menu "Report this message") and block a member (chat info and their profile; on the website too since 2026-12-22, not deployed yet). Admins see reports at `/admin/chat-reports`. Apple 1.2 (user-generated content).
 - ✅ Agreeing to the community guidelines and confirming you're an adult at sign-up (`mobile/app/register.js`). Apple 1.2 needs terms that rule out objectionable content.
 - ✅ Privacy policy in the app (`info/privacy`) and a privacy manifest (`privacyManifests` in `mobile/app.config.js`).
 - ✅ Permission texts for the camera, photo library and saving photos.
@@ -59,7 +59,8 @@ Found testing UAT on 2026-12-22. None loses messages or lets anyone in who shoul
 Chat, app:
 - Flicking up while a burst of messages is arriving can pull you back down (Android, 3 of 8). A second flick works.
 - Jumping to a search result clears the number on the "latest messages" button, though those messages are still unread (iPhone and Android).
-- Just after you block someone, their open chat hides only some of their messages until it's reopened. If two members have blocked each other, Unblock may not be offered in the chat.
+- Just after you block someone from their profile or chat info, an open group chat hides only some of their messages until it's reopened. Fixed on the website; the app needs the same in `ChatRoom.js`: its `block_changed` listener has to take their messages out of the loaded window, and hide quotes of them (`hideBlocked` in `lib/chatBlocks.js`).
+- If two members have blocked each other, Unblock wasn't always offered. Fixed on the website and in the profile it gives the app (`/api/v1/members/:id`), so the app needs no new build, only the website deployed.
 - Tapping a group's name does nothing; WhatsApp opens the group's info.
 - Turning the phone straight after a jump can move the chat by a line.
 - A scroll by TalkBack or VoiceOver just after a jump, a fold or a turn can be undone.
@@ -72,8 +73,9 @@ App, elsewhere:
 - Gallery photos stay in the phone's cache after signing out.
 
 Website:
-- Blocking and unblocking are only in the app: someone who only uses the website can't block anyone. **Leo** to say whether that's fine for launch.
-- The chat list flashes "Offline. Reconnecting…" on every short drop; a block made in another tab takes a while to show in an open chat.
+- ✅ Blocking and unblocking on the website: a member's profile, a direct chat's Info and message menus (Leo asked for it, 2026-12-22). To deploy and check: `e2e/app-api.e2e.test.mjs`, then by hand.
+- The chat list flashes "Offline. Reconnecting…" on every short drop.
+- A block made in the app shows in a chat open on the website once you come back to its tab, not while you watch: the chat server doesn't tell a member's other devices.
 - Admin: "Make a reset link" acts without asking first.
 - Links inside sentences are marked by colour alone, and night pages skip a heading level (accessibility).
 - `/api/events` shows the test nights to anyone (nothing private).

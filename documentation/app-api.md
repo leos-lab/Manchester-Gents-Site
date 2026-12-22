@@ -138,7 +138,12 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   `isPast`: nights you're both going to, soonest first, at most 3, then nights you've both
   been to, newest first, at most 9), `nightsTogetherCount` (all past ones) and
   `bothGoingCount`. Empty on your own profile. No posts. 3 DB queries, run together.
-  No cache (block/unblock reloads it).
+  No cache (block/unblock reloads it). `blockedByMe` is your own block, also when they've
+  blocked you too (2026-12-22); being blocked only shows as `canMessage: false`.
+- `GET /api/v1/me/blocks` → `{ blocked: [userId] }`, the members you've blocked (2026-12-22,
+  for the website's chat). Read-only: blocking is the chat server's `block` and `unblock`, as
+  it keeps each open connection's blocks in memory. The website's profile page, which has no
+  chat open, connects just for that (`sendBlock`, `lib/chatBlocks.js`).
 - Never exposes email, phone, consents or the private reference photo (`lib/publicProfile.js`);
   `e2e/app-gaps.e2e.test.mjs` checks.
 
