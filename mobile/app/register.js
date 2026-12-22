@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
-import { Stack, usePreventRemove, useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { api } from '../src/lib/api';
 import { useContent } from '../src/lib/content';
 import { pickImage } from '../src/lib/pickImage';
 import { useAuth } from '../src/context/AuthContext';
 import { isEmail } from '../src/lib/emailCheck';
+import { useDiscardGuard } from '../src/lib/useDiscardGuard';
 import { Button } from '../src/components/Button';
 import { Content } from '../src/components/Content';
 import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
+import { SheetScrollView } from '../src/components/SheetScrollView';
 import { colors, radius, space, type, FORM_MAX_WIDTH } from '../src/theme';
 
 const STEPS = ['About you', 'Staying in touch', 'Reference photo', 'Profile photo', 'Guidelines'];
@@ -55,11 +57,12 @@ export default function Register() {
   // Leaving with something typed asks first (finding 19); joining doesn't.
   const typed = Object.entries(form).some(([k, v]) => typeof v === 'string' && v.trim() && k !== 'shareFirstName') || Boolean(photo);
   const guarded = typed && !joined;
-  usePreventRemove(guarded, ({ repeat }) => {
-    Alert.alert('Leave without joining?', 'What you’ve typed won’t be saved.', [
-      { text: 'Keep going', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: repeat }
-    ]);
+  useDiscardGuard(guarded, {
+    title: 'Leave without joining?',
+    message: 'What you’ve typed won’t be saved.',
+    stay: 'Keep going',
+    go: 'Leave',
+    busy: busy && !joined && step === STEPS.length - 1 // creating the account
   });
 
   const goBack = () => router.back();
@@ -202,15 +205,16 @@ export default function Register() {
 
   return (
     <>
-      {/* With something typed, the back button is our own, which asks before
-          leaving: the native one started hiding the header before the
+      {/* With something typed, the iPhone's back button is our own, which asks
+          before leaving: the native one started hiding the header before the
           question, and "Keep going" left the screen with no header (F1). The
-          swipe back is off for the same reason. */}
+          swipe back is off for the same reason. Android's own arrow asks
+          first, so it stays. */}
       {/* A solid header, so the step band can stick right under it. */}
       <Stack.Screen
         options={{
           title: 'Join',
-          headerBackVisible: !guarded,
+          headerBackVisible: process.env.EXPO_OS !== 'ios' || !guarded,
           gestureEnabled: !guarded,
           headerTransparent: false,
           headerStyle: { backgroundColor: colors.navy }
@@ -221,24 +225,13 @@ export default function Register() {
           <Stack.Toolbar.Button icon="chevron.left" onPress={() => router.back()} variant="prominent" tintColor={colors.headerTint} accessibilityLabel="Back" />
         </Stack.Toolbar>
       ) : null}
-      {guarded && process.env.EXPO_OS !== 'ios' ? (
-        <Stack.Screen
-          options={{
-            headerLeft: () => (
-              <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
-                <Text style={styles.headerBack}>Back</Text>
-              </Pressable>
-            )
-          }}
-        />
-      ) : null}
       {/* The scroll view keeps the field being typed in above the keyboard
           and its Done bar (F4), as Sign in does. */}
       {/* The progress bar and "Step 1 of 5" stick under the header, so the
           step stays in view when the form scrolls to the field being typed in
           (N3); the header just says Join. */}
       <View style={styles.flex}>
-        <ScrollView
+        <SheetScrollView
           style={styles.flex}
           contentInsetAdjustmentBehavior="automatic"
           automaticallyAdjustKeyboardInsets
@@ -495,7 +488,7 @@ export default function Register() {
               {step > 0 ? <Button title="Back" variant="ghost" onPress={() => setStep(step - 1)} /> : null}
             </View>
           </Content>
-        </ScrollView>
+        </SheetScrollView>
         {/* With something typed the system swipe back is off (it hid the header
           before asking, F1). A swipe from the left edge still asks, so it
           isn't silently ignored (N5). */}
@@ -511,7 +504,6 @@ export default function Register() {
 
 const styles = StyleSheet.create({
   offstage: { height: 0, overflow: 'hidden', opacity: 0, position: 'absolute' },
-  headerBack: { ...type.body, color: colors.gold },
   flex: { flex: 1, backgroundColor: colors.navy },
   // One centred column as wide as Sign in's fields (L2).
   content: { padding: space.xl, paddingTop: space.md, gap: space.lg, paddingBottom: space.xxl, maxWidth: FORM_MAX_WIDTH + 2 * space.xl },
