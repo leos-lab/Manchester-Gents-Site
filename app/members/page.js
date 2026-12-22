@@ -14,6 +14,7 @@ import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, nightsAttendedCounts } from '@/lib/memberNights';
 import { nightName } from '@/lib/tonight';
 import { DAY, NEW_WINDOW_DAYS, sortWall, wallNames, wallNote } from '@/lib/memberWall';
+import { memberSearch } from '@/lib/memberSearch';
 import { REAL_NIGHT } from '@/lib/testNights';
 import styles from './members.module.css';
 import Button from '@/components/ui/Button';
@@ -62,16 +63,7 @@ export default async function MembersPage(props) {
 
   const where = { isPlaceholder: false, NOT: { id: me } };
   const and = [];
-  if (searching) {
-    and.push({
-      OR: [
-        { instagramHandle: { contains: q, mode: 'insensitive' } },
-        { preferredName: { contains: q, mode: 'insensitive' } },
-        { firstName: { contains: q, mode: 'insensitive' } },
-        { AND: [{ shareFirstName: true }, { lastName: { contains: q, mode: 'insensitive' } }] }
-      ]
-    });
-  }
+  if (searching) and.push(...memberSearch(q));
   if (show === 'new') and.push({ createdAt: { gte: new Date(now.getTime() - NEW_WINDOW_DAYS * DAY) } });
   if (show === 'met') and.push({ id: { in: [...met.keys()] } });
   if (show === 'next') and.push({ eventsSignedUp: { some: { eventId: next.id, status: 'CONFIRMED' } } });

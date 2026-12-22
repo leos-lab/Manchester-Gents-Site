@@ -3,6 +3,7 @@ import { v1 } from '@/lib/apiV1';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, pastNightsCount } from '@/lib/memberNights';
 import { DAY, NEW_WINDOW_DAYS, isNewThisWeek, joinedLabel, sortWall, wallFilter, wallNames, wallNote } from '@/lib/memberWall';
+import { memberSearch } from '@/lib/memberSearch';
 import { REAL_NIGHT } from '@/lib/testNights';
 
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,9 @@ const MAX = 1000; // members read for one wall (the club has a few hundred)
 // The members wall, as the website's /members page (app/members/page.js):
 //   GET /api/v1/members?filter=everyone|new|met|going&q=&cursor=&limit=60
 // Everyone but you (no placeholders), by name (New: newest first). `q` (2+
-// characters) searches names and Instagram usernames, as before; `filter=going`
-// means going to the next night. `cursor` is opaque: pass back `nextCursor`.
+// characters) searches names and Instagram usernames, a full name included
+// (lib/memberSearch.js); `filter=going` means going to the next night.
+// `cursor` is opaque: pass back `nextCursor`.
 // Public fields only (lib/publicProfile.js), plus per member: met / nightsTogether
 // (past nights with you), nightsCount, joined ("November 2026"), newThisWeek
 // and note (the line under the name on the website's wall).
@@ -44,17 +46,7 @@ export const GET = v1(
     if (filter === 'going' && !next) filter = 'everyone';
 
     const and = [];
-    if (searching) {
-      and.push({
-        OR: [
-          { instagramHandle: { contains: q, mode: 'insensitive' } },
-          { preferredName: { contains: q, mode: 'insensitive' } },
-          { firstName: { contains: q, mode: 'insensitive' } },
-          // Surnames are only searchable for members who share them.
-          { AND: [{ shareFirstName: true }, { lastName: { contains: q, mode: 'insensitive' } }] }
-        ]
-      });
-    }
+    if (searching) and.push(...memberSearch(q));
     if (filter === 'new') and.push({ createdAt: { gte: new Date(now.getTime() - NEW_WINDOW_DAYS * DAY) } });
     if (filter === 'met') and.push({ id: { in: [...met.keys()] } });
     if (filter === 'going') and.push({ eventsSignedUp: { some: { eventId: next.id, status: 'CONFIRMED' } } });
