@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 // the app uses needs an entry here, or it's blank on Android.
 export const MATERIAL = {
   'arrow.up': 'arrow_upward',
+  'arrow.clockwise': 'refresh',
   'arrowshape.turn.up.left': 'reply',
   'arrowshape.turn.up.left.fill': 'reply',
   at: 'alternate_email',
