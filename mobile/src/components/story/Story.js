@@ -14,6 +14,9 @@ import { Lights } from './Lights';
 // A tap this short turns the page; longer is a hold, which pauses.
 const TAP_MS = 260;
 const STAGE_MAX = 620;
+// Above this (the phone's accessibility sizes) a slide can need scrolling, so it
+// mustn't move on by itself.
+const LARGE_TEXT = 1.5;
 const NIGHT = 'radial-gradient(90% 60% at 70% 38%, rgba(62,88,123,0.62), transparent 70%), linear-gradient(180deg, #141d29, #1a2636 46%, #1c2837)';
 
 function useScreenReader() {
@@ -37,7 +40,8 @@ function useInFront() {
 
 // The "what's new" story (documentation/mockups/whats-new-story.html). Slides
 // move on by themselves; tap right or left to turn, hold to pause. With Reduce
-// Motion or a screen reader on, it waits, with Back and Next buttons instead.
+// Motion, a screen reader or very large text, it waits, with Back and Next
+// buttons instead.
 //   slides   src/lib/story.js; the photo question, if it's there, is the last
 //   mine, referencePhoto   what the pictures show (Lights.js)
 //   busy     which photo answer is being saved, or null
@@ -55,7 +59,7 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onUseRefere
 
   const slide = slides[at];
   const last = at === slides.length - 1;
-  const byHand = reduced || reader;
+  const byHand = reduced || reader || fontScale > LARGE_TEXT;
   const waits = last || slide.secs === 0;
   const running = !waits && !byHand && !paused && !held && inFront;
 
