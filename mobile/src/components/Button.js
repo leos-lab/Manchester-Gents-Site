@@ -13,6 +13,10 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', loadi
   return (
     <Pressable
       accessibilityRole="button"
+      // Always said here, not left to the words inside: while it's busy those
+      // are a spinner, and Android then named the button "busy" and kept that
+      // name afterwards. Now it's "Sign in, busy", then "Sign in".
+      accessibilityLabel={title}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}

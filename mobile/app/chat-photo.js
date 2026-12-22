@@ -169,9 +169,11 @@ export default function ChatPhoto() {
           <Icon name="xmark" size={18} color={colors.text} />
         </Pressable>
         {caption ? (
-          <Text style={styles.caption} numberOfLines={1}>
-            {caption}
-          </Text>
+          <View style={styles.captionPlace}>
+            <Text style={styles.caption} numberOfLines={1}>
+              {caption}
+            </Text>
+          </View>
         ) : null}
         <View style={styles.spacer} />
       </Animated.View>
@@ -198,7 +200,21 @@ const styles = StyleSheet.create({
   failed: { ...type.callout, color: colors.textMuted, position: 'absolute', alignSelf: 'center', top: '50%', paddingHorizontal: space.xl, textAlign: 'center' },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
   round: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.photoScrim },
-  caption: { ...type.footnote, color: colors.text, flex: 1, textAlign: 'center', fontWeight: '600' },
+  // The same dark backing as the buttons, only as wide as the words, so they
+  // read over a bright photo.
+  captionPlace: { flex: 1, alignItems: 'center' },
+  caption: {
+    ...type.footnote,
+    color: colors.text,
+    textAlign: 'center',
+    fontWeight: '600',
+    maxWidth: '100%',
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+    backgroundColor: colors.photoScrim
+  },
   bottom: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between' },
   action: {
     minWidth: 64,
