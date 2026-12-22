@@ -40,7 +40,9 @@ const SAYS = {
 //   support     getSupport()'s answer
 //   name, avatarUrl   as other members see them
 //   justJoined  back from paying
-export default function SupporterPanel({ support, name, avatarUrl, justJoined = false }) {
+//   inSection   under a section's own heading, in one column (the profile)
+export default function SupporterPanel({ support, name, avatarUrl, justJoined = false, inSection = false }) {
+  const Heading = inSection ? 'h3' : 'h2';
   const router = useRouter();
   // Our API's last answer. Until there is one, or once it may be out of date,
   // the page's own.
@@ -51,6 +53,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
   const [changing, setChanging] = useState(false);
   const [amount, setAmount] = useState(null);
   const changeButton = useRef(null);
+  const mainButton = useRef(null);
 
   // Back from Stripe's page with the Back button: this page can be just as it
   // was left, and they may have changed something there.
@@ -78,6 +81,11 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
       setBusy(null);
       // Their support isn't as this page has it.
       if (error.status === 409) {
+        // The amounts form goes, and stays gone if they change their mind.
+        if (what === 'amount') {
+          setChanging(false);
+          mainButton.current?.focus();
+        }
         setAnswer(undefined);
         router.refresh();
       }
@@ -133,10 +141,10 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
   const waiting = busy === main.at;
 
   return (
-    <div className={styles.two}>
+    <div className={inSection ? `${styles.two} ${styles.stacked}` : styles.two}>
       <div>
         <div aria-live="polite">
-          <h2>{heading}</h2>
+          <Heading>{heading}</Heading>
           <p className={styles.line}>{line}</p>
         </div>
         <div className={styles.pair}>
@@ -148,6 +156,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
           {/* aria-disabled, not disabled: the keyboard would lose its place. */}
           <Button
             key="main"
+            ref={mainButton}
             variant={main.gold ? 'gold' : 'line'}
             className={main.gold ? undefined : styles.quieter}
             onClick={main.onClick}
@@ -183,7 +192,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
           className={styles.setting}
           control={<Switch checked={view.shown} onChange={(shown) => change('shown', { shown })} label="Show that I’m a supporter" />}
         >
-          Your badge on the website, and your name in the thank-you list below.
+          Your badge on the website, and your name on the thank-you list.
         </SettingRow>
         <FormMessage tone="error">{trouble('shown')}</FormMessage>
       </div>

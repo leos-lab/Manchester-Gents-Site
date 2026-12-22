@@ -24,6 +24,18 @@
   line-height: 1.3;
 }
 
+/* The profile: its column is too narrow for two, and the section has the
+   heading already. */
+.stacked {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 14px;
+}
+
+.stacked h3 {
+  font-size: 17px;
+  line-height: 1.3;
+}
+
 .line {
   margin-top: 6px;
 }

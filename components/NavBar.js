@@ -225,6 +225,13 @@ function NavBarContent() {
                     Profile and settings
                   </Link>
                 </li>
+                {session.supportOpen ? (
+                  <li>
+                    <Link href="/support-the-club" className={styles.menuLink}>
+                      Support the club
+                    </Link>
+                  </li>
+                ) : null}
                 <li>
                   <button type="button" className={styles.menuLink} onClick={() => signOutMember({ callbackUrl: "/" })}>
                     Sign out
