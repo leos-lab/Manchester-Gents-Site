@@ -10,11 +10,13 @@ import { Button } from '../src/components/Button';
 import { Chip } from '../src/components/Chip';
 import { EmptyState } from '../src/components/EmptyState';
 import { PreviewLink } from '../src/components/PreviewLink';
+import { SearchField, searchPageOptions } from '../src/components/SearchField';
 import { NightSentence, Portrait } from '../src/components/night';
 import { colors, space, type, MAX_CONTENT_WIDTH } from '../src/theme';
 import { TextAction as TextLink } from '../src/components/admin/AdminUI';
 
 const GAP_X = 14;
+const WALL_WIDTH = MAX_CONTENT_WIDTH + 244;
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -25,7 +27,19 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // /members?filter=met.
 const FILTERS = ['everyone', 'new', 'met', 'going'];
 
-export default function Members() {
+//
+// This route is the one over the tabs (a members link), where a header search
+// bar would leave a bar behind it (SearchField.js): the search is a field in
+// the page. In a tab (app/(tabs)/<tab>/members.js) it's in the header.
+export default function MembersOverTabs() {
+  return (
+    <View style={styles.screen}>
+      <MembersWall overTabs />
+    </View>
+  );
+}
+
+export function MembersWall({ overTabs = false }) {
   const params = useLocalSearchParams();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -36,7 +50,7 @@ export default function Members() {
   const searchBar = useRef(null);
   const clearSearch = () => {
     setQuery('');
-    searchBar.current?.clearText();
+    searchBar.current?.clearText?.(); // the header's only
     searchBar.current?.blur();
   };
   const [filter, setFilter] = useState(FILTERS.includes(params.filter) ? params.filter : 'everyone');
@@ -139,7 +153,8 @@ export default function Members() {
       <Stack.Screen
         options={{
           title: 'Members',
-          headerSearchBarOptions: {
+          ...(overTabs ? searchPageOptions : null),
+          headerSearchBarOptions: overTabs ? undefined : {
             placeholder: 'Search by name or Instagram',
             ref: searchBar,
             onChangeText: (e) => setQuery(e.nativeEvent.text),
@@ -160,6 +175,17 @@ export default function Members() {
           }
         }}
       />
+      {overTabs ? (
+        <SearchField
+          label="Search members"
+          placeholder="Search by name or Instagram"
+          inputRef={searchBar}
+          value={query}
+          onChangeText={setQuery}
+          gutter={space.gutter}
+          maxWidth={WALL_WIDTH}
+        />
+      ) : null}
       <FlatList
         key={columns}
         style={styles.screen}
@@ -244,7 +270,7 @@ const styles = StyleSheet.create({
   matchRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: space.md },
   matchText: { flexShrink: 1 },
   screen: { flex: 1, backgroundColor: colors.navy },
-  content: { paddingTop: space.md, paddingBottom: 80, gap: 26, width: '100%', maxWidth: MAX_CONTENT_WIDTH + 244, alignSelf: 'center' },
+  content: { paddingTop: space.md, paddingBottom: 80, gap: 26, width: '100%', maxWidth: WALL_WIDTH, alignSelf: 'center' },
   header: { gap: space.sm, marginBottom: space.sm },
   sub: { ...type.callout, color: colors.textMuted },
   chips: { gap: space.sm, paddingVertical: space.sm },
