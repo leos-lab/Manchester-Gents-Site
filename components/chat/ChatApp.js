@@ -19,6 +19,7 @@ import { createDraftStore, putBack } from '@/lib/chatDraft';
 import { EMPTY_DRAFT, applyMuted, canMention, draftOf, isWaiting, sameMentions, trimDraft } from '@/lib/chatMentions';
 import { BIG_EMOJI_SIZE, bigEmojiIn } from '@/lib/chatBigEmoji';
 import { START, countText, latestLabel, seenNow, unseen } from '@/lib/chatBelow';
+import { chatFoot } from '@/lib/chatFoot';
 import { afterBlocking, isWith, withDetails } from '@/lib/chatDetails';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
@@ -148,6 +149,11 @@ const photoOf = (m) => ({
   from: `Photo from ${m.sender?.name || 'a former member'}, ${when(m.createdAt)}`,
   name: `manchester-gents-${m.createdAt.slice(0, 10)}.jpg`
 });
+
+// Scrolling back up the list: a wheel, a finger, the scrollbar or a key.
+const UP_KEYS = ['ArrowUp', 'PageUp', 'Home'];
+const isScrollUp = (e) =>
+  e.type === 'wheel' ? e.deltaY < 0 : e.type === 'keydown' ? UP_KEYS.includes(e.key) || (e.key === ' ' && e.shiftKey) : e.type === 'touchmove' || e.target === e.currentTarget;
 
 // The message in the middle of the list on screen.
 function inViewId(list) {
@@ -1011,78 +1017,71 @@ export default function ChatApp({ me, initialOpen }) {
     keepPlace.current = null;
     if (kept && el && kept.opened === win.opened) el.scrollTop = kept.top + el.scrollHeight - kept.height;
   }, [win]);
+  // Keeps the list at its newest message as photos load, the window changes
+  // size and messages come (lib/chatFoot.js).
+  const [foot] = useState(() =>
+    chatFoot({
+      list: () => listRef.current,
+      newest: () => !winRef.current.hasNewer,
+      finding: () => Boolean(finding.current),
+      smooth: () => !reducedMotion(),
+      whenStill: onceSettled,
+      onLook: () => lookRef.current()
+    })
+  );
   // A chat, or another part of it, opens at its newest end, unless it was
   // opened for a message (the jump scrolls to that).
   useLayoutEffect(() => {
-    if (listRef.current && !finding.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [open?.roomId, win.opened]);
+    if (!finding.current) foot.put();
+  }, [open?.roomId, win.opened, foot]);
   // Keep the newest message in view, if you're near it or have just sent it.
   // Not further back in the chat: each page that loads would carry you along.
-  // How far from the end the list was when it was last scrolled: by the time
-  // a message, a link card or a photo is in, the end has already moved.
-  const fromEnd = useRef(0);
   const showNewest = useRef(false);
   const wasNewest = useRef(true);
   useEffect(() => {
-    const el = listRef.current;
     const following = wasNewest.current && !win.hasNewer && !finding.current;
     wasNewest.current = !win.hasNewer;
-    if (el && (showNewest.current || (following && fromEnd.current < 200))) {
-      el.scrollTop = el.scrollHeight;
-      // Now, not at its scroll event: the next change may come before that.
-      fromEnd.current = 0;
-    }
+    if (showNewest.current || (following && foot.near())) foot.put();
     showNewest.current = false;
-  }, [messages, win.hasNewer]);
+  }, [messages, win.hasNewer, foot]);
   // When the list gets shorter (the phone keyboard comes up, the site nav
   // steps aside), stay at the newest message if that's where you were,
-  // rather than leaving the latest ones hidden under the composer.
+  // rather than leaving the latest ones hidden under the composer. And as
+  // photos load, which have no height until then.
   useEffect(() => {
     const el = listRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    // Scrolls caused by a resize (a phone turning, the keyboard going) don't
-    // count as leaving the end; iOS settles the layout after the first resize,
-    // so pin again a moment later.
-    fromEnd.current = 0;
-    let resizedAt = 0;
-    let timer = null;
-    let last = { top: el.scrollTop, height: el.scrollHeight };
-    const pin = () => {
-      if (fromEnd.current < 40 && !winRef.current.hasNewer) el.scrollTop = el.scrollHeight;
-    };
-    const onScroll = () => {
-      const before = last;
-      last = { top: el.scrollTop, height: el.scrollHeight };
-      if (Date.now() - resizedAt < 600) return;
-      // Something in the list grew just as it was put at the end: it's still
-      // meant to be there. Only scrolling up leaves it.
-      if (last.height > before.height && last.top >= before.top && fromEnd.current < 40 && !finding.current) return pin();
-      fromEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight;
-    };
-    const settle = () => {
-      pin();
+    const onLoad = () => {
+      foot.loaded();
       lookRef.current();
     };
     const onResize = () => {
-      resizedAt = Date.now();
-      settle();
-      clearTimeout(timer);
-      timer = setTimeout(settle, 350);
+      foot.resized();
+      lookRef.current();
     };
+    // Scrolling back up, on the way to the newest messages: not going there
+    // any more.
+    const onMove = (e) => {
+      if (!isScrollUp(e)) return;
+      foot.moved();
+      toNewest.current = false;
+    };
+    const moves = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
     const observer = new ResizeObserver(onResize);
-    el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('scroll', foot.scrolled, { passive: true });
+    moves.forEach((move) => el.addEventListener(move, onMove, { passive: true }));
     window.addEventListener('resize', onResize);
-    // Photos have no height until they load, and would push the end down.
-    el.addEventListener('load', settle, true);
+    el.addEventListener('load', onLoad, true);
     observer.observe(el);
     return () => {
-      el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('scroll', foot.scrolled);
+      moves.forEach((move) => el.removeEventListener(move, onMove));
       window.removeEventListener('resize', onResize);
-      el.removeEventListener('load', settle, true);
+      el.removeEventListener('load', onLoad, true);
       observer.disconnect();
-      clearTimeout(timer);
+      foot.stop();
     };
-  }, [open?.roomId]);
+  }, [open?.roomId, foot]);
 
   // One page before or after what's loaded; resolves with its messages, or
   // null when there are no more or it failed (the next scroll tries again).
@@ -1172,7 +1171,7 @@ export default function ChatApp({ me, initialOpen }) {
   const goToNewest = async () => {
     settling.current?.();
     if (!winRef.current.hasNewer) {
-      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' });
+      foot.go();
       return;
     }
     const client = clientRef.current;
@@ -1199,9 +1198,9 @@ export default function ChatApp({ me, initialOpen }) {
   useEffect(() => {
     if (!toNewest.current) return;
     toNewest.current = false;
-    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+    foot.put();
     checkEndsRef.current();
-  }, [win.opened, win.hasNewer]);
+  }, [win.opened, win.hasNewer, foot]);
   // The newest messages reached (again): they're read.
   const wasBack = useRef(false);
   useEffect(() => {
@@ -1211,6 +1210,7 @@ export default function ChatApp({ me, initialOpen }) {
 
   // Your own message, just sent: always shown, even if you'd scrolled up.
   const addSent = (optimistic) => {
+    settling.current?.();
     showNewest.current = !winRef.current.hasNewer;
     updateWindow((w) => receive(w, optimistic));
     if (winRef.current.hasNewer) goToNewest();
@@ -1291,6 +1291,7 @@ export default function ChatApp({ me, initialOpen }) {
     const el = target ? document.getElementById(`msg-${target.id}`) : null;
     settling.current?.();
     if (el) {
+      foot.left();
       el.scrollIntoView({ block: 'center', behavior: jump.straight || reducedMotion() ? 'auto' : 'smooth' });
       if (jump.straight) settling.current = holdInView(listRef.current, el);
     }
@@ -1299,8 +1300,10 @@ export default function ChatApp({ me, initialOpen }) {
     clearTimeout(highlightTimer.current);
     unsettle.current?.();
     // Once it's in view: a long scroll would use up the wash on the way.
-    if (washed && listRef.current) {
+    if (el && listRef.current) {
       unsettle.current = onceSettled(listRef.current, () => {
+        foot.landed();
+        if (!washed) return;
         setHighlight({ id: jump.id, at: jump.at });
         highlightTimer.current = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);
       });
