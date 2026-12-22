@@ -49,7 +49,8 @@ import { lookBelow } from '../lib/chatLook';
 import { findLocation } from '../lib/findLocation';
 import { plainError } from '../lib/plainError';
 import { afterBlocking, isWith, withDetails } from '../lib/chatDetails';
-import { dropPlace, gapFor, holdPlace, placeNow, placing as placingStep, takePlace, windowAt } from '../lib/chatPlace';
+import { dropPlace, gapFor, holdPlace, placeNow, placing as placingStep, takePlace, whereTo, windowAt } from '../lib/chatPlace';
+import { createHold, footGap } from '../lib/chatHold';
 import { AT_END, createFollow, grewBelow, keepPlace, newestKey } from '../lib/chatFollow';
 import { askJump, LANDING_MS, jumpDone, landing, pendingJump } from '../lib/chatJump';
 import { chatRows } from '../lib/chatRows';
@@ -161,7 +162,15 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
       onSettled: () => lookRef.current()
     })
   );
-  useEffect(() => () => follow.stop(), [follow]);
+  // Once a jump has landed, only the member moves the list (src/lib/chatHold.js).
+  const [hold] = useState(() => createHold({ measure: (id) => measureRowRef.current(id), scrollTo: (id, gap) => scrollRowToRef.current(id, gap) }));
+  useEffect(
+    () => () => {
+      follow.stop();
+      hold.release();
+    },
+    [follow, hold]
+  );
   const updateWindow = useCallback((change) => {
     const before = winRef.current;
     const next = change(before);
@@ -292,7 +301,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
         viewable: viewable.current,
         noted: noted.current
       });
-    return holdPlace(id || params.roomId, embedded, place || null);
+    return holdPlace(id || params.roomId, place || null);
   };
   const leavePlaceRef = useRef(null);
   leavePlaceRef.current = leavePlace;
@@ -379,7 +388,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
         // Another chat by now: this one isn't open here after all.
         if (cancelled) return client.leave(reply.roomId);
         // Folded or unfolded: where the other copy was, if not at its foot.
-        const place = takePlace(reply.roomId, embedded);
+        const place = takePlace(reply.roomId, { byFold: embedded || params.folded === '1' });
         // With its photos that are still on their way (src/lib/photoQueue.js).
         updateWindow(() => photoSends.unsent(reply.roomId).reduce(receive, place ? windowAt(place, reply) : openLatest(EMPTY_WINDOW, reply)));
         // It opens at its newest end. After a fold, only what the other copy
@@ -402,7 +411,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     return () => {
       cancelled = true;
     };
-  }, [client, shownOnce, params.roomId, params.eventId, params.userId, updateWindow, embedded]);
+  }, [client, shownOnce, params.roomId, params.eventId, params.userId, params.folded, updateWindow, embedded]);
 
   // DMs: load the other member for the header, and whether it's you who
   // blocked them (again when that may have changed).
@@ -677,6 +686,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   const onScroll = ({ nativeEvent: { contentOffset, layoutMeasurement } }) => {
     scrolled.current = { offset: contentOffset.y, height: layoutMeasurement.height };
     follow.scrolled(contentOffset.y, { live: isLive() });
+    hold.scrolled();
     setScrolledUp(contentOffset.y > layoutMeasurement.height * 1.5);
     look();
     notePlace();
@@ -720,6 +730,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   // (`rejoined`), with whatever's been sent meanwhile.
   const goToNewest = async () => {
     // A jump still on its way isn't wanted any more.
+    hold.release();
     clearTimeout(landingTimer.current);
     if (finding.current) jumpDone(finding.current.id);
     finding.current = null;
@@ -1074,8 +1085,9 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     if (!mounted.current || !client || !roomId || finding.current?.id === id) return;
     endToNewest();
     clearTimeout(landingTimer.current);
-    // The list isn't wanted at its foot either.
+    // The list isn't wanted at its foot either, or where it last landed.
     follow.leave();
+    hold.release();
     if (finding.current) jumpDone(finding.current.id);
     const mine = { id };
     finding.current = mine;
@@ -1133,10 +1145,16 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   // Just opened by a fold: back to where the other copy was, out of sight
   // until it's there. As on the way to any message, nothing's read meanwhile.
   const goToPlace = (place, reply) => {
-    // It was on its way to a message: so is this one, once it's in front.
-    if (place.jump) askJump({ roomId: reply.roomId, messageId: place.jump });
     refreshLoaded(reply, place.id);
-    const index = place.id ? winRef.current.messages.findIndex((m) => m.id === place.id) : -1;
+    const to = whereTo(place, pendingJump(reply.roomId));
+    // To a message: that jump starts by itself once the chat's in front (the
+    // focus effect above). Nothing's hidden or `finding` until it does, and a
+    // second jump here would undo it.
+    if (to?.jump) {
+      askJump({ roomId: reply.roomId, messageId: to.jump });
+      return;
+    }
+    const index = to ? winRef.current.messages.findIndex((m) => m.id === place.id) : -1;
     if (index === -1) return;
     finding.current = { id: place.id, place };
     setFirstRows(Math.min(winRef.current.messages.length - index + 10, 60));
@@ -1385,27 +1403,43 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   };
   // Until it's there, or can't be (landing, src/lib/chatJump.js). Its place is
   // looked up again each time, as messages may have come in meanwhile.
+  const measureRow = async (id) => {
+    const [row, list] = await Promise.all([placeInWindow(rowViews.current.get(id)), placeInWindow(listBox.current)]);
+    return { row, list };
+  };
+  const measureRowRef = useRef(null);
+  measureRowRef.current = measureRow;
+  // The message's foot `gap` above the list's (the list is upside down: its
+  // start is the foot of the screen).
+  const scrollRowTo = (id, gap) => {
+    const index = rowOf({ id });
+    if (index !== -1) listRef.current?.scrollToIndex({ index, viewPosition: 0, viewOffset: gap, animated: false });
+    return index !== -1;
+  };
+  const scrollRowToRef = useRef(null);
+  scrollRowToRef.current = scrollRowTo;
+  // At its foot, the list follows new messages instead.
+  const keepHere = (id, at) => !follow.sticks && hold.hold(id, footGap(at));
+  const onListChanged = () => (follow.sticks ? hold.release() : hold.changed());
   // `place`: back to where it was after a fold (chatPlace.js), not a jump.
   const goToMessage = (target, { animated, place }) => {
     const mine = finding.current;
     const step = place ? placingStep(place.gap) : landing();
     let height = Infinity; // the row's, once it's known
     const scroll = (smoothly) => {
+      if (place) return scrollRowTo(target.id, height === Infinity ? place.gap : gapFor(place.gap, height));
       const index = rowOf(target);
-      if (index === -1) return false;
-      // The list is upside down: its start is the foot of the screen.
-      const to = place ? { viewPosition: 0, viewOffset: height === Infinity ? place.gap : gapFor(place.gap, height) } : { viewPosition: 0.5 };
-      listRef.current?.scrollToIndex({ index, ...to, animated: smoothly });
-      return true;
+      if (index !== -1) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: smoothly });
+      return index !== -1;
     };
     const lookAgain = () => {
       landingTimer.current = setTimeout(async () => {
-        const [row, list] = await Promise.all([placeInWindow(rowViews.current.get(target.id)), placeInWindow(listBox.current)]);
+        const { row, list } = await measureRow(target.id);
         if (!mounted.current || finding.current !== mine) return;
         const now = step({ row, list, shows: viewable.current.has(target.id) });
         if (row?.height > 0) ({ height } = row);
-        if (now === 'there' && place) placed(place);
-        else if (now === 'there') arrived(target);
+        if (now === 'there' && place) placed(place, { row, list });
+        else if (now === 'there') arrived(target, { row, list });
         else if (now === 'lost' || (now === 'again' && !scroll(false))) lostJump(target.id);
         else lookAgain();
       }, LANDING_MS);
@@ -1415,7 +1449,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   };
   // Back where it was. What it said on the way there may be all it has said
   // (Android drops some scroll events), and the foot would count as read.
-  const placed = (place) => {
+  const placed = (place, at) => {
     const { offset } = scrolled.current;
     if (offset <= AT_END) scrolled.current = { ...scrolled.current, offset: place.offset };
     const from = messagesRef.current.findIndex((m) => m.id === place.id);
@@ -1423,6 +1457,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     viewable.current = new Set([...viewable.current].filter((id) => !below.has(id)));
     noted.current = { id: place.id, gap: place.gap };
     endJump(place.id);
+    keepHere(place.id, at);
     clearTimeout(newerTimer.current);
     newerTimer.current = setTimeout(() => checkNewerRef.current(), 600);
   };
@@ -1436,6 +1471,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   // Scrolled by hand on the way: it's theirs from here.
   const onDrag = () => {
     follow.touched(true);
+    hold.release();
     if (!finding.current || placing) return;
     clearTimeout(landingTimer.current);
     endJump(finding.current.id);
@@ -1445,8 +1481,9 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     follow.touched(false); // the drag's own end can go missing
     onScroll(event);
   };
-  const arrived = (target) => {
+  const arrived = (target, at) => {
     endJump(target.id);
+    keepHere(target.id, at);
     // A screen reader says what was found.
     AccessibilityInfo.announceForAccessibility(target.deleted ? 'That message was deleted' : `${target.sender?.name || 'Message'}: ${firstLine(target)}`);
     // Let the scroll settle before looking for more to load.
@@ -1678,7 +1715,9 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
                 onLayout={(e) => {
                   setListWidth(e.nativeEvent.layout.width);
                   notePlace();
+                  onListChanged();
                 }}
+                onContentSizeChange={onListChanged}
                 contentContainerStyle={[styles.listContent, { paddingLeft: insets.left, paddingRight: insets.right }]}
                 data={rows}
                 keyExtractor={(r) => r.key}

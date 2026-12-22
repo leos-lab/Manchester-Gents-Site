@@ -2,7 +2,7 @@ import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seenNow, START, unseen } from '../src/lib/chatBelow.js';
 import { lookBelow } from '../src/lib/chatLook.js';
-import { clearPlace, dropPlace, gapFor, holdPlace, placeNow, placing, takePlace, windowAt } from '../src/lib/chatPlace.js';
+import { clearPlace, dropPlace, gapFor, holdPlace, placeNow, placing, takePlace, whereTo, windowAt } from '../src/lib/chatPlace.js';
 import { EMPTY_WINDOW, openAround, openLatest, receive } from '../src/lib/chatWindow.js';
 
 const msg = (n, extra) => ({ id: `m${String(n).padStart(4, '0')}`, createdAt: new Date(Date.UTC(2026, 11, 22, 10, 0, n)).toISOString(), sender: { id: 'b' }, kind: 'TEXT', ...extra });
@@ -14,32 +14,54 @@ const at = (extra) => ({ w: w0, seen: all, myId: 'me', finding: null, toNewest: 
 
 beforeEach(clearPlace);
 
-test('the place goes to the other side, once', () => {
+const byFold = { byFold: true };
+
+test('the place goes to the next copy of that chat, once', () => {
   const place = placeNow(at());
-  holdPlace('r1', false, place);
-  assert.equal(takePlace('r2', true), null);
-  assert.equal(takePlace('r1', false), null);
-  assert.equal(takePlace('r1', true), place);
-  assert.equal(takePlace('r1', true), null);
+  holdPlace('r1', place);
+  assert.equal(takePlace('r2', byFold), null);
+  assert.equal(takePlace('r1', byFold), place);
+  assert.equal(takePlace('r1', byFold), null);
+});
+
+test('the same chat opened another way (a notification, a profile): at its newest, and the place is gone', () => {
+  holdPlace('r1', placeNow(at()));
+  assert.equal(takePlace('r1', { byFold: false }), null);
+  assert.equal(takePlace('r1', byFold), null);
+  // Another chat opened that way leaves it alone.
+  const place = placeNow(at());
+  holdPlace('r1', place);
+  takePlace('r2', { byFold: false });
+  assert.equal(takePlace('r1', byFold), place);
+});
+
+test('a message picked in the search across the fold comes before the place, and before a jump that was on its way', () => {
+  const place = placeNow(at());
+  assert.deepEqual(whereTo(place, 'picked'), { jump: 'picked' });
+  assert.deepEqual(whereTo(place, null), { id: id(22) });
+  const jumping = placeNow(at({ finding: { id: id(3) } }));
+  assert.deepEqual(whereTo(jumping, 'picked'), { jump: 'picked' });
+  assert.deepEqual(whereTo(jumping, null), { jump: id(3) });
+  assert.equal(whereTo({ w: w0, seen: all }, null), null);
 });
 
 test('folded and back before the new copy had opened: still kept', () => {
   const place = placeNow(at());
-  holdPlace('r1', false, place);
-  holdPlace('r1', true, null);
-  assert.equal(takePlace('r1', false), place);
-  holdPlace('r1', true, null);
-  assert.equal(takePlace('r1', false), null);
+  holdPlace('r1', place);
+  holdPlace('r1', null);
+  assert.equal(takePlace('r1', byFold), place);
+  holdPlace('r1', null);
+  assert.equal(takePlace('r1', byFold), null);
 });
 
 test('left, opened from the list, or signed out: gone', () => {
-  holdPlace('r1', false, placeNow(at()));
+  holdPlace('r1', placeNow(at()));
   dropPlace('r2');
   dropPlace('r1');
-  assert.equal(takePlace('r1', true), null);
-  holdPlace('r1', false, placeNow(at()));
+  assert.equal(takePlace('r1', byFold), null);
+  holdPlace('r1', placeNow(at()));
   clearPlace();
-  assert.equal(takePlace('r1', true), null);
+  assert.equal(takePlace('r1', byFold), null);
 });
 
 test('further back: the newest message on screen, and how far it was from the foot', () => {
