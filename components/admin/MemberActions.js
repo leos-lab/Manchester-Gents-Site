@@ -266,7 +266,7 @@ export default function MemberActions({ member }) {
             onClick={async () => {
               const ok = await confirm({
                 title: `Remove ${member.name}?`,
-                body: `${n}’s account, his places on guest lists and everything he’s posted are deleted. This can’t be undone.`,
+                body: `${n}’s account, their places on guest lists, and their profile and reference photos are deleted. Their chat messages stay, without a name. This can’t be undone.`,
                 action: `Remove ${n}`,
                 danger: true
               });
@@ -285,7 +285,7 @@ export default function MemberActions({ member }) {
           </Button>
         }
       >
-        Remove {n} and everything he’s posted. This can’t be undone.
+        Remove {n}’s account and their photos. This can’t be undone.
       </SettingRow>
     );
   }

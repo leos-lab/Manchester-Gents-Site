@@ -121,7 +121,7 @@ None.
 
 **F5. Photo viewer: the counter and credit pill is unreadable on bright photos**
 - **Where:** Photo viewer, every photo with a light top (most venue photos).
-- **What:** "1 of 17 / @extremecutaway" is white text on a light-grey glass pill, about 1.3:1 on the white ceilings. The pill also jumps from centred to left-aligned and grows when the credit is long ("Henry @man_and_the_earths_satellite").
+- **What:** "1 of 17 / @velvetlapel" is white text on a light-grey glass pill, about 1.3:1 on the white ceilings. The pill also jumps from centred to left-aligned and grows when the credit is long ("Henry @the_very_long_example_handle").
 - **Evidence:** `s-69-viewer.jpg`, `s-73-viewer-thumb-tap.jpg`, `s-77-viewer-doubletap2.jpg`.
 - **Fix:** In `mobile/app/photos.js:194-203` (`headerTitle` → `Glass`):
   - Give the pill the navy "prominent" tint the Done button uses, or add a top gradient scrim.
@@ -419,7 +419,7 @@ The simulator ends signed in as A, hinge open at 180°, portrait, text size `lar
 | F4 Edit profile fields | **Fixed** | Bio scrolls clear of the Done bar, with its count visible (`s-r2-09`). |
 | N2 Done bar on the phone pad | **Fixed** | Add phone opens at the field with the number pad and a Done bar (`s-r2-07`). |
 | N1 switch out of its row | **Fixed** | After opening at Phone and scrolling up, the switch sits in its row (`s-r2-08`). |
-| F5 photo counter | **Fixed** | Same fixed-width navy pill for "1 of 17 @extremecutaway" and "6 of 17 Henry @man_and_the_earths_satellite" (`s-r2-10`, `s-r2-11`). It's anchored left at x 20–280 rather than centred, which is fine because it no longer moves. |
+| F5 photo counter | **Fixed** | Same fixed-width navy pill for "1 of 17 @velvetlapel" and "6 of 17 Henry @the_very_long_example_handle" (`s-r2-10`, `s-r2-11`). It's anchored left at x 20–280 rather than centred, which is fine because it no longer moves. |
 | Join step indicator (N3) | **Fixed** | The header reads "Join: step 1 of 5" and stays visible when the form scrolls for the keyboard (`s-r2-25`, `s-r2-26`). See the new items below. |
 | N7 night-chat report wording | **Fixed** | "What's wrong with this chat?" (`s-r2-17`) |
 | M1 scroll after fold | **Fixed (mostly)** | Closed, What's on comes back at the same place as on the open screen, with the night card fully visible (`s-r2-20` vs `s-r2-22`). The "Coming up" label is under the title band in both, because the list was already scrolled past it. |

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { notifyChat } from '@/lib/chatNotify';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
+import { deleteAllMemberPhotos } from '@/lib/pinstripeMedia';
 import { requireAuth } from '@/lib/auth';
 import { friendlyError } from '@/lib/friendlyError';
 import { findMemberByEmail } from '@/lib/memberEmail';
@@ -128,9 +129,16 @@ export async function DELETE(request, props) {
   if (userId === session.user.id) {
     return Response.json({ error: 'You can’t remove yourself. Ask another admin.' }, { status: 409 });
   }
+  const tryAgain = () => Response.json({ error: 'Couldn’t remove this member just now. Please try again.' }, { status: 503 });
   try {
-    if (!(await paymentsEnded(userId))) {
-      return Response.json({ error: 'Couldn’t remove this member just now. Please try again.' }, { status: 503 });
+    if (!(await paymentsEnded(userId))) return tryAgain();
+    // Their profile and private reference photos go too, as when they delete
+    // their own account (app/api/v1/me).
+    try {
+      await deleteAllMemberPhotos(userId);
+    } catch (error) {
+      console.error('Deleting member photos failed', error?.status || error?.name);
+      return tryAgain();
     }
     await prisma.user.delete({ where: { id: userId } });
     // Link cards for their page in chats go now.

@@ -82,7 +82,7 @@ export function initial(name = '') {
 // Two letters for a members-wall tile without a photo, so the wall isn't
 // runs of identical "A" tiles (H2): the initials of a name with two words
 // ("Alex Rand" -> "AR"), else the first two letters of the name the wall
-// shows ("@digipep78" -> "Di", "Alex" -> "Al").
+// shows ("@dapperdave78" -> "Da", "Alex" -> "Al").
 //   member  { name, wallName }
 export function wallInitials(member) {
   const words = (text) =>

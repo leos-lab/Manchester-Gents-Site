@@ -169,7 +169,23 @@ test('an admin removing a member: payments end first; Stripe down → 503 “Cou
   log.length = 0;
   delete stripe.failOn['subscriptions.cancel'];
   assert.deepEqual(reply(await remove()), [200, { success: true }]);
-  assert.deepEqual(log, [...PAYMENTS_END, UNPAID, EVER_PAID, 'user.delete']);
+  assert.deepEqual(log, [...PAYMENTS_END, UNPAID, EVER_PAID, PHOTOS, 'user.delete']);
+  assert.equal(found(), undefined);
+});
+
+test('an admin removing a member: if their photos can’t be deleted, nothing is removed and it can be tried again', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  await boss();
+  await person('cal');
+  photosFail = true;
+  assert.deepEqual(reply(await remove()), [503, { error: 'Couldn’t remove this member just now. Please try again.' }]);
+  assert.deepEqual(log, [PHOTOS]);
+  assert.ok(found());
+
+  log.length = 0;
+  photosFail = false;
+  assert.deepEqual(reply(await remove()), [200, { success: true }]);
+  assert.deepEqual(log, [PHOTOS, 'user.delete']);
   assert.equal(found(), undefined);
 });
 

@@ -184,9 +184,9 @@ This was a read-only review: no code was changed and nothing was committed or de
 **N7. The members wall still reads as a wall of blanks, and its order looks broken**
 - **What:**
   - With 131 of 134 members photo-less, the wall is runs of six to twenty identical "A", "D"… tiles (`web/slices/members1280_p0.jpg`, `app/s-19`).
-  - `sortWall` sorts by the hidden real name, while tiles show the handle, so "@digipep78" and "@nbbespoke" sit among the A's and "@tatscub" among the C's (`lib/memberWall.js:63`).
+  - `sortWall` sorts by the hidden real name, while tiles show the handle, so "@dapperdave78" and "@nicesuits99" sit among the A's and "@charliecub" among the C's (`lib/memberWall.js:63`).
   - Two "Alex" tiles still clash.
-  - At 390, "@alexanderran chen" breaks in the middle of the handle (`web/slices/members390_p0.jpg`).
+  - At 390, "@alexandertheg reat" breaks in the middle of the handle (`web/slices/members390_p0.jpg`).
 - **Fix:**
   - Sort by the shown name: `byName(a.wallName || a.name, …)`.
   - Use two-letter initials.

@@ -6,7 +6,7 @@ import { wallInitials } from '../src/lib/format.js';
 
 test('two letters for a tile without a photo', () => {
   assert.equal(wallInitials({ name: 'Alex Rand' }), 'AR');
-  assert.equal(wallInitials({ name: 'Alex', wallName: '@digipep78' }), 'Di');
+  assert.equal(wallInitials({ name: 'Alex', wallName: '@dapperdave78' }), 'Da');
   assert.equal(wallInitials({ name: 'Alex', wallName: 'Alex, joined Nov 2026' }), 'Al');
   assert.equal(wallInitials({ name: '…', wallName: 'A member' }), 'AM');
   assert.equal(wallInitials({}), 'MG');
