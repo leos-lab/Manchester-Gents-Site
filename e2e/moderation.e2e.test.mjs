@@ -81,10 +81,27 @@ test('moderation: report → admin removes (live) and bans → unban', { skip },
   assert.equal(allowed.type, 'sent', 'unbanned member still cannot post');
 });
 
-test('RSVP reminder: admin reminds a member who is going', { skip }, async () => {
-  const res = await ctx.ADMIN('POST', '/api/admin/rsvp-reminders/send', { userId: ctx.b.user.id, eventId: ctx.event.id });
-  assert.equal(res.status, 200, JSON.stringify(res.json));
-  assert.ok(['push', 'email'].includes(res.json.via), JSON.stringify(res.json));
+test('RSVP reminder: “are you coming?” is news, so without the app it needs a yes; “you’re going” doesn’t', { skip }, async () => {
+  const remind = (kind) => ctx.ADMIN('POST', '/api/admin/rsvp-reminders/send', { userId: ctx.b.user.id, eventId: ctx.event.id, kind });
+  const news = async (emailNews) => {
+    const res = await ctx.B('PATCH', '/api/v1/me', { emailNews });
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+  };
+  try {
+    await news(true);
+    const yes = await remind();
+    assert.equal(yes.status, 200, JSON.stringify(yes.json));
+    assert.ok(['push', 'email'].includes(yes.json.via), JSON.stringify(yes.json));
+    await news(false);
+    const no = await remind();
+    // With the app it's a notification, which has its own switch on the phone.
+    if (no.status === 200) assert.equal(no.json.via, 'push', JSON.stringify(no.json));
+    else assert.equal(no.status, 400, JSON.stringify(no.json));
+    const going = await remind('going');
+    assert.equal(going.status, 200, JSON.stringify(going.json));
+  } finally {
+    await news(false);
+  }
 });
 
 test('event cover: admin sets and clears it', { skip }, async () => {
