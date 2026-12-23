@@ -1,6 +1,6 @@
 # Leo's to-do for launch
 
-Written 2026-12-22, lined up with the other sessions on 2026-12-23. Only the things **you** have to do, in the order to do them. Everything else is in [LAUNCH-TODO.md](LAUNCH-TODO.md), and the text to paste into both stores is in [STORE-RECORDS.md](STORE-RECORDS.md).
+Written 2026-12-22, last updated on 2026-12-23 after the overnight release. Only the things **you** have to do, in the order to do them. Everything else is in [LAUNCH-TODO.md](LAUNCH-TODO.md), and the text to paste into both stores is in [STORE-RECORDS.md](STORE-RECORDS.md).
 
 Never paste a password or secret key into a chat. Save it in 1Password and say it's there.
 
@@ -8,7 +8,7 @@ Never paste a password or secret key into a chat. Save it in 1Password and say i
 |---|---|
 | **Now to 24 December** | Steps 1 to 8 |
 | **From 26 December** | Step 9: finish Google Play |
-| **By 27 December** | Step 10: say yes to the release |
+| **By 27 December** | Step 10: decisions from the readiness check |
 | **28 December** | Steps 11 and 12: the live app on your phone, and the review account |
 | **29 December** | Step 13: submit |
 | **1 January** | Step 14: launch |
@@ -17,16 +17,33 @@ Never paste a password or secret key into a chat. Save it in 1Password and say i
 
 ## Now to 24 December
 
-### 1. Make the App Store record (do this first)
+### 1. Let the live apps be built (do this first)
 
-The iPhone app can't be uploaded without it.
+The live website is up to date and the test apps are built. The two live apps each need one thing from you.
 
-- [x] Open [App Store Connect](https://appstoreconnect.apple.com), then **Apps**, **+**, **New App**.
-- [x] Fill it in from [STORE-RECORDS.md](STORE-RECORDS.md), section 2.1. Under **Bundle ID**, choose **Manchester Gents - com.manchestergents.app** (registered 2026-12-22, so it's in the list).
-- [x] The **Apple ID** number is `6850910242`. Done 2026-12-23.
+**Android: the notifications file**
+
+- [ ] `google-services.json` is in **Downloads** on your **MacBook Air** (downloaded 2026-12-23). AirDrop it to the Mac mini.
+- [ ] Tell Claude it's there. Claude puts it in Expo and builds the app.
+
+**iPhone: sign in to Apple once**
+
+- [ ] On the Mac mini, open Terminal and run these two lines:
+
+```bash
+cd /Volumes/externalMac/Dev/Manchester-Gents-Site/mobile
+```
+
+```bash
+npx eas-cli@latest credentials:configure-build -p ios -e production
+```
+
+- [ ] Sign in with your Apple account when it asks, and say yes to it making the certificate, the profile and the notifications key. They're kept in your Expo account.
+- [ ] Tell Claude it's done, and Claude builds the app.
 
 ### 2. Fill in the App Store forms
 
+- [x] The app's record in App Store Connect: Apple ID number `6850910242`. Done 2026-12-23.
 - [x] App information: name, subtitle and categories. Done 2026-12-23.
 - [x] Content rights: "Yes, and I have the necessary rights". Done 2026-12-23.
 - [x] Price and countries: free, in every country except China mainland (174). Done 2026-12-23.
@@ -122,10 +139,16 @@ It lets links in our emails open the Android app.
 
 ## By 27 December
 
-### 10. Say yes to the release
+### 10. Decisions from the readiness check
 
-- [ ] Say yes to updating UAT and its database first (three small database updates), then try it there.
-- [ ] Say yes to updating the live site and its database. "Coming soon" stays on, so members won't see it yet.
+The release itself is done: UAT and live were updated on 2026-12-23, with "coming soon" still on. A check of what's left found these. It's an informed reading, not legal advice.
+
+- [ ] **News emails:** say yes to a tick box at sign-up, left empty, and to no news emails for existing members until they opt in. Today they're on unless someone turns them off, which UK email rules may not allow.
+- [ ] **Reports:** say whether they should also be emailed to the club's inbox. Today they only send a notification.
+- [ ] **EU trader answer:** ask the solicitor whether "not a trader" still holds with the £4.99 support coming. Until you know, you could offer the app in the UK only.
+- [ ] **Online Safety Act:** two short written assessments are needed, on illegal content and on children's access. Ask Claude for drafts, then check them.
+- [ ] **Guidelines and privacy policy:** say yes to Claude drafting the missing parts (complaints and appeals, reporting child-abuse content, what stays after someone deletes their account).
+- [ ] **The code on GitHub is public.** Decide whether to make it private.
 
 ---
 
@@ -134,7 +157,7 @@ It lets links in our emails open the Android app.
 ### 11. Put the live app on your phone
 
 - [ ] Install it from TestFlight and sign in with your own account.
-- [ ] Say yes when it asks to send notifications. Ask the other admins to do the same, so a report reaches someone's phone.
+- [ ] Say yes when it asks to send notifications. **At least two admins need this**, so a report always reaches someone's phone.
 - [ ] Check it with a second person: send each other a message and see that the notification arrives.
 - [ ] Tap a link in a real email from the live site and check that it opens the app.
 
