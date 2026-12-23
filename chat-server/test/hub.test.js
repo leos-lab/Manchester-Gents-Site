@@ -246,7 +246,7 @@ test('community chat: every member, listed first, no push except announcements',
   assert.equal(outsider.last('message').message.kind, 'ANNOUNCEMENT');
 });
 
-test('locations and private photos in DMs', async () => {
+test('locations in DMs; photos only in night and community chats', async () => {
   const { connect, say } = await setup();
   const alex = await connect('alex');
   await say(alex, { type: 'dm', userId: 'sam' });
@@ -258,6 +258,10 @@ test('locations and private photos in DMs', async () => {
   await say(alex, { type: 'send', roomId, clientId: 'l2', location: { latitude: 999, longitude: 0 } });
   assert.equal(alex.last('error').code, 'empty');
   await say(alex, { type: 'send', roomId, clientId: 'p1', imageUrl: 'pinstripe:abc123' });
+  assert.equal(alex.last('error').code, 'photos_off');
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessage" WHERE "imageUrl" IS NOT NULL`), '0', 'nothing is kept');
+  await say(alex, { type: 'join', roomId: 'community' });
+  await say(alex, { type: 'send', roomId: 'community', clientId: 'p1', imageUrl: 'pinstripe:abc123' });
   assert.equal(alex.last('sent').message.kind, 'IMAGE');
   await say(alex, { type: 'send', roomId, clientId: 'p2', imageUrl: 'javascript:alert(1)' });
   assert.equal(alex.last('error').code, 'empty');
@@ -311,6 +315,8 @@ test('group chats: create with members and an event, private, add and leave', as
   assert.ok(sam.last('rooms').rooms.some((r) => r.id === roomId && r.kind === 'GROUP' && r.regarding?.id === 'ev1'));
   await say(admin, { type: 'join', roomId });
   assert.equal(admin.last('error').code, 'forbidden', 'groups are private, admins included');
+  await say(sam, { type: 'send', roomId, clientId: 'gp1', body: 'Look', imageUrl: 'pinstripe:abc123' });
+  assert.equal(sam.last('error').code, 'photos_off', 'no photos in private groups');
 
   await say(sam, { type: 'join', roomId });
   await say(alex, { type: 'add_members', roomId, userIds: ['outsider'] });

@@ -643,6 +643,11 @@ export class ChatHub {
     if (kind === 'ANNOUNCEMENT' && (!access.isAdmin || access.room.kind === 'DIRECT')) {
       return this.fail(conn, req, 'forbidden', 'Announcements are for admins in event and community chats.');
     }
+    // Safeguarding: no photos in one-to-one chats or members' own groups.
+    // Checked here so an older app can't send one either.
+    if (imageUrl && ['DIRECT', 'GROUP'].includes(access.room.kind)) {
+      return this.fail(conn, req, 'photos_off', 'Private chats are photo-free, to help look after everyone. Share photos in the night and community chats.');
+    }
 
     // A reply must quote a message in this same chat (never one from another).
     const replyToId = typeof req.replyToId === 'string' && req.replyToId ? req.replyToId : null;

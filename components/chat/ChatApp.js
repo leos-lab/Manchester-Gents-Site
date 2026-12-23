@@ -71,6 +71,7 @@ import { ChatInfoPanel, DirectInfoPanel, NewChatPanel, NewGroupPanel } from './G
 import EmojiPicker from './EmojiPicker';
 import LinkPreviewCard from './LinkPreviewCard';
 import PhotoViewer from './PhotoViewer';
+import { canSendPhotos, PHOTOS_OFF_TEXT, PHOTOS_OFF_TITLE } from '@/lib/chatPhotos';
 import MessageBox from './MessageBox';
 import MessageInfoPanel from './MessageInfoPanel';
 import MessageText from './MessageText';
@@ -431,6 +432,7 @@ export default function ChatApp({ me, initialOpen }) {
   const [confirmDialog, confirmIt] = useConfirm();
   const inputRef = useRef(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [photosOffIn, setPhotosOffIn] = useState(null); // the private chat showing why it has no photos
   // The button that opened a panel gets focus back when it closes.
   const panelTrigger = useRef(null);
   const panelRef = useRef(null);
@@ -1472,7 +1474,7 @@ export default function ChatApp({ me, initialOpen }) {
   const sendPhoto = async (file) => {
     const client = clientRef.current;
     const roomId = openRef.current?.roomId;
-    if (!file || !client || !roomId) return;
+    if (!file || !client || !roomId || !canSendPhotos(openRef.current.kind)) return;
     // Who it replies to is settled now; an edit started during the upload
     // doesn't change it.
     const replyToMessage = replyingTo();
@@ -2600,6 +2602,20 @@ export default function ChatApp({ me, initialOpen }) {
                     Send as an announcement to everyone
                   </label>
                 ) : null}
+                {/* Always there, so a screen reader hears it arrive. */}
+                <div role="status">
+                  {photosOffIn === open.roomId && !canSendPhotos(open.kind) && !editing ? (
+                    <div className={styles.photosOff}>
+                      <p>
+                        <strong>{PHOTOS_OFF_TITLE}</strong>
+                        {PHOTOS_OFF_TEXT}
+                      </p>
+                      <TextLink tone="inline" onClick={() => setPhotosOffIn(null)}>
+                        Got it
+                      </TextLink>
+                    </div>
+                  ) : null}
+                </div>
                 <div className={styles.composeRow}>
                   {/* Hidden, not removed, while editing: a photo may still be on its way up. */}
                   <div
@@ -2613,8 +2629,8 @@ export default function ChatApp({ me, initialOpen }) {
                       className={`${styles.iconButton} ${styles.plusButton}`}
                       onClick={() => setAttachOpen((v) => !v)}
                       aria-expanded={attachOpen}
-                      aria-label="Send a photo or your location"
-                      title="Send a photo or your location"
+                      aria-label="More to share"
+                      title="More to share"
                     >
                       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
                         <path d="M12 5v14M5 12h14" />
@@ -2634,11 +2650,12 @@ export default function ChatApp({ me, initialOpen }) {
                     className={styles.iconButton}
                     onClick={() => {
                       setAttachOpen(false);
-                      fileRef.current?.click();
+                      if (canSendPhotos(open.kind)) fileRef.current?.click();
+                      else setPhotosOffIn((shown) => (shown === open.roomId ? null : open.roomId));
                     }}
                     disabled={attaching || announce}
-                    aria-label="Send a photo"
-                    title="Send a photo"
+                    aria-label={canSendPhotos(open.kind) ? 'Send a photo' : 'About photos in private chats'}
+                    title={canSendPhotos(open.kind) ? 'Send a photo' : 'About photos in private chats'}
                   >
                     <CameraIcon />
                     <span className={styles.attachLabel}>Photo</span>

@@ -359,8 +359,10 @@ test('replies: a plain-message viewer outside the blocks still reads the quote l
 
 test('replies: photo quotes show the caption and photo, locations show no text, long text cuts by whole emoji', async () => {
   const { alex, sam, say, roomId } = await dmWithReply();
-  await say(alex, { type: 'send', roomId, clientId: 'p1', body: 'Look at this', imageUrl: 'pinstripe:abc123' });
+  // One from before private chats went photo-free: still there, and still works.
+  await say(alex, { type: 'send', roomId, clientId: 'p1', body: 'Look at this' });
   const photoId = alex.last('sent').message.id;
+  await sql(`UPDATE "ChatMessage" SET "kind" = 'IMAGE', "imageUrl" = 'pinstripe:abc123' WHERE "id" = '${photoId}'`);
   await say(alex, { type: 'send', roomId, clientId: 'l1', location: { latitude: 53.48, longitude: -2.24, name: 'The Lodge' } });
   const locationId = alex.last('sent').message.id;
   const family = '👩‍💻';
@@ -505,8 +507,10 @@ test('edits: text needs words; a photo caption can be cleared; the send length l
   assert.equal(alex.last('error').code, 'too_long');
   assert.equal(await sql(`SELECT "body" FROM "ChatMessage" WHERE "id" = '${messageId}'`), 'Evening all');
 
-  await say(alex, { type: 'send', roomId, clientId: 'p1', body: 'Look at this', imageUrl: 'pinstripe:abc123' });
+  // One from before private chats went photo-free: still there, and still works.
+  await say(alex, { type: 'send', roomId, clientId: 'p1', body: 'Look at this' });
   const photoId = alex.last('sent').message.id;
+  await sql(`UPDATE "ChatMessage" SET "kind" = 'IMAGE', "imageUrl" = 'pinstripe:abc123' WHERE "id" = '${photoId}'`);
   await say(alex, { type: 'edit', messageId: photoId, body: '' });
   assert.equal(alex.last('edited').message.body, null);
   assert.equal(alex.last('edited').message.imageUrl, 'pinstripe:abc123');
