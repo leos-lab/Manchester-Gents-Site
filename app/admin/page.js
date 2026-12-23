@@ -1,3 +1,4 @@
+import { openReports } from '@/lib/heldPhotos';
 import Link from 'next/link';
 import prisma from '@/lib/prisma';
 import { Cover, NightSentence } from '@/components/night';
@@ -58,6 +59,7 @@ function nightLine(event, phase, counts, lastReminder, now) {
 export default async function AdminOverviewPage() {
   await requireAdminPage();
   const now = new Date();
+  const { where: reportsWhere, waiting: lockedWaiting } = await openReports();
   const [events, reports, betaRequests, newMembers] = await Promise.all([
     prisma.event.findMany({
       where: { startTime: { gte: new Date(now.getTime() - 5 * DAY) } },
@@ -65,13 +67,13 @@ export default async function AdminOverviewPage() {
       select: NIGHT_SELECT
     }),
     prisma.chatReport.findMany({
-      where: { status: 'OPEN' },
+      where: reportsWhere,
       orderBy: { createdAt: 'desc' },
       take: 50,
       select: {
         messageId: true,
         message: {
-          select: { user: { select: PERSON_SELECT }, room: { select: { kind: true, event: { select: { title: true } } } } }
+          select: { kind: true, user: { select: PERSON_SELECT }, room: { select: { kind: true, event: { select: { title: true } } } } }
         }
       }
     }),
@@ -107,6 +109,13 @@ export default async function AdminOverviewPage() {
 
   // Needs you, most urgent first.
   const todo = [];
+  if (lockedWaiting) {
+    todo.push({
+      text: `Urgent: ${lockedWaiting === 1 ? 'a photo is' : `${countWords(lockedWaiting)} photos are`} locked, because someone in ${lockedWaiting === 1 ? 'it' : 'them'} may be under 18. Report ${lockedWaiting === 1 ? 'it' : 'them'} today.`,
+      action: 'What to do',
+      href: '/admin/chat-reports'
+    });
+  }
   const byMessage = new Map();
   for (const r of reports) {
     const entry = byMessage.get(r.messageId) || { count: 0, message: r.message };
@@ -117,7 +126,7 @@ export default async function AdminOverviewPage() {
     const author = personFor(message.user)?.firstName || 'someone';
     const where = message.room.kind === 'EVENT' ? `in the ${message.room.event?.title || 'night’s'} chat` : message.room.kind === 'COMMUNITY' ? 'in the community chat' : 'in a private chat';
     todo.push({
-      text: `${count === 1 ? 'A member' : `${countWords(count, { capital: true })} members`} reported a message from ${author} ${where}.`,
+      text: `${count === 1 ? 'A member' : `${countWords(count, { capital: true })} members`} reported a ${message.kind === 'IMAGE' ? 'photo' : 'message'} from ${author} ${where}.`,
       action: 'Review',
       href: `/admin/chat-reports?message=${encodeURIComponent(messageId)}`
     });

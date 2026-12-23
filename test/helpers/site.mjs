@@ -92,12 +92,16 @@ const FILTERS = {
   lt: (value, limit) => value < limit,
   gte: (value, limit) => value >= limit,
   in: (value, list) => list.includes(value),
+  notIn: (value, list) => !list.includes(value),
+  not: (value, other) => (value ?? null) !== other,
   mode: () => true
 };
 const isFilter = (v) => v !== null && typeof v === 'object' && !(v instanceof Date);
 function matchesOne(value, wanted) {
   if (!isFilter(wanted)) return (value ?? null) === wanted;
   return Object.entries(wanted).every(([op, arg]) => {
+    // A row holding its relation (`message: { imageUrl }`).
+    if (!FILTERS[op] && value && typeof value === 'object') return op === 'OR' ? arg.some((each) => matchesOne(value, each)) : matchesOne(value[op], arg);
     if (!FILTERS[op]) throw new Error(`The test database doesn't know the filter "${op}".`);
     return FILTERS[op](value, arg, wanted);
   });
@@ -159,6 +163,9 @@ export const db = {
   webPushSubscription: table(),
   globalSetting: table(),
   userBlock: table(),
+  heldPhoto: table(() => ({ releasedAt: null, lockedAt: null, reportedAt: null, hiddenIds: [] })),
+  chatMessage: table(() => ({ deletedAt: null })),
+  chatReport: table(() => ({ status: 'OPEN' })),
   supporter: table(() => ({ stripeCustomerId: null, subscriptionId: null, status: null, amountPence: null, since: null, paidUntil: null, endsAt: null, shown: true, checkoutAt: null })),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
   // Only getMemberSessionState (lib/sessionVersion.js) uses raw SQL here: its
@@ -428,7 +435,7 @@ export let stripe = (site.stripe = fakeStripe()); // a new account after each re
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter];
+  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport];
   // A test file may have put its own in place of one.
   for (const t of tables) if (t.rows) t.rows.length = 0;
   mail.length = 0;

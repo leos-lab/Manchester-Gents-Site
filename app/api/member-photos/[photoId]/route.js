@@ -1,5 +1,7 @@
 import { getRequestUser } from '@/lib/requestUser';
 import { getMemberPhoto, memberPhotoFileUrl } from '@/lib/pinstripeMedia';
+import { heldPhotoFor } from '@/lib/heldPhotos';
+import { toPinstripeRef } from '@/lib/memberPhotoRef';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -13,6 +15,8 @@ export async function GET(request, props) {
   if (!user) return new Response('Not signed in', { status: 401 });
 
   try {
+    // A reported chat photo, even its own sender's: only through its report.
+    if (await heldPhotoFor(toPinstripeRef(params.photoId))) return new Response('Forbidden', { status: 403 });
     const photo = await getMemberPhoto(params.photoId);
     const isOwner = photo.memberRef === user.id;
     if (!isOwner && user.role !== 'ADMIN') return new Response('Forbidden', { status: 403 });

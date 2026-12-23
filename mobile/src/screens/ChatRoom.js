@@ -1278,7 +1278,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     Alert.alert('Report a message', 'Press and hold the message, then choose Report this message. The team reads every report within 24 hours.');
 
   // A reason first (app/report.js), then the chat server's report request.
-  const report = (message) => router.push(reportHref({ kind: 'message', targetId: message.id, name: undefined }));
+  const report = (message) => router.push(reportHref({ kind: 'message', targetId: message.id, ...(message.imageUrl && { what: 'this photo', hides: true }) }));
 
   const block = (sender) =>
     Alert.alert(`Block ${sender.name}?`, 'You won’t see their messages in group chats. You can unblock them from their profile.', [

@@ -86,6 +86,8 @@ import styles from './ChatApp.module.css';
 import Button from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { ReportDialog } from '@/components/ui/ReportButton';
+import { PHOTO_HIDDEN_NOTE } from '@/lib/reportReasons';
 import { friendlyError } from '@/lib/friendlyError';
 import { openTarget } from '@/lib/webNotify';
 import { askChatToken, untilAnswered } from '@/lib/chatTokenRequest';
@@ -158,6 +160,7 @@ const DELETED = 'This message was deleted';
 
 const photoSrc = (m, size) => (m.imageUrl.startsWith('pinstripe:') ? `/api/v1/chat/messages/${encodeURIComponent(m.id)}/image?v=${size}` : m.imageUrl);
 const photoOf = (m) => ({
+  messageId: m.id,
   src: photoSrc(m, 'display'),
   from: `Photo from ${m.sender?.name || 'a former member'}, ${when(m.createdAt)}`,
   name: `manchester-gents-${m.createdAt.slice(0, 10)}.jpg`,
@@ -430,6 +433,7 @@ export default function ChatApp({ me, initialOpen }) {
   const infoTargetRef = useRef(null);
   infoTargetRef.current = infoTarget;
   const [confirmDialog, confirmIt] = useConfirm();
+  const [reporting, setReporting] = useState(null); // the message being reported
   const inputRef = useRef(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [photosOffIn, setPhotosOffIn] = useState(null); // the private chat showing why it has no photos
@@ -967,6 +971,7 @@ export default function ChatApp({ me, initialOpen }) {
             { id: messageId, deleted: true }
           )
         );
+        setPhoto((now) => (now?.messageId === messageId ? null : now));
         // Replying to or editing it, or its Message info open: not any more.
         if (modeRef.current?.message.id === messageId) changeMode(null);
         if (infoTargetRef.current?.messageId === messageId && panelRef.current === 'messageInfo') setPanel(null);
@@ -1624,7 +1629,6 @@ export default function ChatApp({ me, initialOpen }) {
     if (ask && !(await confirmIt(ask))) return;
     try {
       await clientRef.current.request(type, payload);
-      if (type === 'report') setError(null);
       // Its menu has gone, and the keyboard's place on the page with it.
       if (type === 'delete' && finePointer()) inputRef.current?.focus();
     } catch (e) {
@@ -1830,16 +1834,7 @@ export default function ChatApp({ me, initialOpen }) {
       items.push({
         key: 'report',
         label: 'Report this message',
-        run: () =>
-          act(
-            'report',
-            { messageId: m.id, reason: 'Reported from website' },
-            {
-              title: 'Report this message?',
-              body: 'The Manchester Gents team will read it and decide what to do.',
-              action: 'Report it'
-            }
-          )
+        run: () => setReporting(m)
       });
       items.push({
         key: 'block',
@@ -2742,6 +2737,23 @@ export default function ChatApp({ me, initialOpen }) {
           </div>
         )}
         <PhotoViewer photo={photo} onClose={() => setPhoto(null)} />
+        {reporting ? (
+          <ReportDialog
+            what={reporting.imageUrl ? 'this photo' : 'this message'}
+            note={reporting.imageUrl ? PHOTO_HIDDEN_NOTE : null}
+            send={async (reason) => {
+              try {
+                await clientRef.current.request('report', { messageId: reporting.id, reason });
+              } catch (e) {
+                throw new Error(friendlyError(e));
+              }
+            }}
+            onClose={() => {
+              setReporting(null);
+              if (finePointer()) inputRef.current?.focus();
+            }}
+          />
+        ) : null}
         {pickerWanted ? (
           <EmojiPicker
             open={Boolean(pickingMessage)}

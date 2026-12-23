@@ -1,5 +1,6 @@
 // Transport-agnostic chat logic. A "conn" is anything with send(obj) and close().
 // server.js plugs real WebSockets in; tests plug in fakes.
+import { isUnder18 } from './reports.js';
 import { verifyChatToken } from './token.js';
 import { COMMUNITY_ROOM_ID, displayName, emptyReactions, summariseReactions } from './store.js';
 import { normaliseEmoji } from './emoji.js';
@@ -14,6 +15,8 @@ const RATE_MAX = 12;
 // Read-only requests (Message info, who reacted) have a budget of their own,
 // so refreshing an open panel never uses up the member's sends.
 const LOOK_MAX = 30;
+// Reporting hides a photo for everyone, so nobody can run through a chat's.
+const REPORT_MAX = 5;
 const TYPING_TTL_MS = 4000;
 const PUSH_QUOTE_MAX = 60;
 // Link previews: this many asked of the website at once; later ones wait in
@@ -92,7 +95,7 @@ export class ChatHub {
   }
 
   attach(conn) {
-    conn.state = { user: null, rooms: new Set(), sent: [], looked: [], asked: [], searched: [], jumped: [], typingAt: 0 };
+    conn.state = { user: null, rooms: new Set(), sent: [], looked: [], asked: [], searched: [], jumped: [], reported: [], typingAt: 0 };
     this.conns.add(conn);
   }
 
@@ -648,6 +651,7 @@ export class ChatHub {
     if (imageUrl && ['DIRECT', 'GROUP'].includes(access.room.kind)) {
       return this.fail(conn, req, 'photos_off', 'Private chats are photo-free, to help look after everyone. Share photos in the night and community chats.');
     }
+    if (imageUrl && (await this.store.isPhotoHeld(imageUrl))) return this.fail(conn, req, 'photo_held', 'That photo can’t be sent.');
 
     // A reply must quote a message in this same chat (never one from another).
     const replyToId = typeof req.replyToId === 'string' && req.replyToId ? req.replyToId : null;
@@ -1029,14 +1033,20 @@ export class ChatHub {
     if (!msg) return this.fail(conn, req, 'not_found', 'Message not found.');
     const access = await this.store.getAccess(conn.state.user, msg.roomId);
     if (!access.canRead) return this.fail(conn, req, 'forbidden', 'Not in this chat.');
+    if (this.rateLimited(conn, 'reported', REPORT_MAX)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
     await this.store.report(msg.id, conn.state.user.id, req.reason);
+    const lock = isUnder18(req.reason);
+    const photo = msg.imageUrl ? await this.store.holdPhoto(msg.id, conn.state.user.id, req.reason, { lock }) : null;
     this.reply(conn, req, { type: 'ok' });
+    for (const { id, roomId } of photo?.hidden || []) await this.onMessageDeleted({ roomId, messageId: id });
+    if (photo?.banned) await this.onUserChanged({ userId: photo.banned });
     // Reports from the automated test accounts are kept, but don't alert anyone.
     if (await this.store.isTestUser?.(conn.state.user.id)) return;
     // Alert admins without quoting the message: it may be a private DM.
+    const locked = lock && photo?.held;
     const alert = {
-      title: 'Message reported',
-      body: req.reason ? `Reason: ${String(req.reason).slice(0, 120)}` : 'A member reported a chat message.'
+      title: locked ? 'Urgent: a photo has been locked' : photo ? 'Photo reported' : 'Message reported',
+      body: locked ? 'A member says someone in it may be under 18. Don’t try to find or open it. Open the reports page to see what to do.' : req.reason ? `Reason: ${String(req.reason).slice(0, 120)}` : 'A member reported a chat message.'
     };
     await this.store
       .saveNotifications(await this.store.adminIds(), { ...alert, path: '/admin/reports' })

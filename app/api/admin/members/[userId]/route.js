@@ -1,3 +1,4 @@
+import { keepHeldPhotos } from '@/lib/heldPhotos';
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { notifyChat } from '@/lib/chatNotify';
@@ -135,6 +136,7 @@ export async function DELETE(request, props) {
     // Their profile and private reference photos go too, as when they delete
     // their own account (app/api/v1/me).
     try {
+      await keepHeldPhotos(userId);
       await deleteAllMemberPhotos(userId);
     } catch (error) {
       console.error('Deleting member photos failed', error?.status || error?.name);

@@ -1,3 +1,4 @@
+import { keepHeldPhotos } from '@/lib/heldPhotos';
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { isNewMember } from '@/lib/whatsNew';
@@ -237,6 +238,7 @@ export const DELETE = v1(async ({ request, user }) => {
   // nothing is deleted.
   if (!(await paymentsEnded(user.id))) return tryAgain('Couldn’t delete your account just now. Please try again.');
   try {
+    await keepHeldPhotos(user.id);
     await deleteAllMemberPhotos(user.id);
   } catch (error) {
     console.error('Deleting member photos failed', error);

@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REPORT_REASONS, reportHref, reportReason } from '../src/lib/report.js';
 
-test('six reasons, in the agreed words', () => {
+test('seven reasons, in the agreed words', () => {
   assert.deepEqual(REPORT_REASONS, [
     'Harassment or bullying',
     'Sexual or explicit content',
+    'Someone may be under 18',
     'Hate or abuse',
     'Spam or scam',
     'Someone’s privacy',

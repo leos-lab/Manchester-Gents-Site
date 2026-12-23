@@ -1121,6 +1121,59 @@ export function createStore(pool, { log = console } = {}) {
       );
     },
 
+    // A reported photo goes from every chat it's in, at once, until an admin
+    // decides (HeldPhoto). With `lock` (someone in it may be under 18) it's for
+    // good, and whoever sent it can't post. One statement, so all or nothing.
+    // A photo an admin has already put back stays, unless it's to be locked.
+    // Resolves { hidden: [{ id, roomId }], held, banned }: nothing for a
+    // message without a photo.
+    async holdPhoto(messageId, reporterId, reason, { lock = false } = {}) {
+      const NAME = (u) => `COALESCE(NULLIF(TRIM(CONCAT_WS(' ', ${u}."firstName", ${u}."lastName")), ''), ${u}."name", ${u}."instagramHandle")`;
+      const row = await one(
+        `WITH msg AS (
+           SELECT m.*, u."email", ${NAME('u')} AS "senderName",
+                  CASE r."kind" WHEN 'EVENT' THEN COALESCE(e."title", 'Event') || ' chat' WHEN 'COMMUNITY' THEN 'Community chat'
+                                WHEN 'GROUP' THEN COALESCE(r."title", 'Group chat') ELSE 'Direct message' END AS "place"
+             FROM "ChatMessage" m
+             JOIN "ChatRoom" r ON r."id" = m."roomId"
+             LEFT JOIN "Event" e ON e."id" = r."eventId"
+             LEFT JOIN "User" u ON u."id" = m."userId"
+            WHERE m."id" = $1 AND m."imageUrl" IS NOT NULL
+         ), hide AS (
+           UPDATE "ChatMessage" c SET "deletedAt" = ${NOW} FROM msg
+            WHERE c."imageUrl" = msg."imageUrl" AND c."deletedAt" IS NULL
+              AND ($5::boolean OR NOT EXISTS (SELECT 1 FROM "HeldPhoto" h WHERE h."imageUrl" = msg."imageUrl" AND h."releasedAt" IS NOT NULL))
+           RETURNING c."id", c."roomId"
+         ), held AS (
+           INSERT INTO "HeldPhoto" ("id", "imageUrl", "messageId", "hiddenIds", "roomId", "place", "senderId", "senderName", "senderEmail",
+                                    "sentAt", "caption", "reporterId", "reporterName", "reason", "heldAt", "lockedAt")
+           SELECT $2, msg."imageUrl", msg."id", ARRAY(SELECT "id" FROM hide), msg."roomId", msg."place", msg."userId",
+                  COALESCE(msg."senderName", 'A removed member'), CASE WHEN $5::boolean THEN msg."email" END, msg."createdAt", msg."body",
+                  by."id", ${NAME('by')}, $4, ${NOW}, CASE WHEN $5::boolean THEN ${NOW} END
+             FROM msg JOIN "User" by ON by."id" = $3
+           ON CONFLICT ("imageUrl") DO UPDATE SET
+             "hiddenIds" = "HeldPhoto"."hiddenIds" || EXCLUDED."hiddenIds",
+             "lockedAt" = COALESCE("HeldPhoto"."lockedAt", EXCLUDED."lockedAt"),
+             "senderEmail" = COALESCE("HeldPhoto"."senderEmail", EXCLUDED."senderEmail"),
+             "reason" = CASE WHEN "HeldPhoto"."lockedAt" IS NULL AND $5::boolean THEN EXCLUDED."reason" ELSE "HeldPhoto"."reason" END,
+             "releasedAt" = CASE WHEN $5::boolean THEN NULL ELSE "HeldPhoto"."releasedAt" END
+           RETURNING "id"
+         ), ban AS (
+           UPDATE "User" u SET "chatBannedAt" = ${NOW} FROM msg WHERE $5::boolean AND u."id" = msg."userId" AND u."chatBannedAt" IS NULL
+           RETURNING u."id"
+         )
+         SELECT (SELECT COALESCE(json_agg(json_build_object('id', "id", 'roomId', "roomId")), '[]'::json) FROM hide) AS "hidden",
+                EXISTS (SELECT 1 FROM held) AS "held", (SELECT "id" FROM ban) AS "banned"`,
+        [messageId, newId(), reporterId, reason ? String(reason).slice(0, 500) : null, Boolean(lock)]
+      );
+      return { hidden: row?.hidden || [], held: Boolean(row?.held), banned: row?.banned || null };
+    },
+
+    // Reported, and not put back: it can't be sent again.
+    async isPhotoHeld(imageUrl) {
+      return Boolean(await one(`SELECT 1 AS x FROM "HeldPhoto" WHERE "imageUrl" = $1 AND "releasedAt" IS NULL`, [imageUrl]));
+    },
+
     async block(blockerId, blockedId) {
       await pool.query(`INSERT INTO "UserBlock" ("blockerId", "blockedId") VALUES ($1, $2) ON CONFLICT DO NOTHING`, [blockerId, blockedId]);
     },

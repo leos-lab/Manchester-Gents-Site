@@ -11,6 +11,7 @@ import { call } from './request';
 import a from './admin.module.css';
 import styles from './ContentReports.module.css';
 import { friendlyError } from '@/lib/friendlyError';
+import { UNDER_18_STEPS } from '@/lib/reportReasons';
 
 const WHAT = { member: 'A member', photo: 'A photo', room: 'A group chat' };
 
@@ -80,6 +81,14 @@ export default function ContentReports() {
                 {r.reason ? `“${r.reason}”` : 'No reason given.'} Reported by {r.reporter?.name || 'a removed member'},{' '}
                 {ago(r.createdAt, now)}.
               </p>
+              {r.under18 ? (
+                <ol className={styles.steps}>
+                  {UNDER_18_STEPS.slice(0, 3).map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                  <li>Photo or member reference: {r.targetId}</li>
+                </ol>
+              ) : null}
               <div className={a.links}>
                 <Button variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => act(r.id, 'resolve')}>
                   {busy === `${r.id}:resolve` ? 'Saving…' : 'Dealt with'}
