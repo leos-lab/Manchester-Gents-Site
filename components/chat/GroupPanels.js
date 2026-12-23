@@ -17,7 +17,7 @@ function MemberPicker({ picked, setPicked, exclude = [] }) {
       return undefined;
     }
     const timer = setTimeout(() => {
-      fetch(`/api/v1/members?q=${encodeURIComponent(q.trim())}`)
+      fetch(`/api/v1/members?for=chat&q=${encodeURIComponent(q.trim())}`)
         .then((res) => res.json())
         .then((json) => setResults(json.members || []))
         .catch(() => {});
@@ -63,7 +63,7 @@ export function NewChatPanel({ Avatar, onPick, onNewGroup, onClose, full = false
     }
     setSearching(true);
     const timer = setTimeout(() => {
-      fetch(`/api/v1/members?q=${encodeURIComponent(q.trim())}`)
+      fetch(`/api/v1/members?for=chat&q=${encodeURIComponent(q.trim())}`)
         .then((res) => res.json())
         .then((json) => setResults(json.members || []))
         .catch(() => {})

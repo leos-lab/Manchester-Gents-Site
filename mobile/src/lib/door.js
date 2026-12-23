@@ -1,6 +1,6 @@
 // The door list: ticking off members as they arrive on the night. Plain
 // functions with no React or native imports, so test/door.test.mjs can run
-// them in Node. app/(tabs)/admin/door.js uses them.
+// them in Node. app/(tabs)/home/admin/door.js uses them.
 
 // Going members (CONFIRMED) from GET /api/v1/admin/events/:id, by name.
 export function doorGuests(attendees = []) {
@@ -80,7 +80,8 @@ export function filterDoor(guests, q = '', show = 'all') {
   });
 }
 
-// "On the night": from 6 hours before the start until 10 hours after it.
+// "On the night", when the door list is the main thing: from 6 hours before
+// the start until 10 hours after it.
 const BEFORE = 6 * 3600 * 1000;
 const AFTER = 10 * 3600 * 1000;
 export function isDoorTime(startTime, now = Date.now()) {
@@ -88,9 +89,23 @@ export function isDoorTime(startTime, now = Date.now()) {
   return Number.isFinite(start) && now >= start - BEFORE && now <= start + AFTER;
 }
 
-// The event whose door list the admin home offers first, if one is on now.
+// When a night's door list can be used: from 7 days before it starts until
+// 7 days after it ends (after the start, when it has no end time).
+// The website has the same rule (lib/doorWindow.js; its test checks they agree).
+const WEEK = 7 * 24 * 3600 * 1000;
+export function doorWindow(event) {
+  const start = new Date(event?.startTime ?? NaN).getTime();
+  const end = new Date(event?.endTime ?? NaN).getTime();
+  return { opens: start - WEEK, closes: (end > start ? end : start) + WEEK };
+}
+export function isDoorOpen(event, now = Date.now()) {
+  const { opens, closes } = doorWindow(event);
+  return Number(now) >= opens && Number(now) <= closes;
+}
+
+// The night whose door list "On the door" opens: the published one nearest
+// to now whose list is open, or null.
 export function doorEvent(events = [], now = Date.now()) {
-  const on = events.filter((e) => e.published !== false && isDoorTime(e.startTime, now));
-  on.sort((a, b) => Math.abs(new Date(a.startTime) - now) - Math.abs(new Date(b.startTime) - now));
-  return on[0] || null;
+  const away = (e) => Math.abs(new Date(e.startTime).getTime() - Number(now));
+  return events.filter((e) => e.published !== false && isDoorOpen(e, now)).sort((a, b) => away(a) - away(b))[0] || null;
 }

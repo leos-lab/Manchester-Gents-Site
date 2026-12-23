@@ -44,7 +44,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
     if (selectedMember?.id === id) selectMember(null);
     if (embedded) onRemoved?.();
     else if (router.canGoBack()) router.back();
-    else router.replace('/admin/members');
+    else router.replace('/home/admin/members');
   };
   useEffect(() => {
     if (gone) leave();
@@ -54,7 +54,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   // A photo full size: a full-screen route in the Admin tab (app/(tabs)/admin/photo.js).
-  const openPhoto = (params) => router.push({ pathname: '/admin/photo', params });
+  const openPhoto = (params) => router.push({ pathname: '/home/admin/photo', params });
 
   if (!data) {
     return (
@@ -279,7 +279,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
               title={`Add ${first} to a night`}
               onPress={() =>
                 router.push({
-                  pathname: '/admin/add-to-event',
+                  pathname: '/home/admin/add-to-event',
                   params: { userId: member.id, name: member.name, joined: events.map((e) => e.id).join(',') }
                 })
               }
@@ -290,7 +290,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
                   key={e.id}
                   title={e.title}
                   subtitle={lines(nightWhenLine(e), STATUS[e.status] || e.status, e.specialRequests ? `Note: ${e.specialRequests}` : null)}
-                  onPress={() => router.push(`/admin/event/${e.id}`)}
+                  onPress={() => router.push(`/home/admin/event/${e.id}`)}
                 />
               ))
             ) : (

@@ -28,6 +28,7 @@ const PREVIEW_QUEUE_MAX = 200;
 // Everyone online hears about the community chat, so that's less often.
 const LIST_NEWS_MS = 2000;
 const COMMUNITY_LIST_NEWS_MS = 10_000;
+const NOT_ON_APP = 'They’re not on the new app or website yet, so you can’t add them.';
 // The community chat is in everyone's list: they hear within this long of each
 // other, so they don't all fetch their lists at once.
 const COMMUNITY_SPREAD_MS = 5000;
@@ -274,6 +275,7 @@ export class ChatHub {
     if (regardingEventId && !(await this.store.eventSummary(regardingEventId))) {
       return this.fail(conn, req, 'not_found', 'Event not found.');
     }
+    if (!(await this.store.onApp(userIds)).length) return this.fail(conn, req, 'not_on_app', NOT_ON_APP);
     const room = await this.store.createGroup({ creatorId: me.id, title, userIds, regardingEventId });
     await this.systemMessage(room.id, me, `${displayName(me)} created the group`);
     for (const id of [me.id, ...userIds]) this.forEachConnOf(id, (c) => c.send({ type: 'rooms_changed' }));
@@ -283,7 +285,9 @@ export class ChatHub {
   async addMembers(conn, req) {
     const access = await this.store.getAccess(conn.state.user, req.roomId);
     if (access.room?.kind !== 'GROUP' || !access.canPost) return this.fail(conn, req, 'forbidden', 'You can’t add people to this chat.');
-    const added = await this.store.addGroupMembers(req.roomId, Array.isArray(req.userIds) ? req.userIds.slice(0, 100) : []);
+    const userIds = Array.isArray(req.userIds) ? req.userIds.slice(0, 100) : [];
+    if (userIds.length && !(await this.store.onApp(userIds)).length) return this.fail(conn, req, 'not_on_app', NOT_ON_APP);
+    const added = await this.store.addGroupMembers(req.roomId, userIds);
     if (added.length) {
       const names = (await this.store.groupMembers(req.roomId)).filter((m) => added.includes(m.id)).map((m) => m.name);
       await this.systemMessage(req.roomId, conn.state.user, `${displayName(conn.state.user)} added ${names.join(', ')}`);
@@ -308,7 +312,7 @@ export class ChatHub {
   }
 
   // Who's in a chat: a group's members, everyone going to an event, or every
-  // member for the community chat. (Not for DMs.)
+  // member on the app for the community chat. (Not for DMs.)
   async groupMembers(conn, req) {
     if (req.roomId === COMMUNITY_ROOM_ID) await this.store.communityRoom();
     const access = await this.store.getAccess(conn.state.user, req.roomId);
@@ -386,12 +390,15 @@ export class ChatHub {
     await this.listsChanged({ id: roomId, kind: 'GROUP' }, { senderId: actor.id, exceptIn: true });
   }
 
-  // Start (or reopen) a DM with any member.
+  // Start (or reopen) a DM with any member who's on the app.
   async dm(conn, req) {
     const me = conn.state.user;
     const other = req.userId ? await this.store.getUser(req.userId) : null;
     if (!other || other.id === me.id || other.isPlaceholder) {
       return this.fail(conn, req, 'not_found', 'Member not found.');
+    }
+    if (!other.onApp) {
+      return this.fail(conn, req, 'not_on_app', `${displayName(other)} isn’t on the new app or website yet, so you can’t message them.`);
     }
     const room = await this.store.directRoom(me.id, other.id);
     return this.join(conn, { ...req, roomId: room.id });

@@ -1,6 +1,7 @@
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { NO_BLOCKS, blocksBetween } from '@/lib/memberBlocks';
+import { isOnApp } from '@/lib/onApp';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { EVENT_CARD_SELECT, toEventCard } from '@/lib/eventFields';
 
@@ -17,7 +18,9 @@ const UPCOMING_SHOWN = 3;
 //                        (newest first, at most 9); each has isPast
 //   nightsTogetherCount  every past night you've both been to
 //   bothGoingCount       every upcoming night you're both going to
-// No posts. Three database queries, at once.
+//   onApp                they've come in to the new app or website; until then
+//                        canMessage is false (lib/onApp.js)
+// No posts. Four database queries, at once.
 export const GET = v1(async ({ params, user }) => {
   const id = params.userId;
   const isMe = id === user.id;
@@ -26,7 +29,7 @@ export const GET = v1(async ({ params, user }) => {
     { attendees: { some: { userId: id, status: 'CONFIRMED' } } },
     { attendees: { some: { userId: user.id, status: 'CONFIRMED' } } }
   ];
-  const [member, blocks, shared] = await Promise.all([
+  const [member, blocks, onApp, shared] = await Promise.all([
     prisma.user.findFirst({
       where: { id, isPlaceholder: false },
       select: {
@@ -36,6 +39,7 @@ export const GET = v1(async ({ params, user }) => {
       }
     }),
     isMe ? NO_BLOCKS : blocksBetween(prisma, user.id, id),
+    isMe || isOnApp(prisma, id),
     isMe
       ? []
       : prisma.event.findMany({
@@ -57,7 +61,8 @@ export const GET = v1(async ({ params, user }) => {
       eventsAttended: _count.eventsSignedUp,
       isMe,
       blockedByMe: blocks.byMe,
-      canMessage: !isMe && !blocks.any,
+      onApp,
+      canMessage: !isMe && !blocks.any && onApp,
       nightsTogether: [...upcoming.slice(0, UPCOMING_SHOWN), ...past.slice(0, PAST_SHOWN)].map(card),
       nightsTogetherCount: past.length,
       bothGoingCount: upcoming.length

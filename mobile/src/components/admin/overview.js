@@ -124,10 +124,10 @@ export function nightLine(event, phase, counts, { lastReminder = null, now = new
 // Reminders only lead in the week of the night.
 export function nightActions(event, phase) {
   // focus=guests: the night page opens scrolled to its guest list (M10).
-  const guests = { key: 'guests', label: 'Open the guest list', href: `/admin/event/${event.id}?focus=guests` };
-  if (phase === 'tonight') return [{ key: 'door', label: 'Open the door list', href: `/admin/door?eventId=${event.id}` }, guests];
-  if (phase === 'after') return [{ key: 'photos', label: 'Choose the photos', href: `/admin/photos?eventId=${event.id}` }, guests];
-  if (phase === 'thisWeek') return [{ key: 'remind', label: 'Send reminders', href: '/admin/reminders' }, guests];
+  const guests = { key: 'guests', label: 'Open the guest list', href: `/home/admin/event/${event.id}?focus=guests` };
+  if (phase === 'tonight') return [{ key: 'door', label: 'Open the door list', href: `/home/admin/door?eventId=${event.id}` }, guests];
+  if (phase === 'after') return [{ key: 'photos', label: 'Choose the photos', href: `/home/admin/photos?eventId=${event.id}` }, guests];
+  if (phase === 'thisWeek') return [{ key: 'remind', label: 'Send reminders', href: '/home/admin/reminders' }, guests];
   return [guests];
 }
 
@@ -176,7 +176,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
       key: 'locked',
       text: `Urgent: ${one ? 'a photo is' : `${countWords(locked)} photos are`} locked, because someone in ${one ? 'it' : 'them'} may be under 18. Report ${one ? 'it' : 'them'} today.`,
       action: 'What to do',
-      href: '/admin/reports'
+      href: '/home/admin/reports'
     });
   }
 
@@ -188,7 +188,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
       key: `chat-${item.message?.id}`,
       text: `${count === 1 ? 'A member' : `${countWords(count, { capital: true })} members`} reported a ${item.message?.photo ? 'photo' : 'message'} from ${author} ${chatPlace(item.message?.where)}.`,
       action: 'Review',
-      href: '/admin/reports'
+      href: '/home/admin/reports'
     });
   }
   if (items.length > 3) {
@@ -196,7 +196,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
       key: 'chat-more',
       text: `${countWords(items.length - 3, { capital: true })} more reported messages are waiting.`,
       action: 'See them all',
-      href: '/admin/reports'
+      href: '/home/admin/reports'
     });
   }
 
@@ -206,7 +206,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
       key: 'content-reports',
       text: `${countWords(open.length, { capital: true })} reports about members, photos or group chats are waiting.`,
       action: 'Review',
-      href: '/admin/reports'
+      href: '/home/admin/reports'
     });
   } else {
     for (const r of open) {
@@ -214,7 +214,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
         key: `report-${r.id}`,
         text: `${firstWord(r.reporter?.name) || 'A member'} reported ${reportSubject(r)}.`,
         action: 'Review',
-        href: '/admin/reports'
+        href: '/home/admin/reports'
       });
     }
   }
@@ -226,7 +226,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
       key: 'beta',
       text: `${countWords(n, { capital: true })} ${n === 1 ? 'gent is' : 'gents are'} waiting for the app.`,
       action: 'Review',
-      href: '/admin/beta'
+      href: '/home/admin/beta'
     });
   }
 
@@ -239,7 +239,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
         key: 'waiting',
         text: `${countWords(free, { capital: true })} ${free === 1 ? 'place is' : 'places are'} free for ${e.title}, and ${countWords(waiting)} ${waiting === 1 ? 'gent is' : 'gents are'} waiting.`,
         action: waiting === 1 ? 'Move him' : 'Move them',
-        href: `/admin/event/${e.id}`
+        href: `/home/admin/event/${e.id}`
       });
     }
   }
@@ -254,7 +254,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
         : fallback?.source === 'club'
           ? ' Until you choose one, it uses the home page photo.'
           : '';
-    todo.push({ key: `cover-${e.id}`, text: `${e.title} doesn’t have a cover yet.${from}`, action: 'Choose a cover', href: `/admin/cover?eventId=${e.id}` });
+    todo.push({ key: `cover-${e.id}`, text: `${e.title} doesn’t have a cover yet.${from}`, action: 'Choose a cover', href: `/home/admin/cover?eventId=${e.id}` });
   }
 
   const weekAgo = now.getTime() - 7 * DAY;
@@ -276,7 +276,7 @@ export function needsYou({ reports, beta = [], events = [], night = null, newMem
       key: 'new-members',
       text: `${countWords(total, { capital: true })} ${total === 1 ? 'gent' : 'gents'} joined this week${photoNote}.`,
       action: 'See who',
-      href: '/admin/members?filter=new'
+      href: '/home/admin/members?filter=new'
     });
   }
 

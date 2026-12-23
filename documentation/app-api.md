@@ -177,7 +177,8 @@ sees a gallery. A pass is for one gallery of one site, and says whether photos c
   (`new`: joined in the last 30 days, newest first; `met`: been to a night with you;
   `going`: going to the next night, falls back to `everyone` when there's none).
   `q` (2+ characters) searches first/preferred name, shared surnames and Instagram, and
-  combines with the filter (the DM search still sends only `q`). `limit` 1–100.
+  combines with the filter. `for=chat` (2026-12-23) is for picking people to message or
+  add to a group: only members who are on the app (below). `limit` 1–100.
   Reply: `{ members, filter, total, clubTotal, metCount, nextNight: { id, title, startTime } | null, nextCursor }`.
   Each member: the public shape plus `met`, `nightsTogether` (past nights with you),
   `nightsCount` (past nights), `joined` ("November 2026", London time), `newThisWeek`,
@@ -191,9 +192,13 @@ sees a gallery. A pass is for one gallery of one site, and says whether photos c
   the nights you share, as the website profile: `nightsTogether` (event cards with
   `isPast`: nights you're both going to, soonest first, at most 3, then nights you've both
   been to, newest first, at most 9), `nightsTogetherCount` (all past ones) and
-  `bothGoingCount`. Empty on your own profile. No posts. 3 DB queries, run together.
+  `bothGoingCount`. Empty on your own profile. No posts. 4 DB queries, run together.
   No cache (block/unblock reloads it). `blockedByMe` is your own block, also when they've
   blocked you too (2026-12-22); being blocked only shows as `canMessage: false`.
+  `onApp` (2026-12-23): they've come in to the new app or website (finished or skipped the
+  welcome story, or read a chat; `lib/onApp.js`). Until then `canMessage` is false, the chat
+  server refuses a DM or a group with them (`not_on_app`), and the community chat doesn't
+  list or mention them. A night's chat still does.
 - `GET /api/v1/me/blocks` → `{ blocked: [userId] }`, the members you've blocked (2026-12-22,
   for the website's chat). Read-only: blocking is the chat server's `block` and `unblock`, as
   it keeps each open connection's blocks in memory. The website's profile page, which has no
@@ -237,7 +242,7 @@ never shows one from someone you've blocked.
 For the community chat each connection hears at its own moment within 5 seconds.
 
 Rules: event chats are open to confirmed attendees and admins. Any member can DM
-any member. DMs are private to the two people (admins can't read them). A block
+any member who's on the app (2026-12-23, else `not_on_app`). DMs are private to the two people (admins can't read them). A block
 in either direction stops both sides posting in that DM and hides the blocked
 person's messages in group chats.
 

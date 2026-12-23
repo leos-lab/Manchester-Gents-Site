@@ -109,6 +109,9 @@ function HomeScreen() {
     setRefreshing(false);
   };
 
+  // Reports and app requests, on the shield.
+  const waiting = (admin?.openReports || 0) + (admin?.betaRequests || 0);
+
   const now = new Date();
   // The detail only counts once it's this night's (it loads after the list).
   const leadDetail = detail && leadId && detail.id === leadId ? detail : null;
@@ -177,7 +180,20 @@ function HomeScreen() {
       <Stack.Screen
         options={{ title: '', headerLargeTitle: false, scrollEdgeEffects: { top: 'hidden', bottom: 'automatic', left: 'automatic', right: 'automatic' } }}
       />
-      <NotificationToolbar />
+      <NotificationToolbar
+        actions={
+          user?.isAdmin
+            ? [
+                {
+                  icon: 'shield.lefthalf.filled',
+                  label: waiting ? `Admin, ${waiting} waiting for you` : 'Admin',
+                  badge: waiting,
+                  onPress: () => router.push('/home/admin')
+                }
+              ]
+            : []
+        }
+      />
       <Animated.ScrollView
         style={styles.screen}
         contentInsetAdjustmentBehavior="never"
@@ -396,14 +412,14 @@ function AdminTodo({ admin, onOpen }) {
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const items = [
     admin.openReports
-      ? { key: 'reports', symbol: 'flag.fill', text: `${plural(admin.openReports, 'report', 'reports')} to look at`, path: '/admin/reports', urgent: true }
+      ? { key: 'reports', symbol: 'flag.fill', text: `${plural(admin.openReports, 'report', 'reports')} to look at`, path: '/home/admin/reports', urgent: true }
       : null,
     admin.betaRequests
       ? {
           key: 'beta',
           symbol: 'person.badge.plus',
           text: `${plural(admin.betaRequests, 'gent is', 'gents are')} waiting for the app`,
-          path: '/admin/beta'
+          path: '/home/admin/beta'
         }
       : null,
     admin.newMembers?.length
@@ -411,7 +427,7 @@ function AdminTodo({ admin, onOpen }) {
           key: 'members',
           symbol: 'person.badge.plus',
           text: `${plural(admin.newMembers.length, 'new member', 'new members')} this week`,
-          path: '/admin/members'
+          path: '/home/admin/members'
         }
       : null,
     next
@@ -422,13 +438,13 @@ function AdminTodo({ admin, onOpen }) {
           text: next.confirmed
             ? `${next.title}: ${next.confirmed}${next.capacity ? ` of ${next.capacity}` : ''} going${next.waitlisted ? `, ${next.waitlisted} waiting` : ''}`
             : `${next.title}: nobody going yet`,
-          path: `/admin/event/${next.id}`
+          path: `/home/admin/event/${next.id}`
         }
       : null
   ].filter(Boolean);
   if (!items.length) return null;
   return (
-    <NightBand title="For the team" action="Admin" onAction={() => onOpen('/admin')}>
+    <NightBand title="For the team" action="Admin" onAction={() => onOpen('/home/admin')}>
       <View style={styles.list}>
         {items.map((item) => (
           <PressableScale key={item.key} onPress={() => onOpen(item.path)} style={styles.listRow} accessibilityRole="button">

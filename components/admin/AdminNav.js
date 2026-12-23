@@ -13,7 +13,8 @@ export const NAV = [
     label: 'Nights',
     match: (p) => p.startsWith('/admin/events') || p.startsWith('/admin/create-event') || (/^\/events\/[^/]+\/(admin|assets)/.test(p) && !p.endsWith('/door'))
   },
-  { href: '/admin/door', label: 'On the door', match: (p) => p === '/admin/door' || /^\/events\/[^/]+\/admin\/door/.test(p) },
+  // Only from a week before a night until a week after it (counts.door).
+  { href: '/admin/door', label: 'On the door', door: true, match: (p) => p === '/admin/door' || /^\/events\/[^/]+\/admin\/door/.test(p) },
   { href: '/admin/members', label: 'Members', match: (p) => p.startsWith('/admin/members') },
   { href: '/admin/photos', label: 'Photos', match: (p) => p.startsWith('/admin/photos') },
   {
@@ -35,7 +36,7 @@ export const NAV = [
 function NavList({ pathname, counts, onNavigate }) {
   return (
     <ul className={styles.nav}>
-      {NAV.filter((item) => !item.testSite || Number.isInteger(counts?.testers)).map((item) => {
+      {NAV.filter((item) => (!item.testSite || Number.isInteger(counts?.testers)) && (!item.door || counts?.door)).map((item) => {
         const badge = item.badge ? counts?.[item.badge] : 0;
         return (
           <li key={item.href}>
@@ -73,7 +74,7 @@ export function AdminTabBar({ counts }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
-  const onDoor = NAV[2].match(pathname);
+  const onDoor = NAV.find((item) => item.door).match(pathname);
   const onTonight = pathname === '/admin';
   return (
     <>
@@ -84,7 +85,7 @@ export function AdminTabBar({ counts }) {
         label="Admin"
         items={[
           { key: 'overview', label: 'Overview', href: '/admin', current: onTonight && !open },
-          { key: 'door', label: 'On the door', href: '/admin/door', current: onDoor && !open },
+          ...(counts?.door ? [{ key: 'door', label: 'On the door', href: '/admin/door', current: onDoor && !open }] : []),
           { key: 'chat', label: 'Chat', href: '/chat' },
           { key: 'more', label: 'More', onClick: () => setOpen((v) => !v), expanded: open, controls: 'admin-more' }
         ]}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONFIRM_EMAILS, pool, setup, sql } from './setup.js';
+import { CONFIRM_EMAILS, ON_THE_APP, pool, setup, sql } from './setup.js';
 import { createStore, displayName } from '../src/store.js';
 import { ChatHub } from '../src/hub.js';
 import { MAX_MENTIONS, foldName, keptMentions, pickCandidates, readMentions } from '../src/mentions.js';
@@ -436,7 +436,7 @@ test('the picker’s SQL finds who the shared rules find', async () => {
   ];
   const text = (v) => (v === null ? 'NULL' : typeof v === 'boolean' ? v : `'${v.replaceAll("'", "''")}'`);
   await sql(`INSERT INTO "User" ("id","firstName","lastName","preferredName","name","shareFirstName","instagramHandle","email","passwordHash","updatedAt") VALUES
-    ${people.map((p) => `(${p.map(text).join(',')},'${p[0]}@x','x',now())`).join(',')}; ${CONFIRM_EMAILS}
+    ${people.map((p) => `(${p.map(text).join(',')},'${p[0]}@x','x',now())`).join(',')}; ${CONFIRM_EMAILS} ${ON_THE_APP}
     INSERT INTO "ChatRoom" ("id","kind") VALUES ('community','COMMUNITY') ON CONFLICT DO NOTHING`);
   const { rows } = await pool.query(`SELECT * FROM "User" WHERE "id" <> 'alex'`);
   const everyone = rows.map((u) => {
@@ -501,7 +501,7 @@ test('someone who hasn’t confirmed their email can’t open chat: not offered,
 test('mention_candidates: at most 8, nobody blocked either way, and only in a chat you can read', async () => {
   const { alex, sam, olly, say, roomId, connect } = await group();
   await sql(`INSERT INTO "User" ("id","email","passwordHash","instagramHandle","firstName","updatedAt")
-             SELECT 'x' || n, 'x' || n || '@x', 'x', 'x' || n, 'Xavier ' || n, now() FROM generate_series(1, 12) n; ${CONFIRM_EMAILS}`);
+             SELECT 'x' || n, 'x' || n || '@x', 'x', 'x' || n, 'Xavier ' || n, now() FROM generate_series(1, 12) n; ${CONFIRM_EMAILS} ${ON_THE_APP}`);
   await say(alex, { type: 'join', roomId: 'community' });
   await say(alex, { type: 'mention_candidates', roomId: 'community', q: 'xav' });
   assert.equal(alex.last('mention_candidates').people.length, 8);
