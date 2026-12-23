@@ -7,6 +7,7 @@ import FormMessage from '@/components/ui/FormMessage';
 import NumberedSteps from '@/components/ui/NumberedSteps';
 import { call } from '@/components/admin/request';
 import { friendlyError } from '@/lib/friendlyError';
+import { ANDROID_JOIN_URL } from '@/lib/testerTasks';
 import styles from './page.module.css';
 
 function IPhone({ url }) {
@@ -55,13 +56,20 @@ function Android({ url, group, google }) {
             </li>
           ) : null}
           <li>
-            <b>Tap the button below</b> on your phone, then <b>Become a tester</b>.
+            <b>Tap the button below</b> on your phone, then <b>Install</b>.
           </li>
           <li>
-            <b>Install MCR Gents UAT from Google Play</b>, open MCR Gents and sign in.
+            <b>Open MCR Gents</b> and sign in.
           </li>
         </NumberedSteps>
         <Button href={url}>Get it on Google Play</Button>
+        <p>
+          Google Play can’t find the app?{' '}
+          <a href={ANDROID_JOIN_URL} target="_blank" rel="noopener noreferrer">
+            Become a tester
+          </a>{' '}
+          first, then try again.
+        </p>
       </>
     );
   }
