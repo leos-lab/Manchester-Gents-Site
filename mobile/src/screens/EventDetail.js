@@ -14,7 +14,7 @@ import { firstPhotoCover } from '../lib/gallery';
 import Animated from 'react-native-reanimated';
 import { ScreenInsets, ScrollEdgeFade, useScrollEdge } from '../components/ScreenInsets';
 import { usePane } from '../components/SplitView';
-import { CoverAside, Faces, NightActions, NightBand, NightCover, NightPanel, NightSentence, NightSub, Timeline } from '../components/night';
+import { CoverAside, Faces, NightActions, NightBand, NightCover, NightPanel, NightSentence, NightSub, NightTagline, Timeline } from '../components/night';
 import { clockTime, nightDateLabel, nightPhase, londonParts } from '../lib/tonight';
 import { coverHeaderOptions } from '../navigation';
 import { coverActions, coverAside, lastTimeHere, nightWhen, rsvpStatus } from '../lib/nights';
@@ -89,7 +89,8 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
       load();
     }, [load])
   );
-  useNightsChanged((eventId) => (!eventId || eventId === id ? load() : null));
+  // From an email, `id` is the night's name in its web address.
+  useNightsChanged((eventId) => (!eventId || eventId === id || eventId === event?.id ? load() : null));
 
   // "Last time here" (the last earlier night at the same venue) and the
   // night's cover, chosen as the website chooses it (src/lib/cover.js).
@@ -101,7 +102,7 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
       .then(([past, upcoming, content]) => {
         if (cancelled) return;
         const candidates = [...(past.events || []), ...(upcoming.events || [])];
-        if (event.location) setPrevious(lastTimeHere({ id, location: event.location, startTime: event.startTime }, past.events));
+        if (event.location) setPrevious(lastTimeHere({ id: event.id, location: event.location, startTime: event.startTime }, past.events));
         const own = coverFor(event, { candidates, club: clubCoverFromHero(content?.hero) });
         setCover(own);
         // A past night with photos but no cover or featured photo: its first
@@ -200,10 +201,8 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
           <NightSentence gold={phase === 'tonight'} size={titleSize}>
             {event.title}
           </NightSentence>
-          <NightSub>
-            {event.subtitle ? `${event.subtitle}\n` : ''}
-            {`${nightWhen(event, now)}.`}
-          </NightSub>
+          <NightTagline>{event.subtitle}</NightTagline>
+          <NightSub>{`${nightWhen(event, now)}.`}</NightSub>
           <NightActions actions={actions} onAction={(action) => runAction(action, event)} />
         </NightCover>
 

@@ -6,6 +6,11 @@
   // Secrets (wrangler secret put NAME [--env uat|prod]): NEXTAUTH_SECRET,
   // CHAT_TOKEN_SECRET, PINSTRIPE_MANAGEMENT_TOKEN, SMTP_USER, SMTP_PASS,
   // EXPO_ACCESS_TOKEN (optional).
+  // Card payments on the website (documentation/ENVIRONMENTS.md) stay off until
+  // a stage also has the secrets STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET,
+  // and STRIPE_PUBLISHABLE_KEY in its vars below (not a secret): add all three
+  // when support opens. STRIPE_PRODUCT_ID: the Stripe sandbox's on dev and UAT,
+  // the live account's on prod.
   "main": ".open-next/worker.js",
   "name": "mg-site-dev",
   "compatibility_date": "2026-11-01",
@@ -39,7 +44,9 @@
     "SMTP_HOST": "heracles.mxrouting.net",
     "SMTP_PORT": "465",
     "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
-    "MAINTENANCE_MODE": "0"
+    "MAINTENANCE_MODE": "0",
+    "STRIPE_PRODUCT_ID": "prod_VrFB6dZbn30SqL",
+    "STRIPE_PUBLISHABLE_KEY": "pk_test_51UpWY3JSoLD7MrTeOkbZFgmXeJQKridmNN8zlkjTtUtKCQB1Z2JjZkqkwxpwPAmQWwsNaoAkLkjjxNUYZB95p5VX00xVtZnGyT"
   },
   "env": {
     "uat": {
@@ -63,7 +70,8 @@
         "SMTP_HOST": "heracles.mxrouting.net",
         "SMTP_PORT": "465",
         "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
-        "MAINTENANCE_MODE": "0"
+        "MAINTENANCE_MODE": "0",
+        "STRIPE_PRODUCT_ID": "prod_VrFB6dZbn30SqL"
       }
     },
     "prod": {
@@ -91,7 +99,8 @@
         "SMTP_HOST": "heracles.mxrouting.net",
         "SMTP_PORT": "465",
         "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
-        "MAINTENANCE_MODE": "0"
+        "MAINTENANCE_MODE": "0",
+        "STRIPE_PRODUCT_ID": "prod_VrFcatgBJnT18d"
       }
     }
   }

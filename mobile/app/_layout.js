@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Stack, ThemeProvider, useRouter } from 'expo-router';
+import { Stack, ThemeProvider, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
@@ -14,6 +14,8 @@ import { ActionSheetHost } from '../src/components/ActionSheetHost';
 import { DialogHost } from '../src/components/DialogHost';
 import { registerForPush, notificationPath } from '../src/lib/push';
 import { needsEmailCheck } from '../src/lib/emailCheck';
+import { LINK_SCREENS, membersOpen } from '../src/lib/emailLinks';
+import { whatsNewStep } from '../src/lib/story';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
 import { UrgentUpdates } from '../src/components/UrgentUpdates';
@@ -27,7 +29,14 @@ function Navigator() {
   // Signed in with a confirmed email: everything's open.
   const ready = signedIn && !emailPending;
   const router = useRouter();
-  const askedAboutAvatar = useRef(false);
+  const offeredWhatsNew = useRef(false);
+  // A link from an email that has its own screen goes first, then the story.
+  const pathname = usePathname();
+  const answeringLink = LINK_SCREENS.includes(pathname);
+  const showing = useRef(pathname);
+  useEffect(() => {
+    showing.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync().catch(() => {});
@@ -54,20 +63,31 @@ function Navigator() {
     return () => sub.remove();
   }, [ready, router]);
 
-  // Once per member: what's new in the app, and choose a public avatar.
+  // A night they opened from an email before signing in: on to it now. (Already
+  // signed in, the link that started the app has opened it.)
+  useEffect(() => {
+    const path = membersOpen(ready);
+    if (!path) return undefined;
+    const timer = setTimeout(() => {
+      if (showing.current !== path) router.push(path, { withAnchor: true });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [ready, router]);
+
+  // Once per member: the "what's new" story, and choosing a public photo.
   useEffect(() => {
     if (!ready) {
-      askedAboutAvatar.current = false;
+      offeredWhatsNew.current = false;
       return;
     }
-    if (askedAboutAvatar.current) return;
-    askedAboutAvatar.current = true;
+    if (answeringLink || offeredWhatsNew.current) return;
+    offeredWhatsNew.current = true;
     refreshMe()
       .then((me) => {
-        if (!needsEmailCheck(me) && !me.avatarPromptDoneAt) setTimeout(() => router.push('/whats-new'), 600);
+        if (!needsEmailCheck(me) && whatsNewStep(me)) setTimeout(() => router.push('/whats-new'), 600);
       })
       .catch(() => {});
-  }, [ready, refreshMe, router]);
+  }, [ready, answeringLink, refreshMe, router]);
 
   if (loading) return null;
 
@@ -92,7 +112,8 @@ function Navigator() {
         <Stack.Screen name="gallery/[eventId]" options={{ title: 'Photos' }} />
         <Stack.Screen name="edit-profile" options={{ ...sheetOptions, title: 'Edit profile' }} />
         <Stack.Screen name="new-message" options={{ ...sheetOptions, title: 'New message', sheetAllowedDetents: [0.6, 1] }} />
-        <Stack.Screen name="whats-new" options={{ presentation: 'modal', headerShown: false }} />
+        {/* Full screen, and only its own buttons (or Android's back) close it. */}
+        <Stack.Screen name="whats-new" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false, headerShown: false }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="new-group" options={{ ...sheetOptions, title: 'New group' }} />
         <Stack.Screen name="rsvp" options={{ ...formSheetOptions, title: 'Before you come' }} />
@@ -138,6 +159,10 @@ function Navigator() {
       </Stack.Protected>
       {/* Open signed in too: Change password links here ("Forgotten it?"). */}
       <Stack.Screen name="forgot-password" options={{ ...sheetOptions, title: 'Reset password' }} />
+      {/* Links from our emails, signed in or not (src/components/LinkScreen.js). */}
+      <Stack.Screen name="verify-email" options={{ headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="reset-password" options={{ headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="unsubscribe" options={{ headerShown: false, gestureEnabled: false }} />
       {/* Guidelines, privacy and the photography notice: open to everyone. */}
       <Stack.Screen name="info/[page]" options={{ ...sheetOptions, title: '' }} />
       {/* Development builds: sign in from a link (scripts/sim-sign-in.sh). Elsewhere it redirects home. */}
@@ -152,7 +177,10 @@ function Navigator() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({ Thelorin: require('../assets/fonts/Thelorin.otf') });
+  const [fontsLoaded] = useFonts({
+    Thelorin: require('../assets/fonts/Thelorin.otf'),
+    PlayfairDisplay: require('../assets/fonts/PlayfairDisplay-Medium.ttf')
+  });
   // After maintenance, start the screens afresh so they reload their data.
   const recoveries = useMaintenanceRecoveries();
   if (!fontsLoaded) return null;

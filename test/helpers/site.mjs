@@ -2,7 +2,8 @@
 // tests of what a request gets back. A loader hook resolves "@/…" and imports
 // without an extension (Next does that at build time) and puts stand-ins in
 // for the outside world: an in-memory database (`db`), SMTP (`mail`), the
-// NextAuth cookie (`cookie`) and Cloudflare. Nothing real is ever contacted.
+// NextAuth cookie (`cookie`), Stripe (`stripe`) and Cloudflare. Nothing real is
+// ever contacted.
 // JSX goes through esbuild (a dev dependency for this).
 import { createRequire, register } from 'node:module';
 import { existsSync } from 'node:fs';
@@ -16,7 +17,7 @@ const stand = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
 const STANDINS = {
   [`${ROOT}lib/prisma.js`]: stand('export default globalThis.__site.db;'),
   [`${ROOT}lib/auth.js`]: stand('export const authOptions = {}; export const requireAuth = async () => globalThis.__site.cookie.admin || Response.json({ error: "Not authenticated" }, { status: 401 });'),
-  [`${ROOT}lib/adminAlerts.js`]: stand('export const notifyAdmins = async () => {};'),
+  [`${ROOT}lib/adminAlerts.js`]: stand('export const notifyAdmins = async (alert) => { globalThis.__site.alerts.push(alert); };'),
   [`${ROOT}lib/makeWebhook.js`]: stand(
     'export const sendMakeWebhook = async () => {}; export const buildMemberSignupPayload = () => ({}); export const buildEventSignupPayload = () => ({});'
   ),
@@ -24,6 +25,10 @@ const STANDINS = {
   [`${ROOT}lib/memberPhotoClaims.js`]: stand(
     'export class PhotoRefError extends Error {} export const assertRegistrationPhotos = async () => {}; export const claimRegistrationPhotos = async () => {};' +
       'export const assertProfilePhotos = async () => {}; export const deleteReplacedPhotos = async () => {};'
+  ),
+  // Needs a key set, like the real one.
+  [`${ROOT}lib/support/stripe.js`]: stand(
+    'export const getStripe = ({ quick = false } = {}) => { if (!process.env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY isn’t set."); const { stripe } = globalThis.__site; return quick ? stripe.quick : stripe; };'
   ),
   'next-auth': stand('export const getServerSession = async () => globalThis.__site.cookie.session;'),
   'next-auth/jwt': stand('export const getToken = async () => globalThis.__site.cookie.token;'),
@@ -33,12 +38,13 @@ const STANDINS = {
       'export const useRouter = () => ({}); export const usePathname = () => "/"; export const useSearchParams = () => new URLSearchParams();'
   ),
   'next/link': stand('export default ({ children, prefetch, ...props }) => globalThis.__site.createElement("a", props, children);'),
+  'next/font/local': stand('export default () => ({ className: "", variable: "" });'),
   'next/headers': stand('export const headers = async () => new Headers({ host: "www.manchestergents.com" }); export const cookies = async () => new Map();'),
   'next-auth/react': stand('export const useSession = () => ({ data: globalThis.__site.cookie.session, status: "authenticated", update: async () => {} }); export const getCsrfToken = async () => ""; export const signOut = async () => {}; export const signIn = async () => {};'),
   // The picture itself isn't drawn: `element` and `options` say what would be.
   'next/og': stand('export class ImageResponse extends Response { constructor(element, options = {}) { super("png", { headers: options.headers }); Object.assign(this, { element, options }); } }'),
   nodemailer: stand('export default { createTransport: () => ({ sendMail: async (m) => { globalThis.__site.sendMail(m); return { messageId: "1" }; } }) };'),
-  '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: {}, ctx: {} });')
+  '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: globalThis.__site.workerEnv, ctx: {} });')
 };
 
 register(
@@ -85,6 +91,7 @@ const FILTERS = {
   equals: (value, wanted, { mode }) => (mode === 'insensitive' ? String(value).toLowerCase() === wanted.toLowerCase() : value === wanted),
   lt: (value, limit) => value < limit,
   gte: (value, limit) => value >= limit,
+  in: (value, list) => list.includes(value),
   mode: () => true
 };
 const isFilter = (v) => v !== null && typeof v === 'object' && !(v instanceof Date);
@@ -98,7 +105,7 @@ function matchesOne(value, wanted) {
 function table(defaults = () => ({})) {
   const rows = [];
   let n = 0;
-  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => matchesOne(row[k], v));
+  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : matchesOne(row[k], v)));
   const find = (where) => rows.find((row) => matches(row, where)) || null;
   return {
     rows,
@@ -115,7 +122,21 @@ function table(defaults = () => ({})) {
       rows.push(row);
       return row;
     },
-    update: async ({ where, data }) => Object.assign(find(where), data),
+    update: async ({ where, data }) => {
+      const row = find(where);
+      if (!row) throw Object.assign(new Error('No row to update.'), { code: 'P2025' });
+      const plain = Object.entries(data).map(([k, v]) => [k, v?.increment ? row[k] + v.increment : v]);
+      return Object.assign(row, Object.fromEntries(plain));
+    },
+    upsert: async function ({ where, create, update }) {
+      return find(where) ? this.update({ where, data: update }) : this.create({ data: create });
+    },
+    delete: async ({ where }) => {
+      const row = find(where);
+      if (!row) throw new Error('No row to delete.');
+      rows.splice(rows.indexOf(row), 1);
+      return row;
+    },
     updateMany: async ({ where, data }) => {
       const found = rows.filter((row) => matches(row, where));
       found.forEach((row) => Object.assign(row, data));
@@ -131,11 +152,14 @@ function table(defaults = () => ({})) {
 }
 
 export const db = {
-  user: table(() => ({ sessionVersion: 0, role: 'MEMBER', isPlaceholder: false })),
+  user: table(() => ({ sessionVersion: 0, role: 'MEMBER', isPlaceholder: false, whatsNewSeenAt: null })),
   emailVerificationToken: table(),
   passwordResetToken: table(),
+  pushToken: table(),
+  webPushSubscription: table(),
   globalSetting: table(),
   userBlock: table(),
+  supporter: table(() => ({ stripeCustomerId: null, subscriptionId: null, status: null, amountPence: null, since: null, paidUntil: null, endsAt: null, shown: true, checkoutAt: null })),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
   // Only getMemberSessionState (lib/sessionVersion.js) uses raw SQL here: its
   // last value is the member's id.
@@ -145,27 +169,274 @@ export const db = {
   }
 };
 // A link comes with its member, as the queries ask (`include: { user }`).
-const plainFind = db.emailVerificationToken.findUnique;
-db.emailVerificationToken.findUnique = async (query) => {
-  const row = await plainFind(query);
-  return row && { ...row, user: { ...db.user.rows.find((u) => u.id === row.userId) } };
+for (const links of [db.emailVerificationToken, db.passwordResetToken]) {
+  const plainFind = links.findUnique;
+  links.findUnique = async (query) => {
+    const row = await plainFind(query);
+    return row && { ...row, user: { ...db.user.rows.find((u) => u.id === row.userId) } };
+  };
+}
+
+// An error as Stripe's library throws it. `type` is the class's name.
+export const stripeError = (type, details = {}) => Object.assign(new Error(details.message || type), { type, ...details });
+const missing = (what, param) => stripeError('StripeInvalidRequestError', { code: 'resource_missing', param, message: `No such ${what}` });
+
+// The names each call may be given: the ones we send, each checked against the
+// types of the installed version (node_modules/stripe/esm/resources). Anything
+// else is refused, as Stripe does, so a name that a new version drops can't go
+// unnoticed. Add one only after finding it in the types.
+const STRIPE_PARAMS = {
+  'customers.create': ['email', 'metadata'],
+  'customers.del': [],
+  'customers.retrieve': [],
+  'customers.update': ['email'],
+  'checkout.sessions.create': [
+    'allowed_payment_method_types',
+    'branding_settings',
+    'custom_text',
+    'customer',
+    'expires_at',
+    'line_items',
+    'locale',
+    'mode',
+    'redirect_on_completion',
+    'return_url',
+    'subscription_data',
+    'ui_mode'
+  ],
+  'checkout.sessions.list': ['customer', 'limit', 'status'],
+  'checkout.sessions.retrieve': [],
+  'checkout.sessions.expire': [],
+  'subscriptions.list': ['customer', 'limit', 'status'],
+  'subscriptions.update': ['cancel_at', 'cancel_at_period_end', 'items', 'proration_behavior'],
+  'subscriptions.retrieve': ['expand'],
+  'subscriptions.cancel': ['cancellation_details', 'invoice_now', 'prorate'],
+  'invoices.list': ['customer', 'limit', 'status', 'subscription'],
+  'invoices.retrieve': [],
+  'invoices.voidInvoice': [],
+  'invoicePayments.list': ['invoice', 'status'],
+  'refunds.create': ['metadata', 'payment_intent'],
+  'billingPortal.sessions.create': ['customer', 'return_url']
 };
+
+// A Stripe account in memory. Every call lands in `calls` as [name, ...what was
+// passed]. A test sets it up through the `rows` of `subscriptions`, `invoices`
+// (oldest first), `invoicePayments` and `checkout.sessions`, deletes a customer
+// by adding its id to `deleted`, makes one that the key doesn't know (another
+// account's) by adding it to `unknown`, and breaks it with `fail = error` (every call) or `failOn['subscriptions.cancel']
+// = error` (that call; a function gets the arguments and returns an error or
+// nothing). `quickCalls` has the names of those made by the client that gives up
+// soon.
+function fakeStripe() {
+  const byKey = new Map(); // customers, and what was asked, by idempotency key
+  let customers = 0;
+  const account = { calls: [], deleted: new Set(), unknown: new Set(), created: {}, emails: {}, quickCalls: [], fail: null, failOn: {} };
+  const call = (name, work) => async (...args) => {
+    account.calls.push([name, ...structuredClone(args)]);
+    // They come first, or after an id.
+    const params = typeof args[0] === 'string' ? args[1] : args[0];
+    const unknown = Object.keys(params || {}).find((param) => !STRIPE_PARAMS[name].includes(param));
+    if (unknown) throw stripeError('StripeInvalidRequestError', { code: 'parameter_unknown', param: unknown, message: `Received unknown parameter: ${unknown}` });
+    const planned = account.failOn[name];
+    const error = account.fail || (typeof planned === 'function' ? planned(...args) : planned);
+    if (error) throw error;
+    return structuredClone(work(...args));
+  };
+  // The same error for both: only customers.retrieve tells them apart.
+  const needsCustomer = (id, param = 'customer') => {
+    if (account.deleted.has(id) || account.unknown.has(id)) throw missing('customer', param);
+  };
+
+  const subs = [];
+  const liveSub = (id) => {
+    const sub = subs.find((s) => s.id === id && s.status !== 'canceled');
+    if (!sub) throw missing('subscription', 'id');
+    return sub;
+  };
+  const invoices = [];
+  const findInvoice = (id) => {
+    const invoice = invoices.find((i) => i.id === id);
+    if (!invoice) throw missing('invoice', 'id');
+    return invoice;
+  };
+  const payments = [];
+  const refunds = [];
+  const refundAnswers = new Map(); // by idempotency key
+  const pages = [];
+  const findPage = (id) => {
+    const page = pages.find((p) => p.id === id);
+    if (!page) throw missing('checkout.session', 'session');
+    return page;
+  };
+
+  // The same account; it only notes which calls came this way.
+  const noting = (part, path = []) =>
+    new Proxy(part, {
+      get(target, key) {
+        const value = target[key];
+        if (typeof value === 'function') return (...args) => { account.quickCalls.push([...path, key].join('.')); return value(...args); };
+        return value && typeof value === 'object' ? noting(value, [...path, key]) : value;
+      }
+    });
+  account.quick = noting(account);
+
+  return Object.assign(account, {
+    customers: {
+      create: call('customers.create', (params, { idempotencyKey } = {}) => {
+        const asked = JSON.stringify(params);
+        if (!byKey.has(idempotencyKey)) byKey.set(idempotencyKey, { asked, customer: { id: `cus_${(customers += 1)}`, ...params } });
+        const before = byKey.get(idempotencyKey);
+        if (before.asked !== asked) throw stripeError('StripeIdempotencyError', { message: 'Keys can only be used with the same parameters.' });
+        return before.customer;
+      }),
+      update: call('customers.update', (id, params) => {
+        needsCustomer(id, 'id');
+        return { id, ...params };
+      }),
+      // A deleted one is still found, as this and nothing more. Made just now,
+      // unless `created` says when. `emails` has its address: without one, it's at
+      // example.com, where we never write.
+      retrieve: call('customers.retrieve', (id) => {
+        if (account.unknown.has(id)) throw missing('customer', 'id');
+        return { id, object: 'customer', ...(account.deleted.has(id) ? { deleted: true } : { email: account.emails[id] ?? 'member@example.com', created: Math.floor((account.created[id] ?? Date.now()) / 1000) }) };
+      }),
+      del: call('customers.del', (id) => {
+        needsCustomer(id, 'id');
+        account.deleted.add(id);
+        for (const sub of subs) if (sub.customer === id) sub.status = 'canceled';
+        return { id, object: 'customer', deleted: true };
+      })
+    },
+    checkout: {
+      sessions: {
+        rows: pages,
+        create: call('checkout.sessions.create', ({ customer }) => {
+          needsCustomer(customer);
+          const id = `cs_${pages.length + 1}`;
+          pages.push({ id, customer, status: 'open', url: null, client_secret: `${id}_secret_madeup` });
+          return pages.at(-1);
+        }),
+        list: call('checkout.sessions.list', ({ customer, status }) => {
+          needsCustomer(customer);
+          return { data: pages.filter((p) => p.customer === customer && (!status || p.status === status)) };
+        }),
+        retrieve: call('checkout.sessions.retrieve', (id) => findPage(id)),
+        expire: call('checkout.sessions.expire', (id) => {
+          const page = findPage(id);
+          if (page.status !== 'open') throw stripeError('StripeInvalidRequestError', { message: 'Only open sessions can be expired.' });
+          return Object.assign(page, { status: 'expired' });
+        })
+      }
+    },
+    subscriptions: {
+      rows: subs,
+      list: call('subscriptions.list', ({ customer, status }) => {
+        needsCustomer(customer);
+        return { data: subs.filter((s) => s.customer === customer && (status === 'all' || s.status !== 'canceled')) };
+      }),
+      update: call('subscriptions.update', (id, { items = [], cancel_at: endsAt, cancel_at_period_end: atPeriodEnd }) => {
+        const sub = liveSub(id);
+        for (const { id: itemId, price_data: price } of items) {
+          sub.items.data.find((item) => item.id === itemId).price = { unit_amount: price.unit_amount };
+        }
+        if (endsAt === '') sub.cancel_at = null;
+        // Stripe fills in the date as well.
+        if (atPeriodEnd !== undefined) Object.assign(sub, { cancel_at_period_end: atPeriodEnd, cancel_at: atPeriodEnd ? sub.items.data[0].current_period_end : null, canceled_at: atPeriodEnd ? Math.floor(Date.now() / 1000) : null });
+        return sub;
+      }),
+      // Unlike the other two, it also finds one that has ended. That always says when.
+      retrieve: call('subscriptions.retrieve', (id, { expand = [] } = {}) => {
+        const found = subs.find((s) => s.id === id);
+        if (!found) throw missing('subscription', 'id');
+        const sub = found.status === 'canceled' ? { ended_at: Math.floor(Date.now() / 1000), ...found } : found;
+        return expand.includes('latest_invoice') ? { ...sub, latest_invoice: invoices.find((i) => i.id === sub.latest_invoice) || null } : sub;
+      }),
+      // Its invoices stay as they are: a draft is a draft for good, and an open
+      // one can still be paid.
+      cancel: call('subscriptions.cancel', (id, { cancellation_details: { comment = null } = {} } = {}) =>
+        Object.assign(liveSub(id), { status: 'canceled', canceled_at: Math.floor(Date.now() / 1000), ended_at: Math.floor(Date.now() / 1000), cancellation_details: { comment, feedback: null, reason: 'cancellation_requested' } })
+      )
+    },
+    invoices: {
+      rows: invoices,
+      list: call('invoices.list', ({ subscription, customer, status, limit }) => {
+        needsCustomer(customer);
+        const theirs = (i) => (!subscription || i.parent?.subscription_details.subscription === subscription) && (!customer || i.customer === customer);
+        return { data: invoices.filter((i) => theirs(i) && (!status || i.status === status)).reverse().slice(0, limit) }; // newest first
+      }),
+      retrieve: call('invoices.retrieve', (id) => findInvoice(id)),
+      // As the sandbox answered on 2026-12-22, without any `code`. A failing
+      // subscription that hasn't been cancelled has nothing left unpaid then, so
+      // it's active again.
+      voidInvoice: call('invoices.voidInvoice', (id) => {
+        const invoice = findInvoice(id);
+        if (invoice.status === 'paid') throw stripeError('StripeInvalidRequestError', { message: 'Invoices with `paid` payments cannot be voided.' });
+        if (!['open', 'uncollectible'].includes(invoice.status)) throw stripeError('StripeInvalidRequestError', { message: 'You can only pass in open invoices. This invoice isn’t open.' });
+        const sub = subs.find((s) => s.id === invoice.parent?.subscription_details.subscription);
+        if (sub?.status === 'past_due') sub.status = 'active';
+        return Object.assign(invoice, { status: 'void' });
+      })
+    },
+    invoicePayments: {
+      rows: payments,
+      list: call('invoicePayments.list', ({ invoice, status }) => ({ data: payments.filter((p) => p.invoice === invoice && p.status === status) }))
+    },
+    refunds: {
+      rows: refunds,
+      // A key's first answer is given again, even a refusal, and the key is
+      // refused with anything else asked.
+      create: call('refunds.create', (params, { idempotencyKey } = {}) => {
+        const asked = JSON.stringify(params);
+        const before = refundAnswers.get(idempotencyKey);
+        if (before && before.asked !== asked) throw stripeError('StripeIdempotencyError', { message: 'Keys can only be used with the same parameters.' });
+        const answer = before || { asked };
+        if (!before) {
+          if (refunds.some((r) => r.payment_intent === params.payment_intent && r.status !== 'failed')) {
+            answer.error = stripeError('StripeInvalidRequestError', { code: 'charge_already_refunded', message: 'This charge has already been refunded.' });
+          } else {
+            answer.refund = { id: `re_${refunds.length + 1}`, status: 'succeeded', ...params };
+            refunds.push(answer.refund);
+          }
+          if (idempotencyKey) refundAnswers.set(idempotencyKey, answer);
+        }
+        if (answer.error) throw answer.error;
+        return answer.refund;
+      })
+    },
+    billingPortal: {
+      sessions: {
+        create: call('billingPortal.sessions.create', ({ customer }) => {
+          needsCustomer(customer);
+          return { url: `https://billing.stripe.test/${customer}` };
+        })
+      }
+    }
+  });
+}
 
 export const mail = []; // what was sent: { to, subject, text, html }
 export const cookie = { session: null, token: null, admin: null }; // admin: for requireAuth('ADMIN')
 export const notices = []; // what the chat server was told (lib/chatNotify.js)
-const site = { db, cookie, notices, createElement, mailFails: false, sendMail: (m) => {
-  if (site.mailFails) throw new Error('SMTP is down');
+export const alerts = []; // what admins were told (lib/adminAlerts.js)
+export const workerEnv = {}; // the Worker's bindings, such as a rate limit
+const site = { db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
+  if (site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
   mail.push(m);
 } };
 globalThis.__site = site;
+export let stripe = (site.stripe = fakeStripe()); // a new account after each reset()
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  for (const t of [db.user, db.emailVerificationToken, db.passwordResetToken, db.globalSetting, db.userBlock]) t.rows.length = 0;
+  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter];
+  // A test file may have put its own in place of one.
+  for (const t of tables) if (t.rows) t.rows.length = 0;
   mail.length = 0;
   notices.length = 0;
+  alerts.length = 0;
+  for (const name of Object.keys(workerEnv)) delete workerEnv[name];
   site.mailFails = false;
+  stripe = site.stripe = fakeStripe();
   cookie.session = null;
   cookie.token = null;
   cookie.admin = null;

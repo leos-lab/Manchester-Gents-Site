@@ -1,6 +1,7 @@
 import prisma from '@/lib/prisma';
 import { verifyPasswordOrDummy } from '@/lib/password';
 import { getDisplayName } from '@/lib/displayName';
+import { isExistingMember, isLinkSent } from '@/lib/emailVerification';
 import { getSessionVersion } from '@/lib/sessionVersion';
 import { appTokenConfigured, signAppToken } from '@/lib/appToken';
 import { requestHost, stageFromHost } from '@/lib/stage';
@@ -57,7 +58,9 @@ export async function POST(request) {
       termsAgreed: user.termsAgreed,
       // False: the app shows "Check your email" until they've confirmed it.
       email: user.email,
-      emailVerified: Boolean(user.emailVerifiedAt)
+      emailVerified: Boolean(user.emailVerifiedAt),
+      // As in GET /api/v1/me, for that screen to be right from the start.
+      ...(user.emailVerifiedAt ? {} : { emailLinkSent: await isLinkSent(user), existingMember: isExistingMember(user) })
     },
     chatUrl: process.env.CHAT_SERVER_URL || null
   });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { isNewMember } from '@/lib/whatsNew';
 import { notifyChat } from '@/lib/chatNotify';
 import { v1, ApiError } from '@/lib/apiV1';
 import { verifyPassword } from '@/lib/password';
@@ -10,9 +11,11 @@ import { photoSrc } from '@/lib/memberPhotoRef';
 import { refreshedAppToken } from '@/lib/appToken';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
+import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
-import { isLinkSent } from '@/lib/emailVerification';
+import { isExistingMember, isLinkSent } from '@/lib/emailVerification';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
+import { paymentsEnded } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -30,6 +33,7 @@ async function loadMe(userId) {
         ...PUBLIC_MEMBER_SELECT,
         email: true,
         emailVerifiedAt: true,
+        welcomeEmailSentAt: true,
         phoneNumber: true,
         preferredContactMethod: true,
         profilePhotoUrl: true,
@@ -37,6 +41,8 @@ async function loadMe(userId) {
         termsSignedAt: true,
         photoNoticeAgreedAt: true,
         avatarPromptDoneAt: true,
+        whatsNewSeenAt: true,
+        ageConfirmedAt: true,
         emailNews: true,
         readReceipts: true,
         readReceiptsNoteSeenAt: true,
@@ -52,8 +58,9 @@ async function loadMe(userId) {
     email: user.email,
     // False until they confirm it (POST /api/email/resend, /api/email/change).
     emailVerified: Boolean(user.emailVerifiedAt),
-    // Only until then: false if the link couldn't be sent.
-    ...(user.emailVerifiedAt ? {} : { emailLinkSent: await isLinkSent({ id: userId, email: user.email }) }),
+    // Only until then: false if no link has gone to this address, and whether
+    // they were a member before (so "Check your email" can say so).
+    ...(user.emailVerifiedAt ? {} : { emailLinkSent: await isLinkSent({ id: userId, email: user.email }), existingMember: isExistingMember(user) }),
     firstName: user.firstName,
     lastName: user.lastName,
     preferredName: user.preferredName,
@@ -66,6 +73,10 @@ async function loadMe(userId) {
     termsSignedAt: user.termsSignedAt,
     photoNoticeAgreedAt: user.photoNoticeAgreedAt,
     avatarPromptDoneAt: user.avatarPromptDoneAt,
+    // Null: the "what's new" story is still to come (GET /api/v1/me/whats-new).
+    whatsNewSeenAt: user.whatsNewSeenAt,
+    // Joined on this site: that story is a welcome instead.
+    newMember: isNewMember(user),
     // Emails about nights and club news (PATCH { emailNews }).
     emailNews: user.emailNews,
     // Chat read receipts (PATCH { readReceipts }), and whether the one-time
@@ -120,8 +131,10 @@ const updateSchema = z.object({
   referencePhoto: z.string().min(1).optional(),
   acceptTerms: z.literal(true).optional(),
   photoNoticeAgreed: z.literal(true).optional(),
-  // The app's one-off "what's new / choose an avatar" prompt is done.
+  // They've been asked for a public avatar, and seen (or skipped) the "what's
+  // new" story. Each once, on the website or in the app.
   avatarPromptDone: z.literal(true).optional(),
+  whatsNewSeen: z.literal(true).optional(),
   // Chat read receipts on or off, and the one-time note about them is done.
   readReceipts: z.boolean().optional(),
   readReceiptsNoteSeen: z.literal(true).optional(),
@@ -132,7 +145,7 @@ const updateSchema = z.object({
 });
 
 export const PATCH = v1(async ({ request, user }) => {
-  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
+  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, whatsNewSeen, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
     await request.json()
   );
   const current = await prisma.user.findUnique({ where: { id: user.id } });
@@ -154,7 +167,9 @@ export const PATCH = v1(async ({ request, user }) => {
         );
   }
   const next = { ...current, ...data };
-  if (next.shareFirstName === false && !next.preferredName) {
+  // Only when they're changing it: some members' rows are already like this, and
+  // the rest of what's saved here mustn't fail for them.
+  if (('shareFirstName' in data || 'preferredName' in data) && next.shareFirstName === false && !next.preferredName) {
     throw new ApiError('Please provide a preferred name if you do not want your first name displayed.');
   }
   const now = new Date();
@@ -178,6 +193,7 @@ export const PATCH = v1(async ({ request, user }) => {
   if (PHOTO_CONSENT_KEYS.some((key) => key in data)) update.consentUpdatedAt = now;
   if (photoNoticeAgreed) update.photoNoticeAgreedAt = now;
   if (avatarPromptDone) update.avatarPromptDoneAt = now;
+  if (whatsNewSeen && !current.whatsNewSeenAt) update.whatsNewSeenAt = now;
   const receipts = readReceiptsUpdate(current, { readReceipts, readReceiptsNoteSeen }, now);
   Object.assign(update, receipts);
 
@@ -199,11 +215,15 @@ export const PATCH = v1(async ({ request, user }) => {
   return { me: await loadMe(user.id) };
 });
 
+// Not thrown: v1 replaces the words of a 503.
+const tryAgain = (error) => Response.json({ error }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+
 // In-app account deletion (required by the App Store). Signups, chat
 // memberships, push tokens and blocks cascade; chat messages stay but show
-// no author. Their photos (avatar + private reference photo) are removed
-// from Pinstripe first.
+// no author. Any payments to the club end first, then their photos (avatar +
+// private reference photo) are removed from Pinstripe.
 export const DELETE = v1(async ({ request, user }) => {
+  if (await isRateLimited(request, 'RL_LOGIN', user.id)) return tooManyRequests();
   const { password } = (await request.json().catch(() => ({}))) || {};
   const account = await prisma.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
   if (!account || !password || !(await verifyPassword(password, account.passwordHash))) {
@@ -213,10 +233,15 @@ export const DELETE = v1(async ({ request, user }) => {
   if (user.role === 'ADMIN' && (await prisma.user.count({ where: { role: 'ADMIN' } })) <= 1) {
     throw new ApiError('You’re the only admin. Make someone else an admin before you delete your account.', 409);
   }
-  await deleteAllMemberPhotos(user.id).catch((error) => {
+  // Nobody may go on paying after they've left: if that can't be confirmed,
+  // nothing is deleted.
+  if (!(await paymentsEnded(user.id))) return tryAgain('Couldn’t delete your account just now. Please try again.');
+  try {
+    await deleteAllMemberPhotos(user.id);
+  } catch (error) {
     console.error('Deleting member photos failed', error);
-    throw new ApiError('Could not delete your photos just now. Please try again.', 503);
-  });
+    return tryAgain('Couldn’t delete your photos just now, so your account is still here. Trying again is all that’s needed.');
+  }
   await prisma.user.delete({ where: { id: user.id } });
   // Link cards for their page in chats go now, not when the link is next posted.
   await forgetMemberPreviews(user.id).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));

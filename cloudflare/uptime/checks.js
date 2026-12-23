@@ -45,6 +45,20 @@ export const CHECKS = [
     }
   },
   {
+    name: 'Chat (live)',
+    url: 'https://chat.manchestergents.com/health',
+    runbook: {
+      where: 'pinstripe-vps /opt/mg-chat: mg-chat-chat-prod-1 behind Cloudflare Tunnel mg-chat-tunnel-1 (N100 copy in /opt/stacks/mg-chat-fallback, stopped)',
+      commands: [
+        "ssh leo@188.245.29.205 'docker ps --filter name=mg-chat'",
+        "ssh leo@188.245.29.205 'docker logs --tail 100 mg-chat-chat-prod-1'",
+        "ssh leo@188.245.29.205 'docker logs --tail 50 mg-chat-tunnel-1'",
+        '# restart: cd /opt/mg-chat && docker compose -p mg-chat restart chat-prod',
+        '# VPS lost: KB plans/cloud-switch-over.md. Never run both copies at once'
+      ]
+    }
+  },
+  {
     name: 'Chat (dev)',
     url: 'https://chat-dev.manchestergents.com/health',
     runbook: {

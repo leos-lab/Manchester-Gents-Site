@@ -198,7 +198,15 @@ function NavBarContent() {
       )}
 
       {menuOpen ? (
-        <div id="nav-menu" ref={menuRef} className={cx(styles.menu, !signedIn && styles.menuSignedOut)}>
+        // Any link closes it, also one to a part of the page they're on.
+        <div
+          id="nav-menu"
+          ref={menuRef}
+          className={cx(styles.menu, !signedIn && styles.menuSignedOut)}
+          onClick={(event) => {
+            if (event.target.closest("a")) setMenuOpen(false);
+          }}
+        >
           <nav aria-label="Main" className={styles.menuLinks}>
             {linkItems(styles.menuLink)}
           </nav>
@@ -225,6 +233,13 @@ function NavBarContent() {
                     Profile and settings
                   </Link>
                 </li>
+                {session.supportOpen ? (
+                  <li>
+                    <Link href="/support-the-club" className={styles.menuLink}>
+                      Support the club
+                    </Link>
+                  </li>
+                ) : null}
                 <li>
                   <button type="button" className={styles.menuLink} onClick={() => signOutMember({ callbackUrl: "/" })}>
                     Sign out

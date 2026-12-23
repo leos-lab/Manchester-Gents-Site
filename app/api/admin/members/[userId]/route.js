@@ -2,9 +2,12 @@ import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { notifyChat } from '@/lib/chatNotify';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
+import { deleteAllMemberPhotos } from '@/lib/pinstripeMedia';
 import { requireAuth } from '@/lib/auth';
 import { friendlyError } from '@/lib/friendlyError';
 import { findMemberByEmail } from '@/lib/memberEmail';
+import { signOutForGood } from '@/lib/sessionVersion';
+import { paymentsEnded, updateSupporterEmail } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -25,6 +28,7 @@ const updateSchema = z.object({
 });
 
 const EMAIL_TAKEN = 'Another member already uses that email.';
+const GONE = 'That member no longer exists.';
 
 export async function PATCH(request, props) {
   const params = await props.params;
@@ -42,6 +46,17 @@ export async function PATCH(request, props) {
       const other = await findMemberByEmail(data.email);
       if (other && other.id !== userId) return Response.json({ error: EMAIL_TAKEN }, { status: 409 });
     }
+
+    const current = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, isPlaceholder: true } });
+    if (!current) return Response.json({ error: GONE }, { status: 404 });
+    // An admin can always try this again later, so it waits until Stripe is sure.
+    // A placeholder rarely has anything left to end, and then Stripe isn't asked.
+    const endForGood = () => paymentsEnded(userId, { removeRow: true });
+    const tryAgain = () => Response.json({ error: 'Couldn’t save this member just now. Please try again.' }, { status: 503 });
+    if ((data.isPlaceholder || current.isPlaceholder) && !(await endForGood())) return tryAgain();
+
+    // Worked out before anything is saved.
+    const newEmail = Boolean(data.email) && data.email !== current.email.toLowerCase();
 
     const updatePayload = {};
     if ('firstName' in data) updatePayload.firstName = data.firstName;
@@ -76,10 +91,15 @@ export async function PATCH(request, props) {
         isPlaceholder: true
       }
     });
-    // Made a placeholder: their page has no card any more (ownPagePreview
-    // skips placeholders), so drop the stored ones now.
+    if (newEmail) await updateSupporterEmail(userId);
+    // Made a placeholder: whoever had the account can't use it any more, and
+    // their page has no card (ownPagePreview skips placeholders), so drop the
+    // stored ones now. Each time one is saved: if this fails, saving again does it.
     if (updated.isPlaceholder) {
+      await signOutForGood(userId);
       await forgetMemberPreviews(userId).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));
+      // Until just now they could still have joined again.
+      if (!(await endForGood())) return tryAgain();
     }
 
     return Response.json({ member: updated });
@@ -91,7 +111,7 @@ export async function PATCH(request, props) {
       return Response.json({ error: EMAIL_TAKEN }, { status: 409 });
     }
     if (error?.code === 'P2025') {
-      return Response.json({ error: 'That member no longer exists.' }, { status: 404 });
+      return Response.json({ error: GONE }, { status: 404 });
     }
     console.error('Admin update member error:', error);
     return Response.json({ error: 'Unable to update member.' }, { status: 500 });
@@ -109,7 +129,17 @@ export async function DELETE(request, props) {
   if (userId === session.user.id) {
     return Response.json({ error: 'You can’t remove yourself. Ask another admin.' }, { status: 409 });
   }
+  const tryAgain = () => Response.json({ error: 'Couldn’t remove this member just now. Please try again.' }, { status: 503 });
   try {
+    if (!(await paymentsEnded(userId))) return tryAgain();
+    // Their profile and private reference photos go too, as when they delete
+    // their own account (app/api/v1/me).
+    try {
+      await deleteAllMemberPhotos(userId);
+    } catch (error) {
+      console.error('Deleting member photos failed', error?.status || error?.name);
+      return tryAgain();
+    }
     await prisma.user.delete({ where: { id: userId } });
     // Link cards for their page in chats go now.
     await forgetMemberPreviews(userId).catch((error) => console.error('Forgetting member link previews failed', error?.code || error?.name));

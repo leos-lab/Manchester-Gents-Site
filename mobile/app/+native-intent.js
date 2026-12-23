@@ -1,11 +1,18 @@
-import { deepLinkPath, isOpenAppLink } from '../src/lib/tabRoutes';
+import { emailLinkPath, keepForSignIn } from '../src/lib/emailLinks.js';
+import { deepLinkPath, isOpenAppLink } from '../src/lib/tabRoutes.js';
 
 // Links from outside the app: nights and galleries open inside What's on
 // (L15), and one that starts the app opens inside a tab, with a way back.
+// The links in our emails (https://…/go/…) become the app's own screens.
 // A plain "open the app" link to an app that's already running (`initial` is
 // false) only brings it to the front: it stays on the screen it was on.
 export function redirectSystemPath({ path, initial }) {
   try {
+    const screen = emailLinkPath(path);
+    if (screen) {
+      keepForSignIn(screen);
+      return screen === '/' && !initial ? null : screen;
+    }
     if (!initial && isOpenAppLink(path)) return null;
     return deepLinkPath(path, { initial });
   } catch {

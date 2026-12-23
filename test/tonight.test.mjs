@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   nightPhase,
   nightSentence,
+  nightHeadline,
   nightDateLabel,
   nightShortDate,
   currentNight,
@@ -230,4 +231,28 @@ test('currentNight never leads with a test night', () => {
   const real = { id: 'r', startTime: '2026-12-10T19:00:00Z', createdAt: '2026-11-01T00:00:00Z' };
   assert.equal(currentNight([test, real], now)?.event.id, 'r');
   assert.equal(currentNight([test], now), null);
+});
+
+test('a night’s cover: its name, one-liner, then when and where for the moment', () => {
+  const night = { ...january, subtitle: ' Back to Business ' };
+  const details = (now, options, event = night) => nightHeadline(event, at(now), options).details;
+  const far = nightHeadline(night, at('2026-12-14T10:00:00Z'));
+  assert.equal(far.phase, 'announced');
+  assert.equal(far.title, 'January Social');
+  assert.equal(far.tagline, 'Back to Business');
+  assert.equal(far.details, 'Thursday 14 January 2027, from 7pm, at The Lodge, Spinningfields.');
+  assert.equal(details('2026-12-29T10:00:00Z'), 'Sixteen days to go: Thursday 14 January 2027, from 7pm, at The Lodge, Spinningfields.');
+  assert.equal(details('2027-01-11T10:00:00Z'), 'This Thursday, from 7pm, at The Lodge, Spinningfields.');
+  assert.equal(details('2027-01-13T10:00:00Z'), 'Tomorrow, from 7pm, at The Lodge, Spinningfields.');
+  assert.equal(details('2027-01-14T09:00:00Z'), 'Tonight, from 7pm, at The Lodge, Spinningfields.');
+  assert.equal(details('2027-01-14T18:30:00Z'), 'Tonight, from 7pm, at The Lodge, Spinningfields.');
+  assert.equal(details('2027-01-15T09:00:00Z', { photoCount: 112 }), 'Last night at The Lodge, with 112 photos so far.');
+  assert.equal(details('2027-01-15T09:00:00Z', { photoCount: 1 }), 'Last night at The Lodge, with 1 photo so far.');
+  assert.equal(details('2027-01-17T09:00:00Z', { photoCount: 0 }), 'On Thursday at The Lodge.');
+  // No one-liner or venue: those parts are left out.
+  const bare = { ...january, subtitle: '', location: null };
+  assert.equal(nightHeadline(bare, at('2027-01-11T10:00:00Z')).tagline, null);
+  assert.equal(details('2027-01-11T10:00:00Z', {}, bare), 'This Thursday, from 7pm.');
+  assert.equal(details('2027-01-15T09:00:00Z', {}, bare), 'Last night.');
+  assert.equal(nightHeadline(night, at('2027-01-20T12:00:00Z')), null);
 });

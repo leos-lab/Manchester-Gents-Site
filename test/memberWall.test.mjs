@@ -103,15 +103,15 @@ test('sortWall: by the name the wall shows, so handles sort where they appear', 
   const ig = (handle) => ({ handle });
   const people = [
     { id: 'a1', name: 'Alex', instagram: ig('zed_alex'), memberSince: daysAgo(40) },
-    { id: 'a2', name: 'Alex', instagram: ig('digipep78'), memberSince: daysAgo(50) },
+    { id: 'a2', name: 'Alex', instagram: ig('dapperdave78'), memberSince: daysAgo(50) },
     { id: 'b', name: 'Bertie', instagram: ig('bertie'), memberSince: daysAgo(60) },
     { id: 'c', name: 'Charlie', instagram: null, memberSince: daysAgo(70), avatarUrl: 'c.jpg' },
     { id: 'e', name: 'Ed', instagram: null, memberSince: daysAgo(80) }
   ];
   const names = wallNames(people);
   const order = sortWall(people, 'everyone').map((p) => names.get(p.id));
-  // Photos first, then A-Z by what each tile says: @digipep78 among the D's, @zed_alex last.
-  assert.deepEqual(order, ['Charlie', 'Bertie', '@digipep78', 'Ed', '@zed_alex']);
+  // Photos first, then A-Z by what each tile says: @dapperdave78 among the D's, @zed_alex last.
+  assert.deepEqual(order, ['Charlie', 'Bertie', '@dapperdave78', 'Ed', '@zed_alex']);
   // The same order with the names passed in.
   assert.deepEqual(sortWall(people, 'everyone', names).map((p) => p.id), ['c', 'b', 'a2', 'e', 'a1']);
   // New stays newest first.

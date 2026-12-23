@@ -1,0 +1,67 @@
+/* The bar over the page (components/OpenInApp.js). In the page's own flow, so
+   it scrolls away and covers nothing. */
+.bar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  padding: calc(8px + env(safe-area-inset-top)) 6px 8px clamp(22px, 4.2vw, 48px);
+  font-family: var(--font-body), Inter, -apple-system, 'Segoe UI', sans-serif;
+  color: #f7f4ed;
+  background: #2d4059;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.text strong {
+  display: block;
+  font-weight: 600;
+}
+
+.text span {
+  display: block;
+  font-size: 13px;
+  color: rgba(247, 244, 237, 0.8);
+}
+
+.bar .open {
+  flex: none;
+  min-height: 44px;
+}
+
+.close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: rgba(247, 244, 237, 0.8);
+  background: none;
+  cursor: pointer;
+}
+
+.close:focus-visible {
+  outline: 2px solid #ffd460;
+  outline-offset: -4px;
+}
+
+/* Very large text: the words get a line of their own. */
+@media (max-width: 300px) {
+  .bar {
+    flex-wrap: wrap;
+  }
+
+  .text {
+    flex-basis: 100%;
+  }
+}

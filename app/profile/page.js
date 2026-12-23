@@ -8,11 +8,15 @@ import Note from '@/components/ui/Note';
 import TextLink from '@/components/ui/TextLink';
 import prisma from '@/lib/prisma';
 import { getDisplayName } from '@/lib/displayName';
+import { toPublicMember } from '@/lib/publicProfile';
+import { isSupportOpen } from '@/lib/support/config';
+import { getSupport } from '@/lib/support/members';
 import ProfileHeader from '@/components/profile/ProfileHeader';
 import ProfileDetails from '@/components/profile/ProfileDetails';
 import PhotographyNoticeStatus from '@/components/profile/PhotographyNoticeStatus';
 import CommunityTerms from '@/components/profile/CommunityTerms';
 import AccountSettings from '@/components/profile/AccountSettings';
+import SupportSection from '@/components/profile/SupportSection';
 import styles from './page.module.css';
 import PageShell from '@/components/ui/PageShell';
 
@@ -75,6 +79,10 @@ export default async function ProfilePage(props) {
     consentUpdatedAt: iso(user.consentUpdatedAt)
   };
   const handle = user.instagramHandle && !user.instagramHandle.startsWith('noinsta_') ? user.instagramHandle : null;
+  const supportOpen = isSupportOpen();
+  const support = supportOpen ? await getSupport(id) : null;
+  // What the badge preview shows is what other members see.
+  const member = toPublicMember(user);
 
   return (
     <PageShell>
@@ -101,6 +109,7 @@ export default async function ProfilePage(props) {
         <ProfileDetails user={detailsForClient} />
         <PhotographyNoticeStatus agreedAt={iso(photoNoticeAgreedAt)} />
         <CommunityTerms user={detailsForClient} />
+        {supportOpen ? <SupportSection support={support} name={member.name} avatarUrl={member.avatarUrl} /> : null}
         <AccountSettings email={user.email} emailNews={emailNews !== false} readReceipts={readReceipts !== false} />
       </main>
       <Footer />

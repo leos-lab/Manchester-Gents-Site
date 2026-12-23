@@ -14,6 +14,8 @@ import { requestHost, stageFromHost } from '@/lib/stage';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { generateFallbackHandle } from '@/lib/instagramHandle';
 import { registerValidationError } from '@/lib/registerErrors';
+import { signOutForGood } from '@/lib/sessionVersion';
+import { dropCustomer } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -100,6 +102,8 @@ export async function POST(request) {
       // They chose a profile photo (or none) while signing up: the app
       // doesn't ask again.
       avatarPromptDoneAt: data.avatarChoice ? consentTimestamp : null,
+      // Theirs is a welcome (lib/whatsNew.js isNewMember), also when claiming a placeholder.
+      whatsNewSeenAt: null,
       // On dev and UAT, joining from the test app itself counts as being in
       // the beta (they already have the app), so they're signed straight in.
       // Website sign-ups request access on /get-the-app.
@@ -109,19 +113,30 @@ export async function POST(request) {
     };
 
     let user;
+    let earlierSupport = null;
     if (existingHandleUser?.isPlaceholder) {
-      user = await prisma.user.update({
-        where: { id: existingHandleUser.id },
-        data: {
-          ...baseUserData,
-          createdAt: consentTimestamp
-        },
-        select: {
-          id: true,
-          email: true,
-          instagramHandle: true
-        }
-      });
+      // Before it's theirs, so that nothing of whoever had this account works on it.
+      await signOutForGood(existingHandleUser.id);
+      // They may also have supported the club. Their Stripe customer shows their
+      // card and receipts, so it isn't passed on.
+      [earlierSupport, user] = await prisma.$transaction([
+        prisma.supporter.findUnique({ where: { userId: existingHandleUser.id } }),
+        prisma.user.update({
+          where: { id: existingHandleUser.id },
+          data: {
+            ...baseUserData,
+            // Also how the earlier person's Stripe customers are told from
+            // theirs (lib/support/messages.js).
+            createdAt: consentTimestamp
+          },
+          select: {
+            id: true,
+            email: true,
+            instagramHandle: true
+          }
+        }),
+        prisma.supporter.deleteMany({ where: { userId: existingHandleUser.id } })
+      ]);
     } else {
       user = await prisma.user.create({
         data: baseUserData,
@@ -139,7 +154,9 @@ export async function POST(request) {
     // Public profile photo, best effort: they can set it later from their profile.
     const avatarSource = data.avatarChoice === 'reference' ? data.profilePhotoUrl : avatarUpload;
     if (avatarSource) {
-      await avatarFromPhoto(user.id, pinstripeRefId(avatarSource))
+      // A page from before the crops were square may still be open somewhere.
+      const originalId = data.avatarChoice === 'reference' ? pinstripeRefId(data.profilePhotoOriginalUrl) : null;
+      await avatarFromPhoto(user.id, pinstripeRefId(avatarSource), { originalId })
         .then(() => avatarUpload && deleteMemberPhoto(pinstripeRefId(avatarUpload)))
         .catch((error) => console.error('Setting the sign-up avatar failed', error));
     }
@@ -164,6 +181,10 @@ export async function POST(request) {
     await sendEmailConfirmation({ ...user, firstName: data.firstName, preferredName }).catch((error) =>
       console.error('Confirmation email failed:', error?.message || error)
     );
+
+    // Payments ended when they became a placeholder, but their customer may still
+    // be at Stripe. Last, as it can take a few seconds.
+    if (earlierSupport) await dropCustomer(earlierSupport.stripeCustomerId);
 
     return Response.json({ user }, { status: 201 });
   } catch (error) {

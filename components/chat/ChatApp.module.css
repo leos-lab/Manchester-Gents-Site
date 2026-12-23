@@ -2666,7 +2666,8 @@ a.linkCardMine:focus-visible {
     font-size: 16px;
   }
 
-  .seeNight {
+  /* With .convActions so it wins over the button's own display. */
+  .convActions .seeNight {
     display: none;
   }
 

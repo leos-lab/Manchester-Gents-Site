@@ -6,8 +6,10 @@ import { getHomeContent } from '@/lib/homeContent';
 import { galleryEvents } from '@/lib/adminGallery';
 import { PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { AdminModeOnly, AdminModeProvider, EditButton } from '@/components/home/HomeAdmin';
+import SupportInvite from '@/components/home/SupportInvite';
 import prisma from '@/lib/prisma';
 import { clubCoverFrom, coversForEvents } from '@/lib/covers';
+import { supportInvite } from '@/lib/support/members';
 import { REAL_NIGHT, realNights } from '@/lib/testNights';
 import { londonParts, nightDateLabel } from '@/lib/tonight';
 import MomentCover from './events/_components/MomentCover';
@@ -71,7 +73,11 @@ export default async function HomePage() {
   const session = await getConfirmedSession();
   const signedIn = Boolean(session?.user);
   const isAdmin = session?.user?.role === 'ADMIN';
-  const [data, home] = await Promise.all([getHomeData(session, now), getHomeContent()]);
+  const [data, home, invite] = await Promise.all([
+    getHomeData(session, now),
+    getHomeContent(),
+    signedIn ? supportInvite(session.user.id) : null
+  ]);
   const { events, lastEvent, night, statuses, guests } = data;
   const event = night?.event || null;
   const phase = night?.phase || null;
@@ -271,24 +277,24 @@ export default async function HomePage() {
           {appLinks ? (
             <NightBand
               title="Get the app"
-              sub="The chats have moved off Instagram and into the app, along with your places at nights, your messages and the photos from every night."
-              className={styles.tight}
+              sub="Your nights, chats and photos, on your phone."
+              className={`${styles.tight} ${styles.app}`}
             >
               <ButtonRow>
                 {home.iosAppUrl ? (
-                  <Button href="/get-the-app/ios" variant="line">
-                    Get the app for iPhone
+                  <Button href="/get-the-app/ios" variant="line" aria-label="Get the app for iPhone">
+                    <span className={styles.long}>Get the app for&nbsp;</span>iPhone
                   </Button>
                 ) : null}
                 {home.androidAppUrl ? (
-                  <Button href="/get-the-app/android" variant="line">
-                    Get the app for Android
+                  <Button href="/get-the-app/android" variant="line" aria-label="Get the app for Android">
+                    <span className={styles.long}>Get the app for&nbsp;</span>Android
                   </Button>
                 ) : null}
                 <EditButton section="apps" label="Edit app links" />
               </ButtonRow>
               <p className={styles.note}>
-                Can’t use the app? <TextLink tone="inline" href="/chat">Chats also work on the website.</TextLink>
+                Or <TextLink tone="inline" href="/chat">use the chats on the website</TextLink>.
               </p>
             </NightBand>
           ) : (
@@ -298,6 +304,8 @@ export default async function HomePage() {
               </NightBand>
             </AdminModeOnly>
           )}
+
+          {invite ? <SupportInvite count={invite.count} /> : null}
         </main>
         <Footer />
       </PageShell>

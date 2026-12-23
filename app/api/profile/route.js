@@ -6,6 +6,9 @@ import { getDisplayName } from '@/lib/displayName';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { friendlyError } from '@/lib/friendlyError';
 
+// What the form's promises are saved as.
+const PROMISES = ['termsConsentCulture', 'termsSafeSpace', 'termsNoHate', 'termsPrivacy', 'termsGuidelines'];
+
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
@@ -32,8 +35,17 @@ export async function PATCH(request) {
 
     const current = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { profilePhotoUrl: true, profilePhotoOriginalUrl: true }
+      select: {
+        profilePhotoUrl: true,
+        profilePhotoOriginalUrl: true,
+        termsAgreed: true,
+        termsSignedAt: true,
+        ...Object.fromEntries(PROMISES.map((key) => [key, true]))
+      }
     });
+    // The form sends the promises with every save: the date they agreed only
+    // moves when they agree to something they hadn't.
+    const alreadyAgreed = Boolean(current?.termsAgreed && current.termsSignedAt && PROMISES.every((key) => current[key]));
     const previousPhotos = [current?.profilePhotoUrl, current?.profilePhotoOriginalUrl];
     const nextPhotos = [data.profilePhotoUrl ?? null, data.profilePhotoOriginalUrl ?? null];
     await assertProfilePhotos(nextPhotos, previousPhotos, session.user.id);
@@ -57,8 +69,7 @@ export async function PATCH(request) {
         termsPrivacy: data.termsPrivacy,
         termsGuidelines: data.termsGuidelines,
         termsAgreed: true,
-        termsSignedAt: consentTimestamp,
-        consentUpdatedAt: consentTimestamp
+        ...(alreadyAgreed ? {} : { termsSignedAt: consentTimestamp, consentUpdatedAt: consentTimestamp })
       }
     });
 

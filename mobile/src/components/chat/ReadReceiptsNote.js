@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useIsFocused, useRouter } from 'expo-router';
 import { Alert } from '../../lib/alert';
 import { api } from '../../lib/api';
+import { whatsNewStep } from '../../lib/story';
 import { noteUpdate } from '../../lib/receipts';
 import { useAuth } from '../../context/AuthContext';
 import { useChat } from '../../context/ChatContext';
@@ -32,8 +33,8 @@ import { space } from '../../theme';
 // Members it has opened for since the app started.
 const opened = new Set();
 // How long the tab must stay in front first: longer while What's new may
-// still be on its way (it opens a moment after sign-in, for members who
-// haven't chosen a photo yet; app/_layout.js).
+// still be on its way (it opens a moment after sign-in;
+// app/_layout.js).
 const SETTLE_MS = 800;
 const SETTLE_FIRST_LAUNCH_MS = 2500;
 
@@ -51,7 +52,7 @@ export function ReadReceiptsNote() {
   const { user } = useAuth();
   const id = chatUser?.id;
   const due = noteDue(chatUser);
-  const settle = user?.avatarPromptDoneAt ? SETTLE_MS : SETTLE_FIRST_LAUNCH_MS;
+  const settle = whatsNewStep(user) ? SETTLE_FIRST_LAUNCH_MS : SETTLE_MS;
   useEffect(() => {
     if (!due || !focused) return undefined;
     const timer = setTimeout(() => {

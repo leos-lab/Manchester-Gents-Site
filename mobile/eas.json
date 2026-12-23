@@ -35,6 +35,8 @@
     },
     "production": {
       "extends": "base",
+      "environment": "production",
+      "distribution": "store",
       "autoIncrement": true
     }
   },
@@ -50,6 +52,11 @@
         "releaseStatus": "draft"
       }
     },
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6850910242",
+        "appleTeamId": "MS98FXR8TX"
+      }
+    }
   }
 }

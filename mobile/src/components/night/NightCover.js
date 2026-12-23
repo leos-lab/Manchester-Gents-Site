@@ -144,6 +144,12 @@ export function NightCover({ event, cover, height, width, aside, credit, childre
   );
 }
 
+// A night's one-liner: a subtitle between its name and the details.
+export function NightTagline({ children }) {
+  if (!children) return null;
+  return <Text style={styles.tagline}>{children}</Text>;
+}
+
 // The line under the sentence.
 export function NightSub({ children, style }) {
   if (!children) return null;
@@ -160,6 +166,7 @@ const styles = StyleSheet.create({
   asideColumn: { width: 240, alignItems: 'flex-end' },
   sentence: { fontFamily: fonts.heading, color: colors.text, maxWidth: 680 },
   gold: { color: colors.gold },
+  tagline: { ...type.tagline, color: colors.text, marginTop: space.md, marginBottom: -space.xs, maxWidth: 540 },
   sub: { ...type.body, lineHeight: 25, color: colors.textSoft, marginTop: space.md, marginBottom: space.xl, maxWidth: 540 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   action: { paddingHorizontal: space.xl },
