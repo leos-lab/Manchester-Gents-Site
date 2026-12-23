@@ -56,6 +56,8 @@ export default function ProfilePhotoUploader({
 
   const handleFileSelection = async (event) => {
     const file = event.target.files?.[0];
+    // So the same photo can be chosen again after cancelling the crop.
+    event.target.value = '';
     if (!file) {
       return;
     }
