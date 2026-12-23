@@ -2,6 +2,7 @@ import { Cover, NightSentence } from '@/components/night';
 import Tabs from '@/components/ui/Tabs';
 import TextLink from '@/components/ui/TextLink';
 import { clockTime, venueShortName } from '@/lib/tonight';
+import { isDoorOpen } from '@/lib/doorWindow';
 import { londonDateLabel, countWords } from '@/lib/adminTime';
 import styles from './NightHeader.module.css';
 
@@ -37,7 +38,8 @@ export default function NightHeader({ event, cover, counts, tab, actions = null 
           { key: 'details', label: 'Details', href: `${base}?tab=details` },
           { key: 'sharing', label: 'Sharing', href: `${base}?tab=sharing` },
           { key: 'photos', label: 'Photos', href: `${base}?tab=photos` },
-          { key: 'door', label: 'On the door', href: `${base}/door` }
+          // Only from a week before the night until a week after it.
+          ...(isDoorOpen(event) ? [{ key: 'door', label: 'On the door', href: `${base}/door` }] : [])
         ]}
       />
     </>

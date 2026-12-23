@@ -9,7 +9,7 @@ import { useLoader } from '../lib/useLoader';
 import { useSelection } from '../lib/duo';
 import { firstName } from '../lib/format';
 import { clockTime } from '../lib/tonight';
-import { doorCount, doorCountLabel, doorGuests, isDoorTime } from '../lib/door';
+import { doorCount, doorCountLabel, doorGuests, isDoorOpen, isDoorTime } from '../lib/door';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Content } from '../components/Content';
@@ -27,7 +27,7 @@ const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLE
 // One night's admin page, as the website's (components/admin/NightAdminPage.js):
 // the cover with the night's name and where it stands, one gold action (Add
 // a gent, or the door list on the night), then everything else in one list
-// (Details, The cover, Sharing, Photos, On the door), the guest list with
+// (Details, The cover, Sharing, Photos, and On the door in the weeks around it), the guest list with
 // private reference photos, and Unpublish beside Delete this night at the foot.
 // Pushed as app/(tabs)/admin/event/[id].js, or `embedded` beside the Nights
 // list when there's room (iPhone Duo unfolded). `focus="guests"` opens it
@@ -52,7 +52,7 @@ export function AdminNight({ id, embedded = false, focus = null, onRemoved, onCh
     if (selectedNight?.id === id) selectNight(null);
     if (embedded) onRemoved?.();
     else if (router.canGoBack()) router.back();
-    else router.replace('/admin/events');
+    else router.replace('/home/admin/events');
   };
   useEffect(() => {
     if (gone) leave();
@@ -109,9 +109,9 @@ export function AdminNight({ id, embedded = false, focus = null, onRemoved, onCh
   const counts = { going: going.length, waiting: waitlist.length, arrived: going.filter((a) => a.checkedInAt).length };
   const onTheNight = isDoorTime(event.startTime);
   const past = !onTheNight && new Date(event.startTime) < new Date();
-  const openDoor = () => router.push(`/admin/door?eventId=${event.id}`);
-  const addGent = () => router.push(`/admin/add-guests?eventId=${event.id}`);
-  const openPhotos = () => router.push(`/admin/photos?eventId=${event.id}`);
+  const openDoor = () => router.push(`/home/admin/door?eventId=${event.id}`);
+  const addGent = () => router.push(`/home/admin/add-guests?eventId=${event.id}`);
+  const openPhotos = () => router.push(`/home/admin/photos?eventId=${event.id}`);
 
   const publish = () =>
     Alert.alert(`Publish ${event.title}?`, 'Members will see it on the site and in the app, and can sign up straight away.', [
@@ -203,7 +203,7 @@ export function AdminNight({ id, embedded = false, focus = null, onRemoved, onCh
       }
       onPress={() =>
         Alert.alert(a.member.name, STATUS[a.status], [
-          { text: 'See his details', onPress: () => router.push(`/admin/member/${a.member.id}`) },
+          { text: 'See his details', onPress: () => router.push(`/home/admin/member/${a.member.id}`) },
           { text: 'Take off the guest list', style: 'destructive', onPress: () => removeGuest(a) },
           { text: 'Close', style: 'cancel' }
         ])
@@ -264,32 +264,32 @@ export function AdminNight({ id, embedded = false, focus = null, onRemoved, onCh
               symbol="person.2"
               title="Add several from a list"
               subtitle="Paste names and Instagram handles."
-              onPress={() => router.push(`/admin/add-guests?eventId=${event.id}&several=1`)}
+              onPress={() => router.push(`/home/admin/add-guests?eventId=${event.id}&several=1`)}
             />
             <ListRow
               symbol="pencil"
               title="Details"
               subtitle="Name, date, venue, places and who can see it."
-              onPress={() => router.push(`/admin/event-form?id=${event.id}`)}
+              onPress={() => router.push(`/home/admin/event-form?id=${event.id}`)}
             />
             <ListRow
               symbol="photo.on.rectangle"
               title="The cover"
               subtitle={event.coverImageUrl ? 'Chosen. Change the photo or where it’s cropped.' : coverNote(event, coverOf(event))}
-              onPress={() => router.push({ pathname: '/admin/cover', params: { eventId: event.id } })}
+              onPress={() => router.push({ pathname: '/home/admin/cover', params: { eventId: event.id } })}
             />
             <ListRow
               symbol="square.and.arrow.up"
               title="Sharing"
               subtitle="The link preview and promo photos."
-              onPress={() => router.push(`/admin/share-card?eventId=${event.id}`)}
+              onPress={() => router.push(`/home/admin/share-card?eventId=${event.id}`)}
             />
             {past ? null : (
               <ListRow symbol="photo.on.rectangle.angled" title="Photos" subtitle="Feature photos, choose the cover, hide photos." onPress={openPhotos} />
             )}
-            {onTheNight ? null : <ListRow symbol="checkmark.circle" title="On the door" subtitle={doorCountLabel(door)} onPress={openDoor} />}
+            {onTheNight || !isDoorOpen(event) ? null : <ListRow symbol="checkmark.circle" title="On the door" subtitle={doorCountLabel(door)} onPress={openDoor} />}
             {/* Inside the Admin tab, so its bar (the Duo's side rail) stays (M13). */}
-            <ListRow symbol="info.circle" title="Open the night’s page" subtitle="As members see it." onPress={() => router.push(`/admin/night/${event.id}`)} />
+            <ListRow symbol="info.circle" title="Open the night’s page" subtitle="As members see it." onPress={() => router.push(`/home/event/${event.id}`)} />
             {event.published ? null : <ListRow symbol="megaphone" title="Publish" subtitle="Members can then see it and sign up." onPress={publish} />}
           </ListGroup>
 

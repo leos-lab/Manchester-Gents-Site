@@ -8,6 +8,7 @@ import SupporterBadge from '@/components/support/SupporterBadge';
 import { Cover, CoverShelf } from '@/components/night';
 import prisma from '@/lib/prisma';
 import { NO_BLOCKS, blocksBetween } from '@/lib/memberBlocks';
+import { isOnApp, notOnAppLine } from '@/lib/onApp';
 import { coversForEvents } from '@/lib/covers';
 import { shownSupporterIds } from '@/lib/support/members';
 import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib/publicProfile';
@@ -76,9 +77,10 @@ export default async function MemberPage(props) {
     { attendees: { some: { userId: me, status: 'CONFIRMED' } } }
   ];
 
-  const [eventsAttended, blocks, sharedCount, shared, upcoming, supporters] = await Promise.all([
+  const [eventsAttended, blocks, onApp, sharedCount, shared, upcoming, supporters] = await Promise.all([
     prisma.eventSignup.count({ where: eventsAttendedWhere(user.id) }),
     isMe ? NO_BLOCKS : blocksBetween(prisma, me, user.id),
+    isMe || isOnApp(prisma, user.id),
     isMe ? 0 : prisma.event.count({ where: { published: true, startTime: { lt: now }, AND: both } }),
     // Nights you've both been to, newest first.
     isMe
@@ -165,11 +167,13 @@ export default async function MemberPage(props) {
 
           {isMe ? (
             <Button href="/profile">Edit your profile</Button>
-          ) : !blocks.any ? (
+          ) : blocks.any ? null : onApp ? (
             <Button href={`/chat?dm=${encodeURIComponent(member.id)}`} className={styles.message}>
               Message {member.name}
             </Button>
-          ) : null}
+          ) : (
+            <p className={styles.meta}>{notOnAppLine(member.name)}</p>
+          )}
           {/* Not when they've blocked you: that's never said. Always there, as
               a screen reader only says what changes in it. */}
           <div role="status">{blocks.byMe ? <p className={styles.blocked}>You’ve blocked {member.name}.</p> : null}</div>

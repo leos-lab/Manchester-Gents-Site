@@ -14,6 +14,7 @@ export const GET = v1(
         slug: true,
         title: true,
         startTime: true,
+        endTime: true,
         location: true,
         capacity: true,
         published: true,

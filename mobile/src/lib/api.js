@@ -130,7 +130,8 @@ export const api = {
   gallery: (id, { assets = false } = {}) => request(`/api/v1/events/${enc(id)}/gallery${assets ? '?assets=1' : ''}`),
 
   member: (id) => request(`/api/v1/members/${enc(id)}`),
-  searchMembers: (q) => request(`/api/v1/members?q=${enc(q)}`),
+  // People to message or add to a group: only those who are on the app.
+  searchMembers: (q) => request(`/api/v1/members?for=chat&q=${enc(q)}`),
   // The members wall: { members, filter, total, clubTotal, metCount, nextNight, nextCursor }.
   // filter: everyone | new | met | going (to the next night); q: 2+ letters.
   members: ({ filter = 'everyone', q = '', cursor = null, limit = 60 } = {}) => {

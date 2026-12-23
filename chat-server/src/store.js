@@ -208,13 +208,23 @@ const IN_RECEIPTS = `CASE r."kind"
 // migration has added the column (then everyone counts as confirmed).
 const EMAIL_CONFIRMED = `(COALESCE(to_jsonb(u)->'emailVerifiedAt', 'true'::jsonb) <> 'null'::jsonb)`;
 
+// Is member u on the app yet? They've finished or skipped the welcome story, in
+// the app or on the website, or read a chat. Until then nobody can start a DM
+// with them or add them to a group, and the community chat doesn't list or
+// mention them; a night's chat still does. It never closes anything to the
+// member themselves. The same rule as the website's lib/onApp.js. Read through
+// to_jsonb as above.
+const ON_APP = `(NOT u."isPlaceholder" AND (COALESCE(to_jsonb(u)->'whatsNewSeenAt', 'true'::jsonb) <> 'null'::jsonb
+    OR EXISTS (SELECT 1 FROM "ChatRoomMember" seen WHERE seen."userId" = u."id" AND seen."lastReadAt" IS NOT NULL)))`;
+
 // Can member u read chat r (e: its event, if it's an event chat)? The same
 // answer as getAccess gives, for many members at once. Not for DMs. Leaves
-// out members who haven't confirmed their email.
+// out members who haven't confirmed their email, and from the community chat
+// those who aren't on the app yet (so they can't be mentioned there).
 const CAN_READ = `(NOT u."isPlaceholder" AND ${EMAIL_CONFIRMED} AND CASE r."kind"
     WHEN 'EVENT' THEN u."role" = 'ADMIN' OR (e."chatEnabled" AND EXISTS (
       SELECT 1 FROM "EventSignup" s WHERE s."eventId" = r."eventId" AND s."userId" = u."id" AND s."status" = 'CONFIRMED'))
-    WHEN 'COMMUNITY' THEN true
+    WHEN 'COMMUNITY' THEN ${ON_APP}
     ELSE EXISTS (SELECT 1 FROM "ChatRoomMember" cm WHERE cm."roomId" = r."id" AND cm."userId" = u."id")
   END)`;
 
@@ -300,7 +310,7 @@ export function createStore(pool, { log = console } = {}) {
       return one(
         `SELECT "id", "role", "chatBannedAt", "isPlaceholder", "firstName", "lastName", "preferredName",
                 "shareFirstName", "name", "instagramHandle", "sessionVersion",
-                "readReceipts", "readReceiptsOnAt", "readReceiptsNoteSeenAt", ${EMAIL_CONFIRMED} AS "emailConfirmed"
+                "readReceipts", "readReceiptsOnAt", "readReceiptsNoteSeenAt", ${EMAIL_CONFIRMED} AS "emailConfirmed", ${ON_APP} AS "onApp"
            FROM "User" u WHERE "id" = $1`,
         [userId]
       );
@@ -393,7 +403,13 @@ export function createStore(pool, { log = console } = {}) {
       return one(`SELECT "id", "slug", "title", "startTime" FROM "Event" WHERE "id" = $1`, [eventId]);
     },
 
-    // Members' own group chats. Placeholders can't be added.
+    // Which of these members are on the app (ON_APP).
+    async onApp(userIds) {
+      const { rows } = await pool.query(`SELECT u."id" FROM "User" u WHERE u."id" = ANY($1::text[]) AND ${ON_APP}`, [userIds]);
+      return rows.map((r) => r.id);
+    },
+
+    // Members' own group chats. Only people on the app can be added.
     async createGroup({ creatorId, title, userIds, regardingEventId }) {
       const id = newId();
       await pool.query(
@@ -406,11 +422,11 @@ export function createStore(pool, { log = console } = {}) {
       return one(`SELECT * FROM "ChatRoom" WHERE "id" = $1`, [id]);
     },
 
-    // Adds members (skipping placeholders and existing ones); returns who was added.
+    // Adds members (skipping anyone not on the app, and existing ones); returns who was added.
     async addGroupMembers(roomId, userIds) {
       const { rows } = await pool.query(
         `INSERT INTO "ChatRoomMember" ("roomId", "userId", "createdAt")
-         SELECT $1, u."id", ${NOW} FROM "User" u WHERE u."id" = ANY($2::text[]) AND NOT u."isPlaceholder"
+         SELECT $1, u."id", ${NOW} FROM "User" u WHERE u."id" = ANY($2::text[]) AND (${ON_APP} OR u."id" = (SELECT "createdById" FROM "ChatRoom" WHERE "id" = $1))
          ON CONFLICT DO NOTHING
          RETURNING "userId"`,
         [roomId, [...new Set(userIds)]]
@@ -427,13 +443,13 @@ export function createStore(pool, { log = console } = {}) {
     },
 
     // Who's in an event chat (everyone going) or the community chat (every
-    // member). Admins here are the site's admins.
+    // member who's on the app). Admins here are the site's admins.
     async roomMembers(room) {
       const people =
         room.kind === 'EVENT'
           ? `SELECT u.* FROM "EventSignup" s JOIN "User" u ON u."id" = s."userId"
               WHERE s."eventId" = $1 AND s."status" = 'CONFIRMED'`
-          : `SELECT u.* FROM "User" u WHERE NOT u."isPlaceholder" AND $1::text IS NULL`;
+          : `SELECT u.* FROM "User" u WHERE ${ON_APP} AND $1::text IS NULL`;
       const { rows } = await pool.query(
         `SELECT p."id", p."firstName", p."lastName", p."preferredName", p."shareFirstName", p."name",
                 p."instagramHandle", p."avatarUrl", p."role"

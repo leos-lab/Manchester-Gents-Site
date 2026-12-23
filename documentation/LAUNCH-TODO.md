@@ -1,15 +1,25 @@
 # Launch to-do (go-live 1 January 2027)
 
-Written 2026-12-22. Last lined up with the other sessions, App Store Connect and the three websites on 2026-12-23. A ✅ means done. **Leo** means only Leo can do it; those are step by step in [LEO-TODO.md](LEO-TODO.md).
+Written 2026-12-22. Last lined up with the other sessions, App Store Connect and the three websites on 2026-12-23 at 18:20. A ✅ means done. **Leo** means only Leo can do it; those are step by step in [LEO-TODO.md](LEO-TODO.md).
 
 ## Where it stands (2026-12-23)
 
-**Dev, UAT and live all run the same version of the website, with "coming soon" still on for live.** Released overnight on 2026-12-23 with Leo's go-ahead, database updates included.
+**UAT and live were released together, with "coming soon" still on for live only,** on 2026-12-23 with Leo's go-ahead, database updates included. The two chat safety changes below went live at 15:10 that day. **All three run the same code again** since 20:40 that day (`main` `11b4078`): the beta testers page, which stays hidden on live, the news question, report emails and Android links.
 
 - ✅ **Tested on UAT before live:** 1,043 website tests, 77 end-to-end tests, every page as a visitor, member and admin in Chrome's and Safari's engines, the sign-up form, new and old accounts, and nearly every button. The app: every member and admin screen on the iPhone Duo simulator (folded and open), and 16 screens of the finished Android build in the emulator.
 - ✅ **Fixed along the way:** an admin removing a member now deletes their photos too; the public list of nights leaves out test nights and internal details; the date someone agreed to the guidelines no longer moves when they edit their profile; a night's chat shows its name on phones; the same reference photo can be chosen twice; the phone menu closes when it should.
-- ✅ **UAT app builds are ready** for TestFlight (iPhone, build 8) and Google Play (Android, build 5). Not uploaded.
-- [ ] **Live app builds** wait on two things only Leo can do: step 1 of [LEO-TODO.md](LEO-TODO.md).
+- ✅ **UAT app builds are ready** (2026-12-23): iPhone build 8 on TestFlight, through the "MCR Gents UAT Testers" group's public link, and Android build 5 on Google Play's internal testing since 17:11. Both get the same app update. Build 5 hasn't been opened on a real phone.
+- ✅ **Beta testers page on dev and UAT** (2026-12-23, `9da6862` and `d853b61`): Admin, **Beta testers** approves and invites people, `/selected-beta-tester` tells them how to install and what to try, and their feedback is emailed to uat@manchestergents.com. Two admins invited so far, no feedback yet. It doesn't show on live.
+- ✅ **Store pages** (2026-12-23): all App Store pictures are uploaded, including the header and search result. Google Play's listing, AI labels, countries and forms are saved for the live app, and it was all sent for review on 2026-12-23. All 12 forms are done, including Sign-in details, Target audience and Data safety. The precise location question is answered and Managed publishing is on. Build 3's production release went with it. Left there: wait for Google, then publish on 1 January.
+- ✅ **Live app builds are made** (2026-12-23): iPhone build 5 and Android build 3, with the chat safety changes. Uploaded nowhere.
+- ✅ **The two chat safety changes are on UAT** (2026-12-23): database, chat server, website and an app update for the installed UAT apps. 1,055 website, 452 app and 187 chat server tests pass, and the end-to-end tests pass on UAT, apart from the ones for payments and the maintenance page, which were skipped. The app update hasn't been opened on a real phone.
+- ✅ **They're on live too** (2026-12-23, Leo's yes): database backed up and updated, then the chat server, then the website. All the tests passed again first. Nothing was posted on live to test it; UAT runs the same code and was tested. What they do:
+  - **Private chats without photos** (`3e89fbb`).
+  - **A reported photo is hidden at once**, and one that may show someone under 18 is locked (`43cecc0`).
+  - **Order on each site:** the database update `20261223200000_held_photos` first, then the chat server, then the website. Without the update, sending photos, admin pages and account deletion fail.
+  - **Both live apps were rebuilt after it** (2026-12-23): iPhone build 5 and Android build 3 replace builds 4 and 2. The new report screens were checked on an iPhone simulator, not on Android.
+- ✅ **UAT's support setting** is on GitHub's `uat` branch (`d40131f`, 2026-12-23), so the next UAT release keeps support on.
+- ✅ **Checked again on 2026-12-23, 13:40:** all three sites and chat servers answer, UAT and live run the same website code, the databases match it, last night's backups worked, and the website and app tests pass on live's code. The chat server's tests weren't run again; its code on live hasn't changed since the overnight release.
 - [ ] **"Open the app" bar** (`f10c201`): **Leo** tries it from Spark on a real phone.
 
 **Then, in this order:**
@@ -17,23 +27,23 @@ Written 2026-12-22. Last lined up with the other sessions, App Store Connect and
 1. [ ] Stop adding features. Suggested: 24 December.
 2. ✅ UAT brought up to `dev`, migrations first (2026-12-23).
 3. ✅ The same on live, "coming soon" still on (2026-12-23).
-4. [ ] Build the live store apps and try notifications on real phones. Suggested: by 28 December.
+4. [ ] Try the live store apps and their notifications on real phones. ✅ iPhone build 5 is on TestFlight for Leo (2026-12-23). Android build 3 is on internal testing for Leo's two Google accounts (2026-12-23, 19:10). Suggested: by 28 December.
 5. [ ] Submit by 29 December.
 
-**Not tested on UAT:** supporter payments (UAT and live have no Stripe settings, so support is off there), choosing a cover, uploading in the night's Photos and Sharing tabs, and an admin saving a member's details.
+**Not tested on UAT:** choosing a cover, uploading in the night's Photos and Sharing tabs, and an admin saving a member's details.
 
-**Android on 1 January is possible again, but not certain.** Leo said on 2026-12-22 that Google has made the account an organisation. Google asks for 72 hours after that before a new app is submitted, so not before the end of 25 December. It then depends on whether the 12-tester rule still shows, and on Google's review. Until it's public, internal testing takes up to 100 people by invite link.
+**Android on 1 January is possible again, but not certain.** Leo said on 2026-12-22 that Google has made the account an organisation. Google asks for 72 hours after that before a new app is submitted, so not before the end of 25 December. The 12-tester rule doesn't show on the live app's Dashboard (2026-12-23), so it then depends on Google's review. Until it's public, internal testing takes up to 100 people by invite link.
 
 ## Decisions from the readiness check (2026-12-23)
 
 An informed reading, not legal advice. Each is **Leo's** call; the steps are in [LEO-TODO.md](LEO-TODO.md), step 10.
 
-- [ ] **Reports must reach a person.** They alert admins by notification only, and no live admin has notifications on. Turn them on for at least two admins, and consider emailing reports to the club's inbox too.
-- [ ] **News emails** are on unless someone turns them off. Suggested: a tick box at sign-up, left empty, and no news emails to existing members until they opt in.
-- [ ] **The EU trader answer:** check it with a solicitor, now that support payments are planned. Offering the app only in the UK until then avoids the question.
-- [ ] **Online Safety Act:** write the illegal-content risk assessment and the children's access assessment before launch.
-- [ ] **Guidelines:** add how to complain or appeal, and how child-abuse content is reported to the authorities.
-- [ ] **Privacy policy:** a link by the website's sign-up form, what stays after an account is deleted, the club's inbox, and how complaints are handled.
+- [ ] **Reports must reach a person.** They alert admins by notification only, and no live admin has notifications on. Turn them on for at least two admins. ✅ Reports are also emailed to reports@manchestergents.com (on live 2026-12-23).
+- [ ] **News emails:** ✅ off until they say yes, asked in the welcome story (on live 2026-12-23, app update included).
+- [ ] **The EU trader answer:** Apple has "not a trader" and Google has "trader" (both Leo's answers, 2026-12-23). Check with a solicitor, now that support payments are planned, and make them match.
+- [ ] **Online Safety Act:** ✅ both assessments drafted (2026-12-23), kept outside this repo. **Leo** checks, completes and signs them, and registers with the National Crime Agency.
+- [ ] **Guidelines:** add how to complain or appeal, and how child-abuse content is reported to the authorities. ✅ Wording drafted, waiting for Leo.
+- [ ] **Privacy policy:** a link by the website's sign-up form, what stays after an account is deleted, the club's inbox, and how complaints are handled. ✅ Wording drafted, waiting for Leo.
 - [ ] Say in the Apple review notes that support is paid for on the website, once it opens.
 - [ ] Keep reports when the person who made them leaves the club.
 
@@ -84,19 +94,20 @@ Checked in the code 2026-12-22:
 - ✅ Privacy policy in the app (`info/privacy`) and a privacy manifest (`privacyManifests` in `mobile/app.config.js`).
 - ✅ Permission texts for the camera, photo library and saving photos.
 - ✅ Sign in with Apple isn't needed: the app has no third-party sign-in (Apple 4.8).
-- [ ] **Leo:** a **review account for Apple and Google**, now the last thing missing from the App Store's review section. Sign-in is required, so reviewers need a ready member with a confirmed email address, with notes saying what the club is and that a night's chat opens after you RSVP. Create a member for this on prod, not a test member, **in the live app once it's built**: while "coming soon" is on, the website refuses the sign-up photo (`/api/profile/photo` answers 503 to a browser, but not to the app; checked on live 2026-12-22). None there yet; the 2027 nights are published, so it can RSVP to February. Use `review@manchestergents.com`, which reaches the club's Gmail. **It must confirm its email address,** so the launch-day email check doesn't stop the reviewer.
-- [ ] **Apple 1.2:** ✅ the review notes say reports are acted on within 24 hours and give a contact address (2026-12-23). **Leo:** check someone reads the club's Gmail, where that address goes. Check that an admin is alerted when a report comes in: this needs a real (non-test) member to report something, as test members never alert anyone. **On live no admin has notifications set up yet** (2026-12-22), so a report would only be saved under Notifications. Leo and the other admins need to sign in to the live app and allow them.
-- ✅ **App Store Connect forms** (2026-12-23, all seen saved): App Privacy published, review contact added, every country except China mainland, and **not a trader** in the EU (Leo's declaration: the nights make no money and the £4.99 only covers costs). What's left there: screenshots, the build and the review sign-in.
-- [ ] **Leo:** Play Console, the **Data safety** form, the content rating questionnaire and target audience (18+).
-- [ ] **Leo:** store listings: name "Manchester Gents", screenshots (iPhone, 13" iPad and Android phone), description, support URL and privacy policy URL. ✅ App Store text, links, price and review notes are in (2026-12-23). ✅ Screenshots taken with made-up members, 8 each for iPhone, iPad, iPhone Duo and Android, in `documentation/store-screenshots/` (2026-12-23); **Leo** approves them, then they're uploaded.
-- [ ] **Leo:** the production Play app (`com.manchestergents.app`; only the UAT one exists). ✅ The App Store Connect record is made (Apple ID number `6850910242`), with its App Information page complete, including the 18+ age rating and content rights (2026-12-23). ✅ The bundle ID is registered with Apple, with push notifications and associated domains (2026-12-22).
+- ✅ **Two review accounts are on live** (2026-12-23), one each for Apple and Google: confirmed, not admins. Passwords set and typed into both stores the same day. [ ] **Leo:** try each one in the live app once ([LEO-TODO.md](LEO-TODO.md), step 12).
+- [ ] **Apple 1.2:** ✅ the review notes say reports are acted on within 24 hours and give a contact address (2026-12-23). **Leo:** check someone reads the club's Gmail, where that address goes. Check that an admin is alerted when a report comes in: this needs a real (non-test) member to report something, as test members never alert anyone. **On live no admin has notifications set up yet** (checked again 2026-12-23, 18:20), so a report would only be saved under Notifications. Leo and the other admins need to sign in to the live app and allow them.
+- ✅ **App Store Connect forms** (2026-12-23, all seen saved): App Privacy published, review contact added, every country except China mainland, and **not a trader** in the EU (Leo's declaration: the nights make no money and the £4.99 only covers costs). The pictures and review sign-in are in too, so only the build is left.
+- ✅ Play Console: Data safety answered and the content rating done (2026-12-23). ✅ Target audience (18+) and Sign-in details saved (2026-12-23).
+- ✅ **Store listings** (2026-12-23): text, links, price and approved pictures are in both stores.
+- ✅ **Both live app records exist:** App Store Connect (Apple ID number `6850910242`, App Information complete, bundle ID registered) and Play Console (made in November as a draft; its forms are all saved, 2026-12-23).
 - ✅ App Store uploads use the key Expo has stored since October (2026-12-22). UAT build 7 went to TestFlight that way.
 - [ ] **Production app builds** (how; the Android signing key is on Expo since 2026-12-23): `mobile/package-lock.json` isn't in git, so Expo would pick newer package versions than the ones tested. Build from a clean worktree with the tested lockfile copied in, and an `.easignore` that is `.gitignore` without its `package-lock.json` line plus `mobile/.gitignore`'s lines.
-- [ ] **Android notifications in the store build:** the live app is added to Firebase (2026-12-23). Its `google-services.json` still has to go into Expo's `production` environment as `GOOGLE_SERVICES_JSON`; without it the build has no notifications and says nothing.
-- [ ] **iPhone signing for the live app:** needs Leo's Apple sign-in once (LEO-TODO, step 1).
-- ✅ **Store uploads:** `submit.production` for iPhone is filled in (2026-12-23). Android still needs the upload key below.
-- [ ] **Leo:** a new Play upload key file (steps in `STORE-RECORDS.md`, section 5).
-- [ ] **Leo:** check in Play Console whether the **14-day test with 12 people** applies. If it does, Android can't be public before about 12 January. The account is an organisation now, which Google's rule doesn't cover, but Google doesn't say what happens to an account that changed, so look at the live app's Dashboard once the app is made. UAT testers don't count towards the live app.
+- ✅ **Notifications in the live builds** (2026-12-23): `google-services.json` is in Expo's `production` environment, and the live iPhone app is linked to the same Apple notifications key as UAT. `credentials:configure-build` didn't link it, so check for it on any new app. Still to do: a real notification on a real phone.
+- [ ] **Live Android build 4, on hold** (Leo, 2026-12-23): goes to Google before launch, once no other changes are waiting. It moves the live app to its own Firebase project and adds the real app icon to notifications. The steps, in order, are in the KB article. Don't make a live Android build without them.
+- ✅ **iPhone signing for the live app:** Leo signed in to Apple, and it's set up (2026-12-23).
+- ✅ **Store uploads:** `submit.production` for iPhone is filled in (2026-12-23). Android goes up by hand until there's an upload key.
+- [ ] **Leo, can wait until after launch:** a new Play upload key file (`STORE-RECORDS.md`, section 5). Until then Leo drags each Android build into Play Console, as on 2026-12-23.
+- ✅ **The 14-day test with 12 people doesn't show** on the live app's Dashboard (2026-12-23).
 - ✅ **Google Play account is an organisation** (Leo, 2026-12-22). Submit the live app no sooner than 72 hours after.
 - ✅ **Google child safety standards:** on the community guidelines page (`/guidelines#protecting-children`) since 2026-12-22, in Leo's approved wording.
 - Everything to paste into both stores is in [STORE-RECORDS.md](STORE-RECORDS.md).
@@ -119,25 +130,30 @@ Checked in the code 2026-12-22:
 - ✅ Uptime monitor deployed with the Cloudflare notes (2026-12-22).
 - ✅ The uptime monitor checks the live chat too (2026-12-22).
 - [ ] Production app builds with update signing. They must be **new builds**: the links in our emails opening the app is a change to the native app, so no over-the-air update can add it, and existing test builds won't get updates made from this code.
-- [ ] **Leo: Android's signing fingerprints**, so the links in our emails open the Android app. In Play Console, open Test and release, then App integrity, then App signing, and copy the "SHA-256 certificate fingerprint" for the UAT app and the live app into `lib/appLinks.js`. They aren't secret. Until then Android opens the website, as now. iPhone needs nothing.
+- [ ] **Leo: Android's signing fingerprints**, so the links in our emails open the Android app. In Play Console, open Test and release, then App integrity, then App signing, and copy the "SHA-256 certificate fingerprint" for the UAT app and the live app into `lib/appLinks.js`. ✅ Three each for UAT and live are in (on the sites since 2026-12-23). They aren't secret. Until then Android opens the website, as now. iPhone needs nothing.
 - [ ] **Deploy the website before installing the new builds.** Phones read the site's link file when the app is installed or updated. Afterwards tap a real confirm link and a night's link in Mail on an iPhone and in Gmail on Android. Every link to our own site in our emails goes to the app first (`lib/emailLinks.js`, addresses under `/go/`); other sites' links and pages the app doesn't have stay in the browser. A link opened inside another app's own browser may still show the website, which works too.
 
 ## Launch day, 1 January
 
-- [ ] **Existing members confirm their email address** (Leo, 2026-12-22). All 135 have one, but the email check marked them as confirmed without asking. Once the new code and its migrations are live, and before "coming soon" goes off: `node scripts/ask-to-confirm-email.mjs` on live says how many, `--yes` does it, `--undo --yes` lets everyone in if email breaks. Never on dev or UAT: every email there goes to one test inbox. Send one real confirmation email from live first.
+- [ ] **Existing members confirm their email address** (Leo, 2026-12-22). All 135 have one, but the email check marked them as confirmed without asking. Once the new code and its migrations are live, and before "coming soon" goes off: `node scripts/ask-to-confirm-email.mjs` on live says how many, `--yes` does it, `--undo --yes` lets everyone in if email breaks. Never on dev or UAT: they hold copies of real members and email them for real. Send one real confirmation email from live first.
 - [ ] **The "what's new" story** is built on `dev`, website and app (2026-12-22): once per member, on whichever they open first. People who join on the new site get a welcome version instead. Run the migration `20261223110000_whats_new_seen` **before** deploying this code: every signed-in page reads the new column.
 - [ ] **Square the reference photos** once the new site is live: `node scripts/square-reference-photos.mjs` says what it would do, `--yes` does it, once for each copy of the site. Give it that copy’s own `DATABASE_URL`, `PINSTRIPE_API_URL`, `PINSTRIPE_MANAGEMENT_TOKEN` and `NEXT_PUBLIC_PINSTRIPE_SITE_SLUG`; it stops if they’re from different copies. Without it a reused photo is cropped round the middle of the original instead; there are no black corners either way.
-- [ ] **Support the club opens on launch day** (Leo, 2026-12-22): live Stripe keys on the prod Worker, the `supporters` migration on live, then **Leo** pays, checks the badge, cancels and refunds himself. If it isn't ready, the story ends on the app. Before that:
+- [ ] **Support the club opens on launch day** (Leo, 2026-12-22): ✅ live Stripe keys on the prod Worker (2026-12-23), ✅ the `supporters` migration on live, then **Leo** pays, checks the badge, cancels and refunds himself. If it isn't ready, the story ends on the app. Before that:
   - [ ] **The new UK subscription rules start the same day** and cover contracts made from 1 January 2027 ([government guidance](https://www.gov.uk/government/publications/subscription-contracts), final version of 10 December 2026; a reading of it, not legal advice). Written on 2026-12-23: the key facts above the button and above Stripe's, the full terms on their own page and in an email after joining, an email when support is stopped or ends, a reminder every six months, and a full refund when someone stops in their first 14 days. Stripe's own button says "Pay and subscribe", which is clear enough. Still to do:
     - ✅ On dev since 2026-12-23 (`9e2e464`, Leo's OK). No database change. A test member joined and stopped there through Stripe's own messages, with a full refund.
-    - [ ] Stripe's sandbox, then live: add the event `invoice.upcoming` to the webhook and set "Upcoming renewal events" to 7 days. **Without both, no reminder is ever sent**, and a missing reminder breaks the rules. Then turn off Stripe's own reminder email, so nobody gets two. Details in `ENVIRONMENTS.md`.
+    - ✅ Stripe's sandbox (2026-12-23): `invoice.upcoming` is on the webhook, and a test clock showed Stripe sending it 7 days before a payment, so that setting was already right. The dev website accepted it.
+    - ✅ Stripe's live account (2026-12-23, Leo's OK): the webhook is made with all seven events, and "Upcoming renewal events" was already at 7 days. Without both, no reminder is ever sent, and a missing reminder breaks the rules.
+    - [ ] Turn off Stripe's own reminder email ("Send emails about upcoming renewals", still on in live) once ours has been seen arriving, so nobody gets two. Details in `ENVIRONMENTS.md`.
     - [ ] **Leo:** ask a solicitor and the accountant about the list in [SUPPORT-LEGAL-CHECKS.md](SUPPORT-LEGAL-CHECKS.md).
     - [ ] **Leo, from launch on:** when someone asks to stop by email, end it in Stripe within three working days; our email about it then goes by itself. If they wrote in their first 14 days but you end it after, refund them in Stripe yourself. Reply to complaints within five working days.
-  - [ ] Try it on UAT with Stripe's sandbox first. UAT has no Stripe settings yet, and nor has live (its product id is in `wrangler.jsonc`, the publishable key and both secrets aren't).
-  - [ ] **Leo:** make a limited key in Stripe's sandbox, with Invoices on Write, and have it tested (refunds and custom amounts too) before making the live one.
-  - [ ] Live card retries set to two weeks, then cancel, to match what the page says; one subscription per customer.
-  - [ ] The live webhook, and cancelling on Stripe's own page turned off.
-- [ ] **Launch emails:** the plan to send through Cloudflare is stuck, as Cloudflare refuses every send in the trial. A support ticket is drafted for **Leo** to open. Until it works the site sends through MXroute, as now, which is fine for confirming addresses. MXroute bans marketing email and Cloudflare says its service is for transactional email only, so **Leo** decides how any news to all members goes out.
+  - ✅ On for UAT with Stripe's sandbox and the limited key (2026-12-23, Leo's OK): joining, changing, cancelling, refunds and Stripe's own messages all tested there.
+  - [ ] Live: the publishable key in `wrangler.jsonc`, both secrets on the Worker, then deploy. **Wait about five minutes before the first payment:** for half a minute after UAT's deploy, some of Stripe's messages still reached the old copy and got "support is off". Stripe sends those again by itself.
+  - ✅ **Limited Stripe keys** (2026-12-23): the sandbox one passed every call the site makes, custom amounts and refunds included, with six permissions on Write (Customers, Checkout Sessions, Subscriptions, Invoices, Charges and Refunds, Customer Portal) and the rest on None. Leo made the live one; it was checked by reading only, so its Write settings are first used when Leo pays on launch day. Neither is on a Worker yet.
+  - ✅ Live card retries are two weeks (up to 8 tries), then cancel, as the page says; one subscription per customer is on (seen 2026-12-23).
+  - ✅ The live webhook, `MG live website` (2026-12-23). Nothing answers it until the live keys are on the Worker.
+  - ✅ The live webhook's signing secret is in 1Password (2026-12-23): `Stripe Live API Key`, field `webhook_signing_secret`. It goes on the prod Worker as `STRIPE_WEBHOOK_SECRET`.
+  - [ ] Cancelling on Stripe's own page turned off.
+- [ ] **Launch emails:** the plan to send through Cloudflare is stuck, as Cloudflare refuses every send in the trial. A support ticket is drafted for **Leo** to open. Until it works the site sends through MXroute, as now, which is fine for confirming addresses. MXroute bans marketing email and Cloudflare says its service is for transactional email only, so **Leo** decides how any news to all members goes out. MXroute says one of its servers is having trouble, without saying which: check it isn't ours before launch day's emails.
 
 ## Known small things, for after launch unless Leo says otherwise
 

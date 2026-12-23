@@ -111,7 +111,7 @@ test('needs you: reports, app requests, free places, covers and new members', ()
     ]
   );
   assert.equal(todo.find((t) => t.key === 'beta').action, 'Review');
-  assert.equal(todo.find((t) => t.key === 'beta').href, '/admin/beta');
+  assert.equal(todo.find((t) => t.key === 'beta').href, '/home/admin/beta');
   for (const t of todo) assert.doesNotMatch(t.text, /·/);
   assert.equal(needsYouSub(todo.length), 'Six things, most urgent first.');
   assert.equal(needsYouSub(0), 'Nothing right now. Reports, app requests and new members will show here.');
@@ -199,9 +199,9 @@ test('what a night without its own cover uses meanwhile (N3)', () => {
 // Round 3 (M10, M11, M14): links that land on what they name, and test nights.
 test('Open the guest list lands on the guest list; See who opens this week’s', () => {
   const event = night();
-  assert.equal(nightActions(event, 'announced')[0].href, '/admin/event/n1?focus=guests');
+  assert.equal(nightActions(event, 'announced')[0].href, '/home/admin/event/n1?focus=guests');
   const todo = needsYou({ newMembers: [{ memberSince: '2026-12-30T10:00:00Z' }], now: NOW });
-  assert.equal(todo.find((t) => t.key === 'new-members').href, '/admin/members?filter=new');
+  assert.equal(todo.find((t) => t.key === 'new-members').href, '/home/admin/members?filter=new');
 });
 
 test('a test night never leads the overview or asks for a cover', async () => {

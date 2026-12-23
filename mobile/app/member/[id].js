@@ -176,6 +176,8 @@ export default function MemberProfile() {
                 onPress={() => (fromDm === '1' && router.canGoBack() ? router.back() : router.push(href(`/chat/new?userId=${encodeURIComponent(member.id)}`)))}
                 style={styles.message}
               />
+            ) : member.onApp === false && !member.blockedByMe ? (
+              <Text style={styles.meta}>{first} isn’t on the new app or website yet, so you can’t message them.</Text>
             ) : null}
           </View>
         </Content>

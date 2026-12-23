@@ -3,7 +3,7 @@ import { colors, radius, shadows, space, type } from '../../theme';
 
 // A section under a cover: a plain heading, an optional line under it, then
 // its content.
-export function NightBand({ title, sub, action, onAction, children, style }) {
+export function NightBand({ title, sub, action, actionLabel, onAction, children, style }) {
   return (
     <View style={[styles.band, style]}>
       {title ? (
@@ -12,7 +12,7 @@ export function NightBand({ title, sub, action, onAction, children, style }) {
             {title}
           </Text>
           {action ? (
-            <Pressable onPress={onAction} hitSlop={10} accessibilityRole="button">
+            <Pressable onPress={onAction} hitSlop={10} accessibilityRole="button" accessibilityLabel={actionLabel}>
               <Text style={styles.bandAction}>{action}</Text>
             </Pressable>
           ) : null}

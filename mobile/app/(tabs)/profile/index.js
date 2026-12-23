@@ -385,7 +385,7 @@ function ProfileScreen() {
                   : 'Once you’ve been to a night, the gents you met there will be here.'
             }
             action={met.length ? 'See all' : 'Find a member'}
-            onAction={() => router.push(met.length ? '/profile/members?filter=met' : '/profile/members')}
+            onAction={() => router.push(met.length ? '/profile/members?filter=met' : '/members')}
           >
             {met.length ? (
               <Faces
@@ -483,7 +483,7 @@ function ProfileScreen() {
             <View style={styles.rows}>
               <Row label="Change email address" symbol="envelope" onPress={() => router.push('/change-email')} />
               <Row label="Change password" symbol="key" onPress={() => router.push('/change-password')} />
-              {user.isAdmin ? <Row label="Admin" symbol="shield.lefthalf.filled" onPress={() => router.push('/admin')} /> : null}
+              {user.isAdmin ? <Row label="Admin" symbol="shield.lefthalf.filled" onPress={() => router.push('/home/admin')} /> : null}
               <Row label="Privacy policy" symbol="hand.raised" onPress={() => router.push('/info/privacy')} />
               <Row label="Sign out" symbol="rectangle.portrait.and.arrow.right" onPress={confirmSignOut} />
             </View>

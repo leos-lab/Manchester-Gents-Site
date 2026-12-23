@@ -4,6 +4,7 @@ import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { gentsMetCounts, pastNightsCount } from '@/lib/memberNights';
 import { DAY, NEW_WINDOW_DAYS, isNewThisWeek, joinedLabel, sortWall, wallFilter, wallNames, wallNote } from '@/lib/memberWall';
 import { memberSearch } from '@/lib/memberSearch';
+import { ON_APP_WHERE } from '@/lib/onApp';
 import { REAL_NIGHT } from '@/lib/testNights';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,8 @@ const MAX = 1000; // members read for one wall (the club has a few hundred)
 // Everyone but you (no placeholders), by name (New: newest first). `q` (2+
 // characters) searches names and Instagram usernames, a full name included
 // (lib/memberSearch.js); `filter=going` means going to the next night.
+// `for=chat` is for picking people to message: only members who are on the app
+// (lib/onApp.js).
 // `cursor` is opaque: pass back `nextCursor`.
 // Public fields only (lib/publicProfile.js), plus per member: met / nightsTogether
 // (past nights with you), nightsCount, joined ("November 2026"), newThisWeek
@@ -47,6 +50,7 @@ export const GET = v1(
 
     const and = [];
     if (searching) and.push(...memberSearch(q));
+    if (url.searchParams.get('for') === 'chat') and.push(ON_APP_WHERE);
     if (filter === 'new') and.push({ createdAt: { gte: new Date(now.getTime() - NEW_WINDOW_DAYS * DAY) } });
     if (filter === 'met') and.push({ id: { in: [...met.keys()] } });
     if (filter === 'going') and.push({ eventsSignedUp: { some: { eventId: next.id, status: 'CONFIRMED' } } });

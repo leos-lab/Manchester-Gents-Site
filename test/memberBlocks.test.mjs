@@ -44,14 +44,17 @@ test('the two of you: your own block shows, whoever else has blocked whom', asyn
 test('a member’s profile: your own block and Unblock, never that they’ve blocked you', async () => {
   const none = { findMany: async () => [], count: async () => 0 };
   Object.assign(db, { event: none, eventSignup: none });
-  const [me, bertie] = [await member(), await member({ firstName: 'Bertie' })];
+  const [me, bertie] = [await member(), await member({ firstName: 'Bertie', whatsNewSeenAt: new Date() })];
   cookie.session = { user: { id: me.id, role: 'MEMBER', emailVerified: true } };
   const { default: MemberPage } = await load('app/members/[id]/page.js');
   const { GET: profile } = await load('app/api/v1/members/[userId]/route.js');
   const findMany = db.userBlock.findMany;
   const findFirst = db.user.findFirst;
   // The counts the app's profile asks for with the member.
-  db.user.findFirst = async (query) => ({ ...(await findFirst({ where: query.where })), _count: { eventsSignedUp: 0 } });
+  db.user.findFirst = async (query) => {
+    const row = await findFirst({ where: query.where });
+    return row && { ...row, _count: { eventsSignedUp: 0 } };
+  };
   try {
     for (const [why, blockers, expected] of [
       ['nobody has', [], { message: true, blocked: false, button: 'Block Bertie' }],
@@ -65,6 +68,21 @@ test('a member’s profile: your own block and Unblock, never that they’ve blo
       assert.deepEqual(shown, expected, why);
       const { json } = await call(profile, { method: 'GET', token: await appToken(me), params: { userId: bertie.id } });
       assert.deepEqual([json.member.canMessage, json.member.blockedByMe], [expected.message, expected.blocked], `${why}, in the app`);
+    }
+    // Not on the new app or website yet: no Message button, and it says why.
+    db.userBlock.findMany = async () => [];
+    const bertieRow = db.user.rows.find((row) => row.id === bertie.id);
+    for (const [change, on] of [
+      [{ whatsNewSeenAt: null }, false],
+      [{ chatRooms: [{ lastReadAt: null }] }, false],
+      [{ chatRooms: [{ lastReadAt: new Date() }] }, true]
+    ]) {
+      Object.assign(bertieRow, change);
+      const html = renderToStaticMarkup(await MemberPage({ params: Promise.resolve({ id: bertie.id }) }));
+      assert.equal(html.includes('Message Bertie'), on);
+      assert.equal(html.includes('Bertie isn’t on the new app or website yet'), !on);
+      const { json } = await call(profile, { method: 'GET', token: await appToken(me), params: { userId: bertie.id } });
+      assert.deepEqual([json.member.onApp, json.member.canMessage], [on, on]);
     }
   } finally {
     db.userBlock.findMany = findMany;

@@ -108,7 +108,6 @@ function Navigator() {
         {/* Photos picked for a chat, with a caption, before they're sent. */}
         <Stack.Screen name="send-photos" options={{ presentation: 'fullScreenModal', headerShown: false }} />
         <Stack.Screen name="member/[id]" options={{ title: '' }} />
-        <Stack.Screen name="members" options={{ title: 'Members' }} />
         <Stack.Screen name="gallery/[eventId]" options={{ title: 'Photos' }} />
         <Stack.Screen name="edit-profile" options={{ ...sheetOptions, title: 'Edit profile' }} />
         <Stack.Screen name="new-message" options={{ ...sheetOptions, title: 'New message', sheetAllowedDetents: [0.6, 1] }} />

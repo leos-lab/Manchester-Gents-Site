@@ -4,16 +4,21 @@
 // becomes /<tab>/…, anything else stays where it is. Outside the tabs (a
 // sheet, a notification) paths are left alone. Plain functions, no React.
 export const TAB_ROUTES = {
-  home: ['event', 'gallery', 'member', 'members', 'chat', 'notifications'],
+  home: ['event', 'gallery', 'member', 'chat', 'notifications'],
   events: ['event', 'gallery', 'member', 'chat', 'notifications'],
+  members: ['event', 'gallery', 'member', 'chat', 'notifications'],
   chats: ['member', 'chat', 'notifications'],
-  profile: ['event', 'gallery', 'member', 'members', 'chat', 'notifications'],
-  admin: ['notifications']
+  profile: ['event', 'gallery', 'member', 'members', 'chat', 'notifications']
 };
 
 const firstSegment = (path) => String(path || '').split(/[/?#]/)[1] || '';
 
+// Admin's screens are in Home's stack. The website and the chat server call
+// them /admin/…, as do notifications sent while Admin was a tab.
+const isAdminPath = (path) => /^\/admin(?=[/?#]|$)/.test(String(path || ''));
+
 function inTab(path, tab) {
+  if (isAdminPath(path)) return `/home${path}`;
   if (!tab || typeof path !== 'string' || !path.startsWith('/')) return path;
   return TAB_ROUTES[tab]?.includes(firstSegment(path)) ? `/${tab}${path}` : path;
 }
@@ -34,17 +39,19 @@ export function tabHref(href, tab) {
 // so a chat, a member or the inbox had no way back; in a tab, the tab's own
 // first screen is behind it (`anchor` in the tab's _layout.js). With the app
 // already open they go over the screen you're on, as before.
-const OPENS_IN = { chat: 'chats', member: 'home', members: 'home', notifications: 'home' };
+const OPENS_IN = { chat: 'chats', member: 'home', notifications: 'home' };
 
 export function deepLinkPath(path, { initial = false } = {}) {
   if (typeof path !== 'string') return path;
+  const inApp = `/${path.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^\//, '')}`;
+  if (isAdminPath(inApp)) return inTab(inApp);
   const [, screen, rest] = path.match(/^(?:[a-z][a-z0-9+.-]*:\/\/)?\/?([a-z]+)(\/[^/?#]+(?:[?#].*)?|\/?(?:[?#].*)?)$/i) || [];
   if (!screen) return path;
   const name = screen.toLowerCase();
   const id = /^\/[^/?#]/.test(rest);
   if (name === 'gallery' || name === 'event') return id ? `/events/${name}${rest}` : path;
   const tab = initial && Object.hasOwn(OPENS_IN, name) ? OPENS_IN[name] : null;
-  if (!tab || id !== (name === 'chat' || name === 'member')) return path;
+  if (!tab || id !== (name !== 'notifications')) return path;
   return `/${tab}/${name}${rest}`;
 }
 

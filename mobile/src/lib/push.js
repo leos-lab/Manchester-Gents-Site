@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { api } from './api';
 import { colors } from '../theme';
 import { EAS_PROJECT_ID } from '../config';
+import { tabHref } from './tabRoutes';
 
 // SDK 58 shows foreground notifications by default; we hide chat pushes for
 // the room that's currently open on screen (see setActiveRoom).
@@ -72,7 +73,7 @@ export async function unregisterPush() {
 export function notificationPath(response) {
   const data = response?.notification?.request?.content?.data || {};
   // Admin alerts (RSVPs, new members, chat reports) name the screen to open.
-  if (typeof data.path === 'string' && data.path.startsWith('/')) return data.path;
+  if (typeof data.path === 'string' && data.path.startsWith('/')) return tabHref(data.path, null);
   if (data.roomId) return `/chat/${encodeURIComponent(data.roomId)}`;
   if (data.eventId) return `/event/${encodeURIComponent(data.eventId)}`;
   return null;
