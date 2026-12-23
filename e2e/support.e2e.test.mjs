@@ -114,12 +114,15 @@ async function useCard(member, card) {
   const { id } = await stripe.paymentMethods.attach(card, { customer: member.customer });
   await stripe.customers.update(member.customer, { invoice_settings: { default_payment_method: id } });
 }
-async function subscribe(member, pence) {
+// `daysAgo`: when they joined, for whoever is past their first 14 days. They pay
+// today, and that starts their month.
+async function subscribe(member, pence, { daysAgo = 0 } = {}) {
   await useCard(member, 'pm_card_visa');
   const sub = await stripe.subscriptions.create({
     customer: member.customer,
     items: [{ price_data: price(pence) }],
-    metadata: { userId: member.id, stage }
+    metadata: { userId: member.id, stage },
+    ...(daysAgo && { backdate_start_date: started - daysAgo * DAY, proration_behavior: 'none' })
   });
   assert.equal(sub.status, 'active');
   return sub;
@@ -132,11 +135,11 @@ async function openForm(member, pence) {
   customers.add(member.customer);
   return json.clientSecret.split('_secret_')[0];
 }
-async function join(word, pence) {
+async function join(word, pence, options) {
   const member = await makeMember(word);
   const form = await stripe.checkout.sessions.retrieve(await openForm(member, pence));
   assert.deepEqual([form.status, form.mode, form.amount_total, form.currency], ['open', 'subscription', pence, 'gbp']);
-  const sub = await subscribe(member, pence);
+  const sub = await subscribe(member, pence, options);
   return Object.assign(member, { sub, monthEnds: sub.items.data[0].current_period_end });
 }
 
@@ -312,7 +315,7 @@ test('hiding takes away the badge and the name on the wall', { skip }, async () 
 });
 
 test('cancelling here keeps the month they’ve paid for, and they can change their mind', { skip }, async () => {
-  const member = await join('cancel', 499);
+  const member = await join('cancel', 499, { daysAgo: 20 });
   const wrongWords = await support(member, { ending: true, now: true });
   assert.deepEqual([wrongWords.status, wrongWords.json.code], [409, 'ends_later']);
   assert.equal((await subscriptionOf(member)).cancel_at_period_end, false);
@@ -328,8 +331,45 @@ test('cancelling here keeps the month they’ve paid for, and they can change th
   assert.deepEqual([resumed.cancel_at_period_end, resumed.cancel_at], [false, null]);
 });
 
+test('cancelling in the first 14 days ends it at once and refunds it all, whatever they’ve changed it to', { skip }, async () => {
+  const member = await join('first', 499);
+  assert.equal((await support(member, { amountPence: 1000 })).json.support.refundable, true);
+  const wrongWords = await support(member, { ending: true, now: false });
+  assert.deepEqual([wrongWords.status, wrongWords.json.code], [409, 'ends_now_refund']);
+
+  assert.deepEqual(await support(member, { ending: true, now: true, refund: true }), { status: 200, json: { support: null, payment: 'refunded' } });
+  assert.equal((await subscriptionOf(member)).status, 'canceled');
+  const [charge, ...others] = await chargesOf(member);
+  assert.deepEqual([charge.amount, charge.amount_refunded, others.length], [499, 499, 0]);
+  assert.equal(await hasBadge(member), false);
+});
+
+test('stopped at Stripe in the first 14 days, now or for the end of the month: the messages end it and refund it, once', { skip: skipMessages }, async () => {
+  for (const later of [true, false]) {
+    const member = await join(later ? 'firstlater' : 'firstnow', 499);
+    if (later) {
+      await stripe.subscriptions.update(member.sub.id, { cancel_at_period_end: true });
+      const updated = await stripeEvent(member, 'customer.subscription.updated');
+      assert.ok('cancel_at_period_end' in updated.data.previous_attributes, 'how we know it’s news');
+      await send(updated);
+    } else {
+      await stripe.subscriptions.cancel(member.sub.id);
+    }
+    const deleted = await stripeEvent(member, 'customer.subscription.deleted');
+    for (const event of [deleted, deleted]) assert.deepEqual(await send(event), [200, 'refunded']);
+    assert.deepEqual((await chargesOf(member)).map((charge) => charge.amount_refunded), [499]);
+  }
+});
+
+test('the full terms, and nothing about them needs signing in', { skip }, async () => {
+  const res = await fetch(`${s.baseUrl}/support-the-club/terms?amount=1000`, { redirect: 'manual' });
+  assert.equal(res.status, 200);
+  const page = await res.text();
+  for (const words of ['£10 when you join, then £10 every month', '12 Costhorpe Villas', 'Your first 14 days']) assert.ok(page.includes(words), words);
+});
+
 test('cancelling at Stripe: back on our page, it says when it ends', { skip }, async () => {
-  const member = await join('portal', 499);
+  const member = await join('portal', 499, { daysAgo: 20 });
   const { status, json } = await member.call('POST', '/api/support/portal');
   assert.equal(status, 200, JSON.stringify(json));
   assert.equal(new URL(json.url).host, 'billing.stripe.com');
@@ -408,7 +448,7 @@ test('a customer deleted at Stripe: they can join again', { skip }, async () => 
 });
 
 test('Stripe’s messages alone keep us right, repeated and out of order', { skip: skipMessages || noAdmin }, async () => {
-  const member = await join('messages', 499);
+  const member = await join('messages', 499, { daysAgo: 20 });
   const created = await stripeEvent(member, 'customer.subscription.created');
   assert.equal((await send(created, 'whsec_made_up'))[0], 400, 'a bad signature');
   assert.deepEqual(await send(created), [200, 'synced']);
@@ -521,7 +561,8 @@ test('a renewal whose card fails, and it’s ended at Stripe: the message leaves
   for (const member of [stays, left]) await stripe.subscriptions.cancel(member.sub.id);
   await leave(left);
   for (const [member, result] of [[stays, 'synced'], [left, 'ignored']]) {
-    assert.equal((await invoicesOf(member))[0].status, 'open');
+    // The deployed dev site hears of it too, and may have got there first.
+    assert.ok(['open', 'void'].includes((await invoicesOf(member))[0].status));
     const deleted = await stripeEvent(member, 'customer.subscription.deleted');
     for (const event of [deleted, deleted]) assert.deepEqual(await send(event), [200, result]);
     await nothingTaken(member, 'void');

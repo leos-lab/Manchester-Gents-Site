@@ -4,9 +4,13 @@
 // And for what a cancelled subscription leaves unpaid, whoever or whatever ended
 // it: nobody may be able to pay it, or be charged for it, any more.
 // Stripe is the stand-in from helpers/site.mjs.
-import { beforeEach, test } from 'node:test';
+import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { alerts, db, load, reset, stripe, stripeError } from './helpers/site.mjs';
+
+// Past everyone's first 14 days, when cancelling is a refund
+// (supportFirstDays.test.mjs).
+mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-14T00:30:00Z') });
 
 Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_madeup' });
 
@@ -17,7 +21,7 @@ const FEB14 = Date.UTC(2027, 1, 14) / 1000;
 const MAR14 = Date.UTC(2027, 2, 14) / 1000;
 const NOTE = 'Cancelled on the website before this month’s payment was taken';
 const DOWN = stripeError('StripeConnectionError', { message: 'No answer about cal@example.com' });
-const DISPUTED = stripeError('StripeInvalidRequestError', { code: 'charge_disputed', message: 'cal@example.com disputed £7.50' });
+const REFUSED = stripeError('StripeInvalidRequestError', { code: 'charge_not_refundable', message: 'cal@example.com can’t have £7.50 back' });
 const CYCLE = 'subscription_cycle';
 
 const sub = ({ id = 'sub_1', ...extra } = {}) => ({
@@ -355,7 +359,7 @@ test('the row is brought up to date before the refund is tried', async (t) => {
 test('Stripe refuses the refund: “refund_failed”, a line in the log, and the admins are told', async (t) => {
   const errors = quiet(t);
   const refusals = [
-    DISPUTED,
+    REFUSED,
     stripeError('StripeCardError', { code: 'card_declined' }),
     stripeError('StripePermissionError')
   ];
@@ -379,7 +383,7 @@ test('a late message about an earlier month: the alert and the log name the paym
   const errors = quiet(t);
   await supporter('open');
   paidMeanwhile();
-  stripe.failOn['refunds.create'] = DISPUTED;
+  stripe.failOn['refunds.create'] = REFUSED;
   await cancel();
   errors.mock.resetCalls();
   assert.equal(await paidMessage('in_1'), 'refund_failed');

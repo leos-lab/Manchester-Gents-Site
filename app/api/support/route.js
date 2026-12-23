@@ -25,15 +25,18 @@ export const POST = supportCall(async ({ request, user }) => {
 });
 
 // Body: one of { amountPence }, { shown } for the badge and the name on the wall,
-// { ending: true, now } to cancel, or { ending: false } for changing their mind.
-// `now` says which words they agreed to: true for "ends today", false for "ends
-// on…". The reply's support is null once it has ended.
+// { ending: true, now, refund } to cancel, or { ending: false } for changing their
+// mind. `now` and `refund` say which words they agreed to: `now` is true for "ends
+// today" and false for "ends on…", and `refund`, which can be left out, is true if
+// they were promised their money back. The reply's support is null once it has ended.
 export const PATCH = supportCall(async ({ request, user }) => {
   const body = await readBody(request);
-  const { now, ...asked } = body || {};
+  const { now, refund, ...asked } = body || {};
   const [field, ...others] = Object.keys(asked);
-  if (!others.length && asked.ending === true && typeof now === 'boolean') return cancelSupport(user.id, { now });
-  if (!others.length && now === undefined) {
+  if (!others.length && asked.ending === true && typeof now === 'boolean' && ['boolean', 'undefined'].includes(typeof refund)) {
+    return cancelSupport(user.id, { now, refund });
+  }
+  if (!others.length && now === undefined && refund === undefined) {
     if (field === 'amountPence') return { support: await changeAmount(user.id, asked.amountPence) };
     if (field === 'shown' && typeof asked.shown === 'boolean') return { support: await setShown(user.id, asked.shown) };
     if (asked.ending === false) return { support: await resumeSupport(user.id) };

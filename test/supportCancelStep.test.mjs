@@ -205,7 +205,8 @@ const refused = (code) => api({ error: 'The server’s own words.', code }, 409)
 const JAN = '2027-01-14T12:00:00.000Z';
 const FEB = '2027-02-14T12:00:00.000Z';
 const MARCH = '2027-03-14T12:00:00.000Z';
-const active = { state: 'active', amountPence: 499, since: JAN, nextPayment: FEB, endsAt: null, shown: true };
+const active = { state: 'active', amountPence: 499, since: JAN, nextPayment: FEB, endsAt: null, refundable: false, shown: true };
+const young = { ...active, refundable: true }; // in their first 14 days
 const failed = { ...active, state: 'failed', nextPayment: null };
 const ending = { ...active, state: 'ending', nextPayment: null, endsAt: FEB };
 
@@ -213,6 +214,7 @@ const STEP = 'Cancel your support?';
 const LATER = 'It’ll end on 14 February, and your badge stays until then. You won’t be charged again.';
 const FAILED = 'It’ll end straight away, and so will your badge. We won’t try your card again.';
 const RENEWAL = 'This month’s payment won’t be taken, and your support ends today. So does your badge.';
+const REFUND = 'You’re in your first 14 days, so we’ll refund everything you’ve paid. Your support ends today, and so does your badge. You won’t be charged again.';
 const NOT_NOW = 'You’re not a supporter at the moment.';
 const thanks = (words) => `${words} Thank you for everything you’ve put in.`;
 const ENDED = thanks('Your support has ended, and we won’t try your card again.');
@@ -360,6 +362,43 @@ test('refused because it would end today: the new line is asked about, and only 
     api({ support: null, payment: null });
     await press('Cancel my support');
     assert.deepEqual(asked.map((call) => call.body), [{ ending: true, now: false }, { ending: true, now: true }]);
+  }
+});
+
+test('the first 14 days: the refund is promised before they agree, in the line and on the button', async () => {
+  for (const [payment, words] of [
+    ['refunded', 'Your support has ended, and we’ve refunded you in full.'],
+    ['refund_due', 'Your support has ended, and we’ll refund you in full.'],
+    ['refund_failed', 'We couldn’t refund you automatically, so we’ll sort it out']
+  ]) {
+    await open(young);
+    asked = [];
+    await press('Cancel my support');
+    asks(REFUND);
+    api({ support: null, payment });
+    await press('Cancel and refund me');
+    assert.deepEqual(asked.map((call) => call.body), [{ ending: true, now: true, refund: true }]);
+    shows(words, 'Thank you for giving it a go.');
+    hides(STEP);
+  }
+});
+
+test('the 14 days run out, or haven’t after all, with the page open: asked again with what’s true', async () => {
+  for (const [start, fresh, code, first, line, button, body] of [
+    [young, active, 'ends_later', 'Cancel and refund me', LATER, 'Cancel my support', { ending: true, now: false }],
+    // With two, our row's own can look refundable while the other isn't.
+    [young, young, 'ends_later', 'Cancel and refund me', LATER, 'Cancel my support', { ending: true, now: false }],
+    [active, young, 'ends_now_refund', 'Cancel my support', REFUND, 'Cancel and refund me', { ending: true, now: true, refund: true }]
+  ]) {
+    await open(start);
+    await press('Cancel my support');
+    refused(code);
+    await press(first);
+    await arrive(fresh);
+    asks(line);
+    api({ support: ending, payment: null });
+    await press(button);
+    assert.deepEqual(asked.at(-1).body, body);
   }
 });
 

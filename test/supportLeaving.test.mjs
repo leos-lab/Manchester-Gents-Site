@@ -3,10 +3,14 @@
 // is deleted. Whoever never paid leaves nothing at Stripe, and a placeholder's
 // earlier owner is signed out for good. Through the real routes; Stripe and
 // Pinstripe are stand-ins.
-import { beforeEach, test } from 'node:test';
+import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import { alerts, appToken, call, cookie, db, load, mail, notices, reset, stripe, stripeError } from './helpers/site.mjs';
+
+// Past everyone's first 14 days, when cancelling is a refund
+// (supportFirstDays.test.mjs).
+mock.timers.enable({ apis: ['Date'], now: new Date('2027-02-05T10:00:00Z') });
 
 Object.assign(process.env, {
   STRIPE_SECRET_KEY: 'sk_test_madeup',

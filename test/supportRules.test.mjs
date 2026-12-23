@@ -178,12 +178,13 @@ test('the subscription that counts: one that will charge them again before one t
   }
 });
 
-test('what they see', () => {
+test('what they see', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 1, 5) });
   const since = '2027-01-14T00:00:00.000Z';
   const next = '2027-02-14T00:00:00.000Z';
-  assert.deepEqual(supportView(row()), { state: 'active', amountPence: 750, since, nextPayment: next, endsAt: null, shown: true });
-  assert.deepEqual(supportView(row({ status: 'past_due', shown: false })), { state: 'failed', amountPence: 750, since, nextPayment: null, endsAt: null, shown: false });
-  const ends = { amountPence: 750, since, nextPayment: null, endsAt: next, shown: true };
+  assert.deepEqual(supportView(row()), { state: 'active', amountPence: 750, since, nextPayment: next, endsAt: null, refundable: false, shown: true });
+  assert.deepEqual(supportView(row({ status: 'past_due', shown: false })), { state: 'failed', amountPence: 750, since, nextPayment: null, endsAt: null, refundable: false, shown: false });
+  const ends = { amountPence: 750, since, nextPayment: null, endsAt: next, refundable: false, shown: true };
   assert.deepEqual(supportView(row({ endsAt: new Date(FEB14 * 1000) })), { state: 'ending', ...ends });
   // Stripe may still try the card until then, so this isn't "you won't be charged again".
   assert.deepEqual(supportView(row({ status: 'past_due', endsAt: new Date(FEB14 * 1000) })), { state: 'failed', ...ends });

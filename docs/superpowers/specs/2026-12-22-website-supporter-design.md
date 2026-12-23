@@ -132,7 +132,7 @@ Show that I'm a supporter                             [ on ]
 - **One subscription each.** A supporter who opens the sign-up again is sent to manage theirs. Stripe's "limit customers to one subscription" setting catches two tabs open at once.
 - **Every Stripe message is checked for its signature**, then the site asks Stripe for the current state. So repeated, late or out-of-order messages do no harm.
 - **Deleting an account ends the subscription first,** straight away with no further charge. This covers a member deleting their own account on the website or in the app, and an admin removing them. If Stripe can't be reached, nothing is deleted and they see "Couldn't delete your account just now. Please try again." A member with no subscription never waits on Stripe.
-- **Refunds:** Leo refunds from Stripe's dashboard. Anyone who asks within 14 days of starting gets their money back in full *(call)*. Leo ends the subscription straight away at the same time, so the badge goes too: in Stripe, a refund alone doesn't end it.
+- **Refunds** *(changed on 2026-12-23: in the first 14 days the site refunds by itself, see `2026-12-23-support-2027-rules-design.md`)*: Leo refunds from Stripe's dashboard. Anyone who asks within 14 days of starting gets their money back in full *(call)*. Leo ends the subscription straight away at the same time, so the badge goes too: in Stripe, a refund alone doesn't end it.
 - **Off by default.** Without its Stripe settings, a copy of the site has no page, no menu link and no profile section. It can be deployed before Leo is ready.
 - Dev and UAT use Stripe's test mode and never take real money.
 

@@ -76,14 +76,21 @@ With a restricted key, the site writes customers (deleting included), Checkout s
 - "Limit customers to one subscription" on. It stops someone with two tabs open from paying twice.
 - Failed payments retried for two weeks, then the subscription cancelled. The page says "Stripe will try again over the next two weeks", so change both together.
 
-**Webhook:** each deployed stage has its own, at `<site>/api/support/webhook` (for example `https://dev.manchestergents.com/api/support/webhook`), with its own signing secret. Use API version `2026-12-16.endive`, the one the code's `stripe` library uses. It needs six events:
+**Webhook:** each deployed stage has its own, at `<site>/api/support/webhook` (for example `https://dev.manchestergents.com/api/support/webhook`), with its own signing secret. Use API version `2026-12-16.endive`, the one the code's `stripe` library uses. It needs seven events:
 
 - `checkout.session.completed`
 - `customer.subscription.created`
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
 - `invoice.paid`
+- `invoice.upcoming`
 - `refund.failed`
+
+**Set "Upcoming renewal events" to 7 days** in Stripe's subscription settings, for the sandbox and for live. Stripe then sends `invoice.upcoming` a week before each payment, and the site emails a reminder before every sixth month's. The terms promise 3 to 10 days, so change both together. Without the event or the setting, reminders don't go out on time or at all, and nothing says so. Turn off Stripe's own email about upcoming renewals, or members get two.
+
+**Emails to supporters** are sent when these messages arrive (`lib/support/notices.js`), to the address Stripe has: after joining, before every sixth month's payment, and when support is stopped or ends. If sending fails, the site answers with an error and Stripe sends the message again, for up to three days on live. On dev and UAT they go to `EMAIL_REDIRECT_TO` like every other email.
+
+**In the first 14 days**, a subscription that's stopped is ended at once and refunded, however it was stopped: on our page, in Stripe's dashboard, or by the account being deleted. It goes by when Stripe was told. If someone emailed in time but it's ended in Stripe after their 14 days, refund it by hand.
 
 Dev and UAT share the sandbox, so each hears about the other's members. Messages carry the stage, and another stage's are ignored.
 
@@ -99,6 +106,7 @@ A local copy counts as dev, so test payments locally with dev's own database. Wi
 **Alerts to admins' phones**, each with the Stripe customer or invoice id to look up:
 
 - a refund didn't go through
+- a refund is waiting on a dispute: they asked their bank for a payment we owe them back. Accept the dispute in Stripe
 - payments ended, or may have ended, after someone had already left, been made a placeholder, or had their old account claimed (they may be owed a refund). "May have" means Stripe didn't confirm the cancel: check that nothing is still live. Each running copy of the site says it once per customer
 - a member is paying on two Stripe customers (neither is cancelled; it can come again later, as each running copy of the site only remembers its own)
 

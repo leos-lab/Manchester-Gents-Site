@@ -1,14 +1,18 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import Button from '@/components/ui/Button';
 import { USUAL, cash } from '@/lib/support/money';
+import { keyFacts, termsPath } from '@/lib/support/terms';
 import AmountPicker, { BAD_AMOUNT } from './AmountPicker';
 import PayWindow from './PayWindow';
 import styles from './support.module.css';
 
-// For members who don't support the club: one button for the usual amount, the
-// choice of another, and what they're agreeing to. Paying opens a window.
+// For members who don't support the club: what they'd be agreeing to, one button
+// for the usual amount, and the choice of another. Paying opens a window. The
+// facts have to stay together, just above the button, with nothing to open
+// (lib/support/terms.js).
 export default function SupportOffer({ publishableKey }) {
   const [picking, setPicking] = useState(false);
   const [amount, setAmount] = useState(USUAL); // null while it isn't one we take
@@ -47,6 +51,18 @@ export default function SupportOffer({ publishableKey }) {
                 error={error}
               />
             ) : null}
+            <h3 className={styles.agree}>What you’re agreeing to</h3>
+            <dl className={styles.facts}>
+              {keyFacts(amount).map(([what, words]) => (
+                <div key={what}>
+                  <dt>{what}</dt>
+                  <dd>{words}</dd>
+                </div>
+              ))}
+            </dl>
+            <Link href={termsPath(amount)} className={styles.terms}>
+              Read the full terms
+            </Link>
             <Button ref={button} type="submit" block>
               {amount ? `Chip in ${cash(amount)} a month` : 'Chip in each month'}
             </Button>
@@ -59,10 +75,6 @@ export default function SupportOffer({ publishableKey }) {
           <p className={styles.after}>Stop whenever you like. No hard feelings.</p>
         </div>
         <div className={styles.small}>
-          <p>
-            It renews every month until you cancel, which you can do on this page. Change your mind in the first 14 days and we’ll refund you in full: email{' '}
-            <a href="mailto:billing@manchestergents.com">billing@manchestergents.com</a>.
-          </p>
           <p>
             Stripe takes the payment, and we never see your card details. It goes to PinstripeHQ Ltd, which runs the website and app for the club. It’s a company,
             not a charity. Your statement will say MANCHESTER GENTS.

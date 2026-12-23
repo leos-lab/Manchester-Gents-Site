@@ -64,8 +64,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
   const [problem, setProblem] = useState(null); // { at: one of those, words }
   const [opened, setOpened] = useState(null); // 'amount' or 'cancel', never both
   const [amount, setAmount] = useState(null);
-  // What our API says cancelling would do, when this page can't tell. Not for
-  // "ends_later": its date is the page's own to say.
+  // What our API says cancelling would do, when this page can't tell.
   const [told, setTold] = useState({ code: null, round: 0 });
   const [resumed, setResumed] = useState(false);
   const firstButton = useRef(null);
@@ -113,7 +112,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
         firstButton.current.focus();
       }
       onOutdated(() => {
-        if (again) setTold(({ round }) => ({ code: error.code === 'ends_later' ? null : error.code, round: round + 1 }));
+        if (again) setTold(({ round }) => ({ code: error.code, round: round + 1 }));
       });
     }
   };
@@ -122,7 +121,7 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
       const reply = await askSupport('PATCH', '', body);
       setBusy(null);
       if (!reply.support) {
-        onOver(what === 'cancel' ? endedWords(reply.payment) : NOT_NOW);
+        onOver(what === 'cancel' ? endedWords(reply.payment, body.refund) : NOT_NOW);
         return;
       }
       onChanged(reply.support);
@@ -170,7 +169,10 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
     failed: { at: 'portal', label: 'Update your card', onClick: openPortal, gold: true },
     ending: { at: 'resume', label: 'Change your mind', onClick: () => change('resume', { ending: false }) }
   }[state];
-  const would = told.code || (state === 'failed' ? 'ends_now_failed' : 'ends_later');
+  const seems = state === 'failed' ? 'ends_now_failed' : support.refundable ? 'ends_now_refund' : 'ends_later';
+  // "Later" needs a date, and only an active one has it.
+  const would = told.code === 'ends_later' && state !== 'active' ? seems : told.code || seems;
+  const refund = would === 'ends_now_refund';
 
   return (
     <div className={inSection ? `${styles.two} ${styles.stacked}` : styles.two}>
@@ -217,12 +219,13 @@ export default function SupporterPanel({ support, name, avatarUrl, justJoined = 
         {state === 'ending' ? null : opened === 'cancel' ? (
           <CancelStep
             line={WOULD[would](dayOf(support.nextPayment))}
+            refund={refund}
             round={told.round}
             heading={inSection ? 'h4' : 'h3'}
             sending={busy === 'cancel'}
             waiting={refreshing || Boolean(busy)}
             problem={trouble('cancel')}
-            onCancel={() => change('cancel', { ending: true, now: would !== 'ends_later' })}
+            onCancel={() => change('cancel', { ending: true, now: would !== 'ends_later', ...(refund && { refund }) })}
             onKeep={keepGoing}
           />
         ) : (

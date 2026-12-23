@@ -2,10 +2,14 @@
 // (app/api/support): who may use them, what they answer, and what our row says
 // afterwards. Stripe is the stand-in from helpers/site.mjs; only the check of
 // its signature is real, with a made-up secret.
-import { beforeEach, test } from 'node:test';
+import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import Stripe from 'stripe';
 import { appToken, call, cookie, db, load, reset, stripe, stripeError, workerEnv } from './helpers/site.mjs';
+
+// Past everyone's first 14 days, when cancelling is a refund
+// (supportFirstDays.test.mjs).
+mock.timers.enable({ apis: ['Date'], now: new Date('2027-02-05T10:00:00Z') });
 
 Object.assign(process.env, {
   NEXTAUTH_URL: 'https://dev.manchestergents.com',
@@ -34,7 +38,7 @@ const sub = (extra) => ({
   items: { data: [{ id: 'si_1', current_period_end: FEB14, price: { unit_amount: 750 } }] },
   ...extra
 });
-const VIEW = { state: 'active', amountPence: 750, since: '2027-01-14T00:00:00.000Z', nextPayment: '2027-02-14T00:00:00.000Z', endsAt: null, shown: true };
+const VIEW = { state: 'active', amountPence: 750, since: '2027-01-14T00:00:00.000Z', nextPayment: '2027-02-14T00:00:00.000Z', endsAt: null, refundable: false, shown: true };
 const ENDING = { ...VIEW, state: 'ending', nextPayment: null, endsAt: '2027-02-14T00:00:00.000Z' };
 const LIVE = { subscriptionId: 'sub_1', status: 'active', amountPence: 750, since: new Date(JAN14 * 1000), paidUntil: new Date(FEB14 * 1000), endsAt: null };
 

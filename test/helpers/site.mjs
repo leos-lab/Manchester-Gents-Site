@@ -193,6 +193,7 @@ const STRIPE_PARAMS = {
   'checkout.sessions.create': [
     'allowed_payment_method_types',
     'branding_settings',
+    'custom_text',
     'customer',
     'expires_at',
     'line_items',
@@ -229,7 +230,7 @@ const STRIPE_PARAMS = {
 function fakeStripe() {
   const byKey = new Map(); // customers, and what was asked, by idempotency key
   let customers = 0;
-  const account = { calls: [], deleted: new Set(), unknown: new Set(), created: {}, quickCalls: [], fail: null, failOn: {} };
+  const account = { calls: [], deleted: new Set(), unknown: new Set(), created: {}, emails: {}, quickCalls: [], fail: null, failOn: {} };
   const call = (name, work) => async (...args) => {
     account.calls.push([name, ...structuredClone(args)]);
     // They come first, or after an id.
@@ -293,10 +294,11 @@ function fakeStripe() {
         return { id, ...params };
       }),
       // A deleted one is still found, as this and nothing more. Made just now,
-      // unless `created` says when.
+      // unless `created` says when. `emails` has its address: without one, it's at
+      // example.com, where we never write.
       retrieve: call('customers.retrieve', (id) => {
         if (account.unknown.has(id)) throw missing('customer', 'id');
-        return { id, object: 'customer', ...(account.deleted.has(id) ? { deleted: true } : { created: Math.floor((account.created[id] ?? Date.now()) / 1000) }) };
+        return { id, object: 'customer', ...(account.deleted.has(id) ? { deleted: true } : { email: account.emails[id] ?? 'member@example.com', created: Math.floor((account.created[id] ?? Date.now()) / 1000) }) };
       }),
       del: call('customers.del', (id) => {
         needsCustomer(id, 'id');
@@ -339,19 +341,20 @@ function fakeStripe() {
         }
         if (endsAt === '') sub.cancel_at = null;
         // Stripe fills in the date as well.
-        if (atPeriodEnd !== undefined) Object.assign(sub, { cancel_at_period_end: atPeriodEnd, cancel_at: atPeriodEnd ? sub.items.data[0].current_period_end : null });
+        if (atPeriodEnd !== undefined) Object.assign(sub, { cancel_at_period_end: atPeriodEnd, cancel_at: atPeriodEnd ? sub.items.data[0].current_period_end : null, canceled_at: atPeriodEnd ? Math.floor(Date.now() / 1000) : null });
         return sub;
       }),
-      // Unlike the other two, it also finds one that has ended.
+      // Unlike the other two, it also finds one that has ended. That always says when.
       retrieve: call('subscriptions.retrieve', (id, { expand = [] } = {}) => {
-        const sub = subs.find((s) => s.id === id);
-        if (!sub) throw missing('subscription', 'id');
+        const found = subs.find((s) => s.id === id);
+        if (!found) throw missing('subscription', 'id');
+        const sub = found.status === 'canceled' ? { ended_at: Math.floor(Date.now() / 1000), ...found } : found;
         return expand.includes('latest_invoice') ? { ...sub, latest_invoice: invoices.find((i) => i.id === sub.latest_invoice) || null } : sub;
       }),
       // Its invoices stay as they are: a draft is a draft for good, and an open
       // one can still be paid.
       cancel: call('subscriptions.cancel', (id, { cancellation_details: { comment = null } = {} } = {}) =>
-        Object.assign(liveSub(id), { status: 'canceled', cancellation_details: { comment, feedback: null, reason: 'cancellation_requested' } })
+        Object.assign(liveSub(id), { status: 'canceled', canceled_at: Math.floor(Date.now() / 1000), ended_at: Math.floor(Date.now() / 1000), cancellation_details: { comment, feedback: null, reason: 'cancellation_requested' } })
       )
     },
     invoices: {
@@ -417,7 +420,7 @@ export const notices = []; // what the chat server was told (lib/chatNotify.js)
 export const alerts = []; // what admins were told (lib/adminAlerts.js)
 export const workerEnv = {}; // the Worker's bindings, such as a rate limit
 const site = { db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
-  if (site.mailFails) throw new Error('SMTP is down');
+  if (site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
   mail.push(m);
 } };
 globalThis.__site = site;

@@ -1,11 +1,17 @@
 // Unit tests for supporting the club (npm run test:unit): what's asked of
 // Stripe, in what order, and what our row says afterwards. Stripe is the
 // stand-in from helpers/site.mjs; nothing here ever reaches the real one.
-import { beforeEach, test } from 'node:test';
+import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import { alerts, db, load, reset, stripe, stripeError } from './helpers/site.mjs';
+
+// Past everyone's first 14 days, when cancelling is a refund
+// (supportFirstDays.test.mjs).
+const NOW = Date.UTC(2027, 1, 5, 10);
+const MARCH = Date.UTC(2027, 2, 5); // also past the first 14 days of a second one
+mock.timers.enable({ apis: ['Date'], now: NOW });
 
 Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_madeup', STRIPE_WEBHOOK_SECRET: 'whsec_madeup', STRIPE_PRODUCT_ID: 'prod_club' });
 
@@ -13,6 +19,7 @@ const { SupportError, cancelSupport, changeAmount, endSupport, openPortal, resum
   await load('lib/support/service.js');
 const { UnknownCustomerError, syncMember } = await load('lib/support/rows.js');
 const { handleEvent } = await load('lib/support/messages.js');
+const { payNote } = await load('lib/support/terms.js');
 
 const JAN14 = Date.UTC(2027, 0, 14) / 1000;
 const FEB14 = Date.UTC(2027, 1, 14) / 1000;
@@ -81,12 +88,15 @@ const cancelled = (id) => [['subscriptions.cancel', id, { invoice_now: false, pr
 const paidAtStripe = (customer = 'cus_cal') => stripe.invoices.rows.push({ id: `in_${customer}`, customer, status: 'paid' });
 const lines = (errors) => errors.mock.calls.map((c) => c.arguments.map(String).join(' ')).join('\n');
 
-beforeEach(reset);
+beforeEach(() => {
+  reset();
+  mock.timers.setTime(NOW);
+});
 
 // Joining
 
 test('starting: makes a customer once, then a monthly Checkout for exactly the amount', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: JAN14_10AM });
+  mock.timers.setTime(JAN14_10AM);
   assert.deepEqual(await startSupport(CAL, 750), { clientSecret: 'cs_1_secret_madeup' });
 
   assert.deepEqual(argsOf('customers.create'), [
@@ -101,6 +111,7 @@ test('starting: makes a customer once, then a monthly Checkout for exactly the a
         locale: 'en-GB',
         line_items: [{ quantity: 1, price_data: { currency: 'gbp', product: 'prod_club', recurring: { interval: 'month' }, unit_amount: 750 } }],
         subscription_data: { metadata: { userId: 'cal', stage: 'prod' } },
+        custom_text: { submit: { message: payNote(750, 'https://www.manchestergents.com/support-the-club/terms?amount=750') } },
         expires_at: Date.UTC(2027, 0, 14, 10, 31) / 1000,
         ui_mode: 'embedded_page',
         redirect_on_completion: 'if_required',
@@ -119,10 +130,10 @@ test('starting: makes a customer once, then a monthly Checkout for exactly the a
 });
 
 test('starting again after a failure: the same key within the hour, a new one in the next', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: JAN14_10AM });
+  mock.timers.setTime(JAN14_10AM);
   stripe.failOn['customers.create'] = DOWN;
   for (const wait of [0, HOUR - 1, 1]) {
-    t.mock.timers.tick(wait);
+    mock.timers.tick(wait);
     await assert.rejects(startSupport(CAL, 750), (error) => error === DOWN);
   }
   const [first, sameHour, nextHour] = argsOf('customers.create').map(([, { idempotencyKey }]) => idempotencyKey);
@@ -131,7 +142,7 @@ test('starting again after a failure: the same key within the hour, a new one in
 });
 
 test('joining twice at once makes one customer; again with a new address in the same hour, their row gone: another, not an error', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: JAN14_10AM });
+  mock.timers.setTime(JAN14_10AM);
   await Promise.all([startSupport(CAL, 750), startSupport(CAL, 750)]);
   assert.equal(argsOf('customers.create').length, 2);
   assert.equal(saved().stripeCustomerId, 'cus_1');
@@ -201,7 +212,7 @@ test('starting again after an earlier run ended', async () => {
 });
 
 test('the customer was deleted in Stripe: a new one is made and saved', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: JAN14_10AM });
+  mock.timers.setTime(JAN14_10AM);
   await member({ ...LIVE, shown: false });
   stripe.deleted.add('cus_cal');
   assert.deepEqual(await startSupport(CAL, 750), { clientSecret: 'cs_1_secret_madeup' });
@@ -368,6 +379,7 @@ test('changing the amount: same subscription item, new price, no proration, row 
     since: '2027-01-14T00:00:00.000Z',
     nextPayment: '2027-02-14T00:00:00.000Z',
     endsAt: null,
+    refundable: false,
     shown: true
   });
   const price_data = { currency: 'gbp', product: 'prod_club', recurring: { interval: 'month' }, unit_amount: 1000 };
@@ -430,7 +442,7 @@ test('changing the amount when Stripe refuses it: its own error, and the old amo
 
 const ENDS = new Date(FEB14 * 1000);
 const AT_PERIOD_END = { cancel_at_period_end: true, cancel_at: FEB14 }; // Stripe fills in both
-const VIEW = { state: 'active', amountPence: 750, since: '2027-01-14T00:00:00.000Z', nextPayment: '2027-02-14T00:00:00.000Z', endsAt: null, shown: true };
+const VIEW = { state: 'active', amountPence: 750, since: '2027-01-14T00:00:00.000Z', nextPayment: '2027-02-14T00:00:00.000Z', endsAt: null, refundable: false, shown: true };
 const ENDING = { ...VIEW, state: 'ending', nextPayment: null, endsAt: '2027-02-14T00:00:00.000Z' };
 const updated = (id, params) => ['subscriptions.update', id, params];
 // They agreed to "ends on…", or to "ends today".
@@ -461,6 +473,7 @@ test('cancelling with a failed payment: ends at once, so Stripe stops trying the
 });
 
 test('cancelling covers every live subscription, if there are two', async () => {
+  mock.timers.setTime(MARCH);
   await member(LIVE);
   atStripe(sub({ id: 'sub_2', start_date: FEB14 }), sub(), sub({ id: 'sub_0', status: 'canceled' }));
   assert.deepEqual(await cancelLater(), LATER);
@@ -521,6 +534,7 @@ test('cancelling with nothing live: 409, nothing sent, and the row is put right'
 });
 
 test('cancelling: one of two couldn’t be → throws, row unchanged; trying again finishes the job', async () => {
+  mock.timers.setTime(MARCH);
   await member(LIVE);
   atStripe(sub(), sub({ id: 'sub_2', start_date: FEB14 }));
   stripe.failOn['subscriptions.update'] = (id) => id === 'sub_2' && DOWN;
@@ -555,6 +569,7 @@ test('cancelling a failed payment and another that could still charge, and one c
 });
 
 test('one ending and one renewing: they see the one that renews, changing their mind sends nothing, and cancelling ends it too', async (t) => {
+  mock.timers.setTime(MARCH);
   t.mock.method(console, 'error', () => {}); // two live ones are logged
   for (const flip of [false, true]) {
     reset();
@@ -1127,7 +1142,8 @@ test('our member, but their account is gone: all that could still charge them is
   // The message our own cancelling sets off.
   stripe.calls.length = 0;
   assert.equal(await handleEvent(subMessage({ status: 'canceled' }, 'customer.subscription.deleted')), 'ignored');
-  assert.deepEqual(stripe.calls, [LIST_SUBS, LEFT_TO_PAY('sub_1'), LOOK]);
+  // The last two are for the email: which one, and whom to write to.
+  assert.deepEqual(stripe.calls, [LIST_SUBS, LEFT_TO_PAY('sub_1'), LOOK, ['subscriptions.retrieve', 'sub_1'], ['customers.retrieve', 'cus_cal']]);
   assert.equal(errors.mock.callCount(), 2);
   assert.equal(alerts.length, 1);
 });
