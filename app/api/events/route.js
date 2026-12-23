@@ -34,9 +34,12 @@ function normalizeEventInput(data) {
   return eventData;
 }
 
+// Anyone can read this. Gallery photo ids stay out: Pinstripe serves a photo
+// to whoever has its id, and only members may see them.
 export async function GET() {
   const events = await prisma.event.findMany({
-    where: { published: true },
+    where: { published: true, isTest: false },
+    omit: { featuredPhotoIds: true, galleryUrl: true },
     orderBy: { startTime: 'asc' }
   });
   return Response.json({ events });

@@ -11,6 +11,7 @@ import { photoSrc } from '@/lib/memberPhotoRef';
 import { refreshedAppToken } from '@/lib/appToken';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
+import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
 import { isExistingMember, isLinkSent } from '@/lib/emailVerification';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
@@ -222,6 +223,7 @@ const tryAgain = (error) => Response.json({ error }, { status: 503, headers: { '
 // no author. Any payments to the club end first, then their photos (avatar +
 // private reference photo) are removed from Pinstripe.
 export const DELETE = v1(async ({ request, user }) => {
+  if (await isRateLimited(request, 'RL_LOGIN', user.id)) return tooManyRequests();
   const { password } = (await request.json().catch(() => ({}))) || {};
   const account = await prisma.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } });
   if (!account || !password || !(await verifyPassword(password, account.passwordHash))) {
