@@ -88,7 +88,7 @@ With a restricted key, the site writes customers (deleting included), Checkout s
 
 **Set "Upcoming renewal events" to 7 days** in Stripe's subscription settings, for the sandbox and for live. Stripe then sends `invoice.upcoming` a week before each payment, and the site emails a reminder before every sixth month's. The terms promise 3 to 10 days, so change both together. Without the event or the setting, reminders don't go out on time or at all, and nothing says so. Turn off Stripe's own email about upcoming renewals, or members get two.
 
-**Emails to supporters** are sent when these messages arrive (`lib/support/notices.js`), to the address Stripe has: after joining, before every sixth month's payment, and when support is stopped or ends. If sending fails, the site answers with an error and Stripe sends the message again, for up to three days on live. On dev and UAT they go to `EMAIL_REDIRECT_TO` like every other email.
+**Emails to supporters** are sent when these messages arrive (`lib/support/notices.js`), to the address Stripe has: after joining, before every sixth month's payment, and when support is stopped or ends. If sending fails, the site answers with an error and Stripe sends the message again, for up to three days on live. **Dev and UAT send them for real too**, so only join there as yourself or a test member.
 
 **In the first 14 days**, a subscription that's stopped is ended at once and refunded, however it was stopped: on our page, in Stripe's dashboard, or by the account being deleted. It goes by when Stripe was told. If someone emailed in time but it's ended in Stripe after their 14 days, refund it by hand.
 
