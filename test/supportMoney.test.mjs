@@ -59,7 +59,7 @@ test('nothing finer than the nearest £5 and a tenth of the bar comes out, whate
 test('fewer than three paying: no total', () => {
   for (const s of [sum([]), sum([750]), sum([750, 499]), sum([750, 499], 3)]) {
     assert.equal(s.showTotal, false);
-    assert.equal(s.line, 'It costs about £47 a month to run.');
+    assert.equal(s.line, null);
   }
 });
 test('the bar: our share so far, then the costs’ share of what’s given, to the nearest tenth', () => {
