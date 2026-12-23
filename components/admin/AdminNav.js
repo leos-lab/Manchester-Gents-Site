@@ -22,6 +22,8 @@ export const NAV = [
     match: (p) => p.startsWith('/admin/messages') || p.startsWith('/admin/announcements') || p.startsWith('/admin/rsvp-reminders')
   },
   { href: '/admin/chat-reports', label: 'Chat reports', badge: 'reports', match: (p) => p.startsWith('/admin/chat-reports') },
+  // Dev and UAT only (counts.testers is null on the live site).
+  { href: '/admin/beta-testers', label: 'Beta testers', badge: 'testers', testSite: true, match: (p) => p.startsWith('/admin/beta-testers') },
   {
     href: '/admin/settings',
     label: 'Settings',
@@ -33,7 +35,7 @@ export const NAV = [
 function NavList({ pathname, counts, onNavigate }) {
   return (
     <ul className={styles.nav}>
-      {NAV.map((item) => {
+      {NAV.filter((item) => !item.testSite || Number.isInteger(counts?.testers)).map((item) => {
         const badge = item.badge ? counts?.[item.badge] : 0;
         return (
           <li key={item.href}>

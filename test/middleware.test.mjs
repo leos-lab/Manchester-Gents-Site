@@ -38,6 +38,9 @@ test('dev and UAT: a member outside the beta can open the link, and nothing more
   assert.equal((await visit('/verify-email?token=abc', { host })).passed, true);
   assert.equal((await visit('/api/email/resend', { host, method: 'POST' })).passed, true);
   assert.equal((await visit('/members', { host })).to.pathname, '/get-the-app');
+  // The testers' page says itself that it isn't for them; what it calls stays shut.
+  assert.equal((await visit('/selected-beta-tester', { host })).passed, true);
+  assert.equal((await visit('/api/v1/tester/progress', { host, method: 'POST' })).status, 403);
 });
 
 test('coming soon: the link and what it calls work; other pages don’t', async () => {

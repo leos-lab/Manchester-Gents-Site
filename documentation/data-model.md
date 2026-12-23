@@ -99,6 +99,12 @@ A member who makes, or has started to make, monthly payments on the website (`li
 
 **Empty this table in any copy of live data** (`DELETE FROM "Supporter";`). The rows point at real people's Stripe customers, and dev or UAT must never act on them.
 
+### BetaTester, BetaTesterTick and BetaFeedback
+For testing before launch, on dev and UAT only (Admin, Beta testers and `/selected-beta-tester`; the live site never reads them).
+- `BetaTester`: someone chosen to test. `userId`, or `email` until they join with that address. `googleEmail` is the Android account an admin has to add in Play Console, `googleAddedAt` when they did. What lets them in is still `User.betaApprovedAt`.
+- `BetaTesterTick`: a line of the list they've ticked (`task` is a key in `lib/testerTasks.js`; never reuse one).
+- `BetaFeedback`: what they told us. Emailed to `TESTER_FEEDBACK_EMAIL` (uat@manchestergents.com unless set). `screenshotRef` is a private member photo.
+
 ### Enums
 - `Role`: `MEMBER`, `ADMIN`.
 - `SignupStatus`: `CONFIRMED`, `WAITLISTED`, `CANCELLED`.
