@@ -4,24 +4,38 @@ Written 2026-12-22. Last lined up with the other sessions, App Store Connect and
 
 ## Where it stands (2026-12-23)
 
-**The planned features are written and committed.** On `ca2cc12`, 990 website tests, 454 app tests and lint were run: no failures that count (one speed test was too slow while everything ran at once, and passed three times alone; three app chat tests need a test database and were skipped). What's left of the dev work:
+**Dev, UAT and live all run the same version of the website, with "coming soon" still on for live.** Released overnight on 2026-12-23 with Leo's go-ahead, database updates included.
 
-- ✅ **Links in emails open the app** (`a2b7bc6`): on dev, tested on Android in the emulator and in the iPhone simulator.
-- [ ] The matching app is back on Leo's iPhone (2026-12-23, 00:13, built from `ca2cc12`, after Apple's copy refreshed), and a link tapped in Notes opens it (Leo, 2026-12-23). From an email in Spark, the link opened Chrome instead of the app.
-- [ ] **"Open the app" bar** for when that happens (`f10c201`, on dev since 2026-12-23): on phones, on the home page, What's on and a night, only for people arriving from an email. Site tests on dev: 102 passed, 7 skipped, none failed. **Leo:** try it from Spark on a real phone.
-- ✅ **Covers name the night** (`ca2cc12`), website and app. Not checked on Android or the iPhone Duo.
-- ✅ **`dev` is pushed** (2026-12-23), up to `f10c201`, and the dev website runs it.
-- [ ] **Support the club: the new UK subscription rules.** On the dev website since 2026-12-23 (`9e2e464`), and tested there. What's left is under Launch day.
+- ✅ **Tested on UAT before live:** 1,043 website tests, 77 end-to-end tests, every page as a visitor, member and admin in Chrome's and Safari's engines, the sign-up form, new and old accounts, and nearly every button. The app: every member and admin screen on the iPhone Duo simulator (folded and open), and 16 screens of the finished Android build in the emulator.
+- ✅ **Fixed along the way:** an admin removing a member now deletes their photos too; the public list of nights leaves out test nights and internal details; the date someone agreed to the guidelines no longer moves when they edit their profile; a night's chat shows its name on phones; the same reference photo can be chosen twice; the phone menu closes when it should.
+- ✅ **UAT app builds are ready** for TestFlight (iPhone, build 8) and Google Play (Android, build 5). Not uploaded.
+- [ ] **Live app builds** wait on two things only Leo can do: step 1 of [LEO-TODO.md](LEO-TODO.md).
+- [ ] **"Open the app" bar** (`f10c201`): **Leo** tries it from Spark on a real phone.
 
 **Then, in this order:**
 
 1. [ ] Stop adding features. Suggested: 24 December.
-2. [ ] Bring UAT up to `dev`: its three waiting migrations first (`20261223090000_supporters`, `20261223100000_reset_link_sent_to`, `20261223110000_whats_new_seen`), then the website. Test it. UAT and live don't have any of this yet: neither has the new email links or the new support terms page (2026-12-23).
-3. [ ] The same on live, with Leo's go-ahead, "coming soon" still on. Suggested: by 27 December.
-4. [ ] Build the store apps and try notifications on real phones. Suggested: 28 December.
+2. ✅ UAT brought up to `dev`, migrations first (2026-12-23).
+3. ✅ The same on live, "coming soon" still on (2026-12-23).
+4. [ ] Build the live store apps and try notifications on real phones. Suggested: by 28 December.
 5. [ ] Submit by 29 December.
 
+**Not tested on UAT:** supporter payments (UAT and live have no Stripe settings, so support is off there), choosing a cover, uploading in the night's Photos and Sharing tabs, and an admin saving a member's details.
+
 **Android on 1 January is possible again, but not certain.** Leo said on 2026-12-22 that Google has made the account an organisation. Google asks for 72 hours after that before a new app is submitted, so not before the end of 25 December. It then depends on whether the 12-tester rule still shows, and on Google's review. Until it's public, internal testing takes up to 100 people by invite link.
+
+## Decisions from the readiness check (2026-12-23)
+
+An informed reading, not legal advice. Each is **Leo's** call; the steps are in [LEO-TODO.md](LEO-TODO.md), step 10.
+
+- [ ] **Reports must reach a person.** They alert admins by notification only, and no live admin has notifications on. Turn them on for at least two admins, and consider emailing reports to the club's inbox too.
+- [ ] **News emails** are on unless someone turns them off. Suggested: a tick box at sign-up, left empty, and no news emails to existing members until they opt in.
+- [ ] **The EU trader answer:** check it with a solicitor, now that support payments are planned. Offering the app only in the UK until then avoids the question.
+- [ ] **Online Safety Act:** write the illegal-content risk assessment and the children's access assessment before launch.
+- [ ] **Guidelines:** add how to complain or appeal, and how child-abuse content is reported to the authorities.
+- [ ] **Privacy policy:** a link by the website's sign-up form, what stays after an account is deleted, the club's inbox, and how complaints are handled.
+- [ ] Say in the Apple review notes that support is paid for on the website, once it opens.
+- [ ] Keep reports when the person who made them leaves the club.
 
 ## Leo's decisions (2026-12-22, before the overnight sprint)
 
@@ -77,22 +91,23 @@ Checked in the code 2026-12-22:
 - [ ] **Leo:** store listings: name "Manchester Gents", screenshots (iPhone, 13" iPad and Android phone), description, support URL and privacy policy URL. ✅ App Store text, links, price and review notes are in (2026-12-23). ✅ Screenshots taken with made-up members, 8 each for iPhone, iPad, iPhone Duo and Android, in `documentation/store-screenshots/` (2026-12-23); **Leo** approves them, then they're uploaded.
 - [ ] **Leo:** the production Play app (`com.manchestergents.app`; only the UAT one exists). ✅ The App Store Connect record is made (Apple ID number `6850910242`), with its App Information page complete, including the 18+ age rating and content rights (2026-12-23). ✅ The bundle ID is registered with Apple, with push notifications and associated domains (2026-12-22).
 - ✅ App Store uploads use the key Expo has stored since October (2026-12-22). UAT build 7 went to TestFlight that way.
-- [ ] **Production app builds:** `mobile/package-lock.json` isn't in git, so Expo would pick newer package versions than the ones tested. Build from a clean worktree with the tested lockfile copied in, and an `.easignore` that is `.gitignore` without its `package-lock.json` line plus `mobile/.gitignore`'s lines.
-- [ ] **Android notifications in the store build:** Expo's `production` environment is empty. `GOOGLE_SERVICES_JSON` is only in `preview`, and without it the build has no notifications and says nothing. Add it to `production`, and check the file covers `com.manchestergents.app`.
-- [ ] **Store uploads:** `submit.production` in `mobile/eas.json` is empty. It needs `ascAppId` `6850910242` and `appleTeamId` `MS98FXR8TX`, the live app's record (made 2026-12-23).
+- [ ] **Production app builds** (how; the Android signing key is on Expo since 2026-12-23): `mobile/package-lock.json` isn't in git, so Expo would pick newer package versions than the ones tested. Build from a clean worktree with the tested lockfile copied in, and an `.easignore` that is `.gitignore` without its `package-lock.json` line plus `mobile/.gitignore`'s lines.
+- [ ] **Android notifications in the store build:** the live app is added to Firebase (2026-12-23). Its `google-services.json` still has to go into Expo's `production` environment as `GOOGLE_SERVICES_JSON`; without it the build has no notifications and says nothing.
+- [ ] **iPhone signing for the live app:** needs Leo's Apple sign-in once (LEO-TODO, step 1).
+- ✅ **Store uploads:** `submit.production` for iPhone is filled in (2026-12-23). Android still needs the upload key below.
 - [ ] **Leo:** a new Play upload key file (steps in `STORE-RECORDS.md`, section 5).
 - [ ] **Leo:** check in Play Console whether the **14-day test with 12 people** applies. If it does, Android can't be public before about 12 January. The account is an organisation now, which Google's rule doesn't cover, but Google doesn't say what happens to an account that changed, so look at the live app's Dashboard once the app is made. UAT testers don't count towards the live app.
 - ✅ **Google Play account is an organisation** (Leo, 2026-12-22). Submit the live app no sooner than 72 hours after.
 - ✅ **Google child safety standards:** on the community guidelines page (`/guidelines#protecting-children`) since 2026-12-22, in Leo's approved wording.
 - Everything to paste into both stores is in [STORE-RECORDS.md](STORE-RECORDS.md).
-- ✅ **Production is up for the reviewers**, with "coming soon" on: the app's API, chat and the legal pages answer (2026-12-22). It still needs the launch version (step 3 at the top).
+- ✅ **Production is up for the reviewers**, with "coming soon" on: the app's API, chat and the legal pages answer (2026-12-22). It has had the launch version since 2026-12-23.
 - [ ] Submit by **29 December**: review over the holidays can take several days.
 
 ## Release (see the KB article for the steps)
 
 - ✅ UAT is on its Worker (2026-12-22), and all four platforms were tested there that night.
 - ✅ **Launch rehearsed on UAT** (2026-12-22): "coming soon" on, off by hand, and off by its own timer, checked as a visitor, member, admin and in the app. Visitors see a change within about 15 seconds, and the timer opened the site within 3 seconds of its time. Not covered: a member who isn't a beta tester (only test sites hold them back).
-- ✅ The admin page now says only admins get in during "coming soon", and that the app isn't affected (2026-12-22; on dev, reaches live with the next release).
+- ✅ The admin page now says only admins get in during "coming soon", and that the app isn't affected (2026-12-22; on live since 2026-12-23).
 - ✅ **The new site is live behind "coming soon"** (2026-12-22, 12:06 UTC, Leo's go-ahead): Worker `mg-site` on www and the bare domain, the 20 waiting migrations run, live chat up, 134 members' profile photos moved off Cloudinary (0 failed). Everyone was signed out of the website once. The deploy doesn't launch the site: turning "coming soon" off (Admin, Security) does.
 - ✅ **The four 2027 nights are published on live** (2026-12-22, 23:16), with their one-liners. February has its first RSVP.
 - [ ] **Leo:** covers for the four nights. None has one, so the site borrows a photo and share cards are plain navy.
@@ -148,7 +163,11 @@ Website:
 - A block made in the app shows in a chat open on the website once you come back to its tab, not while you watch: the chat server doesn't tell a member's other devices.
 - Admin: "Make a reset link" acts without asking first.
 - Links inside sentences are marked by colour alone, and night pages skip a heading level (accessibility).
-- `/api/events` shows the test nights to anyone (nothing private).
+- ✅ `/api/events` no longer shows the test nights (2026-12-23).
+- "Show my full name" has no effect while a preferred name is set, and the website has no way to clear that name.
+- An unsent chat message on a computer follows you into the next chat you open. WhatsApp keeps it with its own chat.
+- After Cancel in Private details, keyboard focus goes back to the top of the page.
+- iPhone Duo: unfolding with a message's menu open can leave the message box halfway up until you tap the chat. In Plan a night, the date squeezes its label when folded.
 - If the database fails at the moment someone saves their profile, photo or password, the website signs them out.
 - The reasons a session ends are in both `lib/auth.js` and `lib/signedOut.js`: one shared function would keep them the same.
 
