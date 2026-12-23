@@ -90,6 +90,10 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   on to the page otherwise. `/verify-email?token=…` is claimed as it is. A reset
   link uses `GET /api/auth/reset-password?token=…` → `{ valid }` and `POST
   { token, password }` → `{ success, identifier }`, then signs in.
+- **When a mail app opens a browser instead** (seen with Spark on an
+  iPhone, which opened Chrome), phones see an "Open the app" bar on the home page, What's on and a
+  night (`components/OpenInApp.js`). It uses the app's own scheme. Password
+  resets don't get one, so their one-time code never goes through a scheme.
 - `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, reason? }`
   → `{ reported: true }`; 409 if this member already reported it. Pushes the admins, except
   for reports about a test night or from a test member (`User.isTest`).

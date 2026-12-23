@@ -124,8 +124,10 @@ test('links in our emails, without the app: on to the page itself, whatever the 
     const host = here();
     const { status, to } = await visit(link, { host });
     assert.equal(to?.host, host, link);
-    assert.equal(`${to.pathname}${to.search}`, page, link);
-    if (link.startsWith('/go')) assert.equal(status, 307);
+    // A phone is offered the app there, except with a one-time code in the address.
+    const offered = !/reset-password|unsubscribe/.test(page);
+    assert.equal(`${to.pathname}${to.search}`, offered ? `${page}?from=email` : page, link);
+    assert.equal(status, 307);
   }
   assert.equal((await visit('/gorgeous', { host: here() })).passed, true);
 });

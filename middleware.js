@@ -4,7 +4,7 @@ import { requestHost, stageFromHost } from './lib/stage';
 import { maintenanceHtml, MAINTENANCE_TEXT } from './lib/maintenancePage';
 import { securityHeaders, withSecurityHeaders } from './lib/securityHeaders';
 import { returnPath } from './lib/safeNext';
-import { emailLinkPage } from './lib/emailLinks';
+import { FROM_EMAIL, emailLinkPage, openInApp } from './lib/emailLinks';
 
 function parseDateToMs(value) {
   if (!value) return null;
@@ -255,6 +255,7 @@ async function gateRequest(req) {
   if (emailPage) {
     const url = req.nextUrl.clone();
     url.pathname = emailPage;
+    if (openInApp(emailPage)) url.searchParams.set(...FROM_EMAIL); // offers the app there
     const response = NextResponse.redirect(url, 307);
     response.headers.set('Cache-Control', 'no-store');
     return response;

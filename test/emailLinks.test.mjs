@@ -9,7 +9,7 @@ import { emailLinkPath } from '../mobile/src/lib/emailLinks.js';
 const SITE = 'https://www.manchestergents.com';
 Object.assign(process.env, { MCR_BASE_URL: SITE, NEXTAUTH_SECRET: 'test', SMTP_HOST: 'x', SMTP_USER: 'x', SMTP_PASS: 'x' });
 const emails = await load('lib/email.js');
-const { appFirst, emailLinkPage } = await load('lib/emailLinks.js');
+const { appFirst, emailLinkPage, openInApp } = await load('lib/emailLinks.js');
 const { unsubscribeUrl } = await load('lib/unsubscribe.js');
 
 beforeEach(() => reset());
@@ -73,4 +73,13 @@ test('turning emails off in the app: only by asking, and it says when a link has
   assert.equal((await db.user.findUnique({ where: { id: 'me' } })).emailNews, true);
   assert.deepEqual(await (await ask(unsubscribeUrl('me'))).json(), { success: true });
   assert.equal((await db.user.findUnique({ where: { id: 'me' } })).emailNews, false);
+});
+
+test('“Open the app” on the page goes to the same place as the email’s link did', () => {
+  for (const path of ['/', '/events', '/events/winter-ball']) {
+    const { link } = openInApp(path);
+    assert.equal(emailLinkPath(`mcrgents://${link}`), emailLinkPath(appFirst(`${SITE}${path}`, SITE)), path);
+  }
+  // Never where the address has a one-time code in it, or a page the app doesn't have.
+  for (const path of ['/reset-password', '/verify-email', '/api/email/unsubscribe', '/privacy', '/events/x/photos']) assert.equal(openInApp(path), null, path);
 });
