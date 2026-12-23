@@ -94,6 +94,8 @@ const FILTERS = {
   in: (value, list) => list.includes(value),
   notIn: (value, list) => !list.includes(value),
   not: (value, other) => (value ?? null) !== other,
+  // A list of related rows, on the row itself.
+  some: (value, wanted) => (value || []).some((row) => matchesOne(row, wanted)),
   mode: () => true
 };
 const isFilter = (v) => v !== null && typeof v === 'object' && !(v instanceof Date);

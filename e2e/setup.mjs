@@ -28,6 +28,8 @@ async function member(m, firstName, role = 'MEMBER') {
     instagramHandle: m.handle,
     betaApprovedAt: now,
     emailVerifiedAt: now,
+    // On the app (lib/onApp.js), so the tests can message them.
+    whatsNewSeenAt: now,
     welcomeEmailSentAt: now,
     termsAgreed: true,
     termsConsentCulture: true,

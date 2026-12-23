@@ -1,2 +1,2 @@
-// The members wall opened from the profile tab, inside the tab (see app/members.js).
-export { MembersWall as default } from '../../members';
+// "See all" by the gents you've met on Profile (?filter=met), inside the tab.
+export { MembersWall as default } from '../../../src/screens/MembersWall';

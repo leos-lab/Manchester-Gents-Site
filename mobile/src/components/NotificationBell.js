@@ -23,9 +23,19 @@ function useUnreadNotifications() {
   return unread;
 }
 
+const upTo9 = (n) => (n > 9 ? '9+' : String(n));
+
+function Badge({ count }) {
+  return (
+    <View style={styles.badge}>
+      <Text style={styles.badgeText}>{upTo9(count)}</Text>
+    </View>
+  );
+}
+
 // Native header toolbar for the main tabs (in the side rail on a folded iPhone
 // Duo): a bell for the notification inbox, with the unread count, plus any
-// screen-specific actions ({ icon, label, onPress }) before it. Every tab
+// screen-specific actions ({ icon, label, onPress, badge }) before it. Every tab
 // shows the same bell in the same place, so that corner never means something
 // else on one screen.
 // The buttons are `prominent` with a navy tint: iOS then fills their Liquid
@@ -49,17 +59,14 @@ export function NotificationToolbar({ actions = [] }) {
           headerRight: () => (
             <View style={styles.buttons}>
               {actions.map((a) => (
-                <Pressable key={a.label} onPress={a.onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={a.label}>
+                <Pressable key={a.icon} onPress={a.onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={a.label} style={styles.bell}>
                   <Icon name={a.icon} size={22} color={colors.gold} />
+                  {a.badge ? <Badge count={a.badge} /> : null}
                 </Pressable>
               ))}
               <Pressable onPress={openInbox} hitSlop={12} accessibilityRole="button" accessibilityLabel={label} style={styles.bell}>
                 <Icon name={unread ? 'bell.badge' : 'bell'} size={22} color={colors.gold} />
-                {unread ? (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{unread > 9 ? '9+' : String(unread)}</Text>
-                  </View>
-                ) : null}
+                {unread ? <Badge count={unread} /> : null}
               </Pressable>
             </View>
           )
@@ -71,14 +78,16 @@ export function NotificationToolbar({ actions = [] }) {
   return (
     <Stack.Toolbar placement="right">
       {actions.map((a) => (
-        <Stack.Toolbar.Button key={a.label} icon={a.icon} onPress={a.onPress} variant="prominent" tintColor={colors.headerTint}>
-          {a.label}
+        <Stack.Toolbar.Button key={a.icon} onPress={a.onPress} variant="prominent" tintColor={colors.headerTint} accessibilityLabel={a.label}>
+          <Stack.Toolbar.Icon sf={a.icon} />
+          <Stack.Toolbar.Label>{a.label}</Stack.Toolbar.Label>
+          {a.badge ? <Stack.Toolbar.Badge>{upTo9(a.badge)}</Stack.Toolbar.Badge> : null}
         </Stack.Toolbar.Button>
       ))}
       <Stack.Toolbar.Button onPress={openInbox} variant="prominent" tintColor={colors.headerTint} accessibilityLabel={label}>
         <Stack.Toolbar.Icon sf={unread ? 'bell.badge' : 'bell'} />
         <Stack.Toolbar.Label>{label}</Stack.Toolbar.Label>
-        {unread ? <Stack.Toolbar.Badge>{unread > 9 ? '9+' : String(unread)}</Stack.Toolbar.Badge> : null}
+        {unread ? <Stack.Toolbar.Badge>{upTo9(unread)}</Stack.Toolbar.Badge> : null}
       </Stack.Toolbar.Button>
     </Stack.Toolbar>
   );

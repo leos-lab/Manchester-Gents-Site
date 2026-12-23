@@ -144,7 +144,7 @@ test('on the night: from 6 hours before the start to 10 hours after', () => {
   assert.equal(isDoorTime('not a date', start), false);
 });
 
-test('the admin home offers the nearest published event that is on', () => {
+test('the admin home offers the nearest published night whose door list is open', () => {
   const now = Date.parse('2027-01-08T21:00:00Z');
   const events = [
     { id: 'next-week', startTime: '2027-01-15T19:00:00Z', published: true },
@@ -152,6 +152,8 @@ test('the admin home offers the nearest published event that is on', () => {
     { id: 'draft', startTime: '2027-01-08T20:30:00Z', published: false }
   ];
   assert.equal(doorEvent(events, now).id, 'tonight');
-  assert.equal(doorEvent([events[0]], now), null);
+  assert.equal(doorEvent([events[0]], now).id, 'next-week');
+  assert.equal(doorEvent([events[0]], now - 2 * 86_400_000), null); // nine days ahead
+  assert.equal(doorEvent([events[2]], now), null);
   assert.equal(doorEvent(undefined, now), null);
 });

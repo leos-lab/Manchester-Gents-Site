@@ -5,6 +5,7 @@ import GuestList from './GuestList';
 import { sendsToRealMembersFromTest } from './testSite';
 import NightEditor from './NightEditor';
 import SharingPanel from './SharingPanel';
+import { isDoorOpen } from '@/lib/doorWindow';
 import PhotoCurator from './PhotoCurator';
 import Button from '@/components/ui/Button';
 import { coverForEvent } from '@/lib/covers';
@@ -60,7 +61,7 @@ export default async function NightAdminPage({ slug, tab = 'guests', show, sessi
   }
 
   const actions =
-    tab === 'sharing' || tab === 'details' ? (
+    tab === 'sharing' || tab === 'details' || !isDoorOpen(event) ? (
       <Button href={`/events/${event.slug}`} variant="ghost" size="sm">
         Open the night’s page
       </Button>

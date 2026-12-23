@@ -30,6 +30,10 @@ export const CONFIRM_EMAILS = `DO $$ BEGIN
       END IF;
     END $$;`;
 
+// Everyone has come in to the new app or website: only then can they be
+// messaged, or mentioned in the community chat.
+export const ON_THE_APP = 'UPDATE "User" SET "whatsNewSeenAt" = now();';
+
 export function seed() {
   return sql(`TRUNCATE "User", "Event", "GlobalSetting", "ChatRoom", "LinkPreview", "WebPushSubscription", "HeldPhoto" CASCADE;
     INSERT INTO "GlobalSetting" ("key","value","updatedAt") VALUES ('sessionVersion','7',now()),
@@ -44,7 +48,7 @@ export function seed() {
     INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES
       ('p1','sam','ExponentPushToken[sam]','ios',now()),
       ('p2','outsider','ExponentPushToken[olly]','android',now());
-    ${CONFIRM_EMAILS}`);
+    ${CONFIRM_EMAILS} ${ON_THE_APP}`);
 }
 
 export function fakeConn() {
