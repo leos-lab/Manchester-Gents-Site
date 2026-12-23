@@ -7,7 +7,6 @@ import FormMessage from '@/components/ui/FormMessage';
 import NumberedSteps from '@/components/ui/NumberedSteps';
 import { call } from '@/components/admin/request';
 import { friendlyError } from '@/lib/friendlyError';
-import { ANDROID_TEST_NAME } from '@/lib/testerTasks';
 import styles from './page.module.css';
 
 function IPhone({ url }) {
@@ -56,10 +55,10 @@ function Android({ url, group, google }) {
             </li>
           ) : null}
           <li>
-            <b>Tap the button below</b> on your phone, then <b>Accept invite</b>. {ANDROID_TEST_NAME}
+            <b>Tap the button below</b> on your phone, then <b>Become a tester</b>.
           </li>
           <li>
-            <b>Install it from Google Play</b>, open MCR Gents and sign in.
+            <b>Install MCR Gents UAT from Google Play</b>, open MCR Gents and sign in.
           </li>
         </NumberedSteps>
         <Button href={url}>Get it on Google Play</Button>
