@@ -72,7 +72,7 @@ Afterwards it deletes files in `assets/` that **no** pointer (any channel, platf
 publish still uploading or a phone part-way through a download is never cut short. `--no-gc` skips that.
 
 **Publish from the same setup the builds were made with.** The fingerprint includes the app config, so `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_CHAT_URL`,
-`OTA_URL`, `APPLE_TEAM_ID`, `EAS_PROJECT_ID`, a present/absent `google-services.json`, `patches/` and the native module versions must all match the build, or the
+`OTA_URL`, `APPLE_TEAM_ID`, `EAS_PROJECT_ID`, `patches/` and the native module versions must all match the build, or the
 update goes to a runtime version no build has (it does no harm, it just reaches nobody). The tool says "first update for runtime …" when it creates a new
 pointer: if you didn't expect a new runtime, check `npx expo-updates fingerprint:generate` against the build.
 
