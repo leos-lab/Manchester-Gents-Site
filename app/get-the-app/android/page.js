@@ -7,6 +7,7 @@ import BetaSection from '../BetaSection';
 import { phoneNight } from '../night';
 import styles from '../page.module.css';
 import Button from '@/components/ui/Button';
+import { ANDROID_TEST_NAME } from '@/lib/testerTasks';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,12 +68,12 @@ export default async function AndroidPage() {
         <li>
           {androidGroupUrl ? (
             <>
-              <b>Join the testers group</b>, then <b>become a tester</b>
+              <b>Join the testers group</b>, then <b>accept the invite</b>
             </>
           ) : (
-            <b>Become a tester</b>
+            <b>Accept the invite</b>
           )}{' '}
-          with the links in the email, and install the Manchester Gents app from Google Play.
+          with the links in the email, and install the Manchester Gents app from Google Play. {ANDROID_TEST_NAME}
         </li>
         <li>
           <b>Open MCR Gents</b> (the app’s name on your home screen), sign in, and allow notifications so you hear about new messages and nights.
@@ -91,11 +92,11 @@ export default async function AndroidPage() {
         <h2>Good to know</h2>
         <ul className={styles.facts}>
           <li>
-            If Google Play says the app isn’t available, wait a few minutes after becoming a tester and try again, and check
+            If Google Play says the app isn’t available, wait a few minutes after accepting the invite and try again, and check
             you’re using the same Google account.
           </li>
           <li>New versions arrive through Google Play like any other app update.</li>
-          <li>To stop testing, open the Become a tester link again and tap Leave the program, then delete the app.</li>
+          <li>To stop testing, open your invite again and leave the test, then delete the app.</li>
         </ul>
       </section>
       <TestingNotice />
