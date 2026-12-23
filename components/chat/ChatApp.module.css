@@ -1309,6 +1309,28 @@ button.quoteMine:focus-visible {
   accent-color: var(--night-gold);
 }
 
+/* Why a private chat has no photos, above the box. */
+.photosOff {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 12px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--night-mute);
+}
+
+.photosOff p {
+  flex: 1;
+  max-width: 62ch;
+  margin: 0;
+}
+
+.photosOff strong {
+  display: block;
+  color: var(--night-cream);
+}
+
 .composeRow {
   display: flex;
   align-items: flex-end;

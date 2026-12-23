@@ -2,6 +2,8 @@ import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
 import { getDisplayName } from '@/lib/displayName';
 import { reportedBody } from '@/lib/chatReportHistory';
+import { lockedPhotos, openReports } from '@/lib/heldPhotos';
+import { isUnder18 } from '@/lib/reportReasons';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -53,8 +55,10 @@ async function loadContentReports() {
     id: r.id,
     kind: r.kind.toLowerCase(),
     targetId: r.targetId,
-    eventId: r.eventId,
-    target: target(r),
+    // Someone in it may be under 18: nothing here leads an admin to the photo.
+    under18: isUnder18(r.reason),
+    eventId: isUnder18(r.reason) ? null : r.eventId,
+    target: isUnder18(r.reason) ? hidePicture(target(r), r.kind) : target(r),
     reporter: r.reporter ? { id: r.reporter.id, name: getDisplayName(r.reporter), handle: r.reporter.instagramHandle } : null,
     reason: r.reason,
     status: r.status,
@@ -62,15 +66,20 @@ async function loadContentReports() {
   }));
 }
 
+const hidePicture = (t, kind) => t && { ...t, imageUrl: null, href: kind === 'PHOTO' ? null : t.href };
+
 const person = (u) => (u ? { id: u.id, name: getDisplayName(u), chatBanned: Boolean(u.chatBannedAt) } : null);
 
 // Open chat reports grouped by message (as on /admin/chat-reports), plus
 // members banned from chat. Act with POST /api/admin/chat-reports/:reportId.
+// A reported photo (`photo`) is hidden already; one that's locked is only in
+// `locked`, which an app from before then doesn't show.
 export const GET = v1(
   async () => {
-    const [open, banned, contentReports] = await Promise.all([
+    const { where } = await openReports();
+    const [open, banned, contentReports, locked] = await Promise.all([
       prisma.chatReport.findMany({
-        where: { status: 'OPEN' },
+        where,
         orderBy: { createdAt: 'desc' },
         take: 100,
         select: {
@@ -83,6 +92,7 @@ export const GET = v1(
             select: {
               id: true,
               body: true,
+              kind: true,
               createdAt: true,
               deletedAt: true,
               // Earlier versions, oldest first: a member can't edit a
@@ -95,7 +105,8 @@ export const GET = v1(
         }
       }),
       prisma.user.findMany({ where: { chatBannedAt: { not: null } }, select: PERSON, orderBy: { chatBannedAt: 'desc' } }),
-      loadContentReports()
+      loadContentReports(),
+      lockedPhotos()
     ]);
     const byMessage = new Map();
     for (const r of open) {
@@ -103,6 +114,7 @@ export const GET = v1(
         message: {
           id: r.message.id,
           body: r.message.deletedAt ? null : r.message.body,
+          photo: r.message.kind === 'IMAGE',
           sentAt: r.message.createdAt,
           // The text as first reported (null for reports from before edits
           // existed), and every earlier version.
@@ -124,7 +136,7 @@ export const GET = v1(
       byMessage.set(r.message.id, entry);
     }
     for (const entry of byMessage.values()) entry.message.bodyAtReport = reportedBody(entry.reports);
-    return { items: [...byMessage.values()], banned: banned.map(person), contentReports };
+    return { items: [...byMessage.values()], banned: banned.map(person), contentReports, locked };
   },
   { auth: 'admin' }
 );

@@ -47,6 +47,7 @@ import {
 import { START, countText, latestLabel, seenNow, unseen } from '../lib/chatBelow';
 import { lookBelow } from '../lib/chatLook';
 import { findLocation } from '../lib/findLocation';
+import { canSendPhotos, PHOTOS_OFF_TEXT, PHOTOS_OFF_TITLE } from '../lib/chatPhotos';
 import { plainError } from '../lib/plainError';
 import { afterBlocking, isWith, withDetails } from '../lib/chatDetails';
 import { dropPlace, gapFor, holdPlace, placeNow, placing as placingStep, takePlace, whereTo, windowAt } from '../lib/chatPlace';
@@ -948,9 +949,17 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
   };
 
   const attach = () => {
+    const photos = canSendPhotos(room?.kind);
+    const aboutPhotos = () => Alert.alert(PHOTOS_OFF_TITLE, PHOTOS_OFF_TEXT, [{ text: 'Got it' }]);
+    // A private group has nothing else to pick from.
+    if (room?.kind === 'GROUP') return aboutPhotos();
     const actions = [
-      { label: 'Photo library', icon: 'photo.on.rectangle', run: () => sendPhoto('library') },
-      { label: 'Take photo', icon: 'camera', run: () => sendPhoto('camera') },
+      ...(photos
+        ? [
+            { label: 'Photo library', icon: 'photo.on.rectangle', run: () => sendPhoto('library') },
+            { label: 'Take photo', icon: 'camera', run: () => sendPhoto('camera') }
+          ]
+        : [{ label: 'Photos', icon: 'photo.on.rectangle', run: aboutPhotos }]),
       ...(room?.kind === 'DIRECT' ? [{ label: 'Share my location', icon: 'mappin.and.ellipse', run: sendLocation }] : [])
     ];
     showActions({ title: 'Send', items: actions.map((a) => ({ label: a.label, icon: a.icon, onPress: a.run })) });
@@ -1269,7 +1278,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
     Alert.alert('Report a message', 'Press and hold the message, then choose Report this message. The team reads every report within 24 hours.');
 
   // A reason first (app/report.js), then the chat server's report request.
-  const report = (message) => router.push(reportHref({ kind: 'message', targetId: message.id, name: undefined }));
+  const report = (message) => router.push(reportHref({ kind: 'message', targetId: message.id, ...(message.imageUrl && { what: 'this photo', hides: true }) }));
 
   const block = (sender) =>
     Alert.alert(`Block ${sender.name}?`, 'You won’t see their messages in group chats. You can unblock them from their profile.', [
@@ -1905,7 +1914,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
                 }
                 attaching={attaching}
                 onAttach={attach}
-                attachLabel={isDm ? 'Send a photo or your location' : 'Send a photo'}
+                attachLabel={canSendPhotos(room?.kind) ? 'Send a photo' : isDm ? 'More to share' : 'About photos in private groups'}
                 onSend={send}
                 checking={checking}
                 onTyping={sendTyping}

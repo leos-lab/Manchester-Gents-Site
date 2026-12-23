@@ -31,7 +31,7 @@ export const CONFIRM_EMAILS = `DO $$ BEGIN
     END $$;`;
 
 export function seed() {
-  return sql(`TRUNCATE "User", "Event", "GlobalSetting", "ChatRoom", "LinkPreview", "WebPushSubscription" CASCADE;
+  return sql(`TRUNCATE "User", "Event", "GlobalSetting", "ChatRoom", "LinkPreview", "WebPushSubscription", "HeldPhoto" CASCADE;
     INSERT INTO "GlobalSetting" ("key","value","updatedAt") VALUES ('sessionVersion','7',now()),
       ('readReceiptsFrom','2026-12-01T00:00:00Z',now());
     INSERT INTO "User" ("id","email","passwordHash","instagramHandle","firstName","lastName","shareFirstName","role","updatedAt") VALUES

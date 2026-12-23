@@ -38,3 +38,10 @@
   color: var(--mute);
   overflow-wrap: anywhere;
 }
+
+.steps {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}

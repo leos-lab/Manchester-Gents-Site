@@ -100,6 +100,16 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   (Chat messages are reported through the chat server's `report`.) Admins see them in
   `GET /api/v1/admin/reports` → `contentReports`, and act with
   `POST /api/v1/admin/content-reports/:id { action: 'resolve'|'dismiss' }`.
+- **Reported chat photos** (`HeldPhoto`, `lib/heldPhotos.js`). A report hides the photo from
+  everyone at once: its messages get a `deletedAt`, and it can't be sent again (`photo_held`).
+  `POST /api/admin/chat-reports/:id { action }`: `dismiss` puts it back, `remove` and
+  `remove_and_ban` leave it out, `lock` is for when someone in it may be under 18.
+  `GET /api/admin/chat-reports/:id/photo` shows it to an admin who chose to look (noted).
+  Reported with the reason "Someone may be under 18" it's **locked**: nobody can open it, the
+  sender can't post, it outlasts both accounts, and it's in `GET /api/v1/admin/reports` →
+  `locked`. `POST /api/admin/held-photos/:id { action: 'reported', reference }` records that
+  it's been reported to the authorities; it stays locked.
+  Run the `held_photos` migration before deploying the chat server or the website.
 - `PATCH /api/v1/me` `{ bio?, preferredName?, shareFirstName?, instagramHandle?, acceptTerms?, generalPhotoConsent?, groupFaceConsent?, otherFaceConsent?, taggingConsent? }` (the four photo preferences are booleans and set `consentUpdatedAt`; `GET` returns them as `photoConsents`, `null` = not answered).
   `instagramHandle: ''` or `null` clears it (stored as a `noinsta_…` stand-in, never shown: `instagram` is then `null` in every public member shape). `preferredContactMethod`: 3–200 characters, the website's limit (2026-12-21).
 - `POST /api/profile/password` `{ currentPassword, newPassword, pushToken? }` → `{ changed, token }`: other sign-ins end, use the new token (see api-reference.md). The member's other push tokens are removed; send this phone's Expo `pushToken` to keep it (2026-12-21).

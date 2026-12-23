@@ -8,15 +8,28 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { call } from './request';
 import a from './admin.module.css';
 import { friendlyError } from '@/lib/friendlyError';
+import styles from './ReportActions.module.css';
 
 // Remove / Remove and ban / Dismiss for one reported message (every open
-// report on it is dealt with together).
-export function ReportActions({ reportId, author }) {
+// report on it is dealt with together). A photo is hidden already: it can be
+// left out, put back, or locked if someone in it may be under 18, all without
+// looking at it. Looking is a choice, after a warning.
+export function ReportActions({ reportId, author, photo = false }) {
   const router = useRouter();
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [dialog, confirm] = useConfirm();
   const name = author?.firstName;
+  const [shown, setShown] = useState(false);
+  const look = async () => {
+    const yes = await confirm({
+      title: 'Look at this photo?',
+      body: 'You can decide without seeing it. If anything suggests someone in it may be under 18, don’t look: choose “May be under 18” instead. We keep a note of who looked, and when.',
+      action: 'Show the photo',
+      danger: true
+    });
+    if (yes) setShown(true);
+  };
 
   async function act(action, ask) {
     if (ask && !(await confirm(ask))) return;
@@ -34,9 +47,13 @@ export function ReportActions({ reportId, author }) {
 
   return (
     <>
+      {photo && shown ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className={styles.photo} src={`/api/admin/chat-reports/${reportId}/photo`} alt="The reported photo" onError={() => { setShown(false); setError('That photo can’t be shown.'); }} />
+      ) : null}
       <div className={a.links}>
-        <Button variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => act('remove', { title: 'Remove this message?', body: 'It’s deleted for everyone, straight away.', action: 'Remove the message', danger: true })}>
-          {busy === 'remove' ? 'Removing…' : 'Remove message'}
+        <Button variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => act('remove', photo ? undefined : { title: 'Remove this message?', body: 'It’s deleted for everyone, straight away.', action: 'Remove the message', danger: true })}>
+          {busy === 'remove' ? 'Removing…' : photo ? 'Remove for good' : 'Remove message'}
         </Button>
         {author && !author.banned ? (
           <Button
@@ -45,8 +62,8 @@ export function ReportActions({ reportId, author }) {
             disabled={Boolean(busy)}
             onClick={() =>
               act('remove_and_ban', {
-                title: `Remove the message and stop ${name} posting?`,
-                body: `The message is deleted for everyone, and ${name} can’t post in any chat until you let him again from his member page.`,
+                title: `Remove the ${photo ? 'photo' : 'message'} and stop ${name} posting?`,
+                body: `The ${photo ? 'photo stays hidden from' : 'message is deleted for'} everyone, and ${name} can’t post in any chat until you let them again from their member page.`,
                 action: `Remove and ban ${name}`,
                 danger: true
               })
@@ -55,9 +72,31 @@ export function ReportActions({ reportId, author }) {
             {busy === 'remove_and_ban' ? 'Working…' : `Remove and ban ${name} from chat`}
           </Button>
         ) : null}
-        <TextLink disabled={Boolean(busy)} onClick={() => act('dismiss')}>
-          {busy === 'dismiss' ? 'Dismissing…' : 'Dismiss'}
+        {photo ? (
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={Boolean(busy)}
+            onClick={() =>
+              act('lock', {
+                title: 'Lock this photo?',
+                body: `Choose this if anyone in it may be under 18. Nobody can open it again, admins included, ${name ? `${name} can’t post in any chat, ` : ''}and you’ll see how to report it. This can’t be undone.`,
+                action: 'Lock the photo',
+                danger: true
+              })
+            }
+          >
+            {busy === 'lock' ? 'Locking…' : 'May be under 18'}
+          </Button>
+        ) : null}
+        <TextLink disabled={Boolean(busy)} onClick={() => act('dismiss', photo ? { title: 'Put this photo back?', body: 'Everyone in the chat can see it again.', action: 'Put it back' } : undefined)}>
+          {busy === 'dismiss' ? (photo ? 'Putting it back…' : 'Dismissing…') : photo ? 'Put it back' : 'Dismiss'}
         </TextLink>
+        {photo && !shown ? (
+          <TextLink disabled={Boolean(busy)} onClick={look}>
+            Look at the photo
+          </TextLink>
+        ) : null}
       </div>
       {error ? <p className={a.error}>{error}</p> : null}
       {dialog}

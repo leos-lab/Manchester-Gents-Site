@@ -237,6 +237,7 @@ export const api = {
 
     announcements: () => request('/api/v1/admin/announcements'),
     announce: (announcement) => request('/api/v1/admin/announcements', { method: 'POST', body: announcement }),
+    photoReported: (id, reference) => request(`/api/admin/held-photos/${encodeURIComponent(id)}`, { method: 'POST', body: { action: 'reported', reference } }),
     settings: () => request('/api/v1/admin/settings'),
     setComingSoon: (enabled, disableAt = null) => request('/api/admin/coming-soon', { method: 'POST', body: { enabled, disableAt } }),
     setPhotoNotice: (enabled) => request('/api/admin/photo-notice', { method: 'POST', body: { enabled } }),

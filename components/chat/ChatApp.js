@@ -71,6 +71,7 @@ import { ChatInfoPanel, DirectInfoPanel, NewChatPanel, NewGroupPanel } from './G
 import EmojiPicker from './EmojiPicker';
 import LinkPreviewCard from './LinkPreviewCard';
 import PhotoViewer from './PhotoViewer';
+import { canSendPhotos, PHOTOS_OFF_TEXT, PHOTOS_OFF_TITLE } from '@/lib/chatPhotos';
 import MessageBox from './MessageBox';
 import MessageInfoPanel from './MessageInfoPanel';
 import MessageText from './MessageText';
@@ -85,6 +86,8 @@ import styles from './ChatApp.module.css';
 import Button from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { ReportDialog } from '@/components/ui/ReportButton';
+import { PHOTO_HIDDEN_NOTE } from '@/lib/reportReasons';
 import { friendlyError } from '@/lib/friendlyError';
 import { openTarget } from '@/lib/webNotify';
 import { askChatToken, untilAnswered } from '@/lib/chatTokenRequest';
@@ -157,6 +160,7 @@ const DELETED = 'This message was deleted';
 
 const photoSrc = (m, size) => (m.imageUrl.startsWith('pinstripe:') ? `/api/v1/chat/messages/${encodeURIComponent(m.id)}/image?v=${size}` : m.imageUrl);
 const photoOf = (m) => ({
+  messageId: m.id,
   src: photoSrc(m, 'display'),
   from: `Photo from ${m.sender?.name || 'a former member'}, ${when(m.createdAt)}`,
   name: `manchester-gents-${m.createdAt.slice(0, 10)}.jpg`,
@@ -429,8 +433,10 @@ export default function ChatApp({ me, initialOpen }) {
   const infoTargetRef = useRef(null);
   infoTargetRef.current = infoTarget;
   const [confirmDialog, confirmIt] = useConfirm();
+  const [reporting, setReporting] = useState(null); // the message being reported
   const inputRef = useRef(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [photosOffIn, setPhotosOffIn] = useState(null); // the private chat showing why it has no photos
   // The button that opened a panel gets focus back when it closes.
   const panelTrigger = useRef(null);
   const panelRef = useRef(null);
@@ -965,6 +971,7 @@ export default function ChatApp({ me, initialOpen }) {
             { id: messageId, deleted: true }
           )
         );
+        setPhoto((now) => (now?.messageId === messageId ? null : now));
         // Replying to or editing it, or its Message info open: not any more.
         if (modeRef.current?.message.id === messageId) changeMode(null);
         if (infoTargetRef.current?.messageId === messageId && panelRef.current === 'messageInfo') setPanel(null);
@@ -1472,7 +1479,7 @@ export default function ChatApp({ me, initialOpen }) {
   const sendPhoto = async (file) => {
     const client = clientRef.current;
     const roomId = openRef.current?.roomId;
-    if (!file || !client || !roomId) return;
+    if (!file || !client || !roomId || !canSendPhotos(openRef.current.kind)) return;
     // Who it replies to is settled now; an edit started during the upload
     // doesn't change it.
     const replyToMessage = replyingTo();
@@ -1622,7 +1629,6 @@ export default function ChatApp({ me, initialOpen }) {
     if (ask && !(await confirmIt(ask))) return;
     try {
       await clientRef.current.request(type, payload);
-      if (type === 'report') setError(null);
       // Its menu has gone, and the keyboard's place on the page with it.
       if (type === 'delete' && finePointer()) inputRef.current?.focus();
     } catch (e) {
@@ -1828,16 +1834,7 @@ export default function ChatApp({ me, initialOpen }) {
       items.push({
         key: 'report',
         label: 'Report this message',
-        run: () =>
-          act(
-            'report',
-            { messageId: m.id, reason: 'Reported from website' },
-            {
-              title: 'Report this message?',
-              body: 'The Manchester Gents team will read it and decide what to do.',
-              action: 'Report it'
-            }
-          )
+        run: () => setReporting(m)
       });
       items.push({
         key: 'block',
@@ -2600,6 +2597,20 @@ export default function ChatApp({ me, initialOpen }) {
                     Send as an announcement to everyone
                   </label>
                 ) : null}
+                {/* Always there, so a screen reader hears it arrive. */}
+                <div role="status">
+                  {photosOffIn === open.roomId && !canSendPhotos(open.kind) && !editing ? (
+                    <div className={styles.photosOff}>
+                      <p>
+                        <strong>{PHOTOS_OFF_TITLE}</strong>
+                        {PHOTOS_OFF_TEXT}
+                      </p>
+                      <TextLink tone="inline" onClick={() => setPhotosOffIn(null)}>
+                        Got it
+                      </TextLink>
+                    </div>
+                  ) : null}
+                </div>
                 <div className={styles.composeRow}>
                   {/* Hidden, not removed, while editing: a photo may still be on its way up. */}
                   <div
@@ -2613,8 +2624,8 @@ export default function ChatApp({ me, initialOpen }) {
                       className={`${styles.iconButton} ${styles.plusButton}`}
                       onClick={() => setAttachOpen((v) => !v)}
                       aria-expanded={attachOpen}
-                      aria-label="Send a photo or your location"
-                      title="Send a photo or your location"
+                      aria-label="More to share"
+                      title="More to share"
                     >
                       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
                         <path d="M12 5v14M5 12h14" />
@@ -2634,11 +2645,12 @@ export default function ChatApp({ me, initialOpen }) {
                     className={styles.iconButton}
                     onClick={() => {
                       setAttachOpen(false);
-                      fileRef.current?.click();
+                      if (canSendPhotos(open.kind)) fileRef.current?.click();
+                      else setPhotosOffIn((shown) => (shown === open.roomId ? null : open.roomId));
                     }}
                     disabled={attaching || announce}
-                    aria-label="Send a photo"
-                    title="Send a photo"
+                    aria-label={canSendPhotos(open.kind) ? 'Send a photo' : 'About photos in private chats'}
+                    title={canSendPhotos(open.kind) ? 'Send a photo' : 'About photos in private chats'}
                   >
                     <CameraIcon />
                     <span className={styles.attachLabel}>Photo</span>
@@ -2725,6 +2737,23 @@ export default function ChatApp({ me, initialOpen }) {
           </div>
         )}
         <PhotoViewer photo={photo} onClose={() => setPhoto(null)} />
+        {reporting ? (
+          <ReportDialog
+            what={reporting.imageUrl ? 'this photo' : 'this message'}
+            note={reporting.imageUrl ? PHOTO_HIDDEN_NOTE : null}
+            send={async (reason) => {
+              try {
+                await clientRef.current.request('report', { messageId: reporting.id, reason });
+              } catch (e) {
+                throw new Error(friendlyError(e));
+              }
+            }}
+            onClose={() => {
+              setReporting(null);
+              if (finePointer()) inputRef.current?.focus();
+            }}
+          />
+        ) : null}
         {pickerWanted ? (
           <EmojiPicker
             open={Boolean(pickingMessage)}
