@@ -189,14 +189,32 @@ test('?thanks=1 with nothing paid yet says so; Stripe down still shows the page'
 
 test('one supporter: “1 member supports the club”, no bar, no total; none: “Supporting the club”, no thank-you section', async () => {
   const none = await html();
-  has(none, 'Supporting the club', 'It costs about £47 a month to run.');
+  has(none, 'Supporting the club Support us for £4.99 a month.');
   assert.doesNotMatch(none, /class="track"|id="thanks/);
 
   await chippers(1);
   const one = await html();
-  has(one, '1 member supports the club', 'It costs about £47 a month to run.', 'Member1');
+  has(one, '1 member supports the club Support us for £4.99 a month.', 'Member1');
   assert.doesNotMatch(one, /class="track"/);
   hasNot(one, 'Together that’s');
+});
+
+test('the £47 is never in the card before there’s a total, where it reads as the price: only with the costs. A supporter isn’t asked again', async () => {
+  const card = (markup) => markup.match(/<section class="fund".*?<\/section>/s)[0];
+  const member = await html();
+  cookie.session = null;
+  const visitor = await html();
+  for (const markup of [member, visitor]) {
+    has(card(markup), 'Support us for £4.99 a month.');
+    hasNot(card(markup), '£47');
+    has(markup, 'cost about £47 a month', 'About, each month £47');
+  }
+  signIn();
+  await chipsIn('me', { amountPence: 1000 });
+  const mine = await html();
+  has(card(mine), '1 member supports the club');
+  hasNot(card(mine), 'Support us for', '£47');
+  assert.doesNotMatch(mine, /class="under"/);
 });
 
 test('three or more: the bar and the total; costs covered: the rest in a softer gold', async () => {
