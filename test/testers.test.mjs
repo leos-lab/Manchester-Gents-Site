@@ -226,11 +226,12 @@ test('Android: the club is told once, then the tester is emailed the link', asyn
   assert.ok(db.betaTester.rows[0].googleAddedAt);
   assert.equal(mail[1].to, 'sam@example.com');
   assert.match(mail[1].text, /https:\/\/play\.example\/test/);
-  // Google's own words for its button and, until it's reviewed, the app.
-  assert.match(mail[1].text, /tap Accept invite\..*com\.manchestergents\.app\.uat \(unreviewed\)/);
+  // Google's own words for its button and the app.
+  assert.match(mail[1].text, /tap Become a tester, then the link to Google Play\.[\s\S]*Install MCR Gents UAT/);
+  assert.doesNotMatch(mail[1].text, /unreviewed|Accept invite/);
   // They were on the page before it was added; now it has the link and says the same.
   signIn('sam');
-  assert.match(await words(), /Accept invite \. Google may call it “com\.manchestergents\.app\.uat \(unreviewed\)”/);
+  assert.match(await words(), /then Become a tester \. Install MCR Gents UAT from Google Play/);
 });
 
 test('the list: keys are unique, and a line taken off it still reads', () => {
