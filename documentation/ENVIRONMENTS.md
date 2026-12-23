@@ -57,8 +57,8 @@ The club has its own Stripe accounts, separate from PinstripeHQ's:
 
 | Stages | Account | Product | Keys |
 |---|---|---|---|
-| Dev, UAT | Sandbox `acct_1UpWY3JSoLD7MrTe` | `prod_VrFB6dZbn30SqL` | 1Password, Homelab API Keys, "Stripe Sandbox API Key" (`credential` is the secret key, `publishable_key` the other) |
-| Prod | Live `acct_1UpWXdJkBmeQXUSL` | `prod_VrFcatgBJnT18d` | None yet |
+| Dev, UAT | Sandbox `acct_1UpWY3JSoLD7MrTe` | `prod_VrFB6dZbn30SqL` | 1Password, Homelab API Keys, "Stripe Sandbox API Key" (`credential` is the secret key, `publishable_key` the other). UAT's secret key is "Stripe Sandbox Limited Key", so it works as live will |
+| Prod | Live `acct_1UpWXdJkBmeQXUSL` | `prod_VrFcatgBJnT18d` | 1Password, Homelab API Keys, "Stripe Live API Key" (`credential`, `publishable_key`, `webhook_signing_secret`). Not on the Worker yet |
 
 The stage comes from the host in `NEXTAUTH_URL` (`lib/stage.js`), and `lib/support/config.js` checks the kind of key:
 
