@@ -1,0 +1,151 @@
+/* Admin, Beta testers. */
+.pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.all {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  align-items: center;
+  min-height: 44px;
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--mute);
+}
+
+.all button {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  color: var(--gold);
+  font-size: 14px;
+}
+
+.people {
+  margin: 0;
+}
+
+.people li {
+  border-top: 1px solid var(--faint);
+}
+
+.people label {
+  display: grid;
+  grid-template-columns: 22px 40px minmax(0, 1fr) auto;
+  gap: 2px 14px;
+  align-items: center;
+  min-height: 62px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.people label:has(input:disabled) {
+  cursor: default;
+}
+
+.people input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+
+.name {
+  font-size: 15.5px;
+  overflow-wrap: anywhere;
+}
+
+.name small {
+  display: block;
+  font-size: 14px;
+  color: var(--mute);
+}
+
+.state {
+  font-size: 14px;
+  color: var(--mute);
+}
+
+.panel {
+  position: sticky;
+  top: 24px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--night);
+}
+
+.panel h2 {
+  font-size: 20px;
+}
+
+.panel > p {
+  margin: 8px 0 20px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--mute);
+}
+
+.buttons {
+  display: grid;
+  gap: 12px;
+}
+
+.google {
+  overflow-wrap: anywhere;
+}
+
+.google small {
+  display: block;
+  margin: 2px 0 8px;
+  font-size: 13.5px;
+  color: var(--gold);
+}
+
+.problem {
+  display: block;
+  margin-top: 4px;
+  font-size: 13.5px;
+  white-space: normal;
+  color: var(--danger);
+}
+
+.select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #2d4059;
+  color: var(--cream);
+  font: inherit;
+  font-size: 15px;
+}
+
+@media (max-width: 900px) {
+  .pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel {
+    position: static;
+  }
+
+  /* So Approve is never at the foot of the whole club. */
+  .people {
+    max-height: 60vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .people label {
+    grid-template-columns: 22px 40px minmax(0, 1fr);
+  }
+
+  .state {
+    grid-column: 3;
+  }
+}

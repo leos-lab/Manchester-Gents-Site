@@ -16,6 +16,7 @@ import { generateFallbackHandle } from '@/lib/instagramHandle';
 import { registerValidationError } from '@/lib/registerErrors';
 import { signOutForGood } from '@/lib/sessionVersion';
 import { dropCustomer } from '@/lib/support/service';
+import { claimInvitation } from '@/lib/testers';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -53,7 +54,8 @@ export async function POST(request) {
       return Response.json({ error: 'Email already registered.' }, { status: 409 });
     }
 
-    const fromTestApp = request.headers.get('x-mg-client') === 'app' && stageFromHost(requestHost(request.headers)) !== 'prod';
+    const testSite = stageFromHost(requestHost(request.headers)) !== 'prod';
+    const fromTestApp = request.headers.get('x-mg-client') === 'app' && testSite;
     const passwordHash = await hashPassword(data.password);
     const consentTimestamp = new Date();
 
@@ -106,7 +108,8 @@ export async function POST(request) {
       whatsNewSeenAt: null,
       // On dev and UAT, joining from the test app itself counts as being in
       // the beta (they already have the app), so they're signed straight in.
-      // Website sign-ups request access on /get-the-app.
+      // Website sign-ups request access on /get-the-app, unless they were
+      // invited by email (below).
       betaApprovedAt: fromTestApp ? consentTimestamp : null,
       passwordHash,
       isPlaceholder: false
@@ -147,6 +150,9 @@ export async function POST(request) {
         }
       });
     }
+
+    // Invited to test before they'd joined (Admin, Beta testers): straight in.
+    if (testSite) await claimInvitation(user).catch((error) => console.error('Claiming a tester invitation failed', error));
 
     // Move the sign-up photos from the "registration" holding area to this member.
     await claimRegistrationPhotos(photoRefs, user.id).catch((error) => console.error('Claiming registration photos failed', error));

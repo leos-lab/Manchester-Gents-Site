@@ -2,6 +2,7 @@ import { getSession } from '@/lib/session';
 import Button, { ButtonRow } from '@/components/ui/Button';
 import prisma from '@/lib/prisma';
 import BetaRequestForm from './BetaRequestForm';
+import { TESTER_PATH } from '@/lib/testerTasks';
 import styles from './page.module.css';
 
 const TESTFLIGHT_APP = 'https://apps.apple.com/app/testflight/id899247664';
@@ -52,8 +53,13 @@ export default async function BetaSection({ platform = '', links }) {
         <p>
           {platform
             ? `Here are your install links. We’ve also emailed them to you.`
-            : 'You can use the signed-in site, and your install links are in your email.'}
+            : 'You can use the signed-in site, and your tester page has how to install the app and what to test.'}
         </p>
+        {platform ? null : (
+          <ButtonRow>
+            <Button href={TESTER_PATH}>Open your tester page</Button>
+          </ButtonRow>
+        )}
         {platform === 'IOS' && links.iosAppUrl ? (
           <ButtonRow>
             <Button href={TESTFLIGHT_APP} variant="line">
