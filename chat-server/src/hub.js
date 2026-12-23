@@ -76,12 +76,14 @@ export class ChatHub {
   // sendWebPush: (userIds, { title, body, path }) => Promise, the browser
   // pusher's toUsers (webPush.js), for the website's sends; null with web push off.
   // setTimer: (fn, ms), for the tests; a waiting one never keeps the process up.
-  constructor({ store, sendPush, secret, requestPreview = null, sendWebPush = null, log = console, setTimer = (fn, ms) => setTimeout(fn, ms).unref() }) {
+  constructor({ store, sendPush, secret, requestPreview = null, emailReport = null, sendWebPush = null, log = console, setTimer = (fn, ms) => setTimeout(fn, ms).unref() }) {
     this.store = store;
     this.sendPush = sendPush;
     this.sendWebPush = sendWebPush;
     this.secret = secret;
     this.requestPreview = requestPreview;
+    // ({ messageId, reporterId }) => the website emails the club about it.
+    this.emailReport = emailReport;
     this.log = log;
     this.rooms = new Map(); // roomId -> Set<conn>
     this.conns = new Set();
@@ -1051,6 +1053,7 @@ export class ChatHub {
     await this.store
       .saveNotifications(await this.store.adminIds(), { ...alert, path: '/admin/reports' })
       .catch((error) => this.log.error('saving report notification failed', error?.message || error));
+    this.emailReport?.({ messageId: msg.id, reporterId: conn.state.user.id });
     if (this.sendPush) {
       const admins = await this.store.adminPushTargets();
       if (admins.length) {

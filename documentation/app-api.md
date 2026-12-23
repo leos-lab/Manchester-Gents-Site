@@ -31,7 +31,7 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   the website's chat page open the WebSocket with this, never with the sign-in
   token; the chat server only accepts `kind: 'chat'` (2026-12-01).
 - Sign-up (`POST /api/register`) requires `ageConfirmed: true` ("I'm 18 or over",
-  saved as `ageConfirmedAt`) and takes `emailNews?: boolean`. New passwords: 8+.
+  saved as `ageConfirmedAt`) and takes `emailNews?: boolean` (off unless sent). New passwords: 8+.
   Validation problems: `400 { error, field }`, the first problem in plain words
   and the field it's about (`lib/registerErrors.js`, 2026-12-21).
 - Email check (2026-12-22): a new member has to open the link we email them.
@@ -80,7 +80,8 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   is what its pictures show, and never says anything about supporting the club.
   `PATCH /api/v1/me { whatsNewSeen: true }` ends it.
 - `GET /api/v1/me` → `{ me, refreshedToken? }`: own profile, incl. `eventsAttended` (`refreshedToken`: see Auth).
-- `GET /api/v1/me` also returns `emailNews` (emails about nights and club news);
+- `GET /api/v1/me` also returns `emailNews` (emails about nights and club news,
+  off until they say yes; the "what's new" story asks);
   `PATCH /api/v1/me { emailNews }` turns them on or off. Emails carry a signed
   one-click unsubscribe link (`/api/email/unsubscribe?t=…`, GET or POST; a POST
   with the app's header gets JSON).

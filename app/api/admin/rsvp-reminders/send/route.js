@@ -121,7 +121,7 @@ export async function POST(request) {
     // Everyone else gets an email (replaces the old Instagram DM).
     if (!member.email || !member.emailNews) {
       return NextResponse.json(
-        { error: member.email ? "They've turned off emails about nights and aren't on the app." : "Member has no email address and isn't on the app." },
+        { error: member.email ? "They haven't said yes to emails about nights and aren't on the app." : "Member has no email address and isn't on the app." },
         { status: 400 }
       );
     }

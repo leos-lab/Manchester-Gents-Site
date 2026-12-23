@@ -23,9 +23,10 @@ const EARLY_UNTIL = Date.parse('2027-02-01T00:00:00Z');
 //   secs    how long it stays before moving on; 0 waits for an answer
 //   step         'story', or 'photo' for the photo question alone
 //   newMember    they joined on the new site, so nothing has changed for them
+//   news         they haven't said yes to news emails, so the story asks
 //   needsPhoto   no public photo yet
 //   reference    we hold a reference photo to offer them
-export function storySlides({ step = 'story', firstName, newMember = false, needsPhoto, reference, now = new Date() }) {
+export function storySlides({ step = 'story', firstName, newMember = false, news = false, needsPhoto, reference, now = new Date() }) {
   const photo = {
     key: 'photo',
     scene: reference ? 'photo' : 'initial',
@@ -86,6 +87,17 @@ export function storySlides({ step = 'story', firstName, newMember = false, need
       title: early ? 'You’re one of the first on the\u00a0app.' : 'The app goes where you go.',
       text: `${early ? 'Thanks for getting in early. ' : ''}You’ll hear about new messages and nights right here, and everything’s on the website too, with the same email and password.`
     },
+    ...(news
+      ? [
+          {
+            key: 'news',
+            scene: 'news',
+            secs: 0,
+            title: 'Shall we email you about new nights?',
+            text: 'Now and then, with club news too. You can stop them any time. Emails about your account and the nights you’ve booked always arrive.'
+          }
+        ]
+      : []),
     ...(needsPhoto ? [photo] : [])
   ];
 }

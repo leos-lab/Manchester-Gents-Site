@@ -2,6 +2,7 @@ import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { notifyAdmins } from '@/lib/adminAlerts';
+import { emailReport } from '@/lib/reportEmail';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
@@ -18,8 +19,8 @@ const schema = z.object({
 });
 
 // Report a member, a gallery photo or a group chat (chat messages are reported
-// through the chat server). The team gets a push straight away and sees it on
-// the chat reports page. One report per member per thing.
+// through the chat server). The team gets a push and an email straight away, and
+// sees it on the chat reports page. One report per member per thing.
 export const POST = v1(async ({ request, user }) => {
   if (await isRateLimited(request, 'RL_UPLOAD', `report:${user.id}`)) return tooManyRequests();
   const body = schema.parse(await request.json().catch(() => ({})));
@@ -47,8 +48,8 @@ export const POST = v1(async ({ request, user }) => {
     create: { ...data, kind, targetId: body.targetId, reporterId: user.id }
   });
   // About a test night (its photos, chat or guests), or from a test member
-  // (User.isTest, the e2e accounts): it's on the reports page, but no push to
-  // every admin's phone (notifyAdmins skips test members).
+  // (User.isTest, the e2e accounts): it's on the reports page, but no push or
+  // email (notifyAdmins and emailReport skip test members).
   const eventId = body.eventId || roomEventId;
   const testNight = eventId
     ? await prisma.event.findUnique({ where: { id: eventId }, select: { isTest: true } }).then(
@@ -65,5 +66,6 @@ export const POST = v1(async ({ request, user }) => {
     path: '/admin/reports',
     from: user.id
   });
+  await emailReport({ what: WHAT[kind], reason: body.reason, from: user.id });
   return { reported: true };
 });

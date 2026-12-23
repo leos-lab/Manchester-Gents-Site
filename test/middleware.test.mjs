@@ -62,6 +62,14 @@ test('coming soon: Stripe’s messages get through; other support calls don’t'
   assert.equal((await visit('/support-the-club', { host })).to.pathname, '/coming-soon');
 });
 
+test('coming soon: the chat server can still ask for a report to be emailed', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  const headers = { authorization: 'Bearer shared-secret' };
+  assert.equal((await visit('/api/internal/report-email', { host, method: 'POST', headers })).passed, true);
+  assert.equal((await visit('/api/internal/report-email', { host, method: 'POST' })).status, 503);
+});
+
 test('photography notice: the link isn’t interrupted; elsewhere the way back keeps its query', async () => {
   gate.photoNotice = { enabled: true, updatedAt: NOTICE_AT };
   signedIn({ betaApprovedAt: NOTICE_AT });

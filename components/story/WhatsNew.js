@@ -15,7 +15,7 @@ export default async function WhatsNew({ userId }) {
   try {
     const [mine, member, invite, links, testing] = await Promise.all([
       whatsNewStory(userId),
-      prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true, profilePhotoUrl: true, avatarPromptDoneAt: true, ageConfirmedAt: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true, profilePhotoUrl: true, avatarPromptDoneAt: true, ageConfirmedAt: true, emailNews: true } }),
       supportInvite(userId),
       getHomeContent(),
       isTestSite()
@@ -27,6 +27,7 @@ export default async function WhatsNew({ userId }) {
         key={userId}
         mine={mine}
         newMember={newMember}
+        news={!member.emailNews}
         // Someone who's just joined answered this while signing up.
         needsPhoto={!member.avatarUrl && !(newMember && member.avatarPromptDoneAt)}
         referencePhoto={photoSrc(member.profilePhotoUrl, 'medium')}
