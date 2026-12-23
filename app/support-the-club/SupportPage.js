@@ -33,6 +33,8 @@ const helpers = (count) => ({ 1: 'you', 2: 'you and one other member' })[count] 
 export default function SupportPage({ board, support = null, me = null, publishableKey, thanks = false, visitor = false }) {
   const { count, named, quiet, summary, costs } = board;
   const justJoined = thanks && support?.state === 'active';
+  // Until there's a total to show, the price. A supporter already pays theirs.
+  const under = summary.line || (support ? null : `Support us for ${cash(USUAL)} a month.`);
   const headline = justJoined ? JOINED : support ? THANK : ASK;
 
   return (
@@ -85,7 +87,7 @@ export default function SupportPage({ board, support = null, me = null, publisha
               {summary.covered ? <div className={styles.more} /> : null}
             </div>
           ) : null}
-          <p className={styles.under}>{summary.line}</p>
+          {under ? <p className={styles.under}>{under}</p> : null}
           {visitor ? (
             <VisitorOffer />
           ) : (
