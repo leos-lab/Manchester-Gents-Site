@@ -45,6 +45,18 @@ test('Android: the shared debug key is only ever trusted on dev', async () => {
   }
 });
 
+test('Android: the live and UAT apps open links signed by any of Google’s keys for them, never each other’s', async () => {
+  const all = [];
+  for (const [host, id] of [['www.manchestergents.com', 'com.manchestergents.app'], ['uat.manchestergents.com', 'com.manchestergents.app.uat']]) {
+    const [{ target }] = await ask(android, host);
+    assert.equal(target.package_name, id);
+    assert.equal(target.sha256_cert_fingerprints.length, 3);
+    all.push(...target.sha256_cert_fingerprints);
+  }
+  assert.equal(new Set(all).size, 6);
+  for (const key of all) assert.match(key, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+});
+
 test('the app claims the address its own copy of the site answers for', () => {
   const require = createRequire(new URL('../mobile/package.json', import.meta.url));
   const file = require.resolve('./app.config.js');

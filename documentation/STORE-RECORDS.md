@@ -27,7 +27,7 @@ Apple and Google sign in to the real app, and that uses the live website and liv
 | When | What |
 |---|---|
 | By 28 December | Production website, database update and chat are up, with "coming soon" still on |
-| 28 December | Build the production app, make the review account |
+| 28 December | Build the production app, set the review accounts' passwords |
 | 29 December | Submit to both stores, set to **release by hand** |
 | 1 January | Turn "coming soon" off, press Release in both stores |
 
@@ -76,7 +76,7 @@ If "Manchester Gents" is taken, use `Manchester Gents Social`.
 
 ### 2.4 Version page
 
-**Saved 2026-12-23**, with the review notes in 2.7. The review contact is in too. Still empty: the build, screenshots and review sign-in.
+**Saved 2026-12-23**, with the review notes in 2.7. The review contact is in too. The pictures went in on 2026-12-23. Still empty: the build and review sign-in.
 
 **Promotional text** (170 at most; you can change it any time without a review)
 
@@ -181,7 +181,7 @@ Leave everything else unticked. This matches the privacy file inside the app (`m
 ### 2.7 App Review information
 
 - **Sign-in required:** Yes
-- **User name and password:** the review account (section 4)
+- **User name and password:** the iOS review account (section 4)
 - **Contact:** [your name], [your phone number], [your email]
 
 **Notes**
@@ -218,6 +218,10 @@ To delete an account: Profile > Delete your account, or https://www.manchesterge
 | iPad 13" | **Yes**, because the app runs on iPad | 2064 × 2752 |
 | iPhone Duo | Not until April 2027 | 1398 × 2034 and 2007 × 2853 |
 
+**Uploaded 2026-12-23**, from `store-posters/app-stores/`. The Duo set takes both sizes in one slot: closed for home, a night, a night's chat and the profile; open for Chats, What's on, the gallery and Members. The large iPhone size (1320 × 2868) is in Media Manager.
+
+**Header and search result** (new for iOS 27, both optional): 3840 × 1646 and 3840 × 2560. Words must stay inside Apple's safe area, with no prices, web addresses or alcohol. In `store-posters/source/`, `app-store-header-and-search.mjs` makes the header and `search-three-devices.mjs` makes the search picture. The search picture's words start a little outside the safe area so both sides look even; Apple's preview shows all of it on iPhone, Duo and iPad (2026-12-23).
+
 PNG or JPEG, with no transparency. Suggested order: Home, a night, a night's chat, a gallery, Members, Profile.
 
 Only use pictures of people who've said yes. **Claude can take these on the simulators with made-up members.**
@@ -227,6 +231,8 @@ Only use pictures of people who've said yes. **Claude can take these on the simu
 ## 3. Google Play Console
 
 ### 3.1 Create the app
+
+**Already made**, in November 2026.
 
 | Field | Value |
 |---|---|
@@ -239,6 +245,8 @@ Only use pictures of people who've said yes. **Claude can take these on the simu
 The first build has to be uploaded by hand: Claude gives you the `.aab` file, and you add it to a release.
 
 ### 3.2 Main store listing
+
+**Saved 2026-12-23**, for the live and test apps, AI labels included. Not sent for review. Foldable screenshots are optional for now.
 
 **Short description** (80 at most)
 
@@ -257,27 +265,48 @@ Members' app for Manchester's quarterly suited social: nights, chat and photos.
 | Setting | Value |
 |---|---|
 | Category | Social |
+| Tags | Events, Social |
 | Contact email | `hello@manchestergents.com` (shown publicly) |
 | Website | `https://www.manchestergents.com` |
-| Countries | United Kingdom |
+| Countries | Everywhere except China |
 
 ### 3.3 App content forms
+
+**All saved for the live app 2026-12-23.** Under Target audience, under-18s are also blocked from finding or downloading the app.
 
 | Form | Answer |
 |---|---|
 | Privacy policy | `https://www.manchestergents.com/privacy` |
 | Ads | No |
-| App access | Restricted. Add the review account and the notes from 2.7 |
+| App access (now called Sign-in details) | Restricted. Use the text below |
 | Target audience | 18 and over only |
 | Appeals to children | No |
 | News app, government app, financial features, health | No to all |
 | Advertising ID | Not used |
+| Trader status | Yes. No terms link, as there's no terms page |
 | Account deletion URL | `https://www.manchestergents.com/delete-account` |
 
-**Content rating questionnaire:** category Social or Communication.
+**Sign-in details, ready to paste.** Name: `Member account for review`. Username: the Android review account's email. You type the password. Other information:
+
+```
+Open the app, tap Sign in, and use the email and password above. This is a ready member, so there's no email to confirm and no code. Home shows the nights: say you're coming to open that night's chat. Chat has the community chat and direct messages. Past nights have a gallery. To report a message, press and hold it. You can block a member from their profile. Members are 18 or over. The app has nothing to buy.
+```
+
+**Location permissions** (✅ saved on the live app, 2026-12-23). Tick **One-time location sharing** only. If it asks why approximate location isn't enough:
+
+```
+Members can choose to send where they are, once, in a private chat, so another member can find them at a venue. Approximate location is too rough to find someone on a street. The app never tracks anyone and targets Android 16, not 17.
+```
+
+Google wants this from every app that uses precise location by [27 January 2027](https://support.google.com/googleplay/android-developer/answer/17033915). Apps that target Android 17 must use Google's own location button for one-time sharing instead, so that's a change to make when the app moves to 17.
+
+**Content rating questionnaire** (done 2026-12-23; 12+ or Teen in most places): category Social or Communication.
 
 - Violence, sexual content, bad language, gambling: No
-- Mentions alcohol: Yes
+- Mentions alcohol: Yes, if asked (it wasn't)
+- Dating: No
+- Can block, can report, chat is moderated: Yes
+- Limited to invited friends only: No
 - Users can talk to each other or share content: Yes
 - Shares a user's location with others: Yes
 - Digital purchases: No
@@ -307,6 +336,7 @@ Members' app for Manchester's quarterly suited social: nights, chat and photos.
 | Phone number | Optional | App functionality |
 | Other personal info (Instagram username) | Required | App functionality, Account management |
 | Precise location | Optional | App functionality |
+| Approximate location (Android lets people share only this) | Optional | App functionality |
 | Other in-app messages | Optional | App functionality |
 | Photos | Required | App functionality |
 | Other user-generated content | Optional | App functionality |
@@ -315,19 +345,15 @@ Members' app for Manchester's quarterly suited social: nights, chat and photos.
 
 ---
 
-## 4. The review account
+## 4. The review accounts
 
-Make this in the **live app** once it's built: the website can't take the sign-up photo while "coming soon" is on. Both stores can use the same one.
+**Made on live 2026-12-23**, one for each store, so one store's testing doesn't get in the other's way. Addresses are in the private notes, as this repo is public.
 
-- Name: `Alex Review`
-- Email: `review@manchestergents.com`, which reaches the club's Gmail
-- Confirm the email, or the launch-day email check will stop the reviewer. Add a profile photo that isn't a real member
-- Put it down for the next night, so its chat is already open
-- Make sure at least one past night has a gallery
-- Don't make it an admin
-- Keep the password in 1Password, and type it into the two consoles yourself
+- `iOS Review` for Apple, `Android Review` for Google. Email goes to the PinstripeHQ Gmail.
+- Already confirmed, guidelines agreed, no photo, no news emails, not admins, not down for any night. The reviewer can say they're coming themselves.
+- Leo set both passwords on 2026-12-23. Keep the passwords in 1Password and type them into the two consoles yourself.
 
-It will appear in the members list, so you may want to tell the other admins.
+They appear in the members list, so tell the other admins.
 
 ---
 
@@ -344,17 +370,23 @@ It will appear in the members list, so you may want to tell the other admins.
 
 ## 6. Checklist
 
-- [ ] Play Console: does the 14-day rule apply?
+- [x] Play Console: the 14-day rule doesn't show (2026-12-23)
 - [x] App Store Connect record made, Apple ID number sent to Claude
-- [ ] Play Console app made
+- [x] Play Console app made
 - [ ] New Play upload key in 1Password
 - [x] Privacy policy blanks filled in
 - [x] Child safety wording agreed and on the guidelines page
 - [x] Production up, with "coming soon" on
-- [ ] Review account made
-- [ ] Screenshots (taken 2026-12-23, waiting for Leo), feature graphic
-- [ ] Privacy and age rating forms: Apple done, Google to do
-- [ ] Submitted by 29 December, set to release by hand
+- [x] Review accounts made
+- [x] Their passwords set
+- [x] Typed into both stores (2026-12-23)
+- [x] Screenshots, header, search result and feature graphic uploaded
+- [x] Privacy and age rating forms, Apple and Google
+- [x] Google: sign-in details and target audience (2026-12-23)
+- [x] Google: Managed publishing on (2026-12-23)
+- [x] Google: production release of build 3 saved (2026-12-23)
+- [x] Google: sent for review (2026-12-23), publish by hand
+- [ ] Apple: submitted by 29 December, set to release by hand
 
 Checked against Apple's and Google's help pages on 2026-12-22:
 [Apple screenshots](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/),

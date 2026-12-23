@@ -7,6 +7,7 @@ import Note from '@/components/ui/Note';
 import styles from './page.module.css';
 import { ButtonRow } from '@/components/ui/Button';
 import PageShell from '@/components/ui/PageShell';
+import { TESTER_PATH } from '@/lib/testerTasks';
 
 // Pieces shared by /get-the-app and its iPhone and Android pages
 // (documentation/mockups/all-pages-members.html, "Get the app").
@@ -111,11 +112,8 @@ export function FeedbackNote() {
     <section className={styles.notice}>
       <h2>Tell us what you think</h2>
       <p>
-        Leave feedback in the <strong>community chat</strong>: open the app, go to Chats, then Community chat. Tell us what you were
-        doing, what happened, and which phone you have. A screenshot helps.
-      </p>
-      <p>
-        Can’t open the app? <Link href="/chat?room=community">Post in the community chat on the website.</Link>
+        Once you’re in the test, <Link href={TESTER_PATH}>your tester page</Link> has a list of what to try. Tell us there what worked and
+        what didn’t: what you were doing, what happened, and which phone you have. A screenshot helps.
       </p>
     </section>
   );

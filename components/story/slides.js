@@ -5,11 +5,12 @@ import { isOpenBeforeEmailCheck } from '@/lib/emailCheck';
 //   scene   which picture (lib/storyScenes.js)
 //   secs    how long it stays before moving on; 0 waits for an answer
 //   newMember    they joined on this site, so nothing has changed for them
+//   news         they haven't said yes to news emails, so the story asks
 //   needsPhoto   no public photo yet, so the story asks for one
 //   reference    the reference photo we hold can be shown to them
 //   support      supporting is open, and they don't already
 //   stores       { ios, android } links once the app is out, else null
-export function storySlides({ firstName, newMember = false, needsPhoto, reference, support, stores }) {
+export function storySlides({ firstName, newMember = false, news = false, needsPhoto, reference, support, stores }) {
   const slides = [
     {
       key: 'hello',
@@ -62,6 +63,16 @@ export function storySlides({ firstName, newMember = false, needsPhoto, referenc
         : 'Your nights, chats and photos, on your phone. It’s on its way to the App Store and Google Play, and we’ll tell you when it’s there.'
     }
   ];
+  // Only to those who haven't said yes already.
+  if (news) {
+    slides.push({
+      key: 'news',
+      scene: 'news',
+      secs: 0,
+      title: 'Shall we email you about new nights?',
+      text: 'Now and then, with club news too. You can stop them any time. Emails about your account and the nights you’ve booked always arrive.'
+    });
+  }
   if (needsPhoto) {
     slides.push({
       key: 'photo',

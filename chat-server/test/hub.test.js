@@ -194,6 +194,22 @@ test('reports alert admins without quoting the message', async () => {
   assert.equal(await sql(`SELECT count(*) FROM "Notification" WHERE "userId" = 'admin' AND "path" = '/admin/reports'`), '1');
 });
 
+test('the club is emailed about a report by the website, told only which one', async () => {
+  const { connect, say, hub } = await setup();
+  const asked = [];
+  hub.emailReport = async (which) => asked.push(which);
+  const alex = await connect('alex');
+  const sam = await connect('sam');
+  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
+  await say(alex, { type: 'send', roomId: alex.last('joined').roomId, clientId: 'e1', body: 'something private' });
+  const messageId = alex.last('sent').message.id;
+  await say(sam, { type: 'report', messageId, reason: 'rude' });
+  assert.deepEqual(asked, [{ messageId, reporterId: 'sam' }]);
+  await sql(`UPDATE "User" SET "isTest" = true WHERE "id" = 'sam'`);
+  await say(sam, { type: 'report', messageId, reason: 'again' });
+  assert.equal(asked.length, 1, 'not for the test accounts');
+});
+
 test('reports from test accounts are kept but alert nobody', async () => {
   const { connect, say, pushes } = await setup();
   await sql(`UPDATE "User" SET "isTest" = true WHERE "id" = 'sam'`);

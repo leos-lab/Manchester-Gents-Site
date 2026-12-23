@@ -1,0 +1,80 @@
+// Every report is emailed to the club: from the website's own route, and for
+// chat messages when the chat server asks (npm run test:unit).
+import { beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { alerts, appToken, call, db, load, mail, reset, setMailFails } from './helpers/site.mjs';
+
+const report = (await load('app/api/v1/reports/route.js')).POST;
+const fromChat = (await load('app/api/internal/report-email/route.js')).POST;
+const { UNDER_18 } = await load('lib/reportReasons.js');
+
+const SECRET = 'shared-secret';
+let kit;
+const send = async (body, user = kit) => call(report, { body, token: await appToken(user) });
+const ask = (body, secret = SECRET) =>
+  fromChat(new Request('https://x/api/internal/report-email', { method: 'POST', headers: secret ? { authorization: `Bearer ${secret}` } : {}, body: JSON.stringify(body) }));
+
+beforeEach(async () => {
+  reset();
+  Object.assign(process.env, { MCR_BASE_URL: 'https://www.manchestergents.com', LINK_PREVIEW_SECRET: SECRET });
+  delete process.env.REPORTS_EMAIL;
+  const rows = [];
+  db.contentReport = { findUnique: async () => null, upsert: async ({ create }) => rows.push(create) };
+  kit = await db.user.create({ data: { id: 'kit', firstName: 'Kit', lastName: 'Marlow', email: 'kit@example.com', emailVerifiedAt: new Date(), betaApprovedAt: new Date() } });
+  await db.user.create({ data: { id: 'sam', firstName: 'Sam', lastName: 'Pike', email: 'sam@example.com', emailVerifiedAt: new Date() } });
+});
+
+test('a member report: one email to the club, with the reason and no names', async () => {
+  assert.equal((await send({ kind: 'member', targetId: 'sam', reason: 'Harassment or bullying: at the bar' })).status, 200);
+  assert.equal(alerts.length, 1, 'and the notification, as before');
+  assert.equal(mail.length, 1);
+  const [{ to, subject, text, html }] = mail;
+  assert.equal(to, 'reports@manchestergents.com');
+  assert.equal(subject, 'New report: a member');
+  assert.match(text, /Harassment or bullying: at the bar/);
+  assert.match(text, /\/admin\/chat-reports|\/go\//);
+  assert.doesNotMatch(text + html, /Kit|Marlow|Sam|Pike|example\.com/);
+});
+
+test('under 18 is marked urgent; the address is a setting; a test copy says so', async () => {
+  process.env.REPORTS_EMAIL = 'someone@example.org';
+  process.env.MCR_BASE_URL = 'https://uat.manchestergents.com';
+  await send({ kind: 'photo', targetId: 'p1', reason: UNDER_18 });
+  assert.equal(mail[0].to, 'someone@example.org');
+  assert.equal(mail[0].subject, '[UAT test site] Urgent: someone may be under 18');
+  assert.match(mail[0].text, /call 999/);
+});
+
+test('test members email nobody, and a failed email doesn’t fail the report', async (t) => {
+  await db.user.update({ where: { id: 'kit' }, data: { isTest: true } });
+  assert.equal((await send({ kind: 'member', targetId: 'sam' })).status, 200);
+  assert.equal(mail.length, 0);
+  await db.user.update({ where: { id: 'kit' }, data: { isTest: false } });
+  t.mock.method(console, 'error', () => {});
+  setMailFails(true);
+  assert.equal((await send({ kind: 'member', targetId: 'sam' })).status, 200);
+});
+
+test('chat: only the chat server can ask, and only about a saved report', async () => {
+  assert.equal((await ask({ messageId: 'm1', reporterId: 'kit' }, null)).status, 401);
+  assert.equal((await ask({ messageId: 'm1', reporterId: 'kit' }, 'wrong')).status, 401);
+  assert.equal((await ask({ messageId: 'm1' })).status, 400);
+  db.chatReport.findUnique = async () => null;
+  assert.equal((await ask({ messageId: 'm1', reporterId: 'kit' })).status, 404);
+  delete process.env.LINK_PREVIEW_SECRET;
+  assert.equal((await ask({ messageId: 'm1', reporterId: 'kit' })).status, 503);
+  assert.equal(mail.length, 0);
+});
+
+test('chat: a message, a photo, and a locked photo whose note stays off email', async () => {
+  const saved = (reason, imageUrl) => { db.chatReport.findUnique = async () => ({ reason, message: { imageUrl, body: 'something private' } }); };
+  saved('Spam or scam', null);
+  assert.equal((await ask({ messageId: 'm1', reporterId: 'kit' })).status, 200);
+  saved('Someone’s privacy', 'pinstripe:ph1');
+  await ask({ messageId: 'm1', reporterId: 'kit' });
+  saved(`${UNDER_18}: looks about 15`, 'pinstripe:ph1');
+  await ask({ messageId: 'm1', reporterId: 'kit' });
+  assert.deepEqual(mail.map((m) => m.subject), ['New report: a chat message', 'New report: a photo in a chat', 'Urgent: a photo has been locked']);
+  assert.match(mail[2].text, /Don’t try to find or open it/);
+  assert.doesNotMatch(mail.map((m) => m.text + m.html).join(' '), /something private|looks about 15|pinstripe:/);
+});

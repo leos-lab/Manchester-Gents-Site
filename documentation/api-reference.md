@@ -124,6 +124,10 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 ### `GET /api/v1/admin/events/{eventId}/gallery-pass?assets=1`
 - Admin only. A new pass for a night's gallery, or with `assets=1` its promo gallery: `200 { gallery: { eventSlug, pass } }`. `404` when there's no such night.
 
+### Beta testers (2026-12-23, dev and UAT only: 404 on the live site)
+- For people in the test: `POST /api/v1/tester/progress { task, done }`, `POST /api/v1/tester/feedback` (form data: `body`, `task?`, `kind?` STOPPED, ANNOYING or IDEA, `device?`, `screenshot?`), `POST /api/v1/tester/google-account { email }`. `403` for anyone else.
+- Admin only: `POST /api/v1/admin/testers { userIds?, address?, email? }` gives access and sends the invitation (up to five members at a time), `PATCH /api/v1/admin/testers/{id} { googleAdded: true }` emails the Android link, `DELETE /api/v1/admin/testers/{id}` takes back an invitation nobody has used, `PATCH /api/v1/admin/tester-feedback/{id} { status }`, `GET /api/v1/admin/tester-feedback/{id}/image`.
+
 ### Other admin additions (2026-12-01)
 - `PATCH /api/events/{eventId}/cover`: `coverFocus` may carry `mobile: { x, y }` for tall (phone) crops.
 - `POST /api/admin/members/{userId}/chat-ban` bans from chat (DELETE lifts it). `DELETE /api/admin/members/{userId}` refuses your own account.

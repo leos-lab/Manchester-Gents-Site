@@ -38,6 +38,9 @@ test('dev and UAT: a member outside the beta can open the link, and nothing more
   assert.equal((await visit('/verify-email?token=abc', { host })).passed, true);
   assert.equal((await visit('/api/email/resend', { host, method: 'POST' })).passed, true);
   assert.equal((await visit('/members', { host })).to.pathname, '/get-the-app');
+  // The testers' page says itself that it isn't for them; what it calls stays shut.
+  assert.equal((await visit('/selected-beta-tester', { host })).passed, true);
+  assert.equal((await visit('/api/v1/tester/progress', { host, method: 'POST' })).status, 403);
 });
 
 test('coming soon: the link and what it calls work; other pages don’t', async () => {
@@ -57,6 +60,14 @@ test('coming soon: Stripe’s messages get through; other support calls don’t'
     assert.equal((await visit(path, { host, method: 'POST' })).status, 503, path);
   }
   assert.equal((await visit('/support-the-club', { host })).to.pathname, '/coming-soon');
+});
+
+test('coming soon: the chat server can still ask for a report to be emailed', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  const headers = { authorization: 'Bearer shared-secret' };
+  assert.equal((await visit('/api/internal/report-email', { host, method: 'POST', headers })).passed, true);
+  assert.equal((await visit('/api/internal/report-email', { host, method: 'POST' })).status, 503);
 });
 
 test('photography notice: the link isn’t interrupted; elsewhere the way back keeps its query', async () => {

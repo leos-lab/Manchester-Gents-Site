@@ -1,5 +1,5 @@
 import Link from 'next/link';
-
+import { ANDROID_JOIN_URL } from '@/lib/testerTasks';
 import { getHomeContent } from '@/lib/homeContent';
 import { isTestSite } from '@/lib/siteStage';
 import { AppFootnote, AppLayout, AppSteps, FeedbackNote, Requirements, TestingNotice, TestSiteNote } from '../shared';
@@ -67,12 +67,12 @@ export default async function AndroidPage() {
         <li>
           {androidGroupUrl ? (
             <>
-              <b>Join the testers group</b>, then <b>become a tester</b>
+              <b>Join the testers group</b>, then <b>install MCR Gents UAT</b>
             </>
           ) : (
-            <b>Become a tester</b>
+            <b>Install MCR Gents UAT</b>
           )}{' '}
-          with the links in the email, and install the Manchester Gents app from Google Play.
+          from Google Play, with the links in the email.
         </li>
         <li>
           <b>Open MCR Gents</b> (the app’s name on your home screen), sign in, and allow notifications so you hear about new messages and nights.
@@ -91,11 +91,17 @@ export default async function AndroidPage() {
         <h2>Good to know</h2>
         <ul className={styles.facts}>
           <li>
-            If Google Play says the app isn’t available, wait a few minutes after becoming a tester and try again, and check
+            If Google Play says the app isn’t available, wait a few minutes after we’ve approved you and try again, and check
             you’re using the same Google account.
           </li>
           <li>New versions arrive through Google Play like any other app update.</li>
-          <li>To stop testing, open the Become a tester link again and tap Leave the program, then delete the app.</li>
+          <li>
+            To stop testing, leave the test on{' '}
+            <a href={ANDROID_JOIN_URL} target="_blank" rel="noopener noreferrer">
+              Google’s test page
+            </a>
+            , then delete the app.
+          </li>
         </ul>
       </section>
       <TestingNotice />

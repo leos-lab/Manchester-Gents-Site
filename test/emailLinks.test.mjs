@@ -23,7 +23,12 @@ const EVERY = {
   sendWelcomeEmail: () => ({ to, name: 'A', eventsUrl: `${SITE}/events` }),
   sendRsvpReminderEmail: () => ({ to, name: 'A', eventTitle: 'Winter Ball', eventUrl: `${SITE}/events/winter-ball`, night, unsubscribeUrl: off() }),
   sendAdminMessageEmail: () => ({ to, name: 'A', title: 'News', body: 'Hello', action: { label: 'Open Manchester Gents', url: SITE }, unsubscribeUrl: off() }),
-  sendBetaInviteEmail: () => ({ to, platform: 'ANDROID', androidAppUrl: 'https://play.google.com/x', androidGroupUrl: 'https://groups.google.com/y' })
+  sendBetaInviteEmail: () => ({ to, platform: 'ANDROID', androidAppUrl: 'https://play.google.com/x', androidGroupUrl: 'https://groups.google.com/y' }),
+  sendTesterInviteEmail: () => ({ to, name: 'A', pageUrl: `${SITE}/selected-beta-tester` }),
+  sendTesterAndroidEmail: () => ({ to, name: 'A', googleEmail: 'a@gmail.example', androidAppUrl: 'https://play.google.com/x' }),
+  sendTesterFeedbackEmail: () => ({ tester: { name: 'A', email: to }, task: 'rsvp', body: 'Hello', kind: 'IDEA', device: 'iPhone, app' }),
+  sendTesterGoogleEmail: () => ({ tester: { name: 'A', email: to }, googleEmail: 'a@gmail.example' }),
+  sendReportEmail: () => ({ what: 'a member', reason: 'Spam or scam' })
 };
 
 test('this covers every email there is', () => {
@@ -41,6 +46,7 @@ for (const [name, content] of Object.entries(EVERY)) {
     for (const url of own) {
       const { pathname, search } = new URL(url);
       if (pathname === '/verify-email') continue; // the app's from the start
+      if (/^\/(selected-beta-tester|admin\/(beta-testers|chat-reports))$/.test(pathname)) continue; // only on the website
       assert.match(pathname, /^\/go\//, url);
       // Without the app it's the page it always was, and the app knows it too.
       assert.ok(emailLinkPage(pathname), url);

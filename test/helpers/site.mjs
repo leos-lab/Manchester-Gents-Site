@@ -17,7 +17,7 @@ const stand = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
 const STANDINS = {
   [`${ROOT}lib/prisma.js`]: stand('export default globalThis.__site.db;'),
   [`${ROOT}lib/auth.js`]: stand('export const authOptions = {}; export const requireAuth = async () => globalThis.__site.cookie.admin || Response.json({ error: "Not authenticated" }, { status: 401 });'),
-  [`${ROOT}lib/adminAlerts.js`]: stand('export const notifyAdmins = async (alert) => { globalThis.__site.alerts.push(alert); };'),
+  [`${ROOT}lib/adminAlerts.js`]: stand('export const notifyAdmins = async (alert) => { globalThis.__site.alerts.push(alert); }; export const isTestMember = async (id) => Boolean((await globalThis.__site.db.user.findUnique({ where: { id } }))?.isTest);'),
   [`${ROOT}lib/makeWebhook.js`]: stand(
     'export const sendMakeWebhook = async () => {}; export const buildMemberSignupPayload = () => ({}); export const buildEventSignupPayload = () => ({});'
   ),
@@ -39,7 +39,7 @@ const STANDINS = {
   ),
   'next/link': stand('export default ({ children, prefetch, ...props }) => globalThis.__site.createElement("a", props, children);'),
   'next/font/local': stand('export default () => ({ className: "", variable: "" });'),
-  'next/headers': stand('export const headers = async () => new Headers({ host: "www.manchestergents.com" }); export const cookies = async () => new Map();'),
+  'next/headers': stand('export const headers = async () => new Headers({ host: globalThis.__site.host }); export const cookies = async () => new Map();'),
   'next-auth/react': stand('export const useSession = () => ({ data: globalThis.__site.cookie.session, status: "authenticated", update: async () => {} }); export const getCsrfToken = async () => ""; export const signOut = async () => {}; export const signIn = async () => {};'),
   // The picture itself isn't drawn: `element` and `options` say what would be.
   'next/og': stand('export class ImageResponse extends Response { constructor(element, options = {}) { super("png", { headers: options.headers }); Object.assign(this, { element, options }); } }'),
@@ -167,6 +167,10 @@ export const db = {
   chatMessage: table(() => ({ deletedAt: null })),
   chatReport: table(() => ({ status: 'OPEN' })),
   supporter: table(() => ({ stripeCustomerId: null, subscriptionId: null, status: null, amountPence: null, since: null, paidUntil: null, endsAt: null, shown: true, checkoutAt: null })),
+  betaRequest: table(() => ({ status: 'PENDING' })),
+  betaTester: table(() => ({ userId: null, email: null, invitedAt: null, googleEmail: null, googleAddedAt: null, lastSeenAt: null })),
+  betaTesterTick: table(),
+  betaFeedback: table(() => ({ status: 'NEW' })),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
   // Only getMemberSessionState (lib/sessionVersion.js) uses raw SQL here: its
   // last value is the member's id.
@@ -426,7 +430,8 @@ export const cookie = { session: null, token: null, admin: null }; // admin: for
 export const notices = []; // what the chat server was told (lib/chatNotify.js)
 export const alerts = []; // what admins were told (lib/adminAlerts.js)
 export const workerEnv = {}; // the Worker's bindings, such as a rate limit
-const site = { db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
+export const setHost = (host) => { site.host = host; }; // which copy of the site the pages think they're on
+const site = { host: 'www.manchestergents.com', db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
   if (site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
   mail.push(m);
 } };
@@ -435,7 +440,7 @@ export let stripe = (site.stripe = fakeStripe()); // a new account after each re
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport];
+  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback];
   // A test file may have put its own in place of one.
   for (const t of tables) if (t.rows) t.rows.length = 0;
   mail.length = 0;
@@ -443,6 +448,7 @@ export function reset() {
   alerts.length = 0;
   for (const name of Object.keys(workerEnv)) delete workerEnv[name];
   site.mailFails = false;
+  site.host = 'www.manchestergents.com';
   stripe = site.stripe = fakeStripe();
   cookie.session = null;
   cookie.token = null;

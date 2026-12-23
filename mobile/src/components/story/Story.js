@@ -45,7 +45,7 @@ function useInFront() {
 //   slides   src/lib/story.js; the photo question, if it's there, is the last
 //   mine, referencePhoto   what the pictures show (Lights.js)
 //   busy     which photo answer is being saved, or null
-export function Story({ slides, mine, referencePhoto, busy, onClose, onUseReference, onChoose, onNoPhoto }) {
+export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onUseReference, onChoose, onNoPhoto }) {
   const [at, setAt] = useState(0);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
@@ -115,6 +115,12 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onUseRefere
     delayLongPress: TAP_MS,
     onLongPress: () => {},
     disabled: Boolean(busy)
+  };
+
+  const answerNews = (yes) => {
+    if (yes) onNews();
+    if (last) onClose();
+    else turn(1);
   };
 
   return (
@@ -201,6 +207,11 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onUseRefere
                     </View>
                     <Text style={styles.quietText}>Not now, show my initial</Text>
                   </Pressable>
+                </View>
+              ) : slide.key === 'news' ? (
+                <View style={[styles.act, { marginTop: short ? space.xs : space.sm }]}>
+                  <Button title="Yes, email me" size="sm" onPress={() => answerNews(true)} />
+                  <Button title="No thanks" size="sm" variant="outline" onPress={() => answerNews(false)} />
                 </View>
               ) : last ? (
                 <View style={styles.act}>

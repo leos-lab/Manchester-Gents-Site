@@ -181,7 +181,7 @@ const APP_LINK_FILE = /^\/\.well-known\/(apple-app-site-association|assetlinks\.
 
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
-const BETA_PUBLIC_PATH = /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|verify-email|coming-soon|photo-notice)/;
+const BETA_PUBLIC_PATH = /^\/($|get-the-app|selected-beta-tester|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|verify-email|coming-soon|photo-notice)/;
 // The API calls those pages make (their own account, asking for access). Every
 // other API answers 403 to them, so the test copies' real member data stays
 // behind the beta (the app's own sign-in already refuses non-beta members).

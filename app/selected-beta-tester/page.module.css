@@ -1,0 +1,428 @@
+/* /selected-beta-tester (documentation/mockups/selected-beta-tester.html). */
+
+.message,
+.back {
+  padding: 40px var(--night-gutter) 44px;
+}
+
+.message {
+  padding-bottom: 110px;
+}
+
+.message p,
+.back > p {
+  margin: 18px 0 26px;
+  max-width: 38rem;
+  font-size: 18px;
+  line-height: 1.55;
+  color: var(--night-mute);
+}
+
+.message b,
+.hero b,
+.facts b {
+  color: var(--night-cream);
+  font-weight: 600;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr);
+  align-items: center;
+  gap: 10px;
+  max-width: 1500px;
+  padding-left: var(--night-gutter);
+}
+
+.hero .selected {
+  max-width: 9ch;
+}
+
+.hero p {
+  margin: 22px 0 28px;
+  max-width: 33rem;
+  font-size: 19px;
+  line-height: 1.55;
+  color: var(--night-mute);
+}
+
+/* The picture's own navy fades into the page's. */
+.hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 90%, transparent), linear-gradient(0deg, transparent 0, #000 14%, #000 88%, transparent);
+  mask-composite: intersect;
+}
+
+.install,
+.last {
+  display: grid;
+  gap: 34px 60px;
+  padding: 44px var(--night-gutter);
+  background: var(--night-deep);
+  scroll-margin-top: 0;
+}
+
+.install {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+
+.last {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 44px;
+}
+
+.install h2,
+.todo h2,
+.last h2 {
+  font-size: 28px;
+}
+
+.quiet {
+  margin: 10px 0 0;
+  max-width: 40rem;
+  line-height: 1.55;
+  color: var(--night-mute);
+}
+
+.phones {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(247, 244, 237, 0.07);
+}
+
+.phones button {
+  min-height: 44px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: none;
+  color: var(--night-mute);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.phones button[aria-pressed='true'] {
+  background: var(--night-cream);
+  color: var(--night-navy);
+}
+
+.steps.steps {
+  margin: 20px 0 22px;
+}
+
+.google {
+  max-width: 440px;
+}
+
+.sentLine {
+  margin: 14px 0 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  color: var(--night-gold);
+}
+
+.textButton {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  color: var(--night-cream);
+  font-size: 15px;
+  text-decoration: underline;
+  text-decoration-color: rgba(247, 244, 237, 0.4);
+  text-underline-offset: 4px;
+}
+
+.again {
+  margin-top: 26px;
+}
+
+.again summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--night-gold);
+  cursor: pointer;
+}
+
+.again .install {
+  margin-top: 10px;
+  padding: 30px;
+  border-radius: 12px;
+}
+
+/* How far they've got, in view all the way down the list. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px var(--night-gutter);
+  background: var(--night-navy);
+  border-bottom: 1px solid var(--night-faint);
+}
+
+.bar b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bar .meter {
+  flex: 1;
+  max-width: none;
+}
+
+.todo {
+  padding: 44px var(--night-gutter) 0;
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 0.42fr) minmax(0, 1fr);
+  gap: 4px 40px;
+  margin-top: 38px;
+}
+
+.group h3 {
+  padding-top: 14px;
+  font-family: var(--night-heading);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.group h3 small {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--night-body);
+  font-size: 14.5px;
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--night-mute);
+}
+
+.group ul,
+.facts {
+  margin: 0;
+}
+
+.task {
+  padding: 14px 0;
+  border-top: 1px solid var(--night-faint);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: start;
+}
+
+.tick {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-top: -4px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.tick i {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(247, 244, 237, 0.5);
+  transition: background-color 0.15s ease;
+}
+
+.tick:hover i {
+  box-shadow: inset 0 0 0 1.5px var(--night-gold);
+}
+
+.tick svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--night-navy);
+  stroke-width: 2.6;
+  opacity: 0;
+}
+
+.done .tick i {
+  background: var(--night-gold);
+  box-shadow: none;
+}
+
+.done .tick svg {
+  opacity: 1;
+}
+
+.words h4 {
+  padding-top: 4px;
+  font-size: 17px;
+}
+
+.done .words h4 {
+  color: var(--night-mute);
+}
+
+.words p {
+  margin: 2px 0 0;
+  max-width: 36rem;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--night-mute);
+}
+
+/* Clearly a button, not part of the line's words. */
+.wrong {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 212, 96, 0.55);
+  color: var(--night-gold);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wrong:hover,
+.wrong[aria-expanded='true'] {
+  background: rgba(255, 212, 96, 0.1);
+  box-shadow: inset 0 0 0 1.5px var(--night-gold);
+}
+
+.told {
+  background: rgba(255, 212, 96, 0.1);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.form {
+  max-width: 560px;
+  margin: 14px 0 6px 56px;
+  padding: 22px;
+  border-radius: 12px;
+  background: var(--night-deep);
+}
+
+.plainForm {
+  max-width: 560px;
+  margin-top: 20px;
+}
+
+.shot {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-bottom: 14px;
+}
+
+.shot input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.shot label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  color: var(--night-gold);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.shot input:focus-visible + label {
+  outline: 2px solid var(--night-gold);
+  outline-offset: 3px;
+}
+
+.facts {
+  display: grid;
+  gap: 12px;
+  max-width: 36rem;
+  margin-top: 14px;
+  line-height: 1.55;
+  color: var(--night-mute);
+}
+
+.facts a {
+  color: var(--night-gold);
+}
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 0;
+  }
+
+  .heroWords {
+    padding: 16px var(--night-gutter) 0;
+  }
+
+  .hero p {
+    margin: 18px 0 24px;
+    font-size: 18px;
+  }
+
+  .install,
+  .last,
+  .group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .group h3 {
+    padding-bottom: 16px;
+  }
+
+  .again .install {
+    padding: 22px 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .line {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .wrong {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 8px;
+  }
+
+  .form {
+    margin-left: 0;
+    padding: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick i {
+    transition: none;
+  }
+}

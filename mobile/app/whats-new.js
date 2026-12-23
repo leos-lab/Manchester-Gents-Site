@@ -23,7 +23,7 @@ export default function WhatsNew() {
   const [step] = useState(() => whatsNewStep(user) || 'story');
   const [reference] = useState(() => privateImage(user?.referencePhotoUrl));
   const firstName = user?.preferredName || user?.firstName || null;
-  const [slides] = useState(() => storySlides({ step, firstName, newMember: Boolean(user?.newMember), needsPhoto: needsPhoto(user), reference: Boolean(reference) }));
+  const [slides] = useState(() => storySlides({ step, firstName, newMember: Boolean(user?.newMember), news: user?.emailNews === false, needsPhoto: needsPhoto(user), reference: Boolean(reference) }));
   const [mine, setMine] = useState({ firstName, initial: initial(user?.name), night: null, met: [], photos: [] });
   const [busy, setBusy] = useState(null); // 'reference' | 'upload'
 
@@ -76,6 +76,14 @@ export default function WhatsNew() {
     }, [close])
   );
 
+  // Saved behind the story, like the rest. No, or Skip, leaves them off.
+  const sayYesToNews = () => {
+    api
+      .updateMe({ emailNews: true })
+      .then(refreshMe)
+      .catch(() => {});
+  };
+
   // Their new photo, which is always the last slide.
   const answer = async (which, work) => {
     setBusy(which);
@@ -112,6 +120,7 @@ export default function WhatsNew() {
         referencePhoto={reference}
         busy={busy}
         onClose={() => close(false)}
+        onNews={sayYesToNews}
         onUseReference={() => answer('reference', () => request('/api/v1/me/avatar/from-reference', { method: 'POST' }))}
         onChoose={chooseAnother}
         onNoPhoto={() => close(true)}
