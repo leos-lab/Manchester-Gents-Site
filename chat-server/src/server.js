@@ -7,6 +7,7 @@ import { createStore } from './store.js';
 import { createPusher } from './push.js';
 import { createWebPusher } from './webPush.js';
 import { createPreviewClient, parseWebsiteUrl } from './previewClient.js';
+import { createReportEmailer } from './reportEmail.js';
 
 const {
   DATABASE_URL,
@@ -26,12 +27,17 @@ if (!DATABASE_URL || !CHAT_TOKEN_SECRET) {
 }
 
 // Link previews come from the website (WEBSITE_URL, with LINK_PREVIEW_SECRET);
-// this server never opens members' links. Off without both, or if
+// this server never opens members' links. The website also emails the club
+// about reports, asked the same way. Both off without both, or if
 // WEBSITE_URL isn't https (http only for localhost).
 let requestPreview = null;
-if (!WEBSITE_URL || !LINK_PREVIEW_SECRET) console.log('link previews off: WEBSITE_URL and LINK_PREVIEW_SECRET are not both set');
-else if (!parseWebsiteUrl(WEBSITE_URL)) console.error('link previews off: WEBSITE_URL must be https (http only for localhost)');
-else requestPreview = createPreviewClient({ websiteUrl: WEBSITE_URL, secret: LINK_PREVIEW_SECRET });
+let emailReport = null;
+if (!WEBSITE_URL || !LINK_PREVIEW_SECRET) console.log('link previews and report emails off: WEBSITE_URL and LINK_PREVIEW_SECRET are not both set');
+else if (!parseWebsiteUrl(WEBSITE_URL)) console.error('link previews and report emails off: WEBSITE_URL must be https (http only for localhost)');
+else {
+  requestPreview = createPreviewClient({ websiteUrl: WEBSITE_URL, secret: LINK_PREVIEW_SECRET });
+  emailReport = createReportEmailer({ websiteUrl: WEBSITE_URL, secret: LINK_PREVIEW_SECRET });
+}
 
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
 const store = createStore(pool);
@@ -49,7 +55,7 @@ else {
 }
 // Phones and browsers together; each pusher takes its own kind of target.
 const sendPush = webPush ? (targets, msg) => Promise.all([expoPush(targets, msg), webPush.sendPush(targets, msg)]) : expoPush;
-const hub = new ChatHub({ store, sendPush, secret: CHAT_TOKEN_SECRET, requestPreview, sendWebPush: webPush?.toUsers ?? null });
+const hub = new ChatHub({ store, sendPush, secret: CHAT_TOKEN_SECRET, requestPreview, emailReport, sendWebPush: webPush?.toUsers ?? null });
 const origins = ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
 
 // Membership changes come from a trigger on EventSignup. LISTEN needs a direct

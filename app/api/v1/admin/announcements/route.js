@@ -48,10 +48,11 @@ async function audienceIds(audience, eventId) {
 }
 
 // Members in the audience without the app (no push token), with an address.
-async function emailRecipients(userIds) {
+//   news  only those who've said yes to emails about nights and club news.
+//         Not for people going to the night: that's about their booking.
+async function emailRecipients(userIds, { news }) {
   const people = await prisma.user.findMany({
-    // Not those who turned off emails about nights and club news.
-    where: { id: { in: userIds }, isPlaceholder: false, emailNews: true, pushTokens: { none: {} } },
+    where: { id: { in: userIds }, isPlaceholder: false, ...(news ? { emailNews: true } : {}), pushTokens: { none: {} } },
     select: { id: true, email: true, firstName: true, preferredName: true, instagramHandle: true }
   });
   return people.map((p) => ({ id: p.id, email: p.email, name: p.preferredName || p.firstName || p.instagramHandle }));
@@ -159,7 +160,9 @@ export const POST = v1(
     let email = null;
     if (data.email && userIds.length) {
       try {
-        email = await sendMessageEmails(await emailRecipients(userIds), {
+        const news = data.audience !== 'GOING';
+        email = await sendMessageEmails(await emailRecipients(userIds, { news }), {
+          news,
           title: data.title,
           body: data.body,
           action: emailAction(data.audience, event),

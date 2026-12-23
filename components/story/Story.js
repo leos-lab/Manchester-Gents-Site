@@ -25,7 +25,7 @@ const Chevron = ({ d }) => (
 // screen, over the page they were going to, once for each member. Slides move
 // on by themselves; tap right or left (or the arrow keys) to turn, hold to
 // pause, Skip or Escape to leave. WhatsNew.js loads what it shows.
-export default function Story({ mine, newMember = false, needsPhoto, referencePhoto, support, stores }) {
+export default function Story({ mine, newMember = false, news = false, needsPhoto, referencePhoto, support, stores }) {
   const pathname = usePathname();
   const router = useRouter();
   const [done, setDone] = useState(false);
@@ -39,12 +39,12 @@ export default function Story({ mine, newMember = false, needsPhoto, referencePh
   }, []);
 
   if (done || waiting) return null;
-  return <Slides mine={mine} newMember={newMember} needsPhoto={needsPhoto} referencePhoto={referencePhoto} support={support} stores={stores} onFinish={finish} onPhoto={() => router.refresh()} />;
+  return <Slides mine={mine} newMember={newMember} news={news} needsPhoto={needsPhoto} referencePhoto={referencePhoto} support={support} stores={stores} onFinish={finish} onPhoto={() => router.refresh()} />;
 }
 
-function Slides({ mine, newMember, needsPhoto, referencePhoto, support, stores, onFinish, onPhoto }) {
+function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, stores, onFinish, onPhoto }) {
   // As it was when it opened: a new photo mustn't take its own slide away.
-  const [slides] = useState(() => storySlides({ firstName: mine.firstName, newMember, needsPhoto, reference: Boolean(referencePhoto), support, stores }));
+  const [slides] = useState(() => storySlides({ firstName: mine.firstName, newMember, news, needsPhoto, reference: Boolean(referencePhoto), support, stores }));
   const [at, setAt] = useState(0);
   const [paused, setPaused] = useState(false);
   const [still, setStill] = useState(false); // "reduce motion": nothing moves by itself
@@ -144,9 +144,9 @@ function Slides({ mine, newMember, needsPhoto, referencePhoto, support, stores, 
     }
   };
 
-  // They've answered about their photo: on to the next slide, or the end.
-  const answered = () => {
-    save({ avatarPromptDone: true });
+  // They've answered: on to the next slide, or the end.
+  const answered = (what = { avatarPromptDone: true }) => {
+    if (what) save(what);
     if (last) onFinish();
     else {
       dialog.current?.focus();
@@ -178,6 +178,15 @@ function Slides({ mine, newMember, needsPhoto, referencePhoto, support, stores, 
         ) : null}
       </>
     ) : null,
+    // No, or Skip, leaves them off.
+    news: (
+      <>
+        <Button onClick={() => answered({ emailNews: true })}>Yes, email me</Button>
+        <Button variant="line" onClick={() => answered(null)}>
+          No thanks
+        </Button>
+      </>
+    ),
     photo: (
       <>
         {referencePhoto ? (
@@ -191,7 +200,7 @@ function Slides({ mine, newMember, needsPhoto, referencePhoto, support, stores, 
         <button
           type="button"
           className={styles.quiet}
-          onClick={answered}
+          onClick={() => answered()}
           disabled={Boolean(busy)}
           aria-label={mine.initial ? `Not now, show my initial, ${mine.initial}` : undefined}
         >

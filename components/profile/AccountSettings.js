@@ -248,7 +248,7 @@ export function DeleteAccount({ onCancel }) {
 }
 
 // "Emails about nights and club news": saved straight away with
-// PATCH /api/v1/me { emailNews }. Off stops announcements and "haven't
+// PATCH /api/v1/me { emailNews }. Off until they say yes. Off stops announcements and "haven't
 // replied" reminders (app/api/v1/admin/announcements, app/api/admin/
 // rsvp-reminders/send); "you're going" reminders and account emails (password
 // reset, welcome, app access) always arrive.

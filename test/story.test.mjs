@@ -23,7 +23,7 @@ const { GET: story } = await load('app/api/v1/me/whats-new/route.js');
 const SETTINGS = { NEXTAUTH_URL: 'http://localhost:3000', STRIPE_SECRET_KEY: 'sk_test_madeup', STRIPE_PUBLISHABLE_KEY: 'pk_test_madeup', STRIPE_WEBHOOK_SECRET: 'whsec_madeup', STRIPE_PRODUCT_ID: 'prod_madeup' };
 const JOINED = new Date('2025-11-01T10:00:00Z');
 const NOW = new Date('2027-01-02T12:00:00Z');
-const all = { firstName: 'Alfie', needsPhoto: true, reference: true, support: true, stores: null };
+const all = { firstName: 'Alfie', news: true, needsPhoto: true, reference: true, support: true, stores: null };
 const keys = (options) => storySlides({ ...all, ...options }).map((slide) => slide.key);
 const words = (markup) => markup.replaceAll('&#x27;', '’').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
@@ -37,13 +37,14 @@ beforeEach(async () => {
 });
 
 test('the order: photo second to last, support last; each only for those it’s for', () => {
-  assert.deepEqual(keys(), ['hello', 'night', 'chat', 'photos', 'people', 'app', 'photo', 'support']);
+  assert.deepEqual(keys(), ['hello', 'night', 'chat', 'photos', 'people', 'app', 'news', 'photo', 'support']);
   assert.equal(keys({ support: false }).at(-1), 'photo');
-  assert.deepEqual(keys({ needsPhoto: false }).slice(-2), ['app', 'support']);
-  assert.equal(keys({ needsPhoto: false, support: false }).at(-1), 'app');
+  assert.deepEqual(keys({ needsPhoto: false }).slice(-2), ['news', 'support']);
+  assert.equal(keys({ needsPhoto: false, support: false }).at(-1), 'news');
+  assert.equal(keys({ news: false, needsPhoto: false, support: false }).at(-1), 'app', 'not asked once they’ve said yes');
   for (const slide of storySlides(all)) {
     assert.equal(SCENES[slide.scene].length, 9, slide.key);
-    assert.equal(slide.secs === 0, ['photo', 'support'].includes(slide.key), slide.key);
+    assert.equal(slide.secs === 0, ['news', 'photo', 'support'].includes(slide.key), slide.key);
   }
 });
 
@@ -62,20 +63,29 @@ test('it waits behind signing in, confirming, the notices and admin', () => {
   for (const path of ['/', '/dashboard', '/events/social', '/chat', '/members']) assert.equal(storyWaits(path), false, path);
 });
 
-const options = { mine: { firstName: 'Freddie', initial: 'F', night: null, met: [], photos: [] }, needsPhoto: true, referencePhoto: '/api/member-photos/mine?v=medium', support: true, stores: null };
+const app = await load('mobile/src/lib/story.js');
+test('the app asks about news emails too, in the same words, and the photo stays last', () => {
+  const slides = app.storySlides({ firstName: 'Alfie', news: true, needsPhoto: true, reference: false });
+  assert.deepEqual(slides.map((s) => s.key).slice(-3), ['app', 'news', 'photo']);
+  assert.deepEqual(slides.find((s) => s.key === 'news'), storySlides(all).find((s) => s.key === 'news'));
+  assert.ok(!app.storySlides({ needsPhoto: false }).some((s) => s.key === 'news'));
+  assert.deepEqual(app.storySlides({ step: 'photo', news: true, needsPhoto: true }).map((s) => s.key), ['photo']);
+});
+
+const options = { news: true, mine: { firstName: 'Freddie', initial: 'F', night: null, met: [], photos: [] }, needsPhoto: true, referencePhoto: '/api/member-photos/mine?v=medium', support: true, stores: null };
 const render = (extra) => renderToStaticMarkup(createElement(Story, { ...options, ...extra }));
 
 test('their own photo, their initial, and a night that isn’t made up', () => {
   const markup = render();
   assert.match(markup, /<img src="\/api\/member-photos\/mine\?v=medium"/);
-  for (const text of ['Use this photo', 'Choose another', 'Not now, show my initial', 'Eleven days until your next night, Freddie.', 'Support the club']) assert.ok(words(markup).includes(text), text);
+  for (const text of ['Use this photo', 'Choose another', 'Not now, show my initial', 'Yes, email me', 'No thanks', 'Eleven days until your next night, Freddie.', 'Support the club']) assert.ok(words(markup).includes(text), text);
   const without = words(render({ referencePhoto: null, support: false, mine: { ...options.mine, night: { sentence: 'This Friday: the January Social.', sub: 'Doors at seven.' } } }));
   for (const text of ['Choose a photo', 'This Friday: the January Social.']) assert.ok(without.includes(text), text);
   assert.doesNotMatch(without, /Use this photo|Support the club|Eleven days/);
 });
 
 test('with nothing after the app slide, it ends with a way in', () => {
-  assert.ok(words(render({ needsPhoto: false, support: false })).includes('See your evenings'));
+  assert.ok(words(render({ news: false, needsPhoto: false, support: false })).includes('See your evenings'));
   assert.ok(!words(render()).includes('See your evenings'));
 });
 
@@ -110,6 +120,13 @@ test('the page: support only for those who don’t already; nothing at all if it
   t.mock.method(console, 'error', () => {});
   t.mock.method(db.user, 'findUnique', async () => Promise.reject(new Error('down')));
   assert.equal(await props(), undefined);
+});
+
+test('news emails: asked until they’ve said yes', async () => {
+  const asked = async () => (await WhatsNew({ userId: 'me' })).props.news;
+  assert.equal(await asked(), true);
+  assert.equal((await PATCH(new Request('https://x/api/v1/me', { method: 'PATCH', body: JSON.stringify({ emailNews: true }) }))).status, 200);
+  assert.equal(await asked(), false);
 });
 
 test('seen once, on the website or in the app', async () => {

@@ -17,7 +17,7 @@ const stand = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
 const STANDINS = {
   [`${ROOT}lib/prisma.js`]: stand('export default globalThis.__site.db;'),
   [`${ROOT}lib/auth.js`]: stand('export const authOptions = {}; export const requireAuth = async () => globalThis.__site.cookie.admin || Response.json({ error: "Not authenticated" }, { status: 401 });'),
-  [`${ROOT}lib/adminAlerts.js`]: stand('export const notifyAdmins = async (alert) => { globalThis.__site.alerts.push(alert); };'),
+  [`${ROOT}lib/adminAlerts.js`]: stand('export const notifyAdmins = async (alert) => { globalThis.__site.alerts.push(alert); }; export const isTestMember = async (id) => Boolean((await globalThis.__site.db.user.findUnique({ where: { id } }))?.isTest);'),
   [`${ROOT}lib/makeWebhook.js`]: stand(
     'export const sendMakeWebhook = async () => {}; export const buildMemberSignupPayload = () => ({}); export const buildEventSignupPayload = () => ({});'
   ),
