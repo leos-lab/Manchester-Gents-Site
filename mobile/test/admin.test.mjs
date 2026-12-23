@@ -117,6 +117,16 @@ test('needs you: reports, app requests, free places, covers and new members', ()
   assert.equal(needsYouSub(0), 'Nothing right now. Reports, app requests and new members will show here.');
 });
 
+test('needs you: a locked photo comes first until it’s reported, and a reported photo is called one', () => {
+  const reports = {
+    items: [{ message: { id: 'm1', photo: true, author: { name: 'Bertie Wooster' }, where: 'January Social' }, reports: [{ id: 'r1' }] }],
+    locked: [{ id: 'h1', reportedAt: null }, { id: 'h2', reportedAt: '2026-12-30T10:00:00Z' }]
+  };
+  const todo = needsYou({ reports, now: NOW });
+  assert.equal(todo[0].text, 'Urgent: a photo is locked, because someone in it may be under 18. Report it today.');
+  assert.equal(todo[1].text, 'A member reported a photo from Bertie in the January Social chat.');
+});
+
 test('free places with a waiting list ask to move them', () => {
   const current = { event: night({ confirmed: 38, waitlisted: 3 }), phase: 'thisWeek' };
   const [move] = needsYou({ reports: null, events: [], night: current, now: NOW });

@@ -56,7 +56,9 @@ test('search finds words anywhere, in any case, newest first, and says who and w
   await send(alex, 'Pint at The Lodge?');
   const second = await send(sam, 'Half PINT for me');
   await send(sam, 'Pinot instead');
-  await send(sam, 'A pint of this', { imageUrl: 'pinstripe:abc' });
+  // A photo from before private groups went photo-free: still found.
+  const photo = await send(sam, 'A pint of this');
+  await sql(`UPDATE "ChatMessage" SET "kind" = 'IMAGE', "imageUrl" = 'pinstripe:abc' WHERE "id" = '${photo.id}'`);
   const reply = await search(alex, ' pint ');
   assert.equal(reply.type, 'search');
   assert.equal(reply.ref, 9);

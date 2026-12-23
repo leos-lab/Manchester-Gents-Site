@@ -5,10 +5,12 @@ import SectionHeading from '@/components/ui/SectionHeading';
 import Avatar from '@/components/ui/Avatar';
 import EmptyState from '@/components/ui/EmptyState';
 import { ReportActions, LiftBan } from '@/components/admin/ReportActions';
+import LockedPhotos from '@/components/admin/LockedPhotos';
 import ContentReports from '@/components/admin/ContentReports';
 import { personFor, PERSON_SELECT } from '@/lib/adminData';
 import { ago, shortDate, londonDateLabel, dateAndTime, countWords } from '@/lib/adminTime';
 import { reportedBody, asReported } from '@/lib/chatReportHistory';
+import { lockedPhotos, openReports } from '@/lib/heldPhotos';
 import { clockTime } from '@/lib/tonight';
 import styles from './page.module.css';
 import { requireAdminPage } from '@/lib/adminPage';
@@ -43,9 +45,10 @@ export default async function ChatReportsPage(props) {
   await requireAdminPage();
   const searchParams = await props.searchParams;
   const now = new Date();
-  const [open, resolved, banned] = await Promise.all([
+  const { where: reportsWhere } = await openReports();
+  const [open, resolved, banned, locked] = await Promise.all([
     prisma.chatReport.findMany({
-      where: { status: 'OPEN' },
+      where: reportsWhere,
       orderBy: { createdAt: 'desc' },
       take: 200,
       select: {
@@ -65,7 +68,8 @@ export default async function ChatReportsPage(props) {
       take: 60,
       select: { status: true, resolvedAt: true, message: { select: { id: true, user: { select: PERSON }, room: { select: { kind: true, title: true, event: { select: { title: true } } } } } } }
     }),
-    prisma.user.findMany({ where: { chatBannedAt: { not: null } }, orderBy: { chatBannedAt: 'desc' }, select: PERSON })
+    prisma.user.findMany({ where: { chatBannedAt: { not: null } }, orderBy: { chatBannedAt: 'desc' }, select: PERSON }),
+    lockedPhotos()
   ]);
 
   // One item per reported message.
@@ -81,8 +85,10 @@ export default async function ChatReportsPage(props) {
     item.reports.push(r);
   }
   const current = items.find((i) => i.message.id === searchParams?.message) || items[0] || null;
+  // Hidden from the chat since it was reported (lib/heldPhotos.js).
+  const isPhoto = current?.message.kind === 'IMAGE';
   // The text as first reported, when it has been edited or removed since.
-  const reportedText = current ? asReported(reportedBody(current.reports), current.message.deletedAt ? null : current.message.body) : null;
+  const reportedText = current ? asReported(reportedBody(current.reports), current.message.deletedAt ? null : current.message.body) || null : null;
 
   // The conversation around it: event and community chats only. Direct
   // messages and group chats show the reported message alone.
@@ -149,6 +155,7 @@ export default async function ChatReportsPage(props) {
   return (
     <div className={styles.page}>
       <PageHeader title="Chat reports" lead={lead} />
+      <LockedPhotos photos={locked.map((p) => ({ ...p, when: dateAndTime(p.sentAt, now), reportedWhen: p.reportedAt ? shortDate(p.reportedAt, now) : null }))} />
       <div className={styles.crg}>
         <div className={styles.crl}>
           {items.length ? (
@@ -165,7 +172,7 @@ export default async function ChatReportsPage(props) {
                       aria-current={on ? 'true' : undefined}
                       scroll={false}
                     >
-                      <b>{item.message.room.kind === 'DIRECT' ? `A direct message from ${author?.firstName || 'a removed member'}` : `${author?.firstName || 'A removed member'}, in ${where(item.message.room)}`}</b>
+                      <b>{item.message.room.kind === 'DIRECT' ? `A direct ${item.message.kind === 'IMAGE' ? 'photo' : 'message'} from ${author?.firstName || 'a removed member'}` : `${author?.firstName || 'A removed member'}, in ${where(item.message.room)}`}</b>
                       <span>
                         Reported by {list(reporters)}, {ago(item.reports[item.reports.length - 1].createdAt, now)}.
                       </span>
@@ -254,7 +261,7 @@ export default async function ChatReportsPage(props) {
                         )}{' '}
                         <span className={styles.time}>{clockTime(m.createdAt)}</span>
                       </b>
-                      <p>{m.deletedAt ? <em className={styles.time}>Removed</em> : m.kind === 'IMAGE' ? <em className={styles.time}>A photo</em> : m.body}</p>
+                      <p>{reported && isPhoto && m.deletedAt ? <em className={styles.time}>A photo, hidden from everyone since it was reported</em> : m.deletedAt ? <em className={styles.time}>Removed</em> : m.kind === 'IMAGE' ? <em className={styles.time}>A photo</em> : m.body}</p>
                       {reported && reportedText !== null ? (
                         <div className={styles.history}>
                           <span className={styles.label}>As reported</span>
@@ -290,11 +297,11 @@ export default async function ChatReportsPage(props) {
               })}
             </ol>
             <div className={styles.cra}>
-              <ReportActions reportId={current.reports[0].id} author={person(current.message.user)} />
+              <ReportActions key={current.message.id} reportId={current.reports[0].id} photo={isPhoto} author={person(current.message.user)} />
             </div>
             <p className={styles.hint}>
-              A ban stops {person(current.message.user)?.firstName || 'him'} posting in any chat until you lift it here or from his member page. He can still read
-              them and come to nights.
+              A ban stops {person(current.message.user)?.firstName || 'them'} posting in any chat until you lift it here or from their member page. They can still read
+              chats and come to nights.
               {current.message.room.kind === 'DIRECT' || current.message.room.kind === 'GROUP' ? ' Private chats show only the reported message, never the rest of the conversation.' : ''}
             </p>
           </section>

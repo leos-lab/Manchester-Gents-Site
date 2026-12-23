@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Alert } from '../../../src/lib/alert';
 import { useRouter } from 'expo-router';
 import { firstName } from '../../../src/lib/format';
-import { api, request } from '../../../src/lib/api';
+import { api, privateImage, request } from '../../../src/lib/api';
 import { useLoader } from '../../../src/lib/useLoader';
 import { clockTime } from '../../../src/lib/tonight';
+import { UNDER_18_STEPS } from '../../../src/lib/report';
+import { LockedPhoto } from '../../../src/components/admin/LockedPhoto';
 import { Button } from '../../../src/components/Button';
 import { Content } from '../../../src/components/Content';
 import { EmptyState } from '../../../src/components/EmptyState';
@@ -19,19 +22,28 @@ const KIND = { member: 'A member', photo: 'A photo', room: 'A group chat' };
 
 // Reports: chat messages (several reports on one message are handled
 // together), then member, photo and group-chat reports, and members banned
-// from chat.
+// from chat. A reported photo is hidden already, and never shown here unless an
+// admin asks; one that may show someone under 18 can't be opened at all.
 export default function AdminReports() {
   const router = useRouter();
   const { data, refreshing, refresh, reload } = useLoader(() => api.admin.reports());
   const [busy, setBusy] = useState(null);
+  const [shown, setShown] = useState(null); // the message whose photo an admin chose to look at
 
   const act = (item, action) => {
+    const { photo } = item.message;
+    const author = item.message.author?.name;
     const labels = {
-      dismiss: ['Dismiss this report?', 'The message stays up.', 'Dismiss'],
-      remove: ['Remove the message?', 'It disappears for everyone, straight away.', 'Remove'],
+      lock: [
+        'Lock this photo?',
+        `Choose this if anyone in it may be under 18. Nobody can open it again, admins included, ${author ? `${author} can’t post in any chat, ` : ''}and you’ll see how to report it. This can’t be undone.`,
+        'Lock the photo'
+      ],
+      dismiss: photo ? ['Put this photo back?', 'Everyone in the chat can see it again.', 'Put it back'] : ['Dismiss this report?', 'The message stays up.', 'Dismiss'],
+      remove: photo ? ['Remove the photo for good?', 'It stays hidden from everyone.', 'Remove'] : ['Remove the message?', 'It disappears for everyone, straight away.', 'Remove'],
       remove_and_ban: [
         `Remove it and ban ${item.message.author?.name || 'the author'}?`,
-        'The message disappears and he can’t post in any chat until he’s unbanned.',
+        `The ${photo ? 'photo stays hidden' : 'message disappears'} and they can’t post in any chat until they’re unbanned.`,
         'Remove and ban'
       ]
     }[action];
@@ -55,6 +67,16 @@ export default function AdminReports() {
       }
     ]);
   };
+
+  const look = (item) =>
+    Alert.alert(
+      'Look at this photo?',
+      'You can decide without seeing it. If anything suggests someone in it may be under 18, don’t look: choose “May be under 18” instead. We keep a note of who looked, and when.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Show the photo', style: 'destructive', onPress: () => setShown(item.message.id) }
+      ]
+    );
 
   // Member, photo and group reports: "Dealt with" or "Dismiss".
   const settle = async (report, action) => {
@@ -80,7 +102,10 @@ export default function AdminReports() {
   const items = data?.items || [];
   const others = (data?.contentReports || []).filter((r) => !r.status || r.status === 'OPEN');
 
-  const clear = Boolean(data) && !items.length && !others.length;
+  const locked = data?.locked || [];
+  const toReport = locked.filter((p) => !p.reportedAt);
+
+  const clear = Boolean(data) && !items.length && !others.length && !locked.length;
 
   return (
     <ScrollView
@@ -92,6 +117,17 @@ export default function AdminReports() {
       <Content style={styles.content} align={clear && !data.banned.length ? 'center' : 'leading'}>
         {clear ? <EmptyState symbol="checkmark.seal" title="All clear" message="Nothing has been reported." /> : null}
 
+        {locked.length ? <Heading>Locked photos</Heading> : null}
+        {toReport.length ? (
+          <View style={styles.card}>
+            <Text style={styles.body}>Someone in {toReport.length === 1 ? 'this photo' : 'these photos'} may be under 18. Nobody can open {toReport.length === 1 ? 'it' : 'them'}, admins included.</Text>
+            <Steps steps={UNDER_18_STEPS} />
+          </View>
+        ) : null}
+        {locked.map((p) => (
+          <LockedPhoto key={p.id} photo={p} onSaved={reload} />
+        ))}
+
         {items.length ? <Heading>Messages</Heading> : null}
         {items.map((item) => (
           <View key={item.message.id} style={styles.card}>
@@ -100,10 +136,23 @@ export default function AdminReports() {
             </Text>
             <Text style={styles.author}>{item.message.author?.name || 'Deleted account'}</Text>
             <Text style={[styles.body, !item.message.body && styles.removed]} selectable>
-              {item.message.body ?? 'Message already removed'}
+              {item.message.body || (item.message.photo ? 'A photo, hidden from everyone since it was reported' : 'Message already removed')}
             </Text>
+            {shown === item.message.id ? (
+              <Image
+                source={privateImage(`/api/admin/chat-reports/${encodeURIComponent(item.reports[0].id)}/photo`)}
+                style={styles.photo}
+                contentFit="contain"
+                cachePolicy="none"
+                accessibilityLabel="The reported photo"
+                onError={() => {
+                  setShown(null);
+                  Alert.alert('That photo can’t be shown.');
+                }}
+              />
+            ) : null}
             {/* A member can edit a message after it's reported: what it said then, and every earlier version. */}
-            {reportedText(item.message) !== null ? (
+            {reportedText(item.message) ? (
               <View style={styles.history}>
                 <Text style={styles.label}>As reported</Text>
                 <Text style={styles.body} selectable>
@@ -133,15 +182,21 @@ export default function AdminReports() {
               </Text>
             ))}
             <View style={styles.actions}>
-              <Button title="Dismiss" variant="secondary" style={styles.flex} onPress={() => act(item, 'dismiss')} />
+              <Button title={item.message.photo ? 'Put it back' : 'Dismiss'} variant="secondary" style={styles.flex} onPress={() => act(item, 'dismiss')} />
               <Button title="Remove" variant="danger" style={styles.flex} onPress={() => act(item, 'remove')} />
             </View>
+            {item.message.photo ? (
+              <>
+                <Button title="May be under 18" variant="danger" onPress={() => act(item, 'lock')} />
+                {shown === item.message.id ? null : <Button title="Look at the photo" variant="ghost" onPress={() => look(item)} />}
+              </>
+            ) : null}
             {item.message.author && !item.message.author.chatBanned ? (
               <>
                 <Button title="Remove and ban from chat" variant="ghost" onPress={() => act(item, 'remove_and_ban')} />
                 {/* What a ban does, before anyone chooses it. */}
                 <Text style={styles.report}>
-                  A ban stops {firstName(item.message.author.name) || 'him'} posting in any chat until you lift it. He can still read chats and come to nights.
+                  A ban stops {firstName(item.message.author.name) || 'them'} posting in any chat until you lift it. They can still read chats and come to nights.
                 </Text>
               </>
             ) : null}
@@ -164,6 +219,7 @@ export default function AdminReports() {
                   “{r.reason}”
                 </Text>
               ) : null}
+              {r.under18 ? <Steps steps={[...UNDER_18_STEPS.slice(0, 3), `Photo or member reference: ${r.targetId}`]} /> : null}
               {open ? <Text style={styles.link}>{r.kind === 'member' ? 'See his details' : 'See the night’s photos'}</Text> : null}
             </>
           );
@@ -209,6 +265,17 @@ export default function AdminReports() {
   );
 }
 
+function Steps({ steps }) {
+  return steps.map((step, i) => (
+    <View key={step} style={styles.step}>
+      <Text style={[styles.report, styles.number]}>{i + 1}.</Text>
+      <Text style={[styles.report, styles.flex]} selectable>
+        {step}
+      </Text>
+    </View>
+  ));
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   content: { padding: space.lg, gap: space.lg, paddingBottom: space.tabBarClearance },
@@ -224,5 +291,8 @@ const styles = StyleSheet.create({
   report: { ...type.subhead, color: colors.textMuted },
   link: { ...type.subhead, color: colors.gold, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: space.md, marginTop: space.sm },
-  flex: { flex: 1 }
+  flex: { flex: 1 },
+  step: { flexDirection: 'row', gap: space.sm },
+  number: { minWidth: 18 },
+  photo: { width: '100%', aspectRatio: 1, borderRadius: radius.sm }
 });

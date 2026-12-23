@@ -246,7 +246,7 @@ test('community chat: every member, listed first, no push except announcements',
   assert.equal(outsider.last('message').message.kind, 'ANNOUNCEMENT');
 });
 
-test('locations and private photos in DMs', async () => {
+test('locations in DMs; photos only in night and community chats', async () => {
   const { connect, say } = await setup();
   const alex = await connect('alex');
   await say(alex, { type: 'dm', userId: 'sam' });
@@ -258,6 +258,10 @@ test('locations and private photos in DMs', async () => {
   await say(alex, { type: 'send', roomId, clientId: 'l2', location: { latitude: 999, longitude: 0 } });
   assert.equal(alex.last('error').code, 'empty');
   await say(alex, { type: 'send', roomId, clientId: 'p1', imageUrl: 'pinstripe:abc123' });
+  assert.equal(alex.last('error').code, 'photos_off');
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessage" WHERE "imageUrl" IS NOT NULL`), '0', 'nothing is kept');
+  await say(alex, { type: 'join', roomId: 'community' });
+  await say(alex, { type: 'send', roomId: 'community', clientId: 'p1', imageUrl: 'pinstripe:abc123' });
   assert.equal(alex.last('sent').message.kind, 'IMAGE');
   await say(alex, { type: 'send', roomId, clientId: 'p2', imageUrl: 'javascript:alert(1)' });
   assert.equal(alex.last('error').code, 'empty');
@@ -311,6 +315,8 @@ test('group chats: create with members and an event, private, add and leave', as
   assert.ok(sam.last('rooms').rooms.some((r) => r.id === roomId && r.kind === 'GROUP' && r.regarding?.id === 'ev1'));
   await say(admin, { type: 'join', roomId });
   assert.equal(admin.last('error').code, 'forbidden', 'groups are private, admins included');
+  await say(sam, { type: 'send', roomId, clientId: 'gp1', body: 'Look', imageUrl: 'pinstripe:abc123' });
+  assert.equal(sam.last('error').code, 'photos_off', 'no photos in private groups');
 
   await say(sam, { type: 'join', roomId });
   await say(alex, { type: 'add_members', roomId, userIds: ['outsider'] });
@@ -445,4 +451,86 @@ test('read-only requests have their own budget: a burst of message_info does not
   // The read-only budget still has a limit of its own.
   for (let i = 0; i < 15; i++) await say(alex, { type: 'message_info', messageId });
   assert.equal(alex.last('error')?.code, 'rate_limited');
+});
+
+// --- Reported photos (HeldPhoto) ---
+
+const LOCK = 'Someone may be under 18';
+async function photoInNightChat() {
+  const all = await setup();
+  const { connect, say } = all;
+  const [alex, sam] = [await connect('alex'), await connect('sam')];
+  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  await say(alex, { type: 'send', roomId, clientId: 'ph1', imageUrl: 'pinstripe:ph1', body: 'look' });
+  const messageId = alex.last('sent').message.id;
+  return { ...all, alex, sam, roomId, messageId };
+}
+const held = async (columns) => (await sql(`SELECT ${columns} FROM "HeldPhoto"`)).trim();
+
+test('a reported photo goes for everyone at once, and can’t be sent again', async () => {
+  const { say, store, alex, sam, roomId, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  assert.equal(sam.last('ok')?.type, 'ok');
+  for (const c of [alex, sam]) assert.equal(c.last('deleted').messageId, messageId);
+  const now = (await store.history(roomId)).find((m) => m.id === messageId);
+  assert.equal(now.deleted, true);
+  assert.equal(now.imageUrl, null);
+  assert.equal(await held(`"senderId" || '/' || "reporterId" || '/' || ("lockedAt" IS NULL) || '/' || ("senderEmail" IS NULL)`), 'alex/sam/true/true');
+  assert.equal(await sql(`SELECT count(*) FROM "User" WHERE "chatBannedAt" IS NOT NULL`), '0', 'an ordinary report bans nobody');
+  await say(alex, { type: 'send', roomId, clientId: 'ph2', imageUrl: 'pinstripe:ph1' });
+  assert.equal(alex.last('error').code, 'photo_held');
+});
+
+test('under 18: the photo is locked, its sender can’t post, and admins are told not to look', async () => {
+  const { say, pushes, alex, sam, roomId, messageId } = await photoInNightChat();
+  await sql(`INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES ('p9','admin','ExponentPushToken[leo]','ios',now())`);
+  await say(sam, { type: 'report', messageId, reason: `${LOCK}: looks about 15` });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(alex.last('deleted').messageId, messageId);
+  assert.equal(await held(`("lockedAt" IS NOT NULL) || '/' || "senderName" || '/' || ("senderEmail" IS NOT NULL) || '/' || "caption"`), `true/${await held('"senderName"')}/true/look`);
+  await say(alex, { type: 'send', roomId, clientId: 'after', body: 'hello' });
+  assert.equal(await sql(`SELECT count(*) FROM "ChatMessage" WHERE "clientId" = 'after'`), '0', 'they can’t post any more');
+  assert.equal(pushes.at(-1).msg.title, 'Urgent: a photo has been locked');
+  assert.doesNotMatch(pushes.at(-1).msg.body, /looks about 15/);
+});
+
+test('a photo an admin put back stays through another report, but not one that locks it', async () => {
+  const { say, store, sam, roomId, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  await sql(`UPDATE "HeldPhoto" SET "releasedAt" = now()`);
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = NULL WHERE "id" = '${messageId}'`);
+  const shown = async () => !(await store.history(roomId)).find((m) => m.id === messageId).deleted;
+  await say(sam, { type: 'report', messageId, reason: 'Hate or abuse' });
+  assert.equal(await shown(), true);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await shown(), false);
+  assert.equal(await held(`("lockedAt" IS NOT NULL) || '/' || ("releasedAt" IS NULL) || '/' || "reason"`), `true/true/${LOCK}`);
+  // An ordinary report later doesn't undo it.
+  await say(sam, { type: 'report', messageId, reason: 'Something else' });
+  assert.equal(await held(`("lockedAt" IS NOT NULL) || '/' || "reason"`), `true/${LOCK}`);
+});
+
+test('the record outlasts both accounts and the message', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  await sql(`DELETE FROM "User" WHERE "id" IN ('alex','sam')`);
+  await sql(`DELETE FROM "ChatMessage" WHERE "id" = '${messageId}'`);
+  assert.equal(await sql(`SELECT count(*) FROM "ChatReport"`), '0');
+  assert.equal(await held(`"senderId" || '/' || "messageId"`), `alex/${messageId}`);
+});
+
+test('reporting text hides nothing, and reports are limited', async () => {
+  const { connect, say, store } = await setup();
+  const [alex, sam] = [await connect('alex'), await connect('sam')];
+  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
+  const roomId = alex.last('joined').roomId;
+  await say(alex, { type: 'send', roomId, clientId: 'tx', body: 'rude' });
+  const messageId = alex.last('sent').message.id;
+  for (let i = 0; i < 5; i++) await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(sam.last('error'), undefined);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(sam.last('error').code, 'rate_limited');
+  assert.equal((await store.history(roomId)).find((m) => m.id === messageId).body, 'rude');
+  assert.equal(await sql(`SELECT count(*) FROM "HeldPhoto"`), '0');
 });

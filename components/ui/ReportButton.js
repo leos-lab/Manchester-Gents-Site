@@ -8,15 +8,7 @@ import TextLink from './TextLink';
 import { ButtonRow, buttonClass } from './Button';
 import styles from './ReportButton.module.css';
 import { friendlyError } from '@/lib/friendlyError';
-
-export const REPORT_REASONS = [
-  'Harassment or bullying',
-  'Sexual or explicit content',
-  'Hate or abuse',
-  'Spam or scam',
-  'Someone’s privacy',
-  'Something else'
-];
+import { REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
 
 // "Report" on a member's profile or a gallery photo: a small dialog with the
 // reason and an optional note, sent to POST /api/v1/reports.
@@ -26,9 +18,46 @@ export const REPORT_REASONS = [
 //   className for the trigger (the photo viewer passes its own button style);
 //             without one it's a quiet text link
 export default function ReportButton({ kind, targetId, eventId = null, what, className, label = 'Report' }) {
+  const [open, setOpen] = useState(false);
+  const start = () => setOpen(true);
+  // Resolves the thank-you, or throws what to say.
+  const send = async (reason) => {
+    const res = await fetch('/api/v1/reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, targetId, eventId: eventId || undefined, reason })
+    });
+    const data = await res.json().catch(() => null);
+    if (res.status === 409) return data?.error || 'You’ve already reported this. The team will look at it.';
+    if (!res.ok) throw new Error(data?.error || 'We couldn’t send your report. Please try again.');
+    return null;
+  };
+
+  const trigger = className ? (
+    <button type="button" className={className} onClick={start} aria-haspopup="dialog">
+      {label}
+    </button>
+  ) : (
+    <TextLink tone="mute" onClick={start} aria-haspopup="dialog">
+      {label}
+    </TextLink>
+  );
+
+  return (
+    <>
+      {trigger}
+      {open ? <ReportDialog what={what} send={send} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+// The dialog itself, open for as long as it's rendered (a chat message's menu
+// uses it too).
+//   send(reason)  sends it; may resolve another thank-you
+//   note          a line under the first one ("The photo is hidden …")
+export function ReportDialog({ what, send: sendReport, note: about = null, onClose }) {
   const ref = useRef(null);
   const titleId = useId();
-  const [open, setOpen] = useState(false);
   const [reason, setReason] = useState(null);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -39,14 +68,14 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
   const [done, setDone] = useState(null);
 
   useEffect(() => {
-    if (open && ref.current && !ref.current.open) ref.current.showModal();
-  }, [open]);
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
 
   // Keep the dialog inside the part of the screen the keyboard leaves free
   // (iOS doesn't shrink the page for it), so Send stays in reach.
   useEffect(() => {
     const viewport = typeof window !== 'undefined' ? window.visualViewport : null;
-    if (!open || !viewport) return undefined;
+    if (!viewport) return undefined;
     const update = () => {
       const dialog = ref.current;
       if (!dialog) return;
@@ -63,22 +92,11 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
     };
-  }, [open]);
+  }, []);
 
   const close = () => {
     ref.current?.close();
-    setOpen(false);
-    setError(null);
-    setReasonError(null);
-  };
-
-  const start = () => {
-    setReason(null);
-    setNote('');
-    setDone(null);
-    setError(null);
-    setReasonError(null);
-    setOpen(true);
+    onClose();
   };
 
   const send = async () => {
@@ -90,16 +108,8 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
     setSending(true);
     setError(null);
     try {
-      const text = note.trim() ? `${reason}: ${note.trim()}` : reason;
-      const res = await fetch('/api/v1/reports', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, targetId, eventId: eventId || undefined, reason: text })
-      });
-      const data = await res.json().catch(() => null);
-      if (res.status === 409) setDone(data?.error || 'You’ve already reported this. The team will look at it.');
-      else if (!res.ok) throw new Error(data?.error || 'We couldn’t send your report. Please try again.');
-      else setDone('Thanks. The team will look at it.');
+      const said = await sendReport(note.trim() ? `${reason}: ${note.trim()}` : reason);
+      setDone(said || 'Thanks. The team will look at it.');
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -107,90 +117,80 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
     }
   };
 
-  const trigger = className ? (
-    <button type="button" className={className} onClick={start} aria-haspopup="dialog">
-      {label}
-    </button>
-  ) : (
-    <TextLink tone="mute" onClick={start} aria-haspopup="dialog">
-      {label}
-    </TextLink>
-  );
-
   return (
-    <>
-      {trigger}
-      {open ? (
-        <dialog
-          ref={ref}
-          className={styles.dialog}
-          aria-labelledby={titleId}
-          onCancel={(e) => {
-            e.preventDefault();
-            close();
-          }}
-          // Clicks inside the photo viewer shouldn't reach it.
-          onClick={(e) => e.stopPropagation()}
-        >
-          <h2 id={titleId} className={styles.title}>
-            Report {what}
-          </h2>
-          {done ? (
-            <>
-              <p className={styles.done} role="status">
-                {done}
+    <dialog
+      ref={ref}
+      className={styles.dialog}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      // Clicks inside the photo viewer shouldn't reach it.
+      onClick={(e) => e.stopPropagation()}
+    >
+      <h2 id={titleId} className={styles.title}>
+        Report {what}
+      </h2>
+      {done ? (
+        <>
+          <p className={styles.done} role="status">
+            {done}
+          </p>
+          <ButtonRow align="end">
+            <button type="button" className={buttonClass({ size: 'sm' })} onClick={close} autoFocus>
+              Done
+            </button>
+          </ButtonRow>
+        </>
+      ) : (
+        <>
+          <div className={styles.body}>
+            <p className={styles.intro}>Only the team sees reports. They look at every one within 24 hours.{about ? ` ${about}` : ''}</p>
+            <Choices
+              legend="What’s wrong?"
+              column
+              id={reasonId}
+              error={reasonError}
+              value={reason}
+              onChange={(value) => {
+                setReason(value);
+                setReasonError(null);
+              }}
+              options={REPORT_REASONS.map((r) => ({ value: r, label: r }))}
+            />
+            {reason === UNDER_18 ? (
+              <p className={styles.intro} role="status">
+                {UNDER_18_NOTE}
               </p>
-              <ButtonRow align="end">
-                <button type="button" className={buttonClass({ size: 'sm' })} onClick={close} autoFocus>
-                  Done
-                </button>
-              </ButtonRow>
-            </>
-          ) : (
-            <>
-              <div className={styles.body}>
-                <p className={styles.intro}>Only the team sees reports. They look at every one within 24 hours.</p>
-                <Choices
-                  legend="What’s wrong?"
-                  column
-                  id={reasonId}
-                  error={reasonError}
-                  value={reason}
-                  onChange={(value) => {
-                    setReason(value);
-                    setReasonError(null);
-                  }}
-                  options={REPORT_REASONS.map((r) => ({ value: r, label: r }))}
-                />
-                <Field
-                  as="textarea"
-                  rows={3}
-                  maxLength={400}
-                  label="Anything else the team should know? (optional)"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  // When the keyboard opens the dialog shrinks: keep the note
-                  // in view (after the keyboard has finished sliding up).
-                  onFocus={(e) => {
-                    const field = e.currentTarget;
-                    window.setTimeout(() => field.scrollIntoView({ block: 'nearest' }), 300);
-                  }}
-                />
-                <FormMessage tone="error">{error}</FormMessage>
-              </div>
-              {/* Cancel and Send stay put while the reasons and note scroll. */}
-              <ButtonRow align="end" className={styles.footer}>
-                <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={close} disabled={sending}>
-                  Cancel
-                </button>
-                <button type="button" className={buttonClass({ size: 'sm' })} onClick={send} disabled={sending}>
-                  {sending ? 'Sending…' : 'Send report'}
-                </button>
-              </ButtonRow>
-            </>
-          )}
-        </dialog>
-      ) : null}
-    </>
+            ) : null}
+            <Field
+              as="textarea"
+              rows={3}
+              maxLength={400}
+              label="Anything else the team should know? (optional)"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              // When the keyboard opens the dialog shrinks: keep the note
+              // in view (after the keyboard has finished sliding up).
+              onFocus={(e) => {
+                const field = e.currentTarget;
+                window.setTimeout(() => field.scrollIntoView({ block: 'nearest' }), 300);
+              }}
+            />
+            <FormMessage tone="error">{error}</FormMessage>
+          </div>
+          {/* Cancel and Send stay put while the reasons and note scroll. */}
+          <ButtonRow align="end" className={styles.footer}>
+            <button type="button" className={buttonClass({ variant: 'line', size: 'sm' })} onClick={close} disabled={sending}>
+              Cancel
+            </button>
+            <button type="button" className={buttonClass({ size: 'sm' })} onClick={send} disabled={sending}>
+              {sending ? 'Sending…' : 'Send report'}
+            </button>
+          </ButtonRow>
+        </>
+      )}
+    </dialog>
   );
 }

@@ -168,13 +168,25 @@ const firstWord = (name) => (name || '').trim().split(/\s+/)[0] || '';
 export function needsYou({ reports, beta = [], events = [], night = null, newMembers = [], coverOf = null, now = new Date() }) {
   const todo = [];
 
+  // Chat photos locked because someone in one may be under 18: first, always.
+  const locked = (reports?.locked || []).filter((p) => !p.reportedAt).length;
+  if (locked) {
+    const one = locked === 1;
+    todo.push({
+      key: 'locked',
+      text: `Urgent: ${one ? 'a photo is' : `${countWords(locked)} photos are`} locked, because someone in ${one ? 'it' : 'them'} may be under 18. Report ${one ? 'it' : 'them'} today.`,
+      action: 'What to do',
+      href: '/admin/reports'
+    });
+  }
+
   const items = reports?.items || [];
   for (const item of items.slice(0, 3)) {
     const count = item.reports?.length || 1;
     const author = firstWord(item.message?.author?.name) || 'someone';
     todo.push({
       key: `chat-${item.message?.id}`,
-      text: `${count === 1 ? 'A member' : `${countWords(count, { capital: true })} members`} reported a message from ${author} ${chatPlace(item.message?.where)}.`,
+      text: `${count === 1 ? 'A member' : `${countWords(count, { capital: true })} members`} reported a ${item.message?.photo ? 'photo' : 'message'} from ${author} ${chatPlace(item.message?.where)}.`,
       action: 'Review',
       href: '/admin/reports'
     });

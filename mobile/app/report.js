@@ -6,7 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { api } from '../src/lib/api';
 import { useChat } from '../src/context/ChatContext';
 import { useSheetPadding } from '../src/lib/layout';
-import { reasonsFor, reportReason } from '../src/lib/report';
+import { PHOTO_HIDDEN_NOTE, UNDER_18, UNDER_18_NOTE, reasonsFor, reportReason } from '../src/lib/report';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
@@ -24,13 +24,14 @@ const WHAT = {
   message: 'this message'
 };
 
-// Reporting something to the team: why (one of six reasons), an optional
+// Reporting something to the team: why (one of the listed reasons), an optional
 // note, then send. Opened with ?kind=member|photo|room|message&targetId=…
-// (&eventId= for a photo, &name= to say who or what). Members, photos and
+// (&eventId= for a photo, &name= to say who or what, &hides=1 for a chat
+// photo, which goes as soon as it's reported). Members, photos and
 // groups go to POST /api/v1/reports; messages through the chat server, as
 // they always have.
 export default function Report() {
-  const { kind = 'member', targetId, eventId, name, what: whatParam } = useLocalSearchParams();
+  const { kind = 'member', targetId, eventId, name, what: whatParam, hides } = useLocalSearchParams();
   // A night's chat is "this chat", not "this group" (N7).
   const what = whatParam || WHAT[kind];
   const router = useRouter();
@@ -78,7 +79,7 @@ export default function Report() {
       <Stack.Screen options={{ title }} />
       <SheetCancel />
       <ThemedText variant="callout" tone="muted">
-        What’s wrong with {what || 'it'}? The team reads every report within 24 hours.
+        What’s wrong with {what || 'it'}? The team reads every report within 24 hours.{hides ? ` ${PHOTO_HIDDEN_NOTE}` : ''}
       </ThemedText>
       <View style={styles.reasons} accessibilityRole="radiogroup">
         {reasonsFor(kind).map((r) => {
@@ -99,6 +100,11 @@ export default function Report() {
           );
         })}
       </View>
+      {reason === UNDER_18 ? (
+        <ThemedText variant="callout" accessibilityLiveRegion="polite">
+          {UNDER_18_NOTE}
+        </ThemedText>
+      ) : null}
       <Field label="Anything to add?" hint="Optional." value={note} onChangeText={setNote} multiline maxLength={500} />
       <Button title="Send report" onPress={send} loading={busy} disabled={!reason || !targetId} />
     </SheetScrollView>
