@@ -1,7 +1,7 @@
 // Manchester Gents — iOS & Android (Expo SDK 58, built with the iOS 27 SDK).
 // Set EXPO_PUBLIC_API_URL / EXPO_PUBLIC_CHAT_URL in .env (see .env.example).
 const fs = require('fs');
-const { withInfoPlist } = require('expo/config-plugins');
+const { AndroidConfig, withAndroidManifest, withInfoPlist } = require('expo/config-plugins');
 
 // expo-location's `locationFullAccuracyPermission: false` only stops adding
 // its "Allow $(PRODUCT_NAME)…" full-accuracy purpose string; this also drops
@@ -33,6 +33,32 @@ const LINK_HOSTS = IS_DEV ? ['dev.manchestergents.com'] : IS_UAT ? ['uat.manches
 // Android push needs Firebase's google-services.json (download from Firebase).
 const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
 
+// Android's two notification icons. The small one can only be a plain white
+// shape: ours is the logo, with a badge on DEV and UAT (drawn by
+// scripts/make-notification-icons.mjs). The large one is the real app icon, in
+// colour. Done here rather than through the expo-notifications plugin's `icon`
+// and `largeIcon`, which count towards the fingerprint on iPhone too: builds
+// already on testers' phones would get no more updates. For the same reason it
+// wraps the config below and isn't in `plugins`. The step added first runs last,
+// so it has the final say over what expo-notifications writes.
+const withNotificationIcons = (config) => {
+  const icons = require('expo-notifications/plugin/build/withNotificationsAndroid');
+  const { addMetaDataItemToMainApplication, getMainApplicationOrThrow } = AndroidConfig.Manifest;
+  const withFiles = icons.withNotificationIcons(config, {
+    icon: `./assets/images/notification-icon${ICON_SUFFIX}.png`,
+    largeIcon: `./assets/images/icon${ICON_SUFFIX}.png`
+  });
+  return withAndroidManifest(withFiles, (mod) => {
+    addMetaDataItemToMainApplication(
+      getMainApplicationOrThrow(mod.modResults),
+      'expo.modules.notifications.large_notification_icon',
+      icons.NOTIFICATION_LARGE_ICON_RESOURCE,
+      'resource'
+    );
+    return mod;
+  });
+};
+
 // The photo library's permission text (Info.plist and the image picker plugin).
 const PHOTOS_PERMISSION = 'Choose photos to send in chats, share to event galleries, use as your profile picture or send as your reference photo when joining.';
 
@@ -46,7 +72,7 @@ const collected = (type, purposes = [PURPOSE_APP]) => ({
   NSPrivacyCollectedDataTypePurposes: purposes
 });
 
-module.exports = ({ config }) => ({
+const appConfig = ({ config }) => ({
   ...config,
   name: 'MCR Gents', // short enough not to truncate on the home screen
   slug: 'manchester-gents',
@@ -216,3 +242,5 @@ module.exports = ({ config }) => ({
     eas: { projectId: process.env.EAS_PROJECT_ID || 'b34f34bb-c8af-4766-8f07-67df426d305e' }
   }
 });
+
+module.exports = (context) => withNotificationIcons(appConfig(context));
