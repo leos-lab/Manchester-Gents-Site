@@ -2,9 +2,9 @@ import { Cover, CoverAside, FaceStack, NightSentence } from '@/components/night'
 import Button, { ButtonRow } from '@/components/ui/Button';
 
 // The cover at the top of the home page and What's on: the night's picture,
-// the sentence for this moment, its buttons and the aside.
+// name and one-liner, its details for this moment, the buttons and the aside.
 // moment  from nightMoment(); cover from lib/covers.js; top: the nav.
-// before  anything to show above the sentence (admin edit buttons)
+// before  anything to show above the name (admin edit buttons)
 export default function MomentCover({ moment, cover, seed, top, before = null, style, className }) {
   const aside = moment.aside ? (
     <CoverAside
@@ -17,8 +17,8 @@ export default function MomentCover({ moment, cover, seed, top, before = null, s
   return (
     <Cover cover={cover} seed={seed} top={top} aside={aside} style={{ zIndex: 2, ...style }} className={className}>
       {before}
-      <NightSentence tone={moment.tone} sub={moment.sub}>
-        {moment.sentence}
+      <NightSentence tone={moment.tone} tagline={moment.tagline} sub={moment.sub}>
+        {moment.title}
       </NightSentence>
       {moment.actions.length ? (
         <ButtonRow>

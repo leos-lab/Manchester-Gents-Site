@@ -148,6 +148,9 @@ export const api = {
   removePushToken: (token) => request('/api/v1/push-tokens', { method: 'DELETE', body: { token }, token: null }),
 
   // Avatar: get a direct-upload target, send the image to Pinstripe, then confirm.
+  // What the "what's new" story shows that's theirs (app/whats-new.js):
+  // { firstName, initial, night, met, photos }.
+  whatsNew: () => request('/api/v1/me/whats-new'),
   avatarUploadTarget: () => request('/api/v1/me/avatar', { method: 'POST' }),
   setAvatar: (photoId) => request('/api/v1/me/avatar', { method: 'PUT', body: { photoId } }),
   removeAvatar: () => request('/api/v1/me/avatar', { method: 'DELETE' }),
@@ -178,7 +181,15 @@ export const api = {
   register: (details) => request('/api/register', { method: 'POST', body: details, token: null }),
   // The email check at sign-up. Resend: at most once a minute (429).
   resendConfirmation: () => request('/api/email/resend', { method: 'POST' }),
+  // The link in the "Confirm your email" email (app/verify-email.js). Sent
+  // without the sign-in token: the link may be for somebody else's address.
+  verifyEmail: (token) => request('/api/email/verify', { method: 'POST', body: { token }, token: null }),
   changeEmail: (email, password) => request('/api/email/change', { method: 'POST', body: { email, password } }),
+  // The "Reset your password" link: { valid }, then { identifier } to sign in with.
+  checkResetLink: (token) => request(`/api/auth/reset-password?token=${enc(token)}`, { token: null }),
+  resetPassword: (token, password) => request('/api/auth/reset-password', { method: 'POST', body: { token, password }, token: null }),
+  // "Turn them off" at the foot of an email (`t`, the link's own token).
+  unsubscribe: (t) => request(`/api/email/unsubscribe?t=${enc(t)}`, { method: 'POST', token: null }),
   forgotPassword: (identifier) => request('/api/auth/forgot-password', { method: 'POST', body: { identifier }, token: null }),
 
   // Admin: reads come from /api/v1/admin, changes go through the website's

@@ -1,0 +1,1133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coming soon 2027: six design directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Montserrat:wght@700;800&family=Playfair+Display:wght@400;500&display=swap" rel="stylesheet">
+<style>
+@font-face {
+  font-family: 'Thelorin';
+  src: url('../../public/fonts/Thelorin.otf') format('opentype'), url('fonts/Thelorin.otf') format('opentype');
+  font-display: swap;
+}
+
+:root {
+  --navy: #1c2837;
+  --night: #121b27;
+  --gold: #ffd460;
+  --gold-soft: #ffe293;
+  --cream: #f7f4ed;
+  --cream-dim: rgba(247, 244, 237, 0.7);
+  --deco: 'Thelorin', 'Poiret One', sans-serif;
+  --serif: 'Playfair Display', Georgia, serif;
+  --caps: 'Montserrat', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #0b1018;
+  color: var(--cream);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.intro {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 1rem;
+}
+
+.intro h1 {
+  font-family: var(--deco);
+  font-weight: 400;
+  color: var(--gold);
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+  margin: 0 0 0.5rem;
+}
+
+.intro p {
+  margin: 0;
+  color: var(--cream-dim);
+  line-height: 1.55;
+  max-width: 44rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 2.5rem 2rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.option header {
+  width: 300px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.option h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.option h2 span {
+  color: var(--gold);
+  margin-right: 0.35rem;
+}
+
+.replay {
+  background: none;
+  border: 1px solid rgba(247, 244, 237, 0.3);
+  color: var(--cream);
+  border-radius: 999px;
+  padding: 0.35rem 0.8rem;
+  font: 600 0.8rem 'Inter', sans-serif;
+  cursor: pointer;
+}
+
+.replay:hover { border-color: var(--gold); color: var(--gold); }
+
+.option p.why {
+  width: 300px;
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--cream-dim);
+}
+
+/* The phone frame every mock-up sits in */
+.device {
+  width: 300px;
+  height: 620px;
+  padding: 10px;
+  border-radius: 46px;
+  background: #05080d;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 36px;
+  overflow: hidden;
+  background: var(--night);
+  isolation: isolate;
+}
+
+.screen::after {
+  /* Dynamic Island */
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 84px;
+  height: 24px;
+  border-radius: 14px;
+  background: #000;
+  transform: translateX(-50%);
+  z-index: 50;
+}
+
+/* Shared bits */
+.wordmark {
+  font-family: var(--deco);
+  color: var(--gold);
+  letter-spacing: 0.04em;
+  font-size: 15px;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 1.2rem;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #121b27;
+  font: 700 13px 'Inter', sans-serif;
+}
+
+/* ---------- 1. Art deco doors ---------- */
+.deco .room {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 44px 22px 26px;
+  text-align: center;
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 45%, rgba(255, 200, 110, 0.38), transparent 70%),
+    linear-gradient(180deg, #2a1f14, #120d08);
+}
+
+.deco .room h3 {
+  margin: 0;
+  font-family: var(--deco);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.05;
+  color: var(--cream);
+  text-shadow: 0 0 24px rgba(255, 212, 96, 0.5);
+}
+
+.deco .list {
+  width: 100%;
+  border-top: 1px solid rgba(255, 212, 96, 0.35);
+}
+
+.deco .list div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 8px 2px;
+  border-bottom: 1px solid rgba(255, 212, 96, 0.2);
+}
+
+.deco .list b {
+  white-space: nowrap;
+  margin-right: 10px;
+  font: 500 15px var(--serif);
+  color: var(--gold);
+}
+
+.deco .list i {
+  text-align: right;
+  font: 700 9.5px var(--caps);
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.deco .room > * {
+  opacity: 0;
+  animation: decoRise 0.9s ease-out both;
+  animation-delay: calc(2.1s + var(--i, 0) * 0.12s);
+}
+
+@keyframes decoRise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+.deco .doors {
+  position: absolute;
+  inset: 0;
+  perspective: 900px;
+  z-index: 5;
+}
+
+.deco .door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background:
+    /* the sunburst fan at the top of each door */
+    repeating-conic-gradient(from 270deg at var(--fan-x) 0%, rgba(255, 212, 96, 0.55) 0deg 1.2deg, transparent 1.2deg 9deg) top / 100% 38% no-repeat,
+    /* chevrons down the middle */
+    repeating-linear-gradient(135deg, transparent 0 13px, rgba(255, 212, 96, 0.22) 13px 15px),
+    linear-gradient(180deg, #1d2a3d, #0f1723);
+  border: 3px solid var(--gold);
+  box-shadow: inset 0 0 0 8px #0f1723, inset 0 0 0 10px rgba(255, 212, 96, 0.7);
+  backface-visibility: hidden;
+}
+
+.deco .door.left {
+  --fan-x: 100%;
+  left: 0;
+  transform-origin: left center;
+  border-right-width: 1.5px;
+  animation: doorLeft 1.6s cubic-bezier(0.6, 0, 0.2, 1) 0.9s forwards;
+}
+
+.deco .door.right {
+  --fan-x: 0%;
+  right: 0;
+  transform-origin: right center;
+  border-left-width: 1.5px;
+  animation: doorRight 1.6s cubic-bezier(0.6, 0, 0.2, 1) 0.9s forwards;
+}
+
+.deco .door::after {
+  /* handle */
+  content: '';
+  position: absolute;
+  top: 52%;
+  width: 6px;
+  height: 46px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #b8860b, var(--gold-soft), #b8860b);
+}
+
+.deco .door.left::after { right: 12px; }
+.deco .door.right::after { left: 12px; }
+
+.deco .plaque {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  padding: 8px 14px;
+  border: 1.5px solid var(--gold);
+  background: #0f1723;
+  font-family: var(--deco);
+  color: var(--gold);
+  font-size: 15px;
+  white-space: nowrap;
+  animation: plaqueOut 0.4s ease-in 0.7s forwards;
+}
+
+@keyframes plaqueOut { to { opacity: 0; transform: translate(-50%, -50%) scale(0.9); } }
+@keyframes doorLeft { to { transform: rotateY(-108deg); } }
+@keyframes doorRight { to { transform: rotateY(108deg); } }
+
+.deco .spill {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(ellipse 30% 70% at 50% 50%, rgba(255, 220, 140, 0.9), transparent 70%);
+  opacity: 0;
+  animation: spill 2.2s ease-out 1s forwards;
+}
+
+@keyframes spill {
+  0% { opacity: 0; transform: scaleX(0.1); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: scaleX(3); }
+}
+
+/* ---------- 2. Neon sign ---------- */
+.neon {
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 35%, rgba(255, 190, 80, 0.16), transparent 70%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.75)),
+    repeating-linear-gradient(0deg, #1d1412 0 2px, transparent 2px 24px),
+    repeating-linear-gradient(90deg, #1d1412 0 2px, transparent 2px 52px) 0 0 / 52px 48px,
+    repeating-linear-gradient(90deg, #1d1412 0 2px, transparent 2px 52px) 26px 24px / 52px 48px,
+    linear-gradient(180deg, #3a2420, #2a1a17);
+}
+
+.neon .wall {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 50px 20px 26px;
+  text-align: center;
+}
+
+.neon .sign {
+  font-family: var(--deco);
+  line-height: 1;
+}
+
+.neon .sign .small {
+  display: block;
+  font-size: 24px;
+  margin-bottom: 4px;
+}
+
+.neon .sign .big {
+  display: block;
+  font-size: 92px;
+}
+
+.neon .sign span span {
+  --c: #ffd977;
+  color: #fff6dc;
+  opacity: 0.12;
+  text-shadow: none;
+  animation: tubeOn 0.32s linear forwards;
+  animation-delay: var(--d);
+}
+
+.neon .sign span span.lit,
+.neon .dates .lit {
+  opacity: 1;
+}
+
+/* Buzz: on, off, on for good. */
+@keyframes tubeOn {
+  0%, 9%, 30%, 44% { opacity: 0.12; text-shadow: none; }
+  10%, 29%, 45%, 100% {
+    opacity: 1;
+    text-shadow: 0 0 4px #fff, 0 0 10px var(--c), 0 0 22px var(--c), 0 0 44px var(--c), 0 0 80px rgba(255, 170, 60, 0.7);
+  }
+}
+
+.neon .sign span span.flicker {
+  animation: tubeOn 0.32s linear forwards, flicker 4s linear infinite;
+  animation-delay: var(--d), calc(var(--d) + 0.4s);
+}
+
+@keyframes flicker {
+  0%, 18%, 22%, 25%, 53%, 57%, 100% {
+    opacity: 1;
+    text-shadow: 0 0 4px #fff, 0 0 10px var(--c), 0 0 22px var(--c), 0 0 44px var(--c), 0 0 80px rgba(255, 170, 60, 0.7);
+  }
+  20%, 24%, 55% { opacity: 0.18; text-shadow: none; }
+}
+
+.neon .dates {
+  display: grid;
+  gap: 9px;
+  width: 100%;
+}
+
+.neon .dates div {
+  --c: #ff6fb5;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 8px;
+  opacity: 0.1;
+  animation: tubeOn 0.32s linear forwards;
+  animation-delay: var(--d);
+}
+
+.neon .dates b {
+  white-space: nowrap;
+  font: 500 16px var(--serif);
+  color: #ffe9f4;
+}
+
+.neon .dates i {
+  font: 800 10px var(--caps);
+  font-style: normal;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffe9f4;
+}
+
+.neon .wire {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  height: 64px;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.neon .cta {
+  background: transparent;
+  color: #fff6dc;
+  border: 2px solid #ffd977;
+  box-shadow: 0 0 12px rgba(255, 217, 119, 0.6), inset 0 0 12px rgba(255, 217, 119, 0.4);
+}
+
+/* ---------- 3. Split-flap board ---------- */
+.flap {
+  background: linear-gradient(180deg, #16191d, #0b0d10);
+}
+
+.flap .board {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 50px 14px 22px;
+}
+
+.flap .top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 700 10px var(--caps);
+  letter-spacing: 0.14em;
+  color: var(--gold);
+}
+
+.flap .top .wordmark { font-size: 13px; letter-spacing: 0.06em; }
+
+.flap h3 {
+  margin: 0;
+  font-family: var(--deco);
+  font-weight: 400;
+  font-size: 30px;
+  color: var(--cream);
+  line-height: 1;
+}
+
+.flap .rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #050607;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.flap .row {
+  display: flex;
+  gap: 2px;
+}
+
+.flap .label {
+  font: 700 8px var(--caps);
+  letter-spacing: 0.14em;
+  color: rgba(247, 244, 237, 0.45);
+  margin: 0 0 -6px 2px;
+}
+
+.cell {
+  position: relative;
+  width: 14px;
+  height: 22px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #24282e 0 49%, #1a1d22 51% 100%);
+  color: var(--cream);
+  font: 700 13px/22px 'Inter', monospace;
+  text-align: center;
+  overflow: hidden;
+}
+
+.cell.gold { color: var(--gold); }
+
+.cell::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.cell.flip {
+  animation: flip 0.07s linear;
+}
+
+@keyframes flip {
+  0% { transform: scaleY(1); }
+  50% { transform: scaleY(0.2); }
+  100% { transform: scaleY(1); }
+}
+
+.flap .count {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.flap .count > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.flap .count .row .cell {
+  width: 22px;
+  height: 34px;
+  font-size: 20px;
+  line-height: 34px;
+}
+
+.flap .count small {
+  font-size: 9px;
+  color: rgba(247, 244, 237, 0.55);
+}
+
+.flap .cta { margin-top: auto; }
+
+/* ---------- 4. Mirror ball ---------- */
+.disco {
+  background: radial-gradient(ellipse 120% 70% at 50% 0%, #26344a, #0c121b 70%);
+}
+
+.disco .ball {
+  position: absolute;
+  top: -40px;
+  left: 50%;
+  width: 150px;
+  height: 150px;
+  margin-left: -75px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.9), transparent 22%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.35) 0 1px, transparent 1px 11px),
+    radial-gradient(circle at 40% 35%, #f7f4ed, #9aa7b8 45%, #3b4656 75%, #1a222d);
+  background-size: auto, 300px 100%, auto, auto;
+  box-shadow: 0 0 60px rgba(255, 240, 200, 0.35);
+  animation: spinFacets 4s linear infinite;
+  z-index: 3;
+}
+
+@keyframes spinFacets {
+  from { background-position: 0 0, 0 0, 0 0, 0 0; }
+  to { background-position: 0 0, 300px 0, 0 0, 0 0; }
+}
+
+.disco .flecks {
+  position: absolute;
+  left: 50%;
+  top: 35px;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  animation: sweep 14s linear infinite;
+}
+
+.disco .flecks i {
+  position: absolute;
+  width: var(--s);
+  height: calc(var(--s) * 0.7);
+  border-radius: 50%;
+  background: var(--col);
+  filter: blur(0.6px);
+  box-shadow: 0 0 8px var(--col);
+  transform: rotate(var(--a)) translateY(var(--r));
+  mix-blend-mode: screen;
+  opacity: 0.9;
+}
+
+@keyframes sweep {
+  to { transform: rotate(360deg); }
+}
+
+.disco .floor {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 0 20px 24px;
+  text-align: center;
+  z-index: 1;
+}
+
+.disco h3 {
+  margin: 0;
+  font-family: var(--deco);
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--cream);
+}
+
+.disco .list {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+}
+
+.disco .list div {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  align-items: center;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.disco .list b { font: 500 15px var(--serif); color: var(--gold); }
+.disco .list i { font: 700 9.5px var(--caps); font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* ---------- 5. Giant 2027 ---------- */
+.giant {
+  background: #07090d;
+}
+
+.giant .stack {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 46px 14px 0;
+}
+
+.giant .kicker {
+  font: 700 11px var(--caps);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-align: center;
+}
+
+.giant .digits {
+  font-family: var(--deco);
+  font-size: 215px;
+  line-height: 0.8;
+  text-align: center;
+  letter-spacing: -0.02em;
+  margin-top: 8px;
+  color: transparent;
+  background:
+    radial-gradient(circle at 20% 25%, #fff1c4, transparent 18%),
+    radial-gradient(circle at 72% 18%, #ff9a5c, transparent 16%),
+    radial-gradient(circle at 45% 55%, #ffe7a8, transparent 17%),
+    radial-gradient(circle at 82% 72%, #ffc247, transparent 18%),
+    radial-gradient(circle at 15% 82%, #ff7aa8, transparent 16%),
+    radial-gradient(circle at 58% 92%, #ffd460, transparent 18%),
+    linear-gradient(160deg, #c8862d, #6d4a8a 50%, #c4566f);
+  background-size: 180% 180%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: footage 7s ease-in-out infinite alternate;
+  filter: saturate(1.25) drop-shadow(0 0 18px rgba(255, 180, 90, 0.35));
+}
+
+@keyframes footage {
+  0% { background-position: 0% 0%; }
+  50% { background-position: 100% 40%; }
+  100% { background-position: 30% 100%; }
+}
+
+.giant .digits span { display: block; }
+
+.giant .foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 22px;
+}
+
+.giant .awning {
+  width: calc(100% + 28px);
+  margin: 0 -14px;
+  padding: 10px 0;
+  border-top: 2px solid var(--gold);
+  border-bottom: 2px solid var(--gold);
+  background: #0e1520;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.giant .awning div {
+  display: inline-block;
+  animation: marquee 16s linear infinite;
+  font: 800 12px var(--caps);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.giant .awning em {
+  font-style: normal;
+  font-family: var(--serif);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  font-size: 14px;
+  color: var(--gold);
+  margin: 0 6px 0 18px;
+}
+
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+
+/* ---------- 6. Spotlight ---------- */
+.spot {
+  background: #030406;
+  cursor: none;
+}
+
+.spot .lit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 48px 22px 26px;
+  text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 40%, #1f2c40, #0b111a 70%);
+}
+
+.spot h3 {
+  margin: 0;
+  font-family: var(--deco);
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.spot .list {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+}
+
+.spot .list div {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 0;
+}
+
+.spot .list b { font: 500 22px var(--serif); color: var(--cream); }
+.spot .list i { font: 700 10px var(--caps); font-style: normal; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
+
+.spot .dark {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(circle 95px at var(--x, 50%) var(--y, 40%), transparent 0%, rgba(3, 4, 6, 0.55) 55%, rgba(3, 4, 6, 0.985) 100%);
+}
+
+.spot .beam {
+  position: absolute;
+  z-index: 3;
+  left: var(--x, 50%);
+  top: var(--y, 40%);
+  width: 190px;
+  height: 190px;
+  margin: -95px 0 0 -95px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 230, 170, 0.12), transparent 70%);
+  mix-blend-mode: screen;
+}
+
+.spot .hint {
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  text-align: center;
+  font-size: 10px;
+  color: rgba(247, 244, 237, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+</style>
+</head>
+<body>
+
+<section class="intro">
+  <h1>Coming soon: six wilder looks</h1>
+  <p>Each mock-up is the phone view of the 2027 page with the real dates. Press Replay to watch an opening again. Spotlight follows your mouse or finger. These are design sketches; the content and the "See what's coming" panel would carry over from the saved version.</p>
+</section>
+
+<main class="grid">
+
+  <!-- 1. Art deco doors -->
+  <article class="option">
+    <header><h2><span>1</span>Art deco doors</h2><button class="replay" type="button">Replay</button></header>
+    <div class="device"><div class="screen deco" data-mock>
+      <div class="room">
+        <span class="wordmark" style="--i:0">Manchester Gents</span>
+        <h3 style="--i:1">Get ready<br>for 2027</h3>
+        <div class="list" style="--i:2">
+          <div><b>Sat 20th Feb</b><i>‘Back to Business’</i></div>
+          <div><b>Sat 24th Apr</b><i>Co-hosted by @londonyorkexecutive</i></div>
+          <div><b>Sat 24th Jul</b><i>‘Hot Gent Summer’</i></div>
+          <div><b>Sat 23rd Oct</b><i>‘Black Tie Elegance’</i></div>
+        </div>
+        <span class="cta" style="--i:3">See what's coming</span>
+      </div>
+      <div class="spill"></div>
+      <div class="doors"><div class="door left"></div><div class="door right"></div></div>
+      <div class="plaque">Manchester Gents</div>
+    </div></div>
+    <p class="why">Gold deco doors swing open toward you and warm light floods out with the dates inside. Arriving at the site feels like arriving at the night.</p>
+  </article>
+
+  <!-- 2. Neon sign -->
+  <article class="option">
+    <header><h2><span>2</span>Neon sign</h2><button class="replay" type="button">Replay</button></header>
+    <div class="device"><div class="screen neon" data-mock>
+      <div class="wire"></div>
+      <div class="wall">
+        <div class="sign" data-neon>
+          <span class="small">Get ready for</span>
+          <span class="big">2027</span>
+        </div>
+        <div class="dates">
+          <div style="--d:2.2s"><b>20th Feb</b><i>‘Back to Business’</i></div>
+          <div style="--d:2.4s"><b>24th Apr</b><i>@londonyorkexecutive</i></div>
+          <div style="--d:2.6s"><b>24th Jul</b><i>‘Hot Gent Summer’</i></div>
+          <div style="--d:2.8s"><b>23rd Oct</b><i>‘Black Tie Elegance’</i></div>
+        </div>
+        <span class="cta">See what's coming</span>
+      </div>
+    </div></div>
+    <p class="why">A gold neon sign on a dark brick wall buzzes on letter by letter, with one tube that never quite settles. The dates glow pink underneath.</p>
+  </article>
+
+  <!-- 3. Split-flap board -->
+  <article class="option">
+    <header><h2><span>3</span>Departure board</h2><button class="replay" type="button">Replay</button></header>
+    <div class="device"><div class="screen flap" data-mock>
+      <div class="board">
+        <div class="top"><span class="wordmark">Manchester Gents</span><span>NOW BOARDING</span></div>
+        <h3>Get ready for 2027</h3>
+        <div class="rows" data-board>
+          <p class="label">DATE · NIGHT</p>
+        </div>
+        <div class="count" data-count></div>
+        <span class="cta">See what's coming</span>
+      </div>
+    </div></div>
+    <p class="why">An old station board clacks through random letters before settling on each night. The countdown flips the same way, every second.</p>
+  </article>
+
+  <!-- 4. Mirror ball -->
+  <article class="option">
+    <header><h2><span>4</span>Mirror ball</h2><button class="replay" type="button">Replay</button></header>
+    <div class="device"><div class="screen disco" data-mock>
+      <div class="ball"></div>
+      <div class="flecks" data-flecks></div>
+      <div class="floor">
+        <span class="wordmark">Manchester Gents</span>
+        <h3>Get ready<br>for 2027</h3>
+        <div class="list">
+          <div><b>Sat 20th Feb</b><i>‘Back to Business’</i></div>
+          <div><b>Sat 24th Apr</b><i>Co-hosted by @londonyorkexecutive</i></div>
+          <div><b>Sat 24th Jul</b><i>‘Hot Gent Summer’</i></div>
+          <div><b>Sat 23rd Oct</b><i>‘Black Tie Elegance’</i></div>
+        </div>
+        <span class="cta">See what's coming</span>
+      </div>
+    </div></div>
+    <p class="why">A slowly turning mirror ball throws light flecks across the whole page. On a phone, the flecks would follow how you tilt it.</p>
+  </article>
+
+  <!-- 5. Giant 2027 -->
+  <article class="option">
+    <header><h2><span>5</span>Giant 2027</h2><button class="replay" type="button">Replay</button></header>
+    <div class="device"><div class="screen giant" data-mock>
+      <div class="stack">
+        <span class="kicker">Get ready for</span>
+        <div class="digits"><span>20</span><span>27</span></div>
+        <div class="foot">
+          <div class="awning"><div>
+            <em>20th Feb</em>‘Back to Business’<em>24th Apr</em>with @londonyorkexecutive<em>24th Jul</em>‘Hot Gent Summer’<em>23rd Oct</em>‘Black Tie Elegance’
+            <em>20th Feb</em>‘Back to Business’<em>24th Apr</em>with @londonyorkexecutive<em>24th Jul</em>‘Hot Gent Summer’<em>23rd Oct</em>‘Black Tie Elegance’
+          </div></div>
+          <span class="wordmark">Manchester Gents</span>
+          <span class="cta">See what's coming</span>
+        </div>
+      </div>
+    </div></div>
+    <p class="why">"2027" fills the screen, each digit a window onto blurred, glowing night-out light. The dates run along the bottom like a theatre awning.</p>
+  </article>
+
+  <!-- 6. Spotlight -->
+  <article class="option">
+    <header><h2><span>6</span>Spotlight</h2><button class="replay" type="button">Replay</button></header>
+    <div class="device"><div class="screen spot" data-mock data-spot>
+      <div class="lit">
+        <span class="wordmark">Manchester Gents</span>
+        <h3>Get ready<br>for 2027</h3>
+        <div class="list">
+          <div><b>Saturday 20th February</b><i>‘Back to Business’</i></div>
+          <div><b>Saturday 24th April</b><i>Co-hosted by @londonyorkexecutive</i></div>
+          <div><b>Saturday 24th July</b><i>‘Hot Gent Summer’</i></div>
+          <div><b>Saturday 23rd October</b><i>‘Black Tie Elegance’</i></div>
+        </div>
+        <span class="cta">See what's coming</span>
+      </div>
+      <div class="dark"></div>
+      <div class="beam"></div>
+      <span class="hint">Move your finger or mouse</span>
+    </div></div>
+    <p class="why">The page is nearly black and you hold the spotlight. Wherever you point, the gold type and dates appear. On a phone, tilting would move the light.</p>
+  </article>
+
+</main>
+
+<script>
+// Replay: swap each mock-up for a fresh copy so its animations start again.
+document.querySelectorAll('.option').forEach((option) => {
+  option.querySelector('.replay').addEventListener('click', () => {
+    const old = option.querySelector('[data-mock]');
+    const fresh = old.cloneNode(true);
+    old.replaceWith(fresh);
+    setUp(fresh);
+  });
+});
+
+function setUp(root) {
+  // 2. Neon: split the sign into letters that switch on one at a time.
+  const sign = root.querySelector('[data-neon]');
+  if (sign) {
+    let delay = 0.4;
+    sign.querySelectorAll('.small, .big').forEach((line) => {
+      const text = line.textContent;
+      line.textContent = '';
+      [...text].forEach((ch) => {
+        const s = document.createElement('span');
+        s.textContent = ch;
+        if (ch === ' ') {
+          s.style.opacity = 0;
+        } else {
+          s.style.setProperty('--d', `${delay.toFixed(2)}s`);
+          delay += 0.09 + Math.random() * 0.08;
+        }
+        line.appendChild(s);
+      });
+    });
+    const letters = sign.querySelectorAll('.small span');
+    letters[letters.length - 1].classList.add('flicker'); // the "r" never quite settles
+  }
+
+  // 3. Split-flap board.
+  const board = root.querySelector('[data-board]');
+  if (board) {
+    const rows = [
+      ['SAT 20 FEB', 'BACK TO BUSINESS'],
+      ['SAT 24 APR', 'LONDON YORK EXEC'],
+      ['SAT 24 JUL', 'HOT GENT SUMMER'],
+      ['SAT 23 OCT', 'BLACK TIE ELEGANCE'],
+    ];
+    const WIDTH = 18;
+    const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    rows.forEach(([when, what], r) => {
+      [[when, true], [what, false]].forEach(([text, gold], line) => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const target = text.padEnd(WIDTH, ' ').slice(0, WIDTH);
+        [...target].forEach((ch, c) => {
+          const cell = document.createElement('span');
+          cell.className = gold ? 'cell gold' : 'cell';
+          cell.textContent = ' ';
+          row.appendChild(cell);
+          flapTo(cell, ch, 500 + r * 450 + line * 180 + c * 35, glyphs);
+        });
+        if (line === 1) row.style.marginBottom = '4px';
+        board.appendChild(row);
+      });
+    });
+
+    const count = root.querySelector('[data-count]');
+    const units = ['days', 'hrs', 'mins', 'secs'];
+    const groups = units.map((label) => {
+      const wrap = document.createElement('div');
+      const row = document.createElement('div');
+      row.className = 'row';
+      const cells = [0, 1].map(() => {
+        const c = document.createElement('span');
+        c.className = 'cell gold';
+        c.textContent = '0';
+        row.appendChild(c);
+        return c;
+      });
+      const small = document.createElement('small');
+      small.textContent = label;
+      wrap.append(row, small);
+      count.appendChild(wrap);
+      return cells;
+    });
+    const target = Date.UTC(2027, 1, 20, 20, 0, 0);
+    const tick = () => {
+      if (!root.isConnected) return;
+      const s = Math.max(0, Math.floor((target - Date.now()) / 1000));
+      const parts = [Math.min(99, Math.floor(s / 86400)), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60];
+      parts.forEach((v, i) => {
+        const str = String(v).padStart(2, '0');
+        groups[i].forEach((cell, j) => {
+          if (cell.textContent !== str[j]) {
+            cell.textContent = str[j];
+            cell.classList.remove('flip');
+            void cell.offsetWidth;
+            cell.classList.add('flip');
+          }
+        });
+      });
+      setTimeout(tick, 1000);
+    };
+    tick();
+  }
+
+  // 4. Mirror ball flecks.
+  const flecks = root.querySelector('[data-flecks]');
+  if (flecks) {
+    const colours = ['#fff6dc', '#ffd460', '#ffffff', '#ffc2e0', '#bde0ff'];
+    for (let i = 0; i < 160; i++) {
+      const f = document.createElement('i');
+      f.style.setProperty('--a', `${Math.random() * 360}deg`);
+      f.style.setProperty('--r', `${60 + Math.random() * 520}px`);
+      f.style.setProperty('--s', `${3 + Math.random() * 7}px`);
+      f.style.setProperty('--col', colours[i % colours.length]);
+      flecks.appendChild(f);
+    }
+  }
+
+  // 6. Spotlight: follows the pointer, or wanders on its own when left alone.
+  if (root.hasAttribute('data-spot')) {
+    let manualUntil = 0;
+    const move = (x, y) => {
+      root.style.setProperty('--x', `${x}px`);
+      root.style.setProperty('--y', `${y}px`);
+    };
+    const onPointer = (e) => {
+      const r = root.getBoundingClientRect();
+      manualUntil = Date.now() + 2500;
+      move(e.clientX - r.left, e.clientY - r.top);
+    };
+    root.addEventListener('pointermove', onPointer);
+    root.addEventListener('pointerdown', onPointer);
+    const start = performance.now();
+    const wander = (now) => {
+      if (!root.isConnected) return;
+      if (Date.now() > manualUntil) {
+        const t = (now - start) / 1000;
+        const w = root.clientWidth, h = root.clientHeight;
+        move(w * (0.5 + 0.32 * Math.sin(t * 0.9)), h * (0.48 + 0.3 * Math.sin(t * 0.55 + 1)));
+      }
+      requestAnimationFrame(wander);
+    };
+    requestAnimationFrame(wander);
+  }
+}
+
+function flapTo(cell, ch, startDelay, glyphs) {
+  setTimeout(() => {
+    let spins = 6 + Math.floor(Math.random() * 8);
+    const step = () => {
+      if (!cell.isConnected) return;
+      cell.textContent = spins > 0 ? glyphs[Math.floor(Math.random() * glyphs.length)] : ch;
+      cell.classList.remove('flip');
+      void cell.offsetWidth;
+      cell.classList.add('flip');
+      if (spins-- > 0) setTimeout(step, 55);
+    };
+    step();
+  }, startDelay);
+}
+
+document.querySelectorAll('[data-mock]').forEach(setUp);
+</script>
+</body>
+</html>

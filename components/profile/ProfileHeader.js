@@ -9,6 +9,7 @@ import TextLink from '@/components/ui/TextLink';
 import FormMessage from '@/components/ui/FormMessage';
 import styles from './profile.module.css';
 import { buttonClass } from '@/components/ui/Button';
+import { AVATAR_TYPES, copyReference, removeAvatar, uploadAvatar } from '@/lib/avatarUpload';
 import { friendlyError } from '@/lib/friendlyError';
 
 const BIO_MAX = 300;
@@ -60,32 +61,9 @@ export default function ProfileHeader({ userId, name, handle, initialAvatarUrl, 
     }
   };
 
-  // Straight to Pinstripe with a short-lived upload token, then set it.
-  const upload = (file) =>
-    runPhoto(
-      'upload',
-      async () => {
-        const { upload: target } = await json(await fetch('/api/v1/me/avatar', { method: 'POST' }));
-        const form = new FormData();
-        form.append('kind', target.kind);
-        form.append(target.field || 'file', file);
-        const { data: photo } = await json(
-          await fetch(target.url, { method: 'POST', headers: { Authorization: `Bearer ${target.token}` }, body: form })
-        );
-        await json(
-          await fetch('/api/v1/me/avatar', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ photoId: photo.id })
-          })
-        );
-      },
-      'Photo updated.'
-    );
-
-  const fromReference = () =>
-    runPhoto('reference', async () => json(await fetch('/api/v1/me/avatar/from-reference', { method: 'POST' })), 'Now using your reference photo.');
-  const remove = () => runPhoto('remove', async () => json(await fetch('/api/v1/me/avatar', { method: 'DELETE' })), 'Photo removed.');
+  const upload = (file) => runPhoto('upload', () => uploadAvatar(file), 'Photo updated.');
+  const fromReference = () => runPhoto('reference', copyReference, 'Now using your reference photo.');
+  const remove = () => runPhoto('remove', removeAvatar, 'Photo removed.');
 
   const saveBio = async (event) => {
     event.preventDefault();
@@ -130,7 +108,7 @@ export default function ProfileHeader({ userId, name, handle, initialAvatarUrl, 
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic"
+                accept={AVATAR_TYPES}
                 hidden
                 onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
               />

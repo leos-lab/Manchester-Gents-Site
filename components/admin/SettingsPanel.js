@@ -57,7 +57,7 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
     if (enabled) {
       const ok = await confirm({
         title: 'Show the coming-soon page?',
-        body: 'Everyone who isn’t signed in will see the coming-soon page instead of the site. Signed-in members and admins still get in.',
+        body: 'Visitors and members will see the coming-soon page instead of the website. Only admins still get in. The app isn’t affected.',
         action: 'Show the coming-soon page'
       });
       if (!ok) return;
@@ -158,7 +158,7 @@ export default function SettingsPanel({ comingSoon, photoNotice, requests, appro
         title="Coming-soon page"
         control={<Switch checked={gate.enabled && !offPassed} onChange={toggleGate} label="Coming-soon page" disabled={busy === 'gate'} />}
       >
-        Visitors see the coming-soon page instead of the site. Signed-in members and admins still get in.
+        Visitors and members see the coming-soon page instead of the website. Only admins still get in. The app isn’t affected.
       </SettingRow>
       {gate.enabled && !offPassed ? (
         <SettingRow

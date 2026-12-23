@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
 import Avatar from '@/components/ui/Avatar';
+import SupporterBadge from '@/components/support/SupporterBadge';
 import Chips from '@/components/ui/Chips';
 import MembersSearch from './MembersSearch';
 import EmptyState from '@/components/ui/EmptyState';
@@ -16,6 +17,7 @@ import { nightName } from '@/lib/tonight';
 import { DAY, NEW_WINDOW_DAYS, sortWall, wallNames, wallNote } from '@/lib/memberWall';
 import { memberSearch } from '@/lib/memberSearch';
 import { REAL_NIGHT } from '@/lib/testNights';
+import { shownSupporterIds } from '@/lib/support/members';
 import styles from './members.module.css';
 import Button from '@/components/ui/Button';
 import PageShell from '@/components/ui/PageShell';
@@ -75,7 +77,8 @@ export default async function MembersPage(props) {
   const names = wallNames(everyone);
   const members = sortWall(everyone, show, names);
   const shown = members.slice(0, requested);
-  const nights = await nightsAttendedCounts(shown.map((m) => m.id), { now });
+  const shownIds = shown.map((m) => m.id);
+  const [nights, supporters] = await Promise.all([nightsAttendedCounts(shownIds, { now }), shownSupporterIds(shownIds)]);
 
   const metCount = met.size;
   const sentence = metCount
@@ -129,9 +132,9 @@ export default async function MembersPage(props) {
                 <li key={member.id}>
                   <Link href={`/members/${member.id}`} className={styles.member}>
                     <Avatar shape="portrait" src={member.avatarUrl} name={name} className={styles.memberPortrait} />
-                    <b className={name.startsWith('@') ? `${styles.memberName} ${styles.memberHandle}` : styles.memberName} title={name}>
-                      {name}
-                    </b>
+                    <span className={name.startsWith('@') ? `${styles.memberName} ${styles.memberHandle}` : styles.memberName}>
+                      <b title={name}>{name}</b> {supporters.has(member.id) ? <SupporterBadge /> : null}
+                    </span>
                     <span className={shared ? `${styles.memberNote} ${styles.metNote}` : styles.memberNote}>
                       {shared ? `${plural(shared, 'night', 'nights')} together` : wallNote(member, nights.get(member.id) || 0, now)}
                     </span>

@@ -4,7 +4,7 @@ import AuthShell from '@/components/AuthShell';
 import VerifyEmail from '@/components/VerifyEmail';
 import shell from '@/components/AuthShell.module.css';
 import { appLink, verifyEmailHref } from '@/lib/emailCheck';
-import { isLinkSent } from '@/lib/emailVerification';
+import { isExistingMember, isLinkSent } from '@/lib/emailVerification';
 import { getAuthNight } from '@/lib/authNight';
 import { getSession } from '@/lib/session';
 import { getSiteStage } from '@/lib/siteStage';
@@ -35,7 +35,7 @@ export default async function VerifyEmailPage(props) {
     getAuthNight(),
     getSiteStage(),
     isComingSoon(),
-    session?.user?.id ? prisma.user.findUnique({ where: { id: session.user.id }, select: { email: true, emailVerifiedAt: true } }) : null
+    session?.user?.id ? prisma.user.findUnique({ where: { id: session.user.id }, select: { email: true, emailVerifiedAt: true, welcomeEmailSentAt: true } }) : null
   ]);
 
   const linkSent = Boolean(user && !user.emailVerifiedAt && (await isLinkSent({ id: session.user.id, email: user.email })));
@@ -49,7 +49,7 @@ export default async function VerifyEmailPage(props) {
           next={next}
           appHref={appLink(stage)}
           appOnly={comingSoon && session?.user?.role !== 'ADMIN'}
-          member={user ? { email: user.email, verified: Boolean(user.emailVerifiedAt), linkSent } : null}
+          member={user ? { email: user.email, verified: Boolean(user.emailVerifiedAt), linkSent, existing: isExistingMember(user) } : null}
         />
       </AuthShell>
       <Footer />

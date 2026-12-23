@@ -103,7 +103,7 @@ The cloud service that builds the apps.
 
 ### Your decision
 
-- **Universal links:** the app currently claims `manchestergents.com` links, which open in the store app. Should the UAT app open `uat.manchestergents.com` links instead? Claude would also need to publish the link file (apple-app-site-association) on the UAT site.
+- **Universal links:** decided 2026-12-22. Each build opens its own copy's "Confirm your email" link and nothing else (`lib/appLinks.js`). It needs a new build, and Android needs the signing fingerprint (`LAUNCH-TODO.md`).
 
 ---
 

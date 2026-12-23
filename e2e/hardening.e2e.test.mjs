@@ -5,37 +5,11 @@
 // Uses members A and B and the admin test member (dev/UAT only).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadSettings, api, login } from './lib.mjs';
+import { loadSettings, api, login, webSignIn } from './lib.mjs';
 
 const s = loadSettings();
 const skip = (!s.ready || !s.adminReady) && `test members or admin not set in ${s.file}`;
 const ctx = {};
-
-// A website sign-in (NextAuth cookie), as the login form does it.
-async function webSignIn(identifier, password) {
-  const jar = new Map();
-  const keep = (res) => {
-    for (const line of res.headers.getSetCookie?.() || []) {
-      const [pair] = line.split(';');
-      const i = pair.indexOf('=');
-      jar.set(pair.slice(0, i).trim(), pair.slice(i + 1));
-    }
-  };
-  const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
-  const csrfRes = await fetch(`${s.baseUrl}/api/auth/csrf`);
-  keep(csrfRes);
-  const { csrfToken } = await csrfRes.json();
-  const res = await fetch(`${s.baseUrl}/api/auth/callback/credentials`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', cookie: cookie() },
-    body: new URLSearchParams({ csrfToken, identifier, password, json: 'true' }),
-    redirect: 'manual'
-  });
-  keep(res);
-  // With json=true NextAuth answers { url } (the error is in its query) rather than redirecting.
-  const body = await res.json().catch(() => null);
-  return { cookie: cookie(), location: res.headers.get('location') || body?.url || '' };
-}
 
 before(async () => {
   if (skip) return;
@@ -117,8 +91,8 @@ test('the CSP allows the chat server the app is told to use', { skip }, async ()
 });
 
 test('sign-in: unknown account and wrong password give the same answer', { skip }, async () => {
-  const unknown = await webSignIn(`nobody-${Date.now()}@example.invalid`, 'wrong-password-1');
-  const wrong = await webSignIn(s.a.handle || s.a.email, 'wrong-password-1');
+  const unknown = await webSignIn(s.baseUrl, `nobody-${Date.now()}@example.invalid`, 'wrong-password-1');
+  const wrong = await webSignIn(s.baseUrl, s.a.handle || s.a.email, 'wrong-password-1');
   const msg = (loc) => new URL(loc, s.baseUrl).searchParams.get('error');
   assert.ok(msg(unknown.location), `no error for unknown account: ${unknown.location}`);
   assert.equal(msg(unknown.location), msg(wrong.location));
@@ -127,7 +101,7 @@ test('sign-in: unknown account and wrong password give the same answer', { skip 
 });
 
 test('no open redirect after sign-in', { skip }, async () => {
-  const { cookie } = await webSignIn(s.a.handle || s.a.email, s.a.password);
+  const { cookie } = await webSignIn(s.baseUrl, s.a.handle || s.a.email, s.a.password);
   for (const target of ['//example.org/x', '/\\example.org/x', 'https://example.org/x']) {
     const res = await fetch(`${s.baseUrl}/login?redirect=${encodeURIComponent(target)}`, { headers: { cookie }, redirect: 'manual' });
     const location = res.headers.get('location') || '';
@@ -138,7 +112,7 @@ test('no open redirect after sign-in', { skip }, async () => {
 });
 
 test('cross-site writes with the website cookie are refused', { skip }, async () => {
-  const { cookie } = await webSignIn(s.a.handle || s.a.email, s.a.password);
+  const { cookie } = await webSignIn(s.baseUrl, s.a.handle || s.a.email, s.a.password);
   const post = (origin) =>
     fetch(`${s.baseUrl}/api/v1/reports`, {
       method: 'POST',

@@ -87,9 +87,12 @@ model User {
   // Bumped when this member resets their password: signs out their other
   // sessions only (GlobalSetting sessionVersion still logs everyone out).
   sessionVersion          Int                      @default(0)
-  // Set once the member has seen the app's "what's new" prompt and chosen a
-  // public avatar (or none), so it isn't shown again.
+  // Set once the member has been asked for a public avatar and chosen one (or
+  // none), so they aren't asked again.
   avatarPromptDoneAt      DateTime?
+  // When they finished or skipped the "what's new" story, on the website or in
+  // the app. Null: still to come, once they've confirmed their email.
+  whatsNewSeenAt          DateTime?
   announcementsMade       Announcement[]
   notifications           Notification[]
   groupChatsCreated       ChatRoom[]               @relation("ChatRoomCreatedBy")
@@ -105,7 +108,8 @@ model User {
   // to see the signed-in site and use the app.
   betaApprovedAt          DateTime?
   betaRequests            BetaRequest[]
-  // Confirmed "I'm 18 or over" at sign-up (required from 2026-12).
+  // Confirmed "I'm 18 or over" at sign-up (required from 2026-12). Also how a
+  // new member is told from one from the old site (lib/whatsNew.js).
   ageConfirmedAt          DateTime?
   // Emails about nights and club news (announcements, reminders). Account
   // emails (password reset) are always sent.
@@ -114,6 +118,7 @@ model User {
   // admins, and a guest list of only test members doesn't warn about real ones.
   isTest                  Boolean                  @default(false)
   contentReportsFiled     ContentReport[]          @relation("ContentReportReporter")
+  supporter               Supporter?
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
 }
@@ -207,6 +212,9 @@ model PasswordResetToken {
   tokenHash String    @unique
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String
+  // The address the link was emailed to: using it confirms that address. Null
+  // for a link an admin made to send by hand.
+  sentTo    String?
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
@@ -485,4 +493,24 @@ enum BetaRequestStatus {
   PENDING
   APPROVED
   DECLINED
+}
+
+// A member who chips in on the website (lib/support). Stripe is the record;
+// this is a copy, for the badge and the total. Never sent to the app.
+model Supporter {
+  userId           String    @id
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stripeCustomerId String    @unique
+  subscriptionId   String?   @unique
+  status           String? // Stripe's own word; null until they first pay
+  amountPence      Int?
+  since            DateTime?
+  paidUntil        DateTime?
+  endsAt           DateTime? // set once they've cancelled
+  shown            Boolean   @default(true)
+  checkoutAt       DateTime? // when they last opened Stripe's page to join
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status])
 }

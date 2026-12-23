@@ -73,6 +73,22 @@ test('a missing or bad URL adds nothing', () => {
   assert.deepEqual(directives(swapped)['connect-src'], ["'self'"]);
 });
 
+test('Stripe’s form is let through only when support is on; everything else is unchanged', () => {
+  assert.doesNotMatch(buildCsp(config), /stripe\.com|frame-src/);
+  for (const off of [undefined, '']) assert.equal(buildCsp({ ...config, stripePublishableKey: off }), buildCsp(config));
+
+  const without = directives(buildCsp(config));
+  const { 'frame-src': frames, ...on } = directives(buildCsp({ ...config, stripePublishableKey: 'pk_test_x' }));
+  const script = ['https://js.stripe.com', 'https://*.js.stripe.com'];
+  assert.deepEqual(frames, ["'self'", ...script, 'https://hooks.stripe.com', 'https://checkout.stripe.com']);
+  assert.deepEqual(on, {
+    ...without,
+    'script-src': [...without['script-src'], ...script],
+    'connect-src': [...without['connect-src'], 'https://api.stripe.com', 'https://checkout.stripe.com'],
+    'img-src': [...without['img-src'], 'https://*.stripe.com']
+  });
+});
+
 test('eval is allowed in next dev only', () => {
   assert.ok(!buildCsp(config).includes('unsafe-eval'));
   assert.ok(directives(buildCsp({ ...config, dev: true }))['script-src'].includes("'unsafe-eval'"));
@@ -89,7 +105,7 @@ test('enforced unless the report-only switch is on', () => {
 
   for (const list of [enforced, reporting]) assert.deepEqual(list.slice(0, BASE_HEADERS.length), BASE_HEADERS);
   // Website chat's "Share location" needs the site's own geolocation.
-  assert.equal(valueOf(BASE_HEADERS, 'Permissions-Policy'), 'camera=(), microphone=(), geolocation=(self), payment=()');
+  assert.equal(valueOf(BASE_HEADERS, 'Permissions-Policy'), 'camera=(), microphone=(), geolocation=(self), payment=(self "https://js.stripe.com" "https://checkout.stripe.com")');
 });
 
 test('middleware adds them without replacing a header the route set', () => {

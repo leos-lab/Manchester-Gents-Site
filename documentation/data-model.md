@@ -34,7 +34,7 @@ Stores member identity, authentication, and consent preferences.
 | `role` | `Role` enum (`MEMBER`/`ADMIN`) | Access control. |
 | `eventsSignedUp` | `EventSignup[]` | RSVPs. |
 | `passwordResetTokens` | `PasswordResetToken[]` | Reset token records (cascade delete). |
-| `createdAt`, `updatedAt` | `DateTime` | Automatic timestamps. |
+| `createdAt`, `updatedAt` | `DateTime` | Automatic timestamps. `createdAt` starts again when a placeholder is claimed: a Stripe customer from before then is the earlier person's. |
 
 ### Event
 Represents a social experience members can RSVP for.
@@ -79,6 +79,25 @@ Tracks password reset links issued to members.
 | `expiresAt` | `DateTime` | Expiry timestamp (defaults to 60 minutes ahead). |
 | `usedAt` | `DateTime?` | Marked when consumed; prevents reuse. |
 | `createdAt` | `DateTime` | Timestamp when the token was issued. |
+
+### Supporter
+A member who makes, or has started to make, monthly payments on the website (`lib/support/`). One row per member, kept after their payments stop, and removed once their payments have ended when they're made a placeholder, so whoever has the account next never gets their Stripe customer. If one is left over, saving the placeholder or claiming it removes it. Stripe is the record and the row a copy: it's always rewritten from what Stripe says now. No card details. Never sent to the app.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `userId` | `String` | Primary key, FK to `User` (cascade delete). Payments are ended before an account is deleted or made a placeholder. |
+| `stripeCustomerId` | `String` unique | Their customer at Stripe, which has their email address and `userId`. Deleted there when they leave, unless they've ever paid. |
+| `subscriptionId` | `String?` unique | The subscription the row copies. |
+| `status` | `String?` | Stripe's own word; `null` until they first pay (or if Stripe's message was lost, so leaving always asks Stripe). `active` and `past_due` get the badge. |
+| `amountPence` | `Int?` | Monthly amount. Never shown to other members. |
+| `since` | `DateTime?` | When the subscription started. |
+| `paidUntil` | `DateTime?` | End of the current period. |
+| `endsAt` | `DateTime?` | Set once they've cancelled. |
+| `shown` | `Boolean` | Whether they show their badge and name (default `true`). |
+| `checkoutAt` | `DateTime?` | When they last opened the payment window to join. |
+| `createdAt`, `updatedAt` | `DateTime` | Automatic timestamps. |
+
+**Empty this table in any copy of live data** (`DELETE FROM "Supporter";`). The rows point at real people's Stripe customers, and dev or UAT must never act on them.
 
 ### Enums
 - `Role`: `MEMBER`, `ADMIN`.

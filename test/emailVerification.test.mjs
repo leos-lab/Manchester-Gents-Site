@@ -12,6 +12,7 @@ const verify = (await load('app/api/email/verify/route.js')).POST;
 const resend = (await load('app/api/email/resend/route.js')).POST;
 const change = (await load('app/api/email/change/route.js')).POST;
 const me = (await load('app/api/v1/me/route.js')).GET;
+const signInApp = (await load('app/api/v1/auth/login/route.js')).POST;
 const verifyPage = (await load('app/verify-email/page.js')).default;
 
 // What the "Check your email" page and GET /api/v1/me read besides: nothing there.
@@ -106,6 +107,7 @@ test('resend: a new link at most once a minute, and the earlier one stops workin
   assert.equal(tooSoon.status, 429);
   assert.ok(tooSoon.json.retryAfter > 0 && tooSoon.json.retryAfter <= 60);
   assert.equal(tooSoon.headers.get('retry-after'), String(tooSoon.json.retryAfter));
+  assert.equal(tooSoon.json.code, 'just_sent', 'so a second tab knows a link is on its way');
   assert.equal(mail.length, 1);
 
   // A failed send: the link they already have still works, and no new wait.
@@ -267,7 +269,8 @@ test('a new address whose link can’t be sent: changed, and nothing says a link
   assert.deepEqual([res.status, res.json], [200, { email: 'new@example.com', emailVerified: false, sent: false }]);
   assert.equal(user.email, 'new@example.com');
   assert.equal(await linkSent(), false);
-  assert.match(await page(), /We couldn’t send the link to <strong>new@example.com/);
+  // The page tries again by itself as it opens (components/VerifyEmail.js).
+  assert.match(await page(), /Sending a link to <strong>new@example.com/);
   assert.doesNotMatch(await page(), /We’ve sent/);
 
   setMailFails(false);
@@ -276,6 +279,33 @@ test('a new address whose link can’t be sent: changed, and nothing says a link
   assert.match(await page(), /We’ve sent a link to <strong>new@example.com/);
   assert.equal((await call(verify, { body: { token: linkToken() } })).json.status, 'verified');
   assert.equal(await linkSent(), undefined);
+});
+
+test('a member from before the check: their own words, and no second welcome email', async () => {
+  const joined = new Date('2025-11-01T10:00:00Z');
+  const older = await member({ createdAt: joined, welcomeEmailSentAt: joined });
+  const newer = await member({ email: 'new@example.com', instagramHandle: 'bertie' });
+  const says = async (user) => {
+    cookie.session = { user: { id: user.id, role: 'MEMBER', emailVerified: false } };
+    return renderToStaticMarkup(await verifyPage({ searchParams: Promise.resolve({}) }));
+  };
+  const mine = async (user) => (await call(me, { method: 'GET', token: await appToken(user) })).json.me;
+  assert.match(await says(older), /You’re still a member/);
+  assert.doesNotMatch(await says(newer), /still a member/);
+  assert.deepEqual([(await mine(older)).existingMember, (await mine(newer)).existingMember], [true, false]);
+  const signedIn = (await call(signInApp, { body: { identifier: 'alfie', password: PASSWORD }, headers: { host: 'www.manchestergents.com' } })).json.user;
+  assert.deepEqual([signedIn.emailVerified, signedIn.emailLinkSent, signedIn.existingMember], [false, false, true]);
+
+  assert.equal((await call(resend, { token: await appToken(older) })).status, 200);
+  assert.match(mail.at(-1).text, /You’re still a member/);
+  assert.doesNotMatch(mail.at(-1).text, /If you didn’t sign up/);
+  assert.equal((await call(resend, { token: await appToken(newer) })).status, 200);
+  assert.doesNotMatch(mail.at(-1).text, /still a member/);
+
+  const sent = mail.length;
+  assert.equal(await confirmEmail(linkToken(mail.at(-2))), 'verified');
+  assert.equal(mail.length, sent, 'no welcome email');
+  assert.equal((await mine(older)).existingMember, undefined);
 });
 
 test('going back to an earlier address doesn’t bring its old link back', async () => {

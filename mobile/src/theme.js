@@ -120,6 +120,7 @@ export const portraitGlows = [
 
 export const fonts = {
   heading: 'Thelorin', // night names, the wordmark and the big sentences only
+  tagline: 'PlayfairDisplay', // a night's one-liner (the poster's serif), nothing else
   body: undefined // system font (SF Pro / Roboto)
 };
 
@@ -127,11 +128,13 @@ export const fonts = {
 // colour comes from the component (ThemedText's `tone`), so a style can
 // spread a step and still set its own colour.
 //   display*  Thelorin, for night names, the wordmark and the big sentences
+//   tagline   Playfair Display, for a night's one-liner
 //   the rest  the system font, for everything else
 export const type = {
   displayS: { fontFamily: fonts.heading, fontSize: 28, lineHeight: 30 },
   displayM: { fontFamily: fonts.heading, fontSize: 34, lineHeight: 36 },
   displayL: { fontFamily: fonts.heading, fontSize: 44, lineHeight: 46 },
+  tagline: { fontFamily: fonts.tagline, fontSize: 21, lineHeight: 27 },
   title1: { fontSize: 28, lineHeight: 34, fontWeight: '600' },
   title2: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
   title3: { fontSize: 20, lineHeight: 25, fontWeight: '600' },

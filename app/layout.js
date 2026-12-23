@@ -1,6 +1,9 @@
 import './globals.css';
 import Providers from '@/components/Providers';
+import { Suspense } from 'react';
 import { getSession } from '@/lib/session';
+import WhatsNew from '@/components/story/WhatsNew';
+import OpenInApp from '@/components/OpenInApp';
 import SkipLink from '@/components/SkipLink';
 import ServiceWorker from '@/components/ServiceWorker';
 import EmailCheckGate from '@/components/EmailCheckGate';
@@ -121,8 +124,14 @@ export default async function RootLayout({ children }) {
     <html lang="en-GB" className={`${headingFont.variable} ${bodyFont.variable}`} suppressHydrationWarning>
       <body>
         <SkipLink />
+        <OpenInApp />
         <Providers session={session}>
           <EmailCheckGate>{children}</EmailCheckGate>
+          {session?.whatsNew ? (
+            <Suspense fallback={null}>
+              <WhatsNew userId={session.user.id} />
+            </Suspense>
+          ) : null}
           <ServiceWorker />
         </Providers>
       </body>

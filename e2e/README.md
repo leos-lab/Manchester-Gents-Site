@@ -19,6 +19,8 @@ These check what the MCR Gents app does, against a running website and chat serv
 
 - the email check at sign-up (`email-verification.e2e.test.mjs`, 2026-12-22): a throwaway member joins, is held back until the address is confirmed, then changes it. The confirmation link only exists in the email, so the test adds its own hashed link to the database `DATABASE_URL` (`.env`) points at. That must be the tested site's own database, and its name must end in `_dev` or `_uat`. The member is deleted at the end.
 
+- supporting the club (`support.e2e.test.mjs`, 2026-12-22): against Stripe's real sandbox. See below.
+
 They are plain `node:test` files with no extra packages (Node 22+).
 
 ## Settings
@@ -54,7 +56,24 @@ npm run test:e2e         # against E2E_BASE_URL (default dev.manchestergents.com
 - It stops both servers at the end, and refuses to start if either port is already in use.
 - `bash e2e/run-local.sh --serve` only starts the servers. Use it to try the app in the simulator, built with `EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_CHAT_URL=ws://localhost:8090/ws`.
 
-If the settings file is missing, every test is skipped.
+If the settings file is missing, every test that uses A, B or the admin is skipped.
+
+## Supporting the club
+
+`support.e2e.test.mjs` joins, changes the amount, hides the badge, cancels and leaves, and checks each at Stripe. On Stripe's test clocks it goes through a renewal's first hour and a failing card. It takes about six minutes, and also runs alone:
+
+```bash
+bash e2e/run-local.sh --serve
+E2E_BASE_URL=http://localhost:3000 node --test e2e/support.e2e.test.mjs   # in another terminal
+```
+
+- It needs the four `STRIPE_*` settings in `.env` (see "Card payments on the website" in `documentation/ENVIRONMENTS.md`). Without `STRIPE_SECRET_KEY` it's skipped. It refuses a live key, any account but the club's sandbox, and any database not ending in `_dev` or `_uat`.
+- The key must be the sandbox's full secret key: the test makes cards, subscriptions and test clocks, which a limited key for the site can't.
+- A script can't fill in Stripe's form. The test opens it, then makes the same subscription through Stripe's API with a test card. Try the form itself by hand.
+- No webhook is needed: it reads Stripe's own events, signs them with `STRIPE_WEBHOOK_SECRET` and sends them to the site. That only works on a local site, so those tests are skipped against a deployed one. All of them are skipped where support is off.
+- **Once dev's Stripe webhook is on, the deployed dev site also acts on these members**, wherever the test runs: Stripe tells it about everyone in the sandbox with stage `dev`. So its database and its alerts are involved, and real admins could be alerted about a test member.
+- It makes its own members (`e2e-support-…@example.com`), and removes them and their Stripe customers and clocks at the end. If a run is stopped half way, a later run removes what's over an hour old. Stripe keeps the invoices, ended subscriptions and events of deleted customers.
+- Deleting your own account can't finish locally without `PINSTRIPE_MANAGEMENT_TOKEN`, because the photos can't be deleted. The test then only checks that the payments ended. The other leaving tests remove the member as the admin.
 
 > **2026-11-30:** `dev.manchestergents.com` did not accept the test members, even though they exist in `manchester_gents_dev`. The deployed dev site isn't using that database yet (see `documentation/UAT-TODO.md`), so use `test:e2e:local` until it is.
 

@@ -37,9 +37,15 @@ export async function GET(request) {
 
 // The button above, and one-click unsubscribe from the mail app
 // (List-Unsubscribe-Post, RFC 8058).
+// The app's own screen for the link (mobile/app/unsubscribe.js) gets JSON.
 export async function POST(request) {
   const userId = unsubscribeUserId(tokenFrom(request));
   const done = userId ? await prisma.user.updateMany({ where: { id: userId }, data: { emailNews: false } }) : { count: 0 };
+  if (request.headers.get('x-mg-client') === 'app') {
+    return done.count > 0
+      ? Response.json({ success: true })
+      : Response.json({ error: 'That link has expired. Turn off emails about nights and club news in your profile instead.', code: 'expired' }, { status: 400 });
+  }
   return done.count > 0
     ? page('You’re unsubscribed', 'We won’t email you about nights and club news any more. You can turn the emails back on in your profile.')
     : page('That link has expired', 'Turn off emails about nights and club news in your profile instead.', { status: 400 });

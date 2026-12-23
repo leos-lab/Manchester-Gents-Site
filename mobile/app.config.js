@@ -26,6 +26,10 @@ const BUNDLE_ID = IS_DEV ? 'com.manchestergents.app.dev' : IS_UAT ? 'com.manches
 // server (e.g. a local copy while testing).
 const UPDATES_CHANNEL = IS_DEV ? 'development' : IS_UAT ? 'uat' : 'production';
 const UPDATES_URL = process.env.OTA_URL || 'https://updates.manchestergents.com/manifest';
+// The site's addresses whose links in our emails open this build: /verify-email
+// and everything under /go/ (app/+native-intent.js; the website's side is
+// lib/appLinks.js and lib/emailLinks.js).
+const LINK_HOSTS = IS_DEV ? ['dev.manchestergents.com'] : IS_UAT ? ['uat.manchestergents.com'] : ['www.manchestergents.com', 'manchestergents.com'];
 // Android push needs Firebase's google-services.json (download from Firebase).
 const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
 
@@ -86,7 +90,7 @@ module.exports = ({ config }) => ({
       NSPhotoLibraryAddUsageDescription: 'Save event and chat photos to your library.',
       NSCalendarsWriteOnlyAccessUsageDescription: 'Add Manchester Gents events to your calendar.'
     },
-    associatedDomains: ['applinks:manchestergents.com'],
+    associatedDomains: LINK_HOSTS.map((host) => `applinks:${host}`),
     // The privacy manifest's collected data, matching the App Store privacy
     // label (documentation/reviews/round1-compliance.md, 5.1): all linked to
     // the member's account, none used for tracking.
@@ -107,6 +111,17 @@ module.exports = ({ config }) => ({
   },
   android: {
     package: BUNDLE_ID,
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        data: LINK_HOSTS.flatMap((host) => [
+          { scheme: 'https', host, path: '/verify-email' },
+          { scheme: 'https', host, pathPrefix: '/go/' }
+        ]),
+        category: ['BROWSABLE', 'DEFAULT']
+      }
+    ],
     adaptiveIcon: {
       foregroundImage: `./assets/images/adaptive-icon${ICON_SUFFIX}.png`,
       backgroundColor: '#1c2837'

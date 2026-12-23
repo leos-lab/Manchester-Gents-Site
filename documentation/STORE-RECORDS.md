@@ -48,7 +48,7 @@ App Store Connect → Apps → **+** → New App
 | SKU | `mcrgents-prod` |
 | User access | Full access |
 
-**Then send Claude the Apple ID number** (App Information → Apple ID, about 10 digits). Uploads need it.
+**Done 2026-12-23.** The Apple ID number is `6850910242`. Uploads need it (`submit.production` in `mobile/eas.json`).
 
 If "Manchester Gents" is taken, use `Manchester Gents Social`.
 
@@ -61,16 +61,22 @@ If "Manchester Gents" is taken, use `Manchester Gents Social`.
 | Subtitle (30 characters at most) | `A quarterly suited social` |
 | Primary category | Social Networking |
 | Secondary category | Lifestyle |
-| Content rights | Contains no third-party content |
+| Content rights | Yes, it contains, shows, or accesses third-party content, and I have the necessary rights |
 | Privacy policy URL | `https://www.manchestergents.com/privacy` |
 | Privacy choices URL (optional) | `https://www.manchestergents.com/delete-account` |
+
+**Content rights:** the answer is Yes because a link sent in a chat shows a card with the other website's picture, title and description. Leo confirmed it, and it was saved on 2026-12-23.
 
 ### 2.3 Pricing and availability
 
 - **Price:** Free. No in-app purchases.
-- **Countries:** suggested **United Kingdom only**. It suits a Manchester club. Selling in EU countries also makes Apple ask whether you're a "trader", which can put your contact details on the listing.
+- **Countries:** **all except China mainland (174)** (Leo's choice, 2026-12-23). Price and countries are saved.
+- **EU:** Leo declared **not a trader** (App Compliance → Digital Services Act, 2026-12-23), because the nights make no money and the £4.99 only covers costs. Change it if that stops being true.
+- **China mainland:** left out, because it needs a security assessment, an AI-generated content statement and an ICP filing number. App Compliance still listed the first two as "Missing Info" just after it was unticked.
 
 ### 2.4 Version page
+
+**Saved 2026-12-23**, with the review notes in 2.7. The review contact is in too. Still empty: the build, screenshots and review sign-in.
 
 **Promotional text** (170 at most; you can change it any time without a review)
 
@@ -134,19 +140,25 @@ suits,suited,social,club,events,members,night out,chat,dapper,style,dress up,bla
 | Age assurance | No (members confirm they're 18 or over themselves) |
 | Unrestricted web access | No |
 | User-generated content | Yes |
+| Social media | No (no public feed) |
+| Social media disabled for under-13s | No |
 | Messaging and chat | Yes |
+| Shared location | Yes (a member can send their location in a direct message) |
 | Advertising | No |
 | Alcohol, tobacco or drug use or references | Infrequent / mild |
+| Dating and relationships | No |
 | Mature or suggestive themes | None |
 | Sexual content or nudity | None |
 | Profanity or crude humour | Infrequent / mild |
 | Violence, horror, weapons | None |
-| Medical or treatment information | None |
-| Gambling, simulated gambling, contests | No |
+| Medical or treatment information; health or wellness | None |
+| Gambling, simulated gambling, contests, loot boxes | No |
 
-If it offers a higher rating than the one it works out, choose **18+**, because membership is 18+.
+**Done 2026-12-23.** Apple worked out 13+, and it was raised to **18+** because membership is 18+.
 
 ### 2.6 App Privacy
+
+**Answered and published 2026-12-23.** The Play answers (3.4) also list a device ID for notifications; Apple's answers and the app's privacy file don't.
 
 - **Do you collect data?** Yes.
 - **Is any of it used for tracking?** No, for every type.
@@ -305,11 +317,11 @@ Members' app for Manchester's quarterly suited social: nights, chat and photos.
 
 ## 4. The review account
 
-Make this on the **live** site once production is up. Both stores can use the same one.
+Make this in the **live app** once it's built: the website can't take the sign-up photo while "coming soon" is on. Both stores can use the same one.
 
 - Name: `Alex Review`
-- Email: an address you can open, such as [review@manchestergents.com]
-- Confirm the email and add a profile photo that isn't a real member
+- Email: `review@manchestergents.com`, which reaches the club's Gmail
+- Confirm the email, or the launch-day email check will stop the reviewer. Add a profile photo that isn't a real member
 - Put it down for the next night, so its chat is already open
 - Make sure at least one past night has a gallery
 - Don't make it an admin
@@ -333,15 +345,15 @@ It will appear in the members list, so you may want to tell the other admins.
 ## 6. Checklist
 
 - [ ] Play Console: does the 14-day rule apply?
-- [ ] App Store Connect record made, Apple ID number sent to Claude
+- [x] App Store Connect record made, Apple ID number sent to Claude
 - [ ] Play Console app made
 - [ ] New Play upload key in 1Password
-- [ ] Privacy policy blanks filled in
-- [ ] Child safety wording agreed and on the guidelines page
-- [ ] Production up, with "coming soon" on
+- [x] Privacy policy blanks filled in
+- [x] Child safety wording agreed and on the guidelines page
+- [x] Production up, with "coming soon" on
 - [ ] Review account made
-- [ ] Screenshots, feature graphic
-- [ ] Privacy, age rating and data safety forms
+- [ ] Screenshots (taken 2026-12-23, waiting for Leo), feature graphic
+- [ ] Privacy and age rating forms: Apple done, Google to do
 - [ ] Submitted by 29 December, set to release by hand
 
 Checked against Apple's and Google's help pages on 2026-12-22:

@@ -222,17 +222,8 @@ export default async function EventDetailPage(props) {
         <Cover cover={cover} seed={event.id} top={<NavBar />} aside={aside} style={{ zIndex: 2 }} aria-labelledby="event-title">
           <NightSentence
             tone={phase === 'tonight' ? 'gold' : 'cream'}
-            sub={
-              <>
-                {event.subtitle ? (
-                  <>
-                    {event.subtitle}
-                    <br />
-                  </>
-                ) : null}
-                {`${whenLine}.`}
-              </>
-            }
+            tagline={event.subtitle}
+            sub={`${whenLine}.`}
           >
             <span id="event-title">{event.title}</span>
           </NightSentence>

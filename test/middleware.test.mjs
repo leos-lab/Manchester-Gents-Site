@@ -49,6 +49,16 @@ test('coming soon: the link and what it calls work; other pages don’t', async 
   assert.equal((await visit('/api/events', { host })).status, 503);
 });
 
+test('coming soon: Stripe’s messages get through; other support calls don’t', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  assert.equal((await visit('/api/support/webhook', { host, method: 'POST' })).passed, true);
+  for (const path of ['/api/support', '/api/support/portal', '/api/support/webhook/more', '/api/support/webhooks']) {
+    assert.equal((await visit(path, { host, method: 'POST' })).status, 503, path);
+  }
+  assert.equal((await visit('/support-the-club', { host })).to.pathname, '/coming-soon');
+});
+
 test('photography notice: the link isn’t interrupted; elsewhere the way back keeps its query', async () => {
   gate.photoNotice = { enabled: true, updatedAt: NOTICE_AT };
   signedIn({ betaApprovedAt: NOTICE_AT });
@@ -70,4 +80,61 @@ test('photography notice: the link isn’t interrupted; elsewhere the way back k
   }
   signedIn({ betaApprovedAt: NOTICE_AT, photoNoticeAgreedAt: NOTICE_AT });
   assert.equal((await visit('/chat?room=r1', { host })).passed, true);
+});
+
+test('every page lets Stripe’s form in once its key is set, and no page before', async () => {
+  const host = here();
+  assert.doesNotMatch((await visit('/events', { host })).csp, /stripe\.com/);
+  process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_x';
+  try {
+    assert.match((await visit('/events', { host })).csp, /frame-src [^;]*https:\/\/js\.stripe\.com/);
+  } finally {
+    delete process.env.STRIPE_PUBLISHABLE_KEY;
+  }
+});
+
+test('the files that let the confirm link open the app: on every address, never a redirect', async () => {
+  gate.comingSoon = { enabled: true };
+  process.env.MAINTENANCE_MODE = '1';
+  try {
+    for (const host of ['manchestergents.com', 'www.manchestergents.com', here()]) {
+      for (const file of ['apple-app-site-association', 'assetlinks.json']) assert.equal((await visit(`/.well-known/${file}`, { host })).passed, true, `${host} ${file}`);
+    }
+    assert.equal((await visit('/.well-known/other', { host: 'manchestergents.com' })).status, 308);
+  } finally {
+    delete process.env.MAINTENANCE_MODE;
+  }
+});
+
+test('links in our emails, without the app: on to the page itself, whatever the gates say', async () => {
+  for (const [link, page] of [
+    ['/go/home', '/'],
+    ['/go/events', '/events'],
+    ['/go/events/winter-ball', '/events/winter-ball'],
+    ['/go/reset-password?token=a%2Bb', '/reset-password?token=a%2Bb'],
+    ['/go/unsubscribe?t=abc', '/api/email/unsubscribe?t=abc'],
+    // Nothing else, and never another site.
+    ['/go', '/'],
+    ['/go/', '/'],
+    ['/go/admin', '/'],
+    ['/go//evil.example', '/'],
+    ['/go/https://evil.example', '/'],
+    ['/go/events/x/../../admin', '/']
+  ]) {
+    const host = here();
+    const { status, to } = await visit(link, { host });
+    assert.equal(to?.host, host, link);
+    // A phone is offered the app there, except with a one-time code in the address.
+    const offered = !/reset-password|unsubscribe/.test(page);
+    assert.equal(`${to.pathname}${to.search}`, offered ? `${page}?from=email` : page, link);
+    assert.equal(status, 307);
+  }
+  assert.equal((await visit('/gorgeous', { host: here() })).passed, true);
+});
+
+test('coming soon: turning emails off from an email still works', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  const { to } = await visit('/go/unsubscribe?t=abc', { host });
+  assert.equal((await visit(`${to.pathname}${to.search}`, { host })).passed, true);
 });

@@ -32,3 +32,24 @@
   font-size: 15px;
   color: rgba(247, 244, 237, 0.7);
 }
+
+/* "Get the app" on a phone: two small buttons side by side. */
+@media (max-width: 640px) {
+  .app {
+    padding-bottom: 28px;
+  }
+
+  .app a[aria-label] {
+    min-height: 44px;
+    padding: 0 20px;
+    font-size: 15px;
+  }
+
+  .long {
+    display: none;
+  }
+
+  .app .note {
+    margin-top: 10px;
+  }
+}

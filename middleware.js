@@ -4,6 +4,7 @@ import { requestHost, stageFromHost } from './lib/stage';
 import { maintenanceHtml, MAINTENANCE_TEXT } from './lib/maintenancePage';
 import { securityHeaders, withSecurityHeaders } from './lib/securityHeaders';
 import { returnPath } from './lib/safeNext';
+import { FROM_EMAIL, emailLinkPage, openInApp } from './lib/emailLinks';
 
 function parseDateToMs(value) {
   if (!value) return null;
@@ -173,6 +174,11 @@ const INTERNAL_STATUS_PATH = /^\/api\/(auth|gate|beta-access|health)(\/|$)/;
 // the middleware runs).
 const OFFLINE_PATH = /^\/offline\/?$/;
 
+// What phones read to let our emails' links open the app (lib/appLinks.js): on
+// every address, whatever the gates say, and never a redirect, which Apple
+// doesn't follow.
+const APP_LINK_FILE = /^\/\.well-known\/(apple-app-site-association|assetlinks\.json)$/;
+
 // On dev and UAT, signed-in members who aren't beta testers can still see
 // these; anything else sends them to Get the app to request access.
 const BETA_PUBLIC_PATH = /^\/($|get-the-app|privacy|guidelines|delete-account|login|register|forgot-password|reset-password|verify-email|coming-soon|photo-notice)/;
@@ -212,6 +218,7 @@ const stageHeaders = () =>
     chatServerUrl: process.env.CHAT_SERVER_URL,
     pinstripeApiUrl: process.env.NEXT_PUBLIC_PINSTRIPE_API_URL,
     pinstripeCdnUrl: process.env.NEXT_PUBLIC_PINSTRIPE_CDN_URL,
+    stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
     reportOnly: ['1', 'true', 'on'].includes(String(process.env.CSP_REPORT_ONLY || '').toLowerCase()),
     dev: process.env.NODE_ENV === 'development'
   });
@@ -227,6 +234,8 @@ async function gateRequest(req) {
     return NextResponse.json({ error: 'This request came from another site.' }, { status: 403 });
   }
 
+  if (APP_LINK_FILE.test(pathname)) return NextResponse.next();
+
   const isApi = pathname.startsWith('/api/');
 
   // manchestergents.com → www.manchestergents.com (sign-in cookies live on www).
@@ -238,6 +247,18 @@ async function gateRequest(req) {
     url.protocol = 'https:';
     url.port = '';
     return NextResponse.redirect(url, 308);
+  }
+
+  // A link in one of our emails, on a phone without the app or on a computer:
+  // on to the page itself, which has its own gates.
+  const emailPage = emailLinkPage(pathname);
+  if (emailPage) {
+    const url = req.nextUrl.clone();
+    url.pathname = emailPage;
+    if (openInApp(emailPage)) url.searchParams.set(...FROM_EMAIL); // offers the app there
+    const response = NextResponse.redirect(url, 307);
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
   }
 
   if (INTERNAL_STATUS_PATH.test(pathname) || STATIC_PUBLIC_PATH.test(pathname) || OFFLINE_PATH.test(pathname)) {
@@ -268,6 +289,8 @@ async function gateRequest(req) {
     // join in the app meanwhile) must work while the site is "coming soon".
     /^\/(privacy|guidelines|photo-notice|delete-account|verify-email)(\/|$)/.test(pathname) ||
     pathname.startsWith('/api/email/') ||
+    // Stripe's messages about supporters; the route checks Stripe signed them.
+    pathname === '/api/support/webhook' ||
     STATIC_PUBLIC_PATH.test(pathname);
 
   const currentSessionVersion = (await getGate(req))?.sessionVersion || null;

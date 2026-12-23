@@ -82,17 +82,34 @@
   box-shadow: 0 0 0 1.5px var(--night-gold);
 }
 
+/* The name and, for a supporter, their mark, which follows the name like
+   another word: beside it, the mark would squeeze a long name into breaking. */
 .memberName {
   display: block;
   font-size: 16px;
-  font-weight: 600;
   line-height: 1.35;
   /* Names wrap between words; only a word wider than the tile breaks. */
   overflow-wrap: break-word;
 }
 
+.memberName b {
+  font-weight: 600;
+}
+
+.memberName svg {
+  margin-left: 3px;
+  vertical-align: -4px;
+}
+
 /* A handle is one word: it stays on one line and trails off if it's long. */
 .memberHandle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.memberHandle b {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -150,8 +167,18 @@
   min-width: 0;
 }
 
-.name {
+/* The name and, for a supporter, the pill: under a name too long to share the line. */
+.nameLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
   margin: 150px 0 12px;
+}
+
+.name {
+  min-width: 0;
+  margin: 0;
   font-family: var(--night-heading);
   font-weight: 400;
   font-size: clamp(3.5rem, 2.4rem + 4.4vw, 6rem);
@@ -258,8 +285,11 @@
 
   /* A fixed size on phones (no vw, no balancing), so Safari's first layout,
      before Thelorin arrives, can't come out wider than the screen. */
-  .name {
+  .nameLine {
     margin: 20px 0 8px;
+  }
+
+  .name {
     font-size: 3.5rem;
     text-wrap: wrap;
     max-width: 100%;

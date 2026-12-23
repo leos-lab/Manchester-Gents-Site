@@ -51,7 +51,6 @@ export async function loadCurrentNight(events, session, now = new Date()) {
   const viewer = {
     signedIn: Boolean(user),
     id: user?.id || null,
-    firstName: user?.preferredName || (user?.shareFirstName === false ? null : user?.firstName) || null,
     status,
     isAdmin: user?.role === 'ADMIN'
   };

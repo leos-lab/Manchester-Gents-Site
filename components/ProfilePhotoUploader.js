@@ -128,12 +128,8 @@ export default function ProfilePhotoUploader({
         setOriginalUpload(uploadedOriginal);
         setSelectedFile(null);
       }
-      const blob = await getCroppedImage(cropSource, croppedAreaPixels, {
-        circle: true,
-        width: 400,
-        height: 400
-      });
-      const file = new File([blob], 'profile-cropped.png', { type: 'image/png' });
+      const blob = await getCroppedImage(cropSource, croppedAreaPixels);
+      const file = new File([blob], 'profile-cropped.jpg', { type: 'image/jpeg' });
       const croppedUpload = await uploadPhoto(file, 'cropped');
       onChange({
         originalUrl: originalUrl || value?.originalUrl || '',

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import CoverImage from './CoverImage';
+import { posterSerif } from './posterSerif';
 import styles from './NightStrip.module.css';
 
 // An upcoming night as a strip with its own cover: name in Thelorin, the
@@ -7,7 +8,8 @@ import styles from './NightStrip.module.css';
 //
 // title    the night's name
 // when     "Friday 24 January at Albert's Schloss, from half past seven"
-// status   { title: '12 places left', text: 'Kilts welcome, not required', highlight }
+// status   { title: '12 places left', text: '4 places left', tagline: 'Kilts welcome, not required', highlight }
+//          (tagline: the night's one-liner, in the poster's serif)
 //          (highlight: true shows the title in gold, e.g. "You're going")
 // cover    from lib/covers.js, or null for the night-time placeholder
 // seed     the event id, so the placeholder stays the same
@@ -37,10 +39,11 @@ export default function NightStrip({
         <NameTag className={styles.name}>{title}</NameTag>
         {when ? <p className={styles.when}>{when}</p> : null}
       </div>
-      {status && (status.title || status.text) ? (
+      {status && (status.title || status.text || status.tagline) ? (
         <p className={styles.status}>
           {status.title ? <b className={status.highlight ? styles.highlight : undefined}>{status.title}</b> : null}
           {status.text}
+          {status.tagline ? <span className={`${posterSerif.className} ${styles.tagline}`}>{status.tagline}</span> : null}
         </p>
       ) : null}
     </>

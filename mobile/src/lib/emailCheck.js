@@ -16,6 +16,21 @@ export function landingPath({ signedIn, user }) {
   return needsEmailCheck(user) ? '/check-email' : '/home';
 }
 
+// After the link in the email has been confirmed (app/verify-email.js): 'in'
+// when the app can carry on, 'stay' to say it's confirmed and wait (signed
+// out, or we couldn't look again just now).
+export async function afterConfirming({ signedIn, refreshMe }) {
+  if (!signedIn) return 'stay';
+  return refreshMe().then(
+    () => 'in',
+    () => 'stay'
+  );
+}
+
+// Why it wasn't. A link that has run out or been replaced says so (the server's
+// words, with a `code`); anything else is worth another try.
+export const confirmProblem = (error) => ({ text: error.message, retry: !['expired', 'invalid'].includes(error.code) });
+
 // The same email check as the server's (zod's, the website's lib/validators.js).
 const EMAIL = /^(?!\.)(?!.*\.\.)[a-z0-9_'+\-.]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/i;
 export const isEmail = (value) => EMAIL.test(String(value || '').trim());

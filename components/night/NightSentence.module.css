@@ -40,6 +40,20 @@
   text-wrap: pretty;
 }
 
+/* A night's one-liner: a subtitle, a step up from the details under it. */
+.tagline {
+  margin: 18px 0 0;
+  max-width: 34rem;
+  font-size: 26px;
+  line-height: 1.3;
+  color: var(--night-cream, #f7f4ed);
+  text-wrap: balance;
+}
+
+.tagline + .sub {
+  margin-top: 8px;
+}
+
 .sub_page {
   margin: 0 0 18px;
   font-size: 16px;
@@ -55,6 +69,15 @@
   .sub {
     margin: 14px 0 18px;
     font-size: 16.5px;
+  }
+
+  .tagline {
+    margin-top: 14px;
+    font-size: 21px;
+  }
+
+  .tagline + .sub {
+    margin-top: 6px;
   }
 
   .sub_page {

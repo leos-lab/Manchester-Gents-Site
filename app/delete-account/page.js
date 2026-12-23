@@ -78,6 +78,10 @@ export default async function DeleteAccountPage() {
           Messages you sent stay in their chats (group chats and direct messages), without your name. Photos you added to a night’s gallery stay in the
           club archive unless you ask us to remove them. Backups are overwritten within 60 days.
         </p>
+        <p>
+          Monthly payments made on the website end when you delete your account. Records of payments you’ve made stay at Stripe, which takes them, for
+          six years for tax. Those include your email address, so Stripe keeps that too.
+        </p>
       </LongformSection>
     </LongformPage>
   );

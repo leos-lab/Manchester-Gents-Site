@@ -45,7 +45,7 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   - `GET /api/v1/events/:id` still answers, with `attendees: []` and `canChat: false`.
   - `POST /api/email/resend` → `{ sent: true, email, emailVerified: false }`, or
     `{ emailVerified: true }` if there's nothing to confirm. One a minute:
-    `429 { error, retryAfter }`. `429` too after ten confirmation emails in an
+    `429 { error, code: 'just_sent', retryAfter }`. `429` too after ten confirmation emails in an
     hour, counted with those from changing address. `502` if the email
     couldn't be sent.
   - `POST /api/email/change` `{ email, password }` → `{ email, emailVerified: false, sent }`.
@@ -53,8 +53,13 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
     email couldn't be sent (offer "Send it again"). `403` wrong password,
     `409` in use, `429` after ten confirmation emails in an hour. The member's
     open chat connections close.
-  - `GET /api/v1/me` has `emailLinkSent` until they confirm: false if no link
-    has gone to their address. Missing (an older server): treat as sent.
+  - `GET /api/v1/me` and the login reply's `user` have two more until they
+    confirm. `emailLinkSent`: false if no link has gone to their address, so
+    "Check your email" sends one as it opens. Missing (an older server): treat
+    as sent. `existingMember`: they've been in before, so it says they're still
+    a member.
+  - Members from before the check confirm too, from launch day
+    (`scripts/ask-to-confirm-email.mjs`, live only).
   - Chat server: the WebSocket `auth` answers
     `{ type: 'error', code: 'email_unverified' }`, and no chat push goes to
     their phones or browsers. A connection closed after a change of address is
@@ -63,12 +68,32 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   - `POST /api/email/verify` `{ token }` (no sign-in; the website's
     `/verify-email` page calls it) → `{ emailVerified: true, status }`, or
     `400 { error, code: 'invalid' | 'expired' }`. Links last 48 hours and work once.
+    The app calls it too, without its token: the emailed link opens the app when
+    it's on the phone (`lib/appLinks.js`, `mobile/app/verify-email.js`). It
+    confirms the address and never signs anyone in.
 
 ## Me
+- **The "what's new" story**, once per member on the website or in the app:
+  `me.whatsNewSeenAt` is null until then (missing on an older server: no story).
+  `me.newMember` is true for someone who joined on this site, who gets a welcome
+  instead. `GET /api/v1/me/whats-new` → `{ firstName, initial, night, met, photos }`
+  is what its pictures show, and never says anything about supporting the club.
+  `PATCH /api/v1/me { whatsNewSeen: true }` ends it.
 - `GET /api/v1/me` → `{ me, refreshedToken? }`: own profile, incl. `eventsAttended` (`refreshedToken`: see Auth).
 - `GET /api/v1/me` also returns `emailNews` (emails about nights and club news);
   `PATCH /api/v1/me { emailNews }` turns them on or off. Emails carry a signed
-  one-click unsubscribe link (`/api/email/unsubscribe?t=…`, GET or POST).
+  one-click unsubscribe link (`/api/email/unsubscribe?t=…`, GET or POST; a POST
+  with the app's header gets JSON).
+- Links to our own site in emails open the app when it's on the phone: they're
+  written as `/go/…` (`lib/emailLinks.js`), which the app claims
+  (`lib/appLinks.js`, `mobile/src/lib/emailLinks.js`) and `middleware.js` sends
+  on to the page otherwise. `/verify-email?token=…` is claimed as it is. A reset
+  link uses `GET /api/auth/reset-password?token=…` → `{ valid }` and `POST
+  { token, password }` → `{ success, identifier }`, then signs in.
+- **When a mail app opens a browser instead** (seen with Spark on an
+  iPhone, which opened Chrome), phones see an "Open the app" bar on the home page, What's on and a
+  night (`components/OpenInApp.js`). It uses the app's own scheme. Password
+  resets don't get one, so their one-time code never goes through a scheme.
 - `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, reason? }`
   → `{ reported: true }`; 409 if this member already reported it. Pushes the admins, except
   for reports about a test night or from a test member (`User.isTest`).
