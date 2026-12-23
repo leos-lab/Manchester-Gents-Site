@@ -1,6 +1,10 @@
 import { Stack } from 'expo-router';
 import { chatScreenOptions, coverHeaderOptions, stackScreenOptions } from '../../../src/navigation';
 
+// The app reopening here after an update has Profile behind it, so there's
+// always a way back (src/lib/reopenPlace.js).
+export const unstable_settings = { anchor: 'index' };
+
 export default function ProfileStack() {
   return (
     <Stack screenOptions={stackScreenOptions}>

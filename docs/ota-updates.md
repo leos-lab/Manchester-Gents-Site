@@ -14,7 +14,9 @@ Phone (expo-updates) ──GET /manifest──► update server (VPS, Docker) �
 ```
 
 - **The app** (`mobile/app.config.js`) has `expo-updates` with `updates.url = https://updates.manchestergents.com/manifest` (`OTA_URL` overrides it at build
-  time). Every launch it asks for an update in the background and uses it at the **next cold start**. Nobody sees a spinner or a prompt.
+  time). Every launch it asks for an update. From the version with `UpdateGate` in, a fresh open shows a short "Just a few tweaks" screen while it
+  downloads and reopens on it; an app that was still open gets an "Update ready" pop-up (rules in `mobile/src/lib/appUpdate.js`, design in
+  `docs/superpowers/specs/2026-12-23-update-on-open-design.md`). Older versions use it at the **next cold start**, with nothing to see.
 - **Channels** come from `APP_VARIANT` and travel in the `expo-channel-name` header: `development` (APP_VARIANT=development, the dev Release builds),
   `uat` (APP_VARIANT=uat) and `production` (APP_VARIANT unset, the store app). They never see each other's updates.
 - **Runtime version** is `{ policy: 'fingerprint' }`: a hash of everything native (modules, config plugins, the app config, `patches/`…). An update only reaches
@@ -161,4 +163,4 @@ Updating the server later: copy the folder again, `docker compose up -d --build`
 
 Only builds made **after** expo-updates was added can receive updates: the first store builds must come from this config. Updates run in **Release** builds
 (debug builds load JS from Metro and have updates off). To try it on the dev channel: make a dev Release build (APP_VARIANT=development), publish with
-`--channel development`, then open the app twice (download on the first launch, used on the next cold start).
+`--channel development`, then open the app (twice, if its built-in version is from before `UpdateGate`).
