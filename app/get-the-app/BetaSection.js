@@ -78,7 +78,7 @@ export default async function BetaSection({ platform = '', links }) {
               </Button>
             ) : null}
             <Button href={links.androidAppUrl}>
-              {links.androidGroupUrl ? '2. Become a tester' : 'Become a tester'}
+              {links.androidGroupUrl ? '2. Open your invite' : 'Open your invite'}
             </Button>
           </ButtonRow>
         ) : null}
