@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import Animated, { Easing, FadeIn, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useGutter } from '../../lib/layout';
+import { unanswered } from '../../lib/story';
 import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../../theme';
 import { Letter } from '../Avatar';
 import { Button } from '../Button';
@@ -41,12 +43,15 @@ function useInFront() {
 // The "what's new" story (documentation/mockups/whats-new-story.html). Slides
 // move on by themselves; tap right or left to turn, hold to pause. With Reduce
 // Motion, a screen reader or very large text, it waits, with Back and Next
-// buttons instead.
+// buttons instead. Skip, and Android's Back button, stop at each question (news
+// emails, their photo) until it's answered.
 //   slides   src/lib/story.js; the photo question, if it's there, is the last
 //   mine, referencePhoto   what the pictures show (Lights.js)
+//   onNews   with true or false, their answer about news emails
 //   busy     which photo answer is being saved, or null
 export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onUseReference, onChoose, onNoPhoto }) {
   const [at, setAt] = useState(0);
+  const [answers, setAnswers] = useState([]); // the questions they've answered
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
   const reduced = useReducedMotion();
@@ -61,9 +66,27 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
   const last = at === slides.length - 1;
   const byHand = reduced || reader || fontScale > LARGE_TEXT;
   const waits = last || slide.secs === 0;
+  const question = unanswered(slides, answers);
+  const asking = question === at;
   const running = !waits && !byHand && !paused && !held && inFront;
 
-  const turn = useCallback((by) => setAt((now) => Math.max(0, Math.min(slides.length - 1, now + by))), [slides.length]);
+  const turn = (by) => {
+    if (by < 0 || !asking) setAt(Math.max(0, Math.min(slides.length - 1, at + by)));
+  };
+  // To the next question, or out if there are none left.
+  const skip = useCallback(() => {
+    if (question < 0) onClose();
+    else setAt(question);
+  }, [onClose, question]);
+  useFocusEffect(
+    useCallback(() => {
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        skip();
+        return true;
+      });
+      return () => back.remove();
+    }, [skip])
+  );
   // From the clock: only if it's still the slide it was timing.
   const timeUp = useCallback((from) => setAt((now) => (now === from ? now + 1 : now)), []);
 
@@ -99,7 +122,8 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
 
   // Side by side on an open iPhone Duo, a tablet or a phone on its side.
   const wide = width > height && width >= 600;
-  const short = height < 640;
+  // Upright, the words are under the picture: a question's answers must fit too.
+  const short = height < (wide ? 640 : 720);
   const big = wide && !short;
   const titleSize = big ? type.displayL : short ? type.displayS : DISPLAY_M;
   // Titles keep to about 17 letters a line, so no word is left on its own.
@@ -118,9 +142,12 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
   };
 
   const answerNews = (yes) => {
-    if (yes) onNews();
+    onNews(yes);
     if (last) onClose();
-    else turn(1);
+    else {
+      setAnswers([...answers, slide.key]);
+      setAt(at + 1);
+    }
   };
 
   return (
@@ -145,8 +172,8 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
               <Icon name={paused ? 'play.fill' : 'pause.fill'} size={18} color={colors.cream} />
             </Pressable>
           )}
-          {last ? null : (
-            <Pressable onPress={onClose} style={styles.tool} accessibilityRole="button">
+          {last || asking ? null : (
+            <Pressable onPress={skip} style={styles.tool} accessibilityRole="button">
               <Text style={styles.skip} maxFontSizeMultiplier={DISPLAY_MAX_SCALE}>
                 Skip
               </Text>
@@ -209,9 +236,11 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
                   </Pressable>
                 </View>
               ) : slide.key === 'news' ? (
-                <View style={[styles.act, { marginTop: short ? space.xs : space.sm }]}>
+                <View style={[styles.act, styles.answers, { marginTop: short ? space.xs : space.sm }]}>
                   <Button title="Yes, email me" size="sm" onPress={() => answerNews(true)} />
-                  <Button title="No thanks" size="sm" variant="outline" onPress={() => answerNews(false)} />
+                  <Pressable onPress={() => answerNews(false)} style={({ pressed }) => [styles.quiet, pressed && styles.dimmed]} accessibilityRole="button">
+                    <Text style={styles.quietText}>No thanks</Text>
+                  </Pressable>
                 </View>
               ) : last ? (
                 <View style={styles.act}>
@@ -258,6 +287,8 @@ const styles = StyleSheet.create({
   title: { color: colors.cream },
   text: { color: colors.textSoft, maxWidth: 480 },
   act: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md },
+  // The quiet answer on its own line, even where there's room beside.
+  answers: { flexDirection: 'column', alignItems: 'flex-start', gap: space.sm },
   quiet: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingRight: space.sm },
   quietText: { ...type.callout, fontWeight: '600', color: colors.cream, flexShrink: 1 },
   dimmed: { opacity: 0.5 },
