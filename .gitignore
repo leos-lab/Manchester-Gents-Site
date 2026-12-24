@@ -7,7 +7,6 @@ node_modules
 .env.dev
 .env.uat
 pnpm-lock.yaml
-package-lock.json
 yarn.lock
 .DS_Store
 prisma/dev.db
