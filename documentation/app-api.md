@@ -23,9 +23,9 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   the website (cookie sessions) or for younger tokens.
 - Noted sign-ins (2026-12-24, only where `COUNT_APPS` is `1`): the token may carry
   `sid`, the id of its `SignIn` row (iPhone or Android, when, last used). It's only
-  for counting: no check looks at it. A token without one gets it from
-  `GET /api/v1/me` as a `refreshedToken` with the same dates. If the row can't be
-  made, or they've asked us not to, no token is sent.
+  for counting: no check looks at it. For a token without one the id is worked out
+  from its `sub` and `iat`, and `GET /api/v1/me` makes the row after its reply. No
+  token is ever sent just to add an id; a renewed one carries it.
 - `X-MG-App` (optional): `ios 27.2; 1.0.0 (5)`, `android 16; 1.0.0 (5)`, or `off` if
   the member doesn't share versions, which clears the saved ones. Without it the
   kind comes from the User-Agent, which isn't kept.

@@ -29,9 +29,12 @@ const PASSWORD = 'a good password';
 const NEXT_PASSWORD = 'another good password';
 const passwordHash = await bcrypt.hash(PASSWORD, 4);
 const MINUTE = 60 * 1000;
-const DAY = 24 * 60 * MINUTE;
 const ago = (minutes) => new Date(Date.now() - minutes * MINUTE);
 const h = (headers) => new Headers(headers);
+// A token without an id, from a day no other test here uses: the site remembers an
+// id for 5 minutes, and the same member and day would give the same one.
+let days = 0;
+const oldToken = () => appToken(user, { days: (days += 1) });
 const ios = (version, app = '1.0.0 (5)') => ({ 'x-mg-app': `ios ${version}; ${app}` });
 const row = (id) => db.signIn.rows.find((each) => each.id === id);
 const versions = (id) => [row(id).osVersion, row(id).appVersion];
@@ -115,39 +118,93 @@ test('a wrong password makes no row', async () => {
   assert.equal(db.signIn.rows.length, 0);
 });
 
-test('an old token gets a row and a new token at the next /me, once, even asked twice at once', async () => {
-  const old = await appToken(user, { days: 3 });
+test('an old token gets a row at the next /me, once, even asked twice at once, and no new token', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const old = await oldToken();
   const both = await Promise.all([me(old, { 'user-agent': IPHONE_UA }), me(old, { 'user-agent': IPHONE_UA })]);
-  assert.deepEqual(both.map(({ status }) => status), [200, 200]);
+  assert.deepEqual(both.map(({ status, json }) => [status, Object.keys(json)]), [[200, ['me']], [200, ['me']]]);
+  await settled();
   assert.equal(db.signIn.rows.length, 1);
-  const { id, userId, kind } = db.signIn.rows[0];
+  const [saved] = db.signIn.rows;
   const { sub, iat } = verifyAppToken(old);
-  assert.deepEqual([id, userId, kind], [oldTokenSignInId({ sub, iat }), 'cal', 'IPHONE_APP']);
-  const tokens = both.map(({ json }) => json.refreshedToken);
-  assert.deepEqual(tokens.map((token) => verifyAppToken(token).sid), [id, id]);
-  // The new one works, and that's the end of it.
-  const { status, json } = await me(tokens[0]);
-  assert.equal(status, 200);
-  assert.equal(json.refreshedToken, undefined);
-  // The app never saved it (closed too soon): the same row, and a token again.
-  assert.equal(verifyAppToken((await me(old)).json.refreshedToken).sid, id);
+  assert.deepEqual([saved.id, saved.userId, saved.kind, saved.osVersion], [oldTokenSignInId({ sub, iat }), 'cal', 'IPHONE_APP', null]);
+  // A later one moves that row on.
+  t.mock.timers.tick(6 * MINUTE);
+  assert.deepEqual(Object.keys((await me(old, ios('27.2'))).json), ['me']);
+  await settled();
+  assert.equal(db.signIn.rows.length, 1);
+  assert.deepEqual([saved.osVersion, saved.lastUsedAt], ['iOS 27.2', new Date()]);
+});
+
+test('/me doesn’t wait for the row', async (t) => {
+  let finish;
+  let reached;
+  const looking = new Promise((resolve) => (reached = resolve));
+  t.mock.method(db.signInOptOut, 'findUnique', () => {
+    reached();
+    return new Promise((resolve) => (finish = resolve));
+  });
+  assert.equal((await me(await oldToken())).status, 200);
+  assert.equal(db.signIn.rows.length, 0);
+  await looking;
+  finish(null);
+  await settled();
   assert.equal(db.signIn.rows.length, 1);
 });
 
-test('adding the id gives a token nothing more: same member, versions and dates', async () => {
-  const old = await appToken(user, { days: 29 });
-  const { refreshedToken } = (await me(old)).json;
-  const { sid, ...rest } = claimsOf(refreshedToken);
-  assert.equal(sid, db.signIn.rows[0].id);
-  assert.deepEqual(rest, claimsOf(old));
+test('an old token’s row is made only at /me, and looked for at most every 5 minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const old = await oldToken();
+  const asked = await getRequestUser(new Request('https://www.manchestergents.com/api/x', { headers: { authorization: `Bearer ${old}` } }));
+  await settled();
+  assert.equal(asked.signInId, oldTokenSignInId(claimsOf(old)));
+  assert.equal(db.signIn.rows.length, 0);
+
+  const looks = t.mock.method(db.signIn, 'findUnique');
+  const create = t.mock.method(db.signIn, 'create', noTable);
+  quiet(t);
+  for (let i = 0; i < 3; i += 1) await me(old);
+  await settled();
+  assert.deepEqual([looks.mock.callCount(), create.mock.callCount()], [1, 1]);
+  create.mock.restore();
+  t.mock.timers.tick(6 * MINUTE);
+  await me(old);
+  await settled();
+  assert.deepEqual(db.signIn.rows.map((each) => each.id), [asked.signInId]);
 });
 
-test('two days later that token is 31 days old, and gets its 60 days as it would have', async (t) => {
-  const { refreshedToken } = (await me(await appToken(user, { days: 29 }))).json;
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 2 * DAY });
-  const again = verifyAppToken((await me(refreshedToken)).json.refreshedToken);
-  assert.equal(again.sid, db.signIn.rows[0].id);
-  assert.equal(again.exp, Math.floor(Date.now() / 1000) + APP_TOKEN_TTL_SECONDS);
+test('an ended row isn’t made again or brought back, and a token with an id never makes one', async () => {
+  const old = await oldToken();
+  const id = oldTokenSignInId(claimsOf(old));
+  const before = ago(60);
+  await signIn(id, user.id, { lastUsedAt: before, endedAt: before });
+  await me(old, ios('27.2'));
+  await me(await appToken(user, { sid: 'gone' }), ios('27.2'));
+  await settled();
+  assert.deepEqual(db.signIn.rows.map((each) => each.id), [id]);
+  assert.deepEqual([row(id).lastUsedAt, row(id).endedAt, row(id).osVersion], [before, before, null]);
+});
+
+test('an old token due its refresh: the new one carries the same id, and there’s still one row', async () => {
+  const old = await appToken(user, { days: 32 });
+  const { refreshedToken } = (await me(old)).json;
+  const claims = verifyAppToken(refreshedToken);
+  assert.equal(claims.sid, oldTokenSignInId(claimsOf(old)));
+  assert.equal(claims.exp - claims.iat, APP_TOKEN_TTL_SECONDS);
+  assert.ok(Date.now() / 1000 - claims.iat < 60);
+  assert.deepEqual(Object.keys((await me(refreshedToken)).json), ['me']);
+  await settled();
+  assert.deepEqual(db.signIn.rows.map((each) => each.id), [claims.sid]);
+});
+
+test('a password change with an old token keeps its row too', async () => {
+  const old = await oldToken();
+  await me(old);
+  await settled();
+  await signIn('elsewhere', user.id);
+  const { json } = await call(changePassword, { token: old, body: { currentPassword: PASSWORD, newPassword: NEXT_PASSWORD } });
+  assert.equal(verifyAppToken(json.token).sid, oldTokenSignInId(claimsOf(old)));
+  assert.deepEqual(db.signIn.rows.filter((each) => each.endedAt).map((each) => each.id), ['elsewhere']);
 });
 
 test('a refreshed token, and one after a password change, keep the row', async () => {
@@ -169,13 +226,6 @@ test('a refreshed token, and one after a password change, keep the row', async (
   assert.equal((await me(json.token)).status, 200);
   assert.equal((await me(refreshedToken)).status, 401);
   assert.equal(db.signIn.rows.length, 3);
-});
-
-test('an old token that’s also due a refresh gets both at once', async () => {
-  const claims = verifyAppToken((await me(await appToken(user, { days: 31 }))).json.refreshedToken);
-  assert.equal(claims.sid, db.signIn.rows[0].id);
-  assert.equal(claims.exp - claims.iat, APP_TOKEN_TTL_SECONDS);
-  assert.ok(Date.now() / 1000 - claims.iat < 60);
 });
 
 test('an expired, forged, revoked or wrong-version token gets nothing, and leaves no row', async () => {
@@ -211,18 +261,21 @@ test('a token with no date of issue makes no row', async () => {
   const { status, json } = await me(`${unsigned}.${createHmac('sha256', process.env.APP_TOKEN_SECRET).update(unsigned).digest('base64url')}`);
   assert.equal(status, 200);
   assert.equal(json.refreshedToken, undefined);
+  await settled();
   assert.equal(db.signIn.rows.length, 0);
 });
 
 test('a row with that id but another member’s is never taken for this one’s', async () => {
   await member('mo');
-  const old = await appToken(user);
-  await signIn(oldTokenSignInId({ sub: user.id, iat: claimsOf(old).iat }), 'mo');
+  const old = await oldToken();
+  const theirs = { lastUsedAt: ago(60) };
+  await signIn(oldTokenSignInId(claimsOf(old)), 'mo', theirs);
   assert.equal(await startSignIn({ userId: user.id, kind: 'IPHONE_APP', id: db.signIn.rows[0].id }), null);
-  const { status, json } = await me(old);
-  assert.equal(status, 200);
-  assert.equal(json.refreshedToken, undefined);
+  assert.equal((await me(old, ios('27.2'))).status, 200);
+  await settled();
   assert.equal(db.signIn.rows.length, 1);
+  const { userId, lastUsedAt, osVersion } = db.signIn.rows[0];
+  assert.deepEqual({ userId, lastUsedAt, osVersion }, { userId: 'mo', ...theirs, osVersion: null });
 });
 
 test('the id made from an old token: the same each time, and its own for each member and time', () => {
@@ -233,7 +286,7 @@ test('the id made from an old token: the same each time, and its own for each me
   assert.notEqual(oldTokenSignInId({ sub: 'mo', iat: 1700000000 }), id);
 });
 
-test('no table yet: signing in, /me and a password change work, and no token is handed out over and over', async (t) => {
+test('no table yet: signing in, /me, a refresh and a password change work', async (t) => {
   const logged = quiet(t);
   for (const name of ['create', 'updateMany', 'findMany', 'findUnique', 'deleteMany']) t.mock.method(db.signIn, name, noTable);
   t.mock.method(db.signInOptOut, 'findUnique', noTable);
@@ -245,9 +298,8 @@ test('no table yet: signing in, /me and a password change work, and no token is 
     assert.equal(reply.status, 200);
     assert.equal(reply.json.refreshedToken, undefined);
   }
-  // Due a refresh: that still comes, without an id.
   const { refreshedToken } = (await me(await appToken(user, { days: 31 }))).json;
-  assert.equal('sid' in claimsOf(refreshedToken), false);
+  assert.equal((await me(refreshedToken)).status, 200);
   const changed = await call(changePassword, { token: json.token, body: { currentPassword: PASSWORD, newPassword: NEXT_PASSWORD } });
   assert.equal((await me(changed.json.token)).status, 200);
   await settled();
@@ -259,6 +311,7 @@ test('opted out: signed in as usual, with no row and no new token', async () => 
   const { json } = await signInApp(ios('27.2'));
   assert.equal('sid' in claimsOf(json.token), false);
   for (let i = 0; i < 2; i += 1) assert.equal((await me(json.token)).json.refreshedToken, undefined);
+  await settled();
   assert.equal(db.signIn.rows.length, 0);
 });
 
@@ -369,8 +422,8 @@ test('switched off again: a token that has an id still signs them in, and nothin
 });
 
 test('only the app’s own token is ever renewed', () => {
-  assert.equal(refreshedAppToken(null, { signInId: 'x' }), null);
-  assert.equal(refreshedAppToken({ via: 'web', id: 'cal', tokenIssuedAt: 1 }, { signInId: 'x' }), null);
+  assert.equal(refreshedAppToken(null), null);
+  assert.equal(refreshedAppToken({ via: 'web', id: 'cal', signInId: 'x', tokenIssuedAt: 1 }), null);
 });
 
 test('the site’s and the chat server’s tokens are still the same, with or without an id', (t) => {

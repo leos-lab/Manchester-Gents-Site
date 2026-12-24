@@ -328,13 +328,15 @@ test('a database that fails breaks no sign-out, password change or claim', async
   assert.ok(logged.mock.calls.every((c) => !c.arguments.join(' ').includes('secret')));
 });
 
-test('who is asking comes with their sign-in; an older app token has none', async () => {
+test('who is asking comes with their sign-in', async () => {
   const ask = (headers = {}) => getRequestUser(new Request('https://www.manchestergents.com/api/x', { headers }));
   cookie.session = { user: { id: user.id, role: 'MEMBER' }, signInId: 'here' };
   assert.equal((await ask()).signInId, 'here');
   cookie.session = { user: { id: user.id, role: 'MEMBER' } };
   assert.equal((await ask()).signInId, null);
-  assert.equal((await ask({ authorization: `Bearer ${await appToken(user)}` })).signInId, null);
+  assert.equal((await ask({ authorization: `Bearer ${await appToken(user, { sid: 'phone' })}` })).signInId, 'phone');
+  process.env.COUNT_APPS = '0';
+  assert.equal((await ask({ authorization: `Bearer ${await appToken(user, { sid: 'phone' })}` })).signInId, null);
 });
 
 // A browser on the real site: NextAuth, with its cookies kept between requests.

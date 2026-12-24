@@ -511,9 +511,14 @@ export const load = (path) => {
 // Signed in as this member, as the app is. `days`: how long ago; `sid`: the
 // sign-in it was noted as.
 export async function appToken(user, { days = 0, sid } = {}) {
-  const { APP_TOKEN_TTL_SECONDS, signAppToken } = await load('lib/appToken.js');
-  const iat = Math.floor(Date.now() / 1000) - days * 24 * 60 * 60;
-  return signAppToken({ sub: user.id, sv: '1', uv: user.sessionVersion, sid }, { iat, exp: iat + APP_TOKEN_TTL_SECONDS });
+  const { signAppToken } = await load('lib/appToken.js');
+  const { now } = Date;
+  Date.now = () => now() - days * 24 * 60 * 60 * 1000;
+  try {
+    return signAppToken({ sub: user.id, sv: '1', uv: user.sessionVersion, sid });
+  } finally {
+    Date.now = now;
+  }
 }
 
 export async function call(handler, { method = 'POST', body, token, params = {}, url = 'https://www.manchestergents.com/api/x', headers = {} } = {}) {
