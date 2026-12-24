@@ -91,6 +91,38 @@ test('Android’s build number comes from the app’s own package', async () => 
   }
 });
 
+test('the versions are worked out once, not for each request', async () => {
+  let read = 0;
+  phone({
+    platform: {
+      get ios() {
+        read += 1;
+        return { buildNumber: '5' };
+      }
+    }
+  });
+  const app = await openApp();
+  await app.loadAppStats();
+  app.appStatsHeader();
+  app.appStatsHeader();
+  assert.equal(read, 1);
+});
+
+test('a phone that can’t be asked means no header, never a failed request', async () => {
+  const device = phone();
+  Object.defineProperty(device, 'platform', {
+    configurable: true,
+    get() {
+      throw new Error('no constants');
+    }
+  });
+  const app = await openApp();
+  await app.loadAppStats();
+  assert.equal(app.appStatsHeader(), null);
+  await app.setAppStats(false);
+  assert.equal(app.appStatsHeader(), 'off');
+});
+
 test('switched off stays off, on the phone and with the update server', async () => {
   const device = phone();
   const app = await openApp();
@@ -112,14 +144,14 @@ test('switched off stays off, on the phone and with the update server', async ()
   assert.deepEqual(device.told.at(-1), ['stats', null]);
 });
 
-test('a keychain that can’t be read: no header, and it’s tried again', async () => {
+test('a keychain that can’t be read: the choice stays unknown, no header, and it’s tried again', async () => {
   const device = phone({ kept: { 'mg.device.noStats': '1' } });
   const read = device.store.get;
   device.store.get = async () => {
     throw new Error('locked');
   };
   const app = await openApp();
-  assert.equal(await app.loadAppStats(), true);
+  assert.equal(await app.loadAppStats(), null);
   assert.equal(app.appStatsHeader(), null);
   device.store.get = read;
   assert.equal(await app.loadAppStats(), false);

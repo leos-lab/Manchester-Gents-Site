@@ -96,9 +96,19 @@ export function AuthProvider({ children }) {
   }, []);
 
   // Refresh the cached profile (name, avatar, events attended…). A reply that
-  // arrives after signing out or a password change stores nothing.
+  // arrives late can't bring a session back (src/lib/refreshProfile.js).
+  const userId = useRef(null);
+  userId.current = state.user?.id ?? null;
   const refreshMe = useCallback(
-    () => refreshProfile({ fetchMe: api.me, heldToken: () => (signingOut.current ? null : getAuthToken()), replaceToken, keepUser: updateUser }),
+    () =>
+      refreshProfile({
+        fetchMe: api.me,
+        getToken: getAuthToken,
+        isSigningOut: () => signingOut.current !== null,
+        userId: () => userId.current,
+        replaceToken,
+        keepUser: updateUser
+      }),
     [replaceToken, updateUser]
   );
 

@@ -85,9 +85,12 @@ function ProfileScreen() {
   const [shareStats, setShareStats] = useState(null);
   const [savingStats, setSavingStats] = useState(false);
 
-  useEffect(() => {
-    loadAppStats().then(setShareStats);
-  }, []);
+  // Again on each visit, in case it couldn't be read before.
+  useFocusEffect(
+    useCallback(() => {
+      loadAppStats().then(setShareStats);
+    }, [])
+  );
   useEffect(() => {
     if (typeof user?.emailNews === 'boolean') setEmailNews(user.emailNews);
   }, [user?.emailNews]);
@@ -228,6 +231,8 @@ function ProfileScreen() {
     setSavingStats(true);
     try {
       await setAppStats(value);
+      // A visit while it was saving would have read the old choice.
+      setShareStats(value);
     } catch {
       setShareStats(before);
       Alert.alert('Couldn’t change app statistics', 'Try again in a moment.');

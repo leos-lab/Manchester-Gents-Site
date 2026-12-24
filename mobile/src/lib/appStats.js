@@ -43,8 +43,8 @@ function apply(on) {
   tellUpdates(on);
 }
 
-// Whether the switch is on. A read that fails answers true, the default, but
-// leaves the choice unknown: nothing is sent, and the next call reads again.
+// Whether the switch is on. A read that fails answers null: the choice stays
+// unknown, nothing is sent, and the next call reads again.
 export function loadAppStats() {
   if (choice !== null) return Promise.resolve(choice);
   reading ??= SecureStore.getItemAsync(KEY)
@@ -53,7 +53,7 @@ export function loadAppStats() {
       if (choice === null) apply(off !== '1');
       return choice;
     })
-    .catch(() => choice ?? true)
+    .catch(() => choice)
     .finally(() => {
       reading = null;
     });
@@ -67,14 +67,22 @@ export async function setAppStats(on) {
   apply(on);
 }
 
-// The X-MG-App header, or null while the choice isn't known.
+let versions = null; // worked out once: neither version changes while the app runs
+
+// The X-MG-App header, or null while the choice isn't known. It goes on every
+// request, sign-in included, so it never throws.
 export function appStatsHeader() {
   if (choice === null) return null;
-  return aboutHeader({
-    os: process.env.EXPO_OS,
-    osVersion: Device.osVersion,
-    version: Constants.expoConfig?.version,
-    build: buildNumber(),
-    off: !choice
-  });
+  if (!choice) return aboutHeader({ off: true });
+  try {
+    versions ??= aboutHeader({
+      os: process.env.EXPO_OS,
+      osVersion: Device.osVersion,
+      version: Constants.expoConfig?.version,
+      build: buildNumber()
+    });
+    return versions;
+  } catch {
+    return null;
+  }
 }
