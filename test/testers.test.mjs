@@ -200,7 +200,7 @@ test('feedback: kept when the email fails; empty, or with a file that isn’t a 
   assert.equal(db.betaFeedback.rows.length, 1);
   setMailFails(false);
   assert.match((await ask(feedback, form({ body: '  ' }))).json.error, /Tell us what happened/);
-  assert.match((await ask(feedback, form({ body: 'x', screenshot: new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' }) }))).json.error, /JPEG, PNG/);
+  assert.match((await ask(feedback, form({ body: 'x', screenshot: new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' }) }))).json.error, /JPG, PNG/);
   // The photo service isn't there (not set up in tests): said plainly, and nothing half saved.
   assert.match((await ask(feedback, form({ body: 'x', screenshot: new File(['x'], 'x.png', { type: 'image/png' }) }))).json.error, /take it off and send your words/);
   assert.equal(db.betaFeedback.rows.length, 1);
