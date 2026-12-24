@@ -44,6 +44,42 @@ Node 22, no dependencies (node:http, node:crypto, fetch; SigV4 for R2 by hand in
 - Tests: `cd update-server && npm test` (a fake in-memory R2; also covers the publish tool and an end-to-end signature check with expo's own libraries from
   `mobile/node_modules`).
 
+### Counting which update phones are on
+
+Optional, per channel (`src/checks.js`). After a phone has had its reply to `GET /manifest` (an update, a roll-back or a 204), the server notes the check and
+posts it in batches to `POST <site>/api/internal/app-checks` on that channel's site. Counting never delays or changes the reply.
+
+**Noted**, one entry per copy of the app (only its latest check in a batch):
+
+| Field | What it is |
+|---|---|
+| `install` | HMAC-SHA256 of the phone's `EAS-Client-ID` (a random ID made at install) with the channel's secret. One way, and different on each channel |
+| `platform`, `runtimeVersion` | as sent |
+| `updateId` | `Expo-Current-Update-ID`: what the phone was running **before** this check, or null |
+| `builtIn` | it's the version built into the app (`Expo-Embedded-Update-ID` matches) |
+| `onLatest` | it's the published update; or the built-in version when nothing is published or it was rolled back |
+| `failed` | updates that recently failed to start (`Expo-Recent-Failed-Update-IDs`, five at most) |
+
+With them go the current published update of each platform and runtime in the batch: id, publish time and message.
+
+**Not noted:** the raw install ID, IP address, User-Agent or any other header; asset downloads; refused requests; a check with no install ID; and a phone whose
+member turned statistics off in the app (`Expo-Extra-Params: stats="off"`, or parameters the server can't read). Such a phone still gets its updates.
+
+Batches go every 30 s, or at 200 checks, one request at a time per channel with a 5 s limit. A batch the site doesn't take is dropped (one log line, without
+its contents): the phone says it again next time. At most 1,000 checks wait per channel, the oldest dropped first. On `docker compose stop` what's waiting is
+sent, giving up after 3 s.
+
+**To turn it on for a channel**, set both in the server's `.env` and run `docker compose up -d`:
+
+```
+ANALYTICS_URL_UAT=https://<that channel's site>
+ANALYTICS_SECRET_UAT=<the same value as that site's ANALYTICS_WRITE_SECRET>
+```
+
+Likewise `_DEVELOPMENT` and `_PRODUCTION`. Use a different secret for each site, never written into the repo. **To turn it off** for a channel, empty either
+value and run `docker compose up -d` (leave both empty to avoid the warning). The URL must be `https` (`http` only for localhost). A channel with only one of
+the two, or a value that isn't valid, isn't counted, and the log says so once at start-up, naming only the channel.
+
 ### The pointer file
 
 `channels/<channel>/<platform>/<runtimeVersion>.json`:
@@ -110,6 +146,7 @@ app. Publishing a new update afterwards rolls forward as normal. `--runtime <ver
 | `OTA_PRIVATE_KEY_PATH` | tool | default `~/.config/mg-ota/private-key.pem` |
 | `OTA_URL` | app build | overrides `https://updates.manchestergents.com/manifest` (changes the fingerprint) |
 | `PORT`, `POINTER_CACHE_SECONDS` | server | 8080, 30 |
+| `ANALYTICS_URL_<CHANNEL>`, `ANALYTICS_SECRET_<CHANNEL>` | server, optional | see "Counting which update phones are on" (`DEVELOPMENT`, `UAT`, `PRODUCTION`) |
 
 The R2 credentials are in 1Password (**Homelab API Keys** → `r2-pinstripe`). Put them in the shell for one session; **never write them to a file in the repo**:
 
