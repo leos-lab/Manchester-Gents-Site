@@ -130,6 +130,23 @@ test('switched off: nothing is sent, and a later page isn’t taken for the firs
   assert.deepEqual(sent.map(({ body }) => body), [{ page: '/events' }]);
 });
 
+test('admin pages send nothing, and still count as the first page', () => {
+  const count = createVisitCounter();
+  const { win, sent, go } = browser({ url: 'https://club.invalid/admin?utm_source=poster', referrer: 'https://example.org/' });
+  count(win);
+  for (const path of ['/admin/members', '/events/some-night/admin', '/events/some-night/admin/door']) {
+    assert.equal(pagePattern(path), null);
+    go(path);
+    count(win);
+  }
+  assert.equal(sent.length, 0);
+  for (const path of ['/events/some-night', '/events/admin', '/administration']) {
+    go(path);
+    count(win);
+  }
+  assert.deepEqual(sent.map(({ body }) => body), [{ page: '/events/some-night' }, { page: '/events/admin' }, { page: '/administration' }]);
+});
+
 test('storage blocked altogether (an in-app browser): still counted', () => {
   const { win, sent } = browser();
   Object.defineProperty(win, 'localStorage', { get: refuse });

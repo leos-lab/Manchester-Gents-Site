@@ -8,6 +8,16 @@ export function useAdminMode() {
   return useContext(AdminModeContext);
 }
 
+// Signing in or joining starts with admin mode off. Never throws: with storage
+// blocked, the redirect that follows must still happen.
+export function resetAdminMode() {
+  try {
+    window.localStorage.setItem('adminMode', 'false');
+  } catch {
+    // Nothing was saved, so there's nothing to forget.
+  }
+}
+
 export default function AdminModeProvider({ children }) {
   const [adminMode, setAdminMode] = useState(false);
 
