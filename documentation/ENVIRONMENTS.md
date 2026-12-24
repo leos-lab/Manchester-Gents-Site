@@ -46,9 +46,14 @@ Code: `lib/analytics/`, `/api/visit`, `/api/internal/app-checks`, `/api/internal
 | `ANALYTICS_READ_SECRET` | Worker secret, one value per stage. **Not set yet** | Lets the portal on pinstripehq.com read the numbers, with members' names, from `/api/internal/analytics`. The portal holds the same value as `MG_ANALYTICS_SECRET`. Must differ from `ANALYTICS_WRITE_SECRET`. Without it the address answers 503 |
 | `ANALYTICS_SKIP` | Worker secret (addresses aren't kept in this public repo) | Accounts to leave out of the daily totals that aren't test members, such as the store reviewers': email addresses, separated by commas |
 | `VISIT_SALT` | Workers KV binding, in `wrangler.jsonc`. **Not created yet** | Keeps the random value that changes daily, which visitor codes are made from |
-| `RL_VISIT` | Rate limit in `wrangler.jsonc` | At most 60 visits a minute from one address |
+| `RL_VISIT` | Rate limit in `wrangler.jsonc` | At most 60 visits a minute from one address (for IPv6, from one /64 network) |
+| `RL_VISIT_ALL` | Rate limit in `wrangler.jsonc` | At most 600 visits a minute from everyone together, at each Cloudflare location |
+
+**Cloudflare's own request logs and traces are off** in every stage (`observability` in `wrangler.jsonc`: `invocation_logs` and `traces.enabled` are `false`; the environments inherit it, and `test/wranglerConfig.test.mjs` checks all three). Each of those lines holds the request's headers, so the visitor's address, their browser and the page they came from, for up to 7 days, and the privacy policy says we keep neither. The site's own log lines stay on, and never have an address, a header or a member's page in them: log an error's `code` or `name`, not the error. To look into a problem, watch live with `npx wrangler tail`, which keeps nothing. **After each stage's deploy, check the dashboard** (Workers & Pages → the Worker → Settings → Observability): invocation logs and traces are off, and a new line under Logs has no request headers with it. A setting changed there lasts only until the next deploy.
 
 **Before counting goes live, create `VISIT_SALT`**, one namespace for each stage: `npx wrangler kv namespace create mg-visit-salt-dev` (then `-uat` and `-prod`). Put each id it prints in that stage's part of `wrangler.jsonc`, as `"kv_namespaces": [{ "binding": "VISIT_SALT", "id": "…" }]`. Without it each running copy of the site makes its own value, so one visitor can be counted more than once.
+
+A day keeps at most 20,000 visits (`MOST_VISITS_A_DAY` in `lib/analytics/settings.js`). Past any of these limits nothing is saved and the visitor sees no difference; the log says once per running copy when a day is full, and the report names the day.
 
 On a local copy `ANALYTICS_OFF`, `COUNT_APPS`, `ANALYTICS_WRITE_SECRET`, `ANALYTICS_READ_SECRET` and `ANALYTICS_SKIP` go in `.env`.
 

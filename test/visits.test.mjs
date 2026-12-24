@@ -13,6 +13,7 @@ const { POST } = await load('app/api/visit/route.js');
 const { saveWebJoin } = await load('lib/analytics/visits.js');
 const { visitorCode } = await load('lib/analytics/visitorCode.js');
 const { ukDay, dayDate } = await load('lib/analytics/clean.js');
+const { MOST_VISITS_A_DAY } = await load('lib/analytics/settings.js');
 const { POST: register } = await load('app/api/register/route.js');
 
 const IP = '203.0.113.7';
@@ -115,6 +116,19 @@ test('country: Cloudflare’s, else its header, else nothing; region and town cu
   assert.deepEqual([rows()[1].region.length, rows()[1].city], [60, null]);
 });
 
+test('a long tag or place is cut between characters, without what the database would refuse', async () => {
+  setCf({ country: 'GB', region: `a${'😀'.repeat(80)}`, city: 'Man\0chester\ud800' });
+  await send({ page: '/events', utm: { source: `a${'𝐚'.repeat(80)}`, campaign: 'é'.repeat(80) } });
+  const [row] = rows();
+  assert.equal(row.source, `a${'𝐚'.repeat(59)}`);
+  assert.equal(row.campaign, 'é'.repeat(60));
+  assert.equal(row.region, `a${'😀'.repeat(59)}`);
+  assert.equal(row.city, 'Manchester\ufffd');
+  setCf({ city: '\0' });
+  await send();
+  assert.equal(rows()[1].city, null);
+});
+
 test('Sec-GPC: nothing saved', async () => {
   await send(undefined, { 'sec-gpc': '1' });
   assert.equal(rows().length, 0);
@@ -196,6 +210,48 @@ test('rate limited: nothing saved', async () => {
   await send();
   assert.equal(rows().length, 1);
   assert.deepEqual(keys, [`RL_VISIT:${IP}:`, `RL_VISIT:${IP}:`]);
+});
+
+test('rate limited for everyone together: nothing saved, and one busy sender doesn’t use that up', async () => {
+  const keys = [];
+  workerEnv.RL_VISIT = { limit: async ({ key }) => ({ success: !key.includes('203.0.113.99') }) };
+  workerEnv.RL_VISIT_ALL = { limit: async ({ key }) => ({ success: keys.push(key) < 2 }) };
+  await send(undefined, { 'cf-connecting-ip': '203.0.113.99' });
+  assert.deepEqual(keys, []);
+  await send();
+  await send(undefined, { 'cf-connecting-ip': '203.0.113.8' });
+  assert.equal(rows().length, 1);
+  assert.deepEqual(keys, ['RL_VISIT_ALL:only:', 'RL_VISIT_ALL:only:']);
+});
+
+test('an IPv6 sender’s whole network shares its limit', async () => {
+  const keys = [];
+  workerEnv.RL_VISIT = { limit: async ({ key }) => ({ success: keys.push(key) > 0 }) };
+  for (const ip of ['2001:db8:1:2::1', '2001:db8:1:2:aaaa::9']) await send(undefined, { 'cf-connecting-ip': ip });
+  assert.deepEqual(keys, Array(2).fill('RL_VISIT:2001:db8:1:2::/64:'));
+});
+
+test('a day keeps so many visits and no more; the next day starts again', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-04-10T12:00:00Z') });
+  const warned = t.mock.method(console, 'warn', () => {});
+  // Straight in: `create` compares each row with all the others.
+  const add = (day, count) => {
+    for (let n = 0; n < count; n += 1) rows().push({ id: `${day}-${n}`, day: dayDate(day) });
+  };
+  add('2027-04-09', MOST_VISITS_A_DAY);
+  add('2027-04-10', MOST_VISITS_A_DAY - 1);
+  const today = () => rows().filter((row) => row.day.getTime() === dayDate(ukDay()).getTime()).length;
+  await send();
+  assert.equal(today(), MOST_VISITS_A_DAY);
+  const count = t.mock.method(db.pageVisit, 'count');
+  await send();
+  await send();
+  assert.equal(today(), MOST_VISITS_A_DAY);
+  assert.equal(count.mock.callCount(), 1); // once it's known to be full, it isn't asked again
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [['Analytics: no more visits are kept today']]);
+  t.mock.timers.setTime(Date.parse('2027-04-11T12:00:00Z'));
+  await send();
+  assert.equal(today(), 1);
 });
 
 test('the save failing changes nothing for the caller, and logs nothing about the visit', async (t) => {

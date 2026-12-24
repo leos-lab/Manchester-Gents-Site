@@ -8,6 +8,7 @@ import { db, load, reset } from './helpers/site.mjs';
 
 const { GET } = await load('app/api/internal/analytics/route.js');
 const { analyticsReport } = await load('lib/analytics/report.js');
+const { MOST_VISITS_A_DAY } = await load('lib/analytics/settings.js');
 const { getDisplayName } = await load('lib/displayName.js');
 const { middleware } = await load('middleware.js');
 const { NextRequest } = await import('next/server.js');
@@ -500,11 +501,11 @@ test('if they can’t be counted there’s no number, and the rest still comes',
   await visit('2027-01-01', 'a');
   const log = t.mock.method(console, 'error', () => {});
   t.mock.method(db, '$queryRaw', async () => {
-    throw Object.assign(new Error('private detail'), { code: 'P2010' });
+    throw Object.assign(new Error('private detail'), { code: 'P2010', meta: { code: '42P01', message: 'private detail' } });
   });
   const { visits } = await report();
   assert.deepEqual([visits.before, visits.visitors], [null, 2]);
-  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [['Analytics: counting the visitors before failed', 'P2010']]);
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [['Analytics: counting the visitors before failed', 'P2010', '42P01']]);
 });
 
 // ---- a lot of visits ----
@@ -545,6 +546,22 @@ test('a day over 20,000 is cut to its first ones, the same each time, and named'
   assert.deepEqual(visits.sources.map((line) => line.name), ['Direct or unknown']);
 });
 
+test('a day that reached the daily limit is named too: visits after that weren’t kept', async () => {
+  const fill = (date, count) => addVisits(Array.from({ length: count }, (_, i) => busy(date, i)));
+  fill('2027-03-30', MOST_VISITS_A_DAY);
+  fill('2027-03-29', MOST_VISITS_A_DAY - 1);
+  fill('2027-03-01', 1);
+  const { visits } = await report('?days=7');
+  assert.deepEqual([visits.cutDays, visits.before], [['2027-03-30'], null]);
+  mock.timers.setTime(Date.parse('2027-04-06T12:00:00Z')); // now it's in the days before
+  const later = (await report('?days=7')).visits;
+  assert.deepEqual([later.cutDays, later.before], [[], null]);
+});
+
+test('one full day leaves a year’s report plenty of room', () => {
+  assert.ok(MOST_VISITS_A_DAY <= 300_000 / 10);
+});
+
 test('rows written while it reads can’t grow a batch without limit', async (t) => {
   addVisits([busy('2027-03-30', 0)]);
   const { groupBy } = db.pageVisit;
@@ -580,7 +597,7 @@ test('the trend is what was saved in the period, and today', async () => {
   assert.deepEqual((await report('?days=7')).members.trend.map((row) => [row.day, row.webOnly]), [['2027-03-25', 3], ['2027-03-31', 1]]);
 });
 
-test('updates look at every install and its history, however long ago', async () => {
+test('updates look at the installs seen in the last 30 days, with all they’ve run and when each runtime was first seen', async () => {
   const update = (id, publishedAt) => db.appUpdate.create({ data: { id, platform: 'ios', runtimeVersion: 'r1', publishedAt, message: id } });
   await update('u1', ago(300));
   await update('u2', ago(100));

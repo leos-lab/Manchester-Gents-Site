@@ -16,7 +16,11 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  "observability": { "enabled": true },
+  // Our own log lines are kept, but not Cloudflare's line for each request
+  // (invocation logs) nor its traces: those hold the visitor's address, browser
+  // and the page they came from for up to 7 days, and the privacy policy says we
+  // keep neither. Every environment inherits this (documentation/ENVIRONMENTS.md).
+  "observability": { "enabled": true, "logs": { "invocation_logs": false }, "traces": { "enabled": false } },
   "workers_dev": true,
   "preview_urls": false,
   "routes": [{ "pattern": "dev.manchestergents.com", "custom_domain": true }],
@@ -30,13 +34,15 @@
     }
   ],
   // Per-IP limits on the open routes (lib/rateLimit.js); per minute, per location.
+  // RL_VISIT_ALL is for all visitors together.
   "ratelimits": [
     { "name": "RL_UPLOAD", "namespace_id": "1101", "simple": { "limit": 5, "period": 60 } },
     { "name": "RL_SIGNUP", "namespace_id": "1102", "simple": { "limit": 3, "period": 60 } },
     { "name": "RL_RESET", "namespace_id": "1103", "simple": { "limit": 3, "period": 60 } },
     { "name": "RL_LOGIN", "namespace_id": "1104", "simple": { "limit": 10, "period": 60 } },
     { "name": "RL_LOGIN_IP", "namespace_id": "1105", "simple": { "limit": 40, "period": 60 } },
-    { "name": "RL_VISIT", "namespace_id": "1106", "simple": { "limit": 60, "period": 60 } }
+    { "name": "RL_VISIT", "namespace_id": "1106", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_VISIT_ALL", "namespace_id": "1107", "simple": { "limit": 600, "period": 60 } }
   ],
   "vars": {
     "NEXTAUTH_URL": "https://dev.manchestergents.com",
@@ -64,7 +70,8 @@
         { "name": "RL_RESET", "namespace_id": "1203", "simple": { "limit": 3, "period": 60 } },
         { "name": "RL_LOGIN", "namespace_id": "1204", "simple": { "limit": 10, "period": 60 } },
         { "name": "RL_LOGIN_IP", "namespace_id": "1205", "simple": { "limit": 40, "period": 60 } },
-        { "name": "RL_VISIT", "namespace_id": "1206", "simple": { "limit": 60, "period": 60 } }
+        { "name": "RL_VISIT", "namespace_id": "1206", "simple": { "limit": 60, "period": 60 } },
+        { "name": "RL_VISIT_ALL", "namespace_id": "1207", "simple": { "limit": 600, "period": 60 } }
       ],
       "vars": {
         "NEXTAUTH_URL": "https://uat.manchestergents.com",
@@ -96,7 +103,8 @@
         { "name": "RL_RESET", "namespace_id": "1303", "simple": { "limit": 3, "period": 60 } },
         { "name": "RL_LOGIN", "namespace_id": "1304", "simple": { "limit": 10, "period": 60 } },
         { "name": "RL_LOGIN_IP", "namespace_id": "1305", "simple": { "limit": 40, "period": 60 } },
-        { "name": "RL_VISIT", "namespace_id": "1306", "simple": { "limit": 60, "period": 60 } }
+        { "name": "RL_VISIT", "namespace_id": "1306", "simple": { "limit": 60, "period": 60 } },
+        { "name": "RL_VISIT_ALL", "namespace_id": "1307", "simple": { "limit": 600, "period": 60 } }
       ],
       "vars": {
         "NEXTAUTH_URL": "https://www.manchestergents.com",

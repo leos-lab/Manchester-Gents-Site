@@ -11,6 +11,10 @@ export const runtime = 'nodejs';
 
 const MAX_BYTES = 2048;
 
+// One sender's limit first, so a single busy one can't use up everybody's.
+const isTooMany = async (request) =>
+  (await isRateLimited(request, 'RL_VISIT', '', { perNetwork: true })) || (await isRateLimited(request, 'RL_VISIT_ALL', '', { perIp: false }));
+
 // Another website can have its visitors' browsers post here. A browser says
 // where from; a request with no Origin is let through. "null" isn't us.
 function isFromElsewhere(request) {
@@ -28,7 +32,7 @@ export async function POST(request) {
     // Nothing is written during maintenance (such as a migration). Before the
     // rate limit, so other sites can't use up a visitor's.
     const ignored = isMaintenanceSwitchOn() || isFromElsewhere(request);
-    if (!ignored && !(await isRateLimited(request, 'RL_VISIT'))) await saveVisit(request, await readJson(request, MAX_BYTES));
+    if (!ignored && !(await isTooMany(request))) await saveVisit(request, await readJson(request, MAX_BYTES));
   } catch (error) {
     console.error('Analytics: a visit failed', error?.code || error?.name);
   }
