@@ -1,0 +1,80 @@
+// What the app says about itself with each request to our own API (the website's
+// lib/analytics/appAbout.js reads it): iPhone or Android, its iOS or Android
+// version and the app's version. Nothing else about the phone is read, never its
+// model or name. Members can switch it off (Profile); the choice is about this
+// phone, so signing out keeps it.
+//
+// Runs in plain Node with the Expo modules stubbed (test/appStats.test.mjs).
+import { requireOptionalNativeModule } from 'expo';
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
+import * as SecureStore from 'expo-secure-store';
+import * as Updates from 'expo-updates';
+
+const KEY = 'mg.device.noStats';
+
+// "ios 27.2; 1.0.0 (5)", "android 16; 1.0.0 (5)" or "off". What isn't known is
+// left out, and the app's version only goes with its build number.
+export function aboutHeader({ os, osVersion, version, build, off }) {
+  if (off) return 'off';
+  const system = osVersion ? `${os} ${osVersion}` : os;
+  return version && build ? `${system}; ${version} (${build})` : system;
+}
+
+// The installed app's build number. expo-constants has it on iPhone only (its
+// Android `platform` is empty), so Android's comes from ExpoApplication, which
+// expo-notifications already builds into the app.
+const buildNumber = () => Constants.platform?.ios?.buildNumber ?? requireOptionalNativeModule('ExpoApplication')?.nativeBuildVersion;
+
+let choice = null; // on or off; null until read
+let reading = null;
+
+// The update server is told with each check. Never waited for: updates are off in
+// development builds, and nothing here depends on it.
+function tellUpdates(on) {
+  if (!Updates.isEnabled) return;
+  Promise.resolve()
+    .then(() => Updates.setExtraParamAsync('stats', on ? null : 'off'))
+    .catch(() => {});
+}
+
+function apply(on) {
+  choice = on;
+  tellUpdates(on);
+}
+
+// Whether the switch is on. A read that fails answers true, the default, but
+// leaves the choice unknown: nothing is sent, and the next call reads again.
+export function loadAppStats() {
+  if (choice !== null) return Promise.resolve(choice);
+  reading ??= SecureStore.getItemAsync(KEY)
+    .then((off) => {
+      // Not over a choice made while this was being read.
+      if (choice === null) apply(off !== '1');
+      return choice;
+    })
+    .catch(() => choice ?? true)
+    .finally(() => {
+      reading = null;
+    });
+  return reading;
+}
+
+// Saved first: if that fails, nothing has changed and it rejects.
+export async function setAppStats(on) {
+  if (on) await SecureStore.deleteItemAsync(KEY);
+  else await SecureStore.setItemAsync(KEY, '1');
+  apply(on);
+}
+
+// The X-MG-App header, or null while the choice isn't known.
+export function appStatsHeader() {
+  if (choice === null) return null;
+  return aboutHeader({
+    os: process.env.EXPO_OS,
+    osVersion: Device.osVersion,
+    version: Constants.expoConfig?.version,
+    build: buildNumber(),
+    off: !choice
+  });
+}

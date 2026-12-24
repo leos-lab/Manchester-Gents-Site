@@ -1,5 +1,6 @@
 // Client for the website's /api/v1 (see documentation/app-api.md).
 import { API_URL } from '../config';
+import { appStatsHeader } from './appStats';
 import { filePart, uploadFile } from './filePart';
 import { isEmailUnverified } from './emailCheck';
 import { enterMaintenance, probeAfterServerError } from './maintenance';
@@ -21,6 +22,13 @@ export function setAuthToken(token) {
   authToken = token;
 }
 
+// X-MG-App: the phone's iOS or Android version and the app's, or "off"
+// (src/lib/appStats.js). Only ever on requests to our own API.
+function aboutApp() {
+  const about = appStatsHeader();
+  return about ? { 'X-MG-App': about } : {};
+}
+
 // Called when the server says the session is no longer valid (e.g. an admin
 // logged everyone out), so the app can return to sign-in.
 export function setUnauthorizedHandler(handler) {
@@ -35,7 +43,7 @@ export function setEmailUnverifiedHandler(handler) {
 
 export async function request(path, { method = 'GET', body, form, token = authToken, signal } = {}) {
   // X-MG-Client: lets the server tell the app from the website (sign-ups).
-  const headers = { Accept: 'application/json', 'X-MG-Client': 'app' };
+  const headers = { Accept: 'application/json', 'X-MG-Client': 'app', ...aboutApp() };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -80,7 +88,7 @@ function answer({ ok, status, redirected = false, parsed, token }) {
 //   signal      an AbortSignal: cancelled, it rejects with an AbortError
 async function uploadPicture(path, asset, { onProgress, signal } = {}) {
   const token = authToken;
-  const headers = { Accept: 'application/json', 'X-MG-Client': 'app' };
+  const headers = { Accept: 'application/json', 'X-MG-Client': 'app', ...aboutApp() };
   if (token) headers.Authorization = `Bearer ${token}`;
   let res;
   try {
@@ -250,7 +258,10 @@ export const api = {
 // member and admins, so the image request carries the app token.
 export function privateImage(path) {
   if (!path) return null;
-  return { uri: `${API_URL}${path}`, headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined };
+  // An original is redirected to the photo server, which would get X-MG-App too
+  // (the image loader drops only Authorization on the way).
+  const about = /[?&]v=original\b/.test(path) ? {} : aboutApp();
+  return { uri: `${API_URL}${path}`, headers: authToken ? { Authorization: `Bearer ${authToken}`, ...about } : undefined };
 }
 
 // An event's share image (public, 1200x630). `version` busts the image cache

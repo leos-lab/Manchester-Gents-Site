@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { REFERENCE_PHOTO_TEXT } from '../../../src/lib/copy';
 import { Linking, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../../../src/lib/alert';
+import { loadAppStats, setAppStats } from '../../../src/lib/appStats';
 import Animated from 'react-native-reanimated';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -80,7 +81,13 @@ function ProfileScreen() {
   const [savingReceipts, setSavingReceipts] = useState(false);
   const receiptsSaved = useRef(receiptsSetting);
   receiptsSaved.current = receiptsSetting;
+  // App statistics: this phone's own choice (src/lib/appStats.js), null until read.
+  const [shareStats, setShareStats] = useState(null);
+  const [savingStats, setSavingStats] = useState(false);
 
+  useEffect(() => {
+    loadAppStats().then(setShareStats);
+  }, []);
   useEffect(() => {
     if (typeof user?.emailNews === 'boolean') setEmailNews(user.emailNews);
   }, [user?.emailNews]);
@@ -211,6 +218,21 @@ function ProfileScreen() {
       Alert.alert('Couldn’t change read receipts', e.message);
     } finally {
       setSavingReceipts(false);
+    }
+  };
+
+  // Shown at once; put back if it didn't save.
+  const changeShareStats = async (value) => {
+    const before = shareStats;
+    setShareStats(value);
+    setSavingStats(true);
+    try {
+      await setAppStats(value);
+    } catch {
+      setShareStats(before);
+      Alert.alert('Couldn’t change app statistics', 'Try again in a moment.');
+    } finally {
+      setSavingStats(false);
     }
   };
 
@@ -478,6 +500,12 @@ function ProfileScreen() {
               <NativeSwitch label="Read receipts" value={readReceipts} onValueChange={changeReadReceipts} disabled={savingReceipts} />
               <ThemedText variant="footnote" tone="muted">
                 Turn off to stop sharing when you’ve read messages. You won’t see others’ either.
+              </ThemedText>
+            </View>
+            <View style={styles.setting}>
+              <NativeSwitch label="Share app statistics" value={shareStats !== false} onValueChange={changeShareStats} disabled={shareStats === null || savingStats} />
+              <ThemedText variant="footnote" tone="muted">
+                Your iOS or Android version and the app’s version, so we know what to support. Off, we don’t keep them.
               </ThemedText>
             </View>
             <View style={styles.rows}>
