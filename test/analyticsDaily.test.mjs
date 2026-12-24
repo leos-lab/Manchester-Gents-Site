@@ -96,18 +96,20 @@ test('a month with no such date stops at its last day', async () => {
   assert.deepEqual(db.pageVisit.rows.map((row) => row.id), ['kept']);
 });
 
-test('a day another instance has claimed is left alone', async () => {
+test('a day another instance has claimed is left alone, without an error for Prisma to log', async (t) => {
   const now = new Date('2028-04-01T12:00:00Z');
   await db.activityDay.create({ data: { day: new Date('2028-04-01T00:00:00Z'), webOnly: 3, appOnly: 2, both: 1 } });
   await db.pageVisit.create({ data: { id: 'old', day: new Date('2020-01-01T00:00:00Z') } });
+  const create = t.mock.method(db.activityDay, 'create');
   assert.equal(await runDaily(now), false);
   assert.equal(db.pageVisit.rows.length, 1);
-  assert.equal(db.activityDay.rows[0].webOnly, 3);
+  assert.deepEqual(db.activityDay.rows.map((row) => row.webOnly), [3]);
+  assert.equal(create.mock.callCount(), 0);
 });
 
 test('a claim that fails is tried again only after a few minutes', async (t) => {
   const logged = t.mock.method(console, 'error', () => {});
-  const create = t.mock.method(db.activityDay, 'create', async () => {
+  const create = t.mock.method(db.activityDay, 'createMany', async () => {
     throw Object.assign(new Error('The table does not exist: secret detail'), { code: 'P2021' });
   });
   const now = new Date('2028-05-01T12:00:00Z');
