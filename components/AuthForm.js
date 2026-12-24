@@ -507,7 +507,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
             error={errorFor('preferredContactMethod')}
           />
         )}
-        <p className={styles.note}>We’ll email you about your nights and club news. Turn it off any time in your profile.</p>
+        <p className={styles.note}>We’ll email you about your account and the nights you’re going to.</p>
         <FormField
           id={fieldId('password')}
           label="Password"

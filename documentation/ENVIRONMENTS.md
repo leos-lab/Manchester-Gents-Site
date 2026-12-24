@@ -10,7 +10,7 @@ Three environments, each with its own database, chat server, photo site and app 
 | Chat server (`mg-chat`, on the VPS in `/opt/mg-chat`; stopped standby on the N100) | `chat-dev` service + `tunnel-dev`, chat-dev.manchestergents.com | `chat-uat` service + `tunnel-uat`, chat-uat.manchestergents.com | `chat-prod`, chat.manchestergents.com (since 2026-12-22) |
 | Pinstripe site | `manchestergents-dev` (parent: live) | `manchestergents-uat` (parent: live) | `manchestergents` |
 | App | `APP_VARIANT=development`, `com.manchestergents.app.dev`, DEV badge | `APP_VARIANT=uat` / EAS profile `uat`, `com.manchestergents.app.uat`, UAT badge | EAS profile `production`, `com.manchestergents.app` |
-| Email | to members, from dev@manchestergents.com | to members, from uat@manchestergents.com | to members, from info@manchestergents.com |
+| Email | to members, from “[DEV] Manchester Gents” (dev@manchestergents.com) | to members, from “[UAT] Manchester Gents” (uat@manchestergents.com) | to members, from info@manchestergents.com |
 
 All apps are called MCR Gents and install side by side.
 
@@ -21,6 +21,8 @@ All apps are called MCR Gents and install side by side.
 
 - Never run migrations against `production`. Migrate dev, then UAT, over the direct (non-pooler) URL. Before each one, check the host.
 - Dev and UAT hold real member emails, and since 2026-11-01 they email members for real (`EMAIL_FROM` says which site sent it). All three send through heracles.mxrouting.net as leoleung@manchestergents.com. To send every email to one test inbox instead, set `EMAIL_REDIRECT_TO`.
+- **News emails go through Amazon SES** (MXroute doesn't allow marketing): club news and "Are you coming?", which is every email with a "Turn them off" link. Everything else stays on MXroute. Settings: `NEWS_EMAIL_FROM`, `NEWS_SMTP_HOST` and `NEWS_SMTP_PORT` in `wrangler.jsonc`, and the Worker secrets `NEWS_SMTP_USER` and `NEWS_SMTP_PASS`. Without them all, news goes through MXroute as before. `EMAIL_REDIRECT_TO` catches news too.
+- Spam complaints: Amazon posts them to `/api/email/ses?k=<SES_EVENTS_SECRET>` (a Worker secret, one value per stage) and that member's news is turned off. Without the secret the address answers 503.
 - **Dev deploys to Cloudflare:** `npm run cf:deploy:dev`. It builds committed code only and needs `npx wrangler login` once on the Mac. Worker settings are in `wrangler.jsonc`, public build settings in `cloudflare/<env>.build.env`, and secrets are Worker secrets. The database is reached through Hyperdrive (`mg-dev`, `mg-uat`). See `documentation/HOSTING-PLAN.md`. Vercel `mg-dev` is no longer on the dev domain and is kept only to roll back.
 - The old Vercel projects (`mg-new`, `mg-uat`, `mg-dev`) are paused and not connected to GitHub (2026-12-22). Don't unpause them: they run old code on live member data.
 - `mcr.gent` and `www.mcr.gent` redirect to the same page on www.manchestergents.com: Worker `mcr-gent-redirect`, in `cloudflare/mcr-gent/` (`npx wrangler deploy` from that folder).
