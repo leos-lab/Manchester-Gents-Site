@@ -6,6 +6,7 @@ import Button, { buttonClass } from '@/components/ui/Button';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import styles from './ChatApp.module.css';
 import { friendlyError } from '@/lib/friendlyError';
+import { STILL_ACCEPT } from '@/lib/photoUpload';
 
 // Member search for picking people (group chats).
 function MemberPicker({ picked, setPicked, exclude = [] }) {
@@ -315,7 +316,7 @@ export function ChatInfoPanel({ client, room, title, thumb = null, me, onClose, 
         )}
         {room.canManage ? (
           <div>
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic" hidden onChange={(e) => e.target.files?.[0] && uploadPhoto(e.target.files[0])} />
+            <input ref={fileRef} type="file" accept={STILL_ACCEPT} hidden onChange={(e) => e.target.files?.[0] && uploadPhoto(e.target.files[0])} />
             <button type="button" onClick={() => fileRef.current?.click()}>
               {photoUrl ? 'Change picture' : 'Add a picture'}
             </button>

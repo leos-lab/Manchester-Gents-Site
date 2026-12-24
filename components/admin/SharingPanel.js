@@ -14,6 +14,7 @@ import { call } from './request';
 import a from './admin.module.css';
 import styles from './SharingPanel.module.css';
 import { friendlyError } from '@/lib/friendlyError';
+import { PHOTO_ACCEPT, uploadedWords } from '@/lib/photoUpload';
 import { samePhoto } from '@/lib/photoUrls';
 import { STANDARD_COLOUR, shareCardColours, shareCardText } from '@/lib/shareCard';
 
@@ -74,8 +75,8 @@ export default function SharingPanel({ event, apiBase, siteSlug, assetsSlug, ass
     setBusy(true);
     setPromoStatus({ ok: 'Uploading…' });
     try {
-      const n = await uploadToGallery(apiBase, siteSlug, assetsSlug, files, uploaderName, event.id, assetsPass);
-      setPromoStatus({ ok: `${n} ${n === 1 ? 'photo' : 'photos'} uploaded.` });
+      const result = await uploadToGallery(apiBase, siteSlug, assetsSlug, files, uploaderName, event.id, assetsPass);
+      setPromoStatus({ [result.failed.length ? 'error' : 'ok']: uploadedWords(result) });
       await load(true);
     } catch (e) {
       setPromoStatus({ error: friendlyError(e) });
@@ -193,7 +194,7 @@ export default function SharingPanel({ event, apiBase, siteSlug, assetsSlug, ass
           />
         ) : null}
         <div className={`${a.links} ${styles.promoActions}`}>
-          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={(e) => upload(e.target.files)} />
+          <input ref={fileRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={(e) => upload(e.target.files)} />
           <Button variant="ghost" size="sm" onClick={() => fileRef.current?.click()} disabled={busy}>
             Upload photos
           </Button>
