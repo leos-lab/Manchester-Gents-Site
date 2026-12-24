@@ -150,6 +150,22 @@ test('one part of the clean-up failing doesn’t stop the others', async (t) => 
   assert.deepEqual(logged.mock.calls.map((c) => c.arguments.slice(1)), [['P2021'], ['TypeError']]);
 });
 
+test('the clean-up asks for one thing at a time: the page’s own connections are few', async (t) => {
+  let running = 0;
+  let most = 0;
+  let asked = 0;
+  for (const table of [db.pageVisit, db.webJoin, db.signIn, db.appInstall]) {
+    t.mock.method(table, 'deleteMany', async () => {
+      asked += 1;
+      most = Math.max(most, (running += 1));
+      await new Promise((resolve) => setImmediate(resolve));
+      running -= 1;
+    });
+  }
+  await runDaily(new Date('2028-05-25T12:00:00Z'));
+  assert.deepEqual([asked, most], [4, 1]);
+});
+
 test('a failed clean-up or total doesn’t throw, and the other is still done', async (t) => {
   const logged = t.mock.method(console, 'error', () => {});
   const fail = async () => {

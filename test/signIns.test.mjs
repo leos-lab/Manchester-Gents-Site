@@ -8,7 +8,7 @@ import { createRequire, register } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import bcrypt from 'bcryptjs';
-import { appToken, call, cookie, db, load, reset } from './helpers/site.mjs';
+import { appToken, call, cookie, db, load, notices, reset } from './helpers/site.mjs';
 
 const require = createRequire(import.meta.url);
 const stand = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
@@ -36,7 +36,7 @@ const passwordHash = await bcrypt.hash(PASSWORD, 4);
 const MINUTE = 60 * 1000;
 const ago = (minutes) => new Date(Date.now() - minutes * MINUTE);
 const row = (id) => db.signIn.rows.find((each) => each.id === id);
-const member = (id) => db.user.create({ data: { id, email: `${id}@example.com`, instagramHandle: id, passwordHash, emailVerifiedAt: new Date() } });
+const member = (id) => db.user.create({ data: { id, email: `${id}@example.com`, instagramHandle: id, passwordHash, emailVerifiedAt: new Date(), isTest: false } });
 const signIn = (id, userId, rest = {}) => db.signIn.create({ data: { id, userId, kind: 'WEB', ...rest } });
 const quiet = (t) => t.mock.method(console, 'error', () => {});
 // What we logged: Node writes its own warnings the same way.
@@ -100,6 +100,44 @@ test('a write that’s stuck holds a sign-in up for a second at most, and may fa
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(unhandled.mock.callCount(), 0);
   assert.deepEqual(kinds(logged), ['TimeoutError', 'P1017']);
+});
+
+// A write that gets through only after the limit; gives what startSignIn said.
+async function savedLate(t, asked) {
+  const create = db.signIn.create;
+  let finish;
+  let reached;
+  const writing = new Promise((resolve) => (reached = resolve));
+  const late = t.mock.method(db.signIn, 'create', async (query) => {
+    reached();
+    await new Promise((resolve) => (finish = resolve));
+    return create(query);
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const result = startSignIn({ userId: user.id, kind: 'WEB', ...asked });
+  await writing;
+  t.mock.timers.tick(1000);
+  const id = await result;
+  t.mock.timers.reset();
+  finish();
+  await settled(); // it's kept going after the reply
+  late.mock.restore();
+  return id;
+}
+
+test('saved after the limit: the row goes again, as no session knows it', async (t) => {
+  quiet(t);
+  const removals = t.mock.method(db.signIn, 'deleteMany');
+  assert.equal(await savedLate(t), null);
+  assert.equal(removals.mock.callCount(), 1);
+  assert.equal(db.signIn.rows.length, 0);
+});
+
+test('saved after the limit with an id: it stays, as asking again finds it', async (t) => {
+  quiet(t);
+  assert.equal(await savedLate(t, { id: 'given' }), null);
+  assert.equal(await startSignIn({ userId: user.id, kind: 'WEB', id: 'given' }), 'given');
+  assert.deepEqual(db.signIn.rows.map((each) => each.id), ['given']);
 });
 
 test('stuck before the row is made: it isn’t made afterwards', async (t) => {
@@ -176,6 +214,9 @@ test('no id (an older session), or counting switched off: only the daily job', a
   await settled();
   assert.equal(db.pageVisit.rows.length, 0);
   assert.deepEqual(row('off').lastUsedAt, ago(60));
+  // Totals would fall as if members were leaving: zeros mean "no data".
+  const { day, webOnly, appOnly, both } = db.activityDay.rows.at(-1);
+  assert.deepEqual({ day, webOnly, appOnly, both }, { day: new Date('2029-02-02T00:00:00Z'), webOnly: 0, appOnly: 0, both: 0 });
   assert.equal(updates.mock.callCount(), 0);
   assert.equal(db.signIn.rows.length, 1);
 });
@@ -231,23 +272,51 @@ test('a reset link, and "log everyone out", end them all', async () => {
   assert.deepEqual(ended(), ['one', 'two', 'earlier', 'theirs']);
 });
 
-test('an account claimed by someone new keeps none of the earlier sign-ins', async () => {
+test('rows are ended once the version has changed, before the chat server is told', async (t) => {
+  // Someone signing in again while that's slow must not have their new row ended.
+  const order = [];
+  const updateMany = db.signIn.updateMany;
+  t.mock.method(db.signIn, 'updateMany', async (query) => {
+    order.push({ version: user.sessionVersion, everyone: db.globalSetting.rows.length, told: notices.length });
+    return updateMany(query);
+  });
+  await bumpUserSessionVersion(user.id);
+  await bumpSessionVersion();
+  assert.deepEqual(order, [{ version: 1, everyone: 0, told: 0 }, { version: 1, everyone: 1, told: 1 }]);
+  assert.equal(notices.length, 2);
+});
+
+test('an account claimed by someone new keeps none of the earlier sign-ins, nor their opt-out', async () => {
   await member('mo');
+  for (const userId of [user.id, 'mo']) await db.signInOptOut.create({ data: { userId } });
   await signIn('one', user.id);
   await signIn('two', user.id, { endedAt: ago(60) });
   await signIn('theirs', 'mo');
   await signOutForGood(user.id);
   assert.deepEqual(db.signIn.rows.map((each) => each.id), ['theirs']);
+  assert.deepEqual(db.signInOptOut.rows.map((each) => each.userId), ['mo']);
+});
+
+test('forgetting: one part failing doesn’t stop the other', async (t) => {
+  quiet(t);
+  await signIn('one', user.id);
+  await db.signInOptOut.create({ data: { userId: user.id } });
+  t.mock.method(db.signIn, 'deleteMany', async () => {
+    throw new TypeError('secret detail');
+  });
+  await forgetSignIns(user.id);
+  assert.equal(db.signInOptOut.rows.length, 0);
 });
 
 test('nobody’s id: nothing is ended or forgotten (Prisma would take that as everyone)', async (t) => {
   const updates = t.mock.method(db.signIn, 'updateMany');
   const deletes = t.mock.method(db.signIn, 'deleteMany');
+  const optOuts = t.mock.method(db.signInOptOut, 'deleteMany');
   for (const nobody of [undefined, null]) {
     await endSignIn(nobody);
     await forgetSignIns(nobody);
   }
-  assert.equal(updates.mock.callCount() + deletes.mock.callCount(), 0);
+  assert.equal(updates.mock.callCount() + deletes.mock.callCount() + optOuts.mock.callCount(), 0);
 });
 
 test('a database that fails breaks no sign-out, password change or claim', async (t) => {
