@@ -1043,8 +1043,8 @@ export class ChatHub {
     const access = await this.store.getAccess(conn.state.user, msg.roomId);
     if (!access.canRead) return this.fail(conn, req, 'forbidden', 'Not in this chat.');
     if (this.rateLimited(conn, 'reported', REPORT_MAX)) return this.fail(conn, req, 'rate_limited', 'Slow down a little.');
-    await this.store.report(msg.id, conn.state.user.id, req.reason);
     const lock = isUnder18(req.reason);
+    await this.store.report(msg.id, conn.state.user.id, req.reason, { lock });
     const photo = msg.imageUrl ? await this.store.holdPhoto(msg.id, conn.state.user.id, req.reason, { lock }) : null;
     this.reply(conn, req, { type: 'ok' });
     for (const { id, roomId } of photo?.hidden || []) await this.onMessageDeleted({ roomId, messageId: id });

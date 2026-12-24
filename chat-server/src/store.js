@@ -1124,16 +1124,33 @@ export function createStore(pool, { log = console } = {}) {
       );
     },
 
-    async report(messageId, reporterId, reason) {
+    // One report per member per message. Reported again while it's open, only
+    // the reason changes. Once it's been closed it opens again as a new report,
+    // with its own 24 hours, unless there's nothing left to look at: a removed
+    // message, or a photo the authorities already know about. `lock` (someone in
+    // it may be under 18) still opens a removed photo's, as it has to be reported.
+    async report(messageId, reporterId, reason, { lock = false } = {}) {
+      const again = `("ChatReport"."status" <> 'OPEN' AND (SELECT "live" FROM msg))`;
       await pool.query(
         // bodyAtReport: the text as it was reported, kept through later edits
         // and a second report from the same member (which fills it in only
         // when an older report has none).
-        `INSERT INTO "ChatReport" ("id", "messageId", "reporterId", "reason", "bodyAtReport")
-         SELECT $1, m."id", $3, $4, m."body" FROM "ChatMessage" m WHERE m."id" = $2
+        `WITH msg AS (
+           SELECT m."id", m."body",
+                  (m."deletedAt" IS NULL OR ($5::boolean AND m."imageUrl" IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM "HeldPhoto" h WHERE h."imageUrl" = m."imageUrl" AND h."reportedAt" IS NOT NULL))) AS "live"
+             FROM "ChatMessage" m WHERE m."id" = $2
+         )
+         INSERT INTO "ChatReport" ("id", "messageId", "reporterId", "reason", "bodyAtReport")
+         SELECT $1, msg."id", $3, $4, msg."body" FROM msg
          ON CONFLICT ("messageId", "reporterId") DO UPDATE
-           SET "reason" = EXCLUDED."reason", "bodyAtReport" = COALESCE("ChatReport"."bodyAtReport", EXCLUDED."bodyAtReport")`,
-        [newId(), messageId, reporterId, reason ? String(reason).slice(0, 500) : null]
+           SET "reason" = EXCLUDED."reason",
+               "bodyAtReport" = CASE WHEN ${again} THEN EXCLUDED."bodyAtReport" ELSE COALESCE("ChatReport"."bodyAtReport", EXCLUDED."bodyAtReport") END,
+               "createdAt" = CASE WHEN ${again} THEN ${NOW} ELSE "ChatReport"."createdAt" END,
+               "resolvedAt" = CASE WHEN ${again} THEN NULL ELSE "ChatReport"."resolvedAt" END,
+               "remindedHours" = CASE WHEN ${again} THEN NULL ELSE "ChatReport"."remindedHours" END,
+               "status" = CASE WHEN ${again} THEN 'OPEN' ELSE "ChatReport"."status" END`,
+        [newId(), messageId, reporterId, reason ? String(reason).slice(0, 500) : null, Boolean(lock)]
       );
     },
 
