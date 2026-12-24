@@ -51,7 +51,7 @@ const SECTIONS = [
     body: [
       'Manchester Gents is for adults aged 18 and over. We don’t allow child sexual abuse or exploitation of any kind, in the app, on the website or at our nights.',
       'If you see something that worries you, choose Report and then “Someone may be under 18”, or email hello@manchestergents.com. Please don’t save, share or screenshot it. If a child is in danger now, call 999.',
-      'We hide a photo reported in a chat straight away, and we take down any other photo or message that breaks these rules. If something may show child sexual abuse, we take it out of members’ sight, stop the person who posted it from posting in the chats, and report it to the National Crime Agency, as the law requires. We can also close their account. We keep it, and the details we need, as evidence for as long as the law says.'
+      'We hide a reported photo straight away while we look into it, and we take down any photo or message that breaks these rules. If something may show child sexual abuse, we take it out of members’ sight, stop the person who posted it from posting in the chats, and report it to the National Crime Agency, as the law requires. We can also close their account. We keep it, and the details we need, as evidence for as long as the law says.'
     ]
   },
   {

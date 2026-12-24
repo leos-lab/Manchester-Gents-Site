@@ -42,8 +42,8 @@ test('the privacy policy: complaints, the club’s inbox, and how long reports a
   assert.ok(body('what-we-keep')[0].list.some(({ lead, text }) => lead === 'Reports, blocks and complaints' && text.endsWith('Reports are also emailed to the club’s inbox.')));
   assert.ok(body('who-helps')[1].list.some((item) => item.startsWith('Google (Gmail, the club’s inbox: ')));
   const rows = Object.fromEntries(body('how-long')[0].table.rows);
-  assert.match(rows.Reports, /we take your name off reports you made, except on our record of a reported chat photo/);
-  assert.match(rows['Photos reported in a chat'], /we keep a hidden copy/);
+  assert.match(rows.Reports, /we take your name off reports you made, except on our record of a reported photo/);
+  assert.match(rows['Reported photos'], /we keep a hidden copy/);
   assert.match(rows['Photos locked because they may show someone under 18'], /^At least one year after we report them/);
   assert.match(rows['Emails and complaints you send us'], /^Two years after we last heard from you/);
   assert.match(body('your-rights').at(-1), /say it’s a complaint\. We’ll tell you we have it within 30 days/);
