@@ -70,6 +70,15 @@ It runs `npx expo export` in `mobile/` with the channel's `APP_VARIANT`, resolve
 doesn't have yet, writes the pointer **last**, and prints the update id. It refuses to run if the private key doesn't match the committed certificate, or if the
 config's channel isn't the one asked for.
 
+**New fonts and pictures can go over the air.** In the manifest, a file's `hash` and URL are its SHA-256 (how it's stored, fetched and checked), but a font or
+picture's `key` is its **MD5**: that's the name Metro writes into the bundle and the app looks it up by. With any other key the app only finds files its build
+already had, and a new font leaves it on the logo screen. Matching keys also let phones copy unchanged files from the build instead of downloading them.
+
+- **Give a new font a new name** in `useFonts` and `mobile/src/theme.js`. Thelorin is also built into the app natively (`expo-font` in `app.config.js`), and on
+  iPhone the built-in one wins, so a changed `Thelorin.otf` under the same name doesn't show until a store build.
+- **Never publish or roll back with a copy of the tool from before 24 December 2026** (`scripts/ota/lib.mjs` reading `key` in `entryAssetKeys`): its clean-up
+  doesn't recognise the MD5 keys and would delete fonts and pictures that are in use.
+
 Afterwards it deletes files in `assets/` that **no** pointer (any channel, platform or runtime, current or history) uses **and** that are older than 7 days, so a
 publish still uploading or a phone part-way through a download is never cut short. `--no-gc` skips that.
 

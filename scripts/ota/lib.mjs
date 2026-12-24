@@ -9,6 +9,9 @@ export const GC_GRACE_MS = 7 * 24 * 60 * 60 * 1000; // an unreferenced asset is 
 export const CODE_SIGNING_KEY_ID = 'main';
 
 export const hashOf = (bytes) => crypto.createHash('sha256').update(bytes).digest('base64url');
+// The name the app looks a font or picture up by: Metro writes each file's MD5
+// into the bundle, and expo-asset asks expo-updates for the file with that key.
+const appKeyOf = (bytes) => crypto.createHash('md5').update(bytes).digest('hex');
 
 const CONTENT_TYPES = {
   png: 'image/png',
@@ -51,15 +54,17 @@ export async function buildManifest({
   if (!files?.bundle) throw new Error(`the export has no ${platform} bundle`);
   const base = assetBaseUrl.replace(/\/+$/, '');
   const uploads = new Map();
-  const describe = async (relPath, ext, contentType) => {
+  // Files are stored, fetched and checked by SHA-256; `keyOf` only names them
+  // for the app.
+  const describe = async (relPath, ext, contentType, keyOf = hashOf) => {
     const bytes = await readFile(relPath);
     const hash = hashOf(bytes);
     if (!uploads.has(hash)) uploads.set(hash, { key: hash, path: relPath, contentType, size: bytes.length });
-    return { hash, key: hash, contentType, fileExtension: `.${ext}`, url: `${base}/assets/${hash}` };
+    return { hash, key: keyOf(bytes), contentType, fileExtension: `.${ext}`, url: `${base}/assets/${hash}` };
   };
   const launchAsset = await describe(files.bundle, 'bundle', 'application/javascript');
   const assets = [];
-  for (const a of files.assets || []) assets.push(await describe(a.path, a.ext, contentTypeFor(a.ext)));
+  for (const a of files.assets || []) assets.push(await describe(a.path, a.ext, contentTypeFor(a.ext), appKeyOf));
   const manifest = {
     id,
     createdAt,
@@ -144,11 +149,13 @@ export function rollbackManifest(pointer, { to, urgent = false, message, id = cr
   };
 }
 
-// Asset keys an entry's manifest uses.
+// The stored files an entry's manifest uses, by SHA-256. Read from `hash`, not
+// `key`: a font or picture's key is its MD5, and clean-up would then take it
+// for unused and delete it.
 export function entryAssetKeys(entry) {
   if (entry?.kind !== 'manifest') return [];
   const m = JSON.parse(entry.body);
-  return [m.launchAsset, ...(m.assets || [])].map((a) => a?.key).filter(isAssetKey);
+  return [m.launchAsset, ...(m.assets || [])].map((a) => a?.hash).filter(isAssetKey);
 }
 
 // Storage helpers ----------------------------------------------------------

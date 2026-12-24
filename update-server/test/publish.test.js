@@ -87,14 +87,25 @@ test('builds a protocol manifest from expo export output', async () => {
     ]
   );
   for (const a of manifest.assets) {
-    assert.equal(a.key, a.hash);
-    assert.equal(a.url, `https://updates.manchestergents.com/assets/${a.key}`);
+    assert.match(a.hash, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(a.url, `https://updates.manchestergents.com/assets/${a.hash}`);
   }
   assert.deepEqual(manifest.metadata, { message: 'Fix the RSVP button', urgent: true });
   assert.deepEqual(manifest.extra, { expoClient });
   // Same contents uploaded once.
   assert.equal(uploads.length, 3);
-  assert.deepEqual(new Set(uploads.map((u) => u.key)), new Set([h, manifest.assets[0].key, manifest.assets[1].key]));
+  assert.deepEqual(new Set(uploads.map((u) => u.key)), new Set([h, manifest.assets[0].hash, manifest.assets[1].hash]));
+});
+
+// expo-asset finds a downloaded file by the MD5 that Metro wrote into the
+// bundle. Any other key and the app can't see a file its build didn't ship: a
+// new font then leaves it on a blank screen.
+test('each font and picture is keyed by its MD5, as the app looks it up', async () => {
+  const { manifest } = await build();
+  assert.deepEqual(
+    manifest.assets.map((a) => a.key),
+    ['assets/aaa', 'assets/bbb', 'assets/ccc'].map((p) => crypto.createHash('md5').update(FILES[p]).digest('hex'))
+  );
 });
 
 test('a fresh id and time each publish; a uuid id', async () => {
@@ -158,7 +169,12 @@ const fakeEntry = (id, kind = 'manifest', keys = []) => ({
   kind,
   id,
   createdAt: '2026-12-22T00:00:00.000Z',
-  body: JSON.stringify({ id, launchAsset: keys[0] ? { key: keys[0] } : undefined, assets: keys.slice(1).map((key) => ({ key })), metadata: { message: id } }),
+  body: JSON.stringify({
+    id,
+    launchAsset: keys[0] ? { hash: keys[0], key: keys[0] } : undefined,
+    assets: keys.slice(1).map((key) => ({ hash: key, key })),
+    metadata: { message: id }
+  }),
   signature: 'sig="x"'
 });
 
@@ -207,11 +223,11 @@ test('rollback skips directives and needs something to go back to', () => {
 test('uploads only what the bucket lacks, pointer last is the caller’s job', async () => {
   const storage = fakeStorage();
   const { manifest, uploads } = await build();
-  storage.set(`assets/${manifest.launchAsset.key}`, FILES['_expo/static/js/ios/entry-1.hbc'], { contentType: 'application/javascript' });
+  storage.set(`assets/${manifest.launchAsset.hash}`, FILES['_expo/static/js/ios/entry-1.hbc'], { contentType: 'application/javascript' });
   const r = await uploadAssets(storage, uploads, readFile);
   assert.deepEqual(r, { uploaded: 2, skipped: 1 });
   for (const u of uploads) assert.ok(storage.objects.has(`assets/${u.key}`));
-  assert.equal(storage.objects.get(`assets/${manifest.assets[1].key}`).contentType, 'font/ttf');
+  assert.equal(storage.objects.get(`assets/${manifest.assets[1].hash}`).contentType, 'font/ttf');
   // Second run: nothing to do.
   assert.deepEqual(await uploadAssets(storage, uploads, readFile), { uploaded: 0, skipped: 3 });
 });
@@ -263,6 +279,21 @@ test('clean-up deletes only old assets that no pointer uses', async () => {
 
   await collectGarbage(storage, { now });
   assert.deepEqual([...storage.objects.keys()].filter((key) => key.startsWith('assets/')).sort(), [`assets/${k('a')}`, `assets/${k('b')}`, `assets/${k('d')}`]);
+});
+
+test('clean-up keeps every file of a published update, and of one it was rolled back to', async () => {
+  const { privateKeyPem } = throwawayCertificate();
+  const storage = fakeStorage();
+  const now = Date.parse('2026-12-30T00:00:00Z');
+  const { manifest, uploads } = await build();
+  for (const u of uploads) storage.set(`assets/${u.key}`, FILES[u.path], { lastModified: new Date(0) });
+  const live = nextPointer(null, signedEntry({ kind: 'manifest', object: manifest, privateKeyPem }));
+  await writePointer(storage, pointerKey('production', 'ios', 'rt1'), live);
+  assert.deepEqual((await collectGarbage(storage, { now })).deleted, []);
+
+  const back = rollbackManifest(live, { to: manifest.id }).manifest;
+  await writePointer(storage, pointerKey('production', 'ios', 'rt1'), nextPointer(null, signedEntry({ kind: 'manifest', object: back, privateKeyPem })));
+  assert.deepEqual((await collectGarbage(storage, { now })).deleted, []);
 });
 
 test('entryAssetKeys: launch asset and assets; nothing for directives', () => {
