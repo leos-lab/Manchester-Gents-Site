@@ -61,8 +61,6 @@ register(
       let url = null;
       if (specifier.startsWith('@/')) url = new URL(specifier.slice(2), ROOT);
       else if (specifier.startsWith('.') && context.parentURL?.startsWith(ROOT) && !context.parentURL.includes('/node_modules/')) url = new URL(specifier, context.parentURL);
-      // Node wants a file where a bundler takes a folder.
-      if (specifier.startsWith('react-icons/')) specifier += '/index.js';
       if (!url) return next(specifier, context);
       const file = [url.href, url.href + '.js', url.href + '/index.js'].find((href) => existsSync(new URL(href)) && !statSync(new URL(href)).isDirectory());
       url = new URL(file || url);
