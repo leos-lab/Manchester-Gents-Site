@@ -44,7 +44,7 @@ const STANDINS = {
   // The picture itself isn't drawn: `element` and `options` say what would be.
   'next/og': stand('export class ImageResponse extends Response { constructor(element, options = {}) { super("png", { headers: options.headers }); Object.assign(this, { element, options }); } }'),
   nodemailer: stand('export default { createTransport: () => ({ sendMail: async (m) => { globalThis.__site.sendMail(m); return { messageId: "1" }; } }) };'),
-  '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: globalThis.__site.workerEnv, ctx: {} });')
+  '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: globalThis.__site.workerEnv, ctx: {}, cf: globalThis.__site.cf });')
 };
 
 register(
@@ -470,6 +470,7 @@ export const cookie = { session: null, token: null, admin: null }; // admin: for
 export const notices = []; // what the chat server was told (lib/chatNotify.js)
 export const alerts = []; // what admins were told (lib/adminAlerts.js)
 export const workerEnv = {}; // the Worker's bindings, such as a rate limit
+export const setCf = (cf) => { site.cf = cf; }; // what Cloudflare knows about a request
 export const setHost = (host) => { site.host = host; }; // which copy of the site the pages think they're on
 const site = { host: 'www.manchestergents.com', db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
   if (site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
@@ -490,6 +491,7 @@ export function reset() {
   for (const name of Object.keys(workerEnv)) delete workerEnv[name];
   site.mailFails = false;
   site.host = 'www.manchestergents.com';
+  site.cf = undefined;
   stripe = site.stripe = fakeStripe();
   cookie.session = null;
   cookie.token = null;

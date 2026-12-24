@@ -35,7 +35,8 @@
     { "name": "RL_SIGNUP", "namespace_id": "1102", "simple": { "limit": 3, "period": 60 } },
     { "name": "RL_RESET", "namespace_id": "1103", "simple": { "limit": 3, "period": 60 } },
     { "name": "RL_LOGIN", "namespace_id": "1104", "simple": { "limit": 10, "period": 60 } },
-    { "name": "RL_LOGIN_IP", "namespace_id": "1105", "simple": { "limit": 40, "period": 60 } }
+    { "name": "RL_LOGIN_IP", "namespace_id": "1105", "simple": { "limit": 40, "period": 60 } },
+    { "name": "RL_VISIT", "namespace_id": "1106", "simple": { "limit": 60, "period": 60 } }
   ],
   "vars": {
     "NEXTAUTH_URL": "https://dev.manchestergents.com",
@@ -61,7 +62,8 @@
         { "name": "RL_SIGNUP", "namespace_id": "1202", "simple": { "limit": 3, "period": 60 } },
         { "name": "RL_RESET", "namespace_id": "1203", "simple": { "limit": 3, "period": 60 } },
         { "name": "RL_LOGIN", "namespace_id": "1204", "simple": { "limit": 10, "period": 60 } },
-        { "name": "RL_LOGIN_IP", "namespace_id": "1205", "simple": { "limit": 40, "period": 60 } }
+        { "name": "RL_LOGIN_IP", "namespace_id": "1205", "simple": { "limit": 40, "period": 60 } },
+        { "name": "RL_VISIT", "namespace_id": "1206", "simple": { "limit": 60, "period": 60 } }
       ],
       "vars": {
         "NEXTAUTH_URL": "https://uat.manchestergents.com",
@@ -91,7 +93,8 @@
         { "name": "RL_SIGNUP", "namespace_id": "1302", "simple": { "limit": 3, "period": 60 } },
         { "name": "RL_RESET", "namespace_id": "1303", "simple": { "limit": 3, "period": 60 } },
         { "name": "RL_LOGIN", "namespace_id": "1304", "simple": { "limit": 10, "period": 60 } },
-        { "name": "RL_LOGIN_IP", "namespace_id": "1305", "simple": { "limit": 40, "period": 60 } }
+        { "name": "RL_LOGIN_IP", "namespace_id": "1305", "simple": { "limit": 40, "period": 60 } },
+        { "name": "RL_VISIT", "namespace_id": "1306", "simple": { "limit": 60, "period": 60 } }
       ],
       "vars": {
         "NEXTAUTH_URL": "https://www.manchestergents.com",

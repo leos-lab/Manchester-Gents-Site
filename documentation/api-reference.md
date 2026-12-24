@@ -36,6 +36,14 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - **Behaviour:** Verifies that the token is unused/unexpired, updates the user password hash, marks the token as used, clears other tokens, and bumps the session version (signs out existing sessions and removes the member's push tokens).
 - **Responses:** `200 { success: true }`, `400` when the token is invalid/expired, `500` on server error.
 
+## Visits
+
+### `POST /api/visit`
+- **Purpose:** Count a page view of the website, without cookies (`lib/analytics/visits.js`).
+- **Auth:** None. Rate limited with `RL_VISIT`, 60/min per IP. Open while the site is "coming soon", in maintenance or outside the beta; the cross-site check still applies.
+- **Payload:** `{ page, referrer?, utm?: { source, medium, campaign, content } }`, JSON, at most 2 KB.
+- **Response:** Always `204` with no body, whether or not anything was saved. Not counted: `Sec-GPC: 1`, bots, signed-in admins, admin pages.
+
 ## Profile
 
 ### `PATCH /api/profile`
