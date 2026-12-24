@@ -49,6 +49,10 @@ test('tags are short and plain', () => {
   assert.equal(cleanTag('someone@example.com'), null); // an address isn't a campaign
   assert.equal(cleanTag(`${'x'.repeat(80)}@example.com`), null);
   for (const v of ['', '   ', undefined, null, 5]) assert.equal(cleanTag(v), null);
+  for (const v of ['spring_social-2027', 'story + post v1.2', 'café soirée', 'हिन्दी']) assert.equal(cleanTag(v), v);
+  // Links, paths and tokens aren't campaigns, however far along the sign is.
+  const not = ['ig?igsh=abc123', 'https://www.example.com/reset-password?token=abc', '/members/alfie_1', '/chat/abc123', 'someone%40example.com', 'a&token=abc', `${'x'.repeat(80)}/abc`];
+  for (const v of not) assert.equal(cleanTag(v), null, v);
 });
 
 test('a referrer keeps only the site, and never our own', () => {
@@ -94,12 +98,17 @@ test('bots, and Instagram’s browser isn’t one', () => {
     'python-requests/2.32.0',
     'Go-http-client/2.0',
     'node',
+    'PHP/8.3',
+    'php-requests',
+    'GuzzleHttp/7 PHP/8.3',
+    'Ruby',
     '',
     undefined
   ];
   for (const ua of bots) assert.equal(isBot(ua), true, String(ua));
   const cubot = 'Mozilla/5.0 (Linux; Android 10; CUBOT P40) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
-  for (const ua of [INSTAGRAM, FACEBOOK, SAFARI, IPHONE, ANDROID, IPAD, WINDOWS, cubot]) assert.equal(isBot(ua), false, ua);
+  const php110 = 'Mozilla/5.0 (Linux; Android 13; PHP110 Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36 Instagram 350.0.0.0 Android';
+  for (const ua of [INSTAGRAM, FACEBOOK, SAFARI, IPHONE, ANDROID, IPAD, WINDOWS, cubot, php110]) assert.equal(isBot(ua), false, ua);
 });
 
 test('phone, tablet or computer', () => {

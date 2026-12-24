@@ -91,3 +91,23 @@ test('a refused write (another Worker’s got there first) uses theirs', async (
   const code = await visitorCode({ ...person, day: '2027-08-01' });
   assert.equal(await visitorCode({ ...person, day: '2027-08-02' }), code);
 });
+
+test('writes refused, reads working: our own value only until KV has one', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const kv = fakeKv();
+  workerEnv.VISIT_SALT = {
+    get: kv.get,
+    put: async () => {
+      throw new Error('429 Too Many Requests');
+    }
+  };
+  const day = '2027-09-01';
+  const own = await visitorCode({ ...person, day });
+  assert.equal(await visitorCode({ ...person, day }), own);
+  const theirs = Buffer.alloc(32, 3).toString('base64url');
+  kv.values.set(day, theirs);
+  const after = await visitorCode({ ...person, day });
+  assert.notEqual(after, own);
+  kv.values.set('2027-09-02', theirs);
+  assert.equal(await visitorCode({ ...person, day: '2027-09-02' }), after);
+});
