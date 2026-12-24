@@ -13,7 +13,12 @@ const visit = (visitor, rest = {}) => ({
   country: 'GB', region: 'England', city: 'Manchester', device: 'phone', ...rest
 });
 const join = (rest = {}) => ({ day: date('2027-01-10'), referrer: null, source: null, medium: null, campaign: null, ...rest });
-const sums = (rows = {}) => visitSums({ visits: [], joins: [], nights: [], from: date('2027-01-10'), to: date('2027-01-10'), ...rows });
+// `batches`: whole days of visits, one lot after another.
+function sums({ visits = [], batches = [visits], joins = [], nights = [], from = date('2027-01-10'), to = date('2027-01-10') } = {}) {
+  const totals = visitSums({ nights, from, to });
+  for (const batch of batches) totals.add(batch);
+  return totals.finish({ joins });
+}
 const times = (n, make) => Array.from({ length: n }, (_, i) => make(i));
 
 // Visitors and days
@@ -51,6 +56,49 @@ test('rows outside the range aren’t counted', () => {
   const out = sums({ visits: [visit('a', { day: date('2027-01-09') })], joins: [join({ day: date('2027-01-11') })] });
   assert.equal(out.visitors, 0);
   assert.deepEqual(out.sources, []);
+});
+
+test('whole days a batch at a time give the same answer as all at once', () => {
+  let seed = 1; // the same "random" rows every run
+  const upTo = (n) => (seed = (seed * 16807) % 2147483647) % n;
+  const any = (...values) => values[upTo(values.length)];
+  const days = times(9, (d) =>
+    times(60, () =>
+      visit(`v${upTo(40)}`, {
+        day: date(`2027-01-${10 + d}`),
+        page: any('/', '/events/spring', '/events/made-up', 'other', '/privacy'),
+        source: any(null, 'instagram', `tag ${upTo(30)}`),
+        referrer: any(null, 'google.com', `site${upTo(30)}.example`),
+        medium: any(null, 'story'),
+        campaign: any(null, 'spring', `c${upTo(30)}`),
+        city: any(null, 'Leeds', `Town ${upTo(30)}`),
+        country: any('GB', 'IE', null),
+        device: any('phone', 'computer')
+      })
+    )
+  );
+  const rest = { joins: [join({ source: 'tag 3', campaign: 'c5' }), join({ day: date('2027-01-12') })], nights: [{ slug: 'spring', title: 'Spring' }], to: date('2027-01-18') };
+  const whole = sums({ visits: days.flat(), ...rest });
+  assert.deepEqual([whole.sources, whole.campaigns, whole.towns].map((list) => list.length), [21, 21, 21]);
+  for (const batches of [days, [...days].reverse(), [days.slice(0, 4).flat(), [], days.slice(4).flat()]]) {
+    assert.deepEqual(sums({ batches, ...rest }), whole);
+  }
+});
+
+// Anyone can send any tag, so a flood of them mustn't fill the memory.
+test('a flood of made-up sources goes into "Other"; the real one stays, and it all adds up', () => {
+  const batches = times(4, (d) => [
+    ...times(9000, (i) => visit(`x${i}`, { day: date(`2027-01-${10 + d}`), source: `made up ${d} ${i}`, campaign: `c ${d} ${i}` })),
+    ...times(5, (i) => visit(`real${i}`, { day: date(`2027-01-${10 + d}`), source: 'instagram', campaign: 'spring' }))
+  ]);
+  const { visitors, sources, campaigns } = sums({ batches, to: date('2027-01-13'), joins: [join({ source: 'instagram', campaign: 'spring' })] });
+  assert.equal(visitors, 36020);
+  assert.deepEqual(sources[0], { name: 'Instagram', visitors: 20, joined: 1 });
+  assert.deepEqual(campaigns[0], { campaign: 'spring', source: 'Instagram', medium: null, visitors: 20, joined: 1 });
+  for (const list of [sources, campaigns]) {
+    assert.equal(list.length, 21);
+    assert.equal(list.reduce((sum, line) => sum + line.visitors, 0), visitors);
+  }
 });
 
 // Sources and campaigns

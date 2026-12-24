@@ -63,11 +63,12 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
   - `stage` is `prod`, `uat` or `dev`, from the address asked. `counting`: visits and sign-ins are being counted. `apps`: the apps' part is too.
   - `headline`: `{ visitors, joined, activeMembers, latestPercent }`, the same numbers as further down. `latestPercent` is null when no phone could have an update.
   - The other parts are described where they're worked out, in `lib/analytics/sums/`. Active members and app updates are always about the last 30 days, and reach about now, whatever `days` is.
-  - `joining.inApp`: sign-ups the website didn't count as its own, from the first day in the period with a visit or a website sign-up. Null when there's no such day.
+  - `visits.cutDays`: days with over 20,000 visits, of which only 20,000 are in the numbers. Normally `[]`.
+  - `joining.inApp`: sign-ups the website didn't count as its own, from the day counting began (the first visit or saved day there is). Null when nothing has ever been counted.
   - `nights`: those in the period, any in progress, and the next one, newest first.
 - **Who's in it:** Not test members, placeholders or `ANALYTICS_SKIP`, except that a night's places and turn-out include its guests without an account. A website "joined" holds no member, so it can be a test member's.
 - **Names** are the site's own (`getDisplayName`), but never a handle: "No name" instead. No email, phone number, handle, photo or support details.
-- **Responses:** `400` any other `days`, `401` wrong secret, `503` secret not set, maintenance, no database, or the analytics tables not there yet, `500` anything else. Errors are `{ error }`.
+- **Responses:** `400` any other `days`, `401` wrong secret, `503` secret not set, maintenance, no database, or the analytics tables not there yet, `500` anything else. Errors are `{ error }`. Over 300,000 visits in the period is a `503` too, with `code: 'TOO_MANY_VISITS'`: ask for fewer days.
 - Only reads. Nothing is saved or cached.
 
 ## Profile

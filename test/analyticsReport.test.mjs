@@ -24,6 +24,10 @@ async function ask({ query = '?days=30', authorization = `Bearer ${SECRET}`, hos
   const text = await res.text();
   return { status: res.status, cache: res.headers.get('cache-control'), text, json: JSON.parse(text) };
 }
+// Straight in: `create` compares each row with all the others.
+const addVisits = (rows) => {
+  for (const row of rows) db.pageVisit.rows.push(row);
+};
 const report = async (query) => {
   const { status, json } = await ask({ query });
   assert.equal(status, 200);
@@ -80,6 +84,7 @@ const member = (id, rest = {}) =>
 const signIn = (userId, rest = {}) => db.signIn.create({ data: { userId, kind: 'WEB', signedInAt: ago(3), lastUsedAt: ago(1), ...rest } });
 const visit = (date, visitor, rest = {}) =>
   db.pageVisit.create({ data: { day: day(date), visitor, page: '/', referrer: null, source: null, medium: null, campaign: null, content: null, country: 'GB', region: 'England', city: 'Manchester', device: 'phone', ...rest } });
+const busy = (date, i) => ({ id: `id${i}`, day: day(date), visitor: `v${String(i).padStart(6, '0')}`, page: '/', referrer: null, source: null, medium: null, campaign: null, country: 'GB', region: null, city: null, device: 'phone' });
 const join = (date, rest = {}) => db.webJoin.create({ data: { day: day(date), referrer: null, source: null, medium: null, campaign: null, ...rest } });
 const night = (id, startTime, rest = {}) => db.event.create({ data: { id, slug: id, title: `The ${id}`, startTime, location: 'private-place', ...rest } });
 // Relations are on the row itself in the test database.
@@ -138,7 +143,7 @@ test('503 while the secret isn’t set, whatever is sent', async () => {
 });
 
 test('nothing is read from the database without the secret', async (t) => {
-  const reads = Object.values(db).filter((table) => table.findMany).map((table) => t.mock.method(table, 'findMany'));
+  const reads = Object.values(db).filter((table) => table.rows).flatMap((table) => ['findMany', 'findFirst', 'groupBy'].map((name) => t.mock.method(table, name)));
   await ask({ authorization: 'Bearer wrong' });
   await ask({ query: '?days=5' });
   assert.equal(reads.reduce((sum, read) => sum + read.mock.callCount(), 0), 0);
@@ -176,7 +181,7 @@ test('a missing table or no database is a clear 503, anything else a 500, with n
     [{}, 500, 'Something went wrong.']
   ];
   for (const [details, status, error] of cases) {
-    const broken = t.mock.method(db.pageVisit, 'findMany', async () => {
+    const broken = t.mock.method(db.pageVisit, 'groupBy', async () => {
       throw Object.assign(new Error('private detail'), details);
     });
     const reply = await ask();
@@ -199,6 +204,7 @@ function fields(value, path = '', found = new Set()) {
 
 test('the reply has these fields and no others', async () => {
   await seed();
+  addVisits(Array.from({ length: 20_001 }, (_, i) => busy('2027-03-29', i)));
   process.env.COUNT_APPS = '1';
   assert.deepEqual([...fields(await report())].sort(), [
     'apps', 'counting', 'days', 'from', 'madeAt', 'stage', 'to',
@@ -214,7 +220,7 @@ test('the reply has these fields and no others', async () => {
     'updates.list[].ios.of', 'updates.list[].ios.on', 'updates.list[].ios.percent', 'updates.list[].message', 'updates.list[].publishedAt',
     'updates.needsStore.android', 'updates.needsStore.ios',
     'visits.campaigns[].campaign', 'visits.campaigns[].joined', 'visits.campaigns[].medium', 'visits.campaigns[].source', 'visits.campaigns[].visitors',
-    'visits.countries[].country', 'visits.countries[].visitors', 'visits.days[].day', 'visits.days[].pages', 'visits.days[].visitors',
+    'visits.countries[].country', 'visits.countries[].visitors', 'visits.cutDays[]', 'visits.days[].day', 'visits.days[].pages', 'visits.days[].visitors',
     'visits.devices[].device', 'visits.devices[].visitors', 'visits.pages[].page', 'visits.pages[].title', 'visits.pages[].views',
     'visits.sources[].joined', 'visits.sources[].name', 'visits.sources[].visitors',
     'visits.towns[].country', 'visits.towns[].region', 'visits.towns[].town', 'visits.towns[].visitors', 'visits.visitors'
@@ -238,12 +244,14 @@ test('only the columns the sums need are asked for, and they all exist', async (
   await seed();
   const asked = {};
   for (const [name, table] of Object.entries(db)) {
-    if (!table.findMany) continue;
-    const find = table.findMany;
-    t.mock.method(table, 'findMany', async (query) => {
-      (asked[name] ||= []).push(query);
-      return find(query);
-    });
+    if (!table.rows) continue;
+    for (const method of ['findMany', 'findFirst']) {
+      const find = table[method];
+      t.mock.method(table, method, async (query) => {
+        (asked[name] ||= []).push(query);
+        return find(query);
+      });
+    }
   }
   await report();
 
@@ -413,9 +421,9 @@ test('a first night is a place at a real one', async () => {
 });
 
 test('joined in the app: sign-ups the website didn’t count, never below nothing', async () => {
-  const inApp = async () => (await report()).joining.inApp;
+  const inApp = async (query) => (await report(query)).joining.inApp;
   await member('early', { createdAt: ago(20) });
-  // Nothing counted in the period, so nobody can say.
+  // Nothing was ever counted, so nobody can say.
   assert.equal(await inApp(), null);
   // Counting began here: "early" may well have joined on the website.
   await visit('2027-03-27', 'a');
@@ -429,6 +437,73 @@ test('joined in the app: sign-ups the website didn’t count, never below nothin
   await join('2027-03-30');
   await join('2027-03-30');
   assert.equal(await inApp(), 0);
+});
+
+test('joined in the app: counting began with the first visit or saved day ever, not the first in the period', async () => {
+  const inApp = async (query) => (await report(query)).joining.inApp;
+  await member('quiet', { createdAt: ago(6) }); // the 25th, with no visits
+  await visit('2027-03-30', 'a');
+  assert.equal(await inApp('?days=7'), 0);
+  await visit('2027-02-01', 'a');
+  assert.equal(await inApp('?days=7'), 1);
+  // Visits go after 13 months; the saved days stay.
+  db.pageVisit.rows.length = 0;
+  assert.equal(await inApp('?days=7'), null);
+  await db.activityDay.create({ data: { day: day('2027-03-25'), webOnly: 0, appOnly: 0, both: 0 } });
+  assert.equal(await inApp('?days=7'), 1);
+  db.activityDay.rows[0].day = day('2027-03-26');
+  assert.equal(await inApp('?days=7'), 0);
+});
+
+// ---- a lot of visits ----
+
+test('visits are read as whole days, one batch of at most 20,000 at a time', async (t) => {
+  for (const [date, rows] of [['2027-03-25', 12_000], ['2027-03-26', 8_000], ['2027-03-28', 1], ['2027-03-30', 19_999], ['2027-03-31', 3]]) {
+    addVisits(Array.from({ length: rows }, (_, i) => busy(date, i)));
+  }
+  const find = db.pageVisit.findMany;
+  const sizes = [];
+  let reading = 0;
+  t.mock.method(db.pageVisit, 'findMany', async (query) => {
+    reading += 1;
+    assert.equal(reading, 1, 'one at a time');
+    const rows = await find(query);
+    await new Promise(setImmediate);
+    sizes.push(rows.length);
+    reading -= 1;
+    return rows;
+  });
+  const { visits } = await report('?days=7');
+  assert.deepEqual(sizes, [20_000, 20_000, 3]);
+  assert.deepEqual(visits.days.map((each) => each.pages), [12_000, 8_000, 0, 1, 0, 19_999, 3]);
+  assert.deepEqual(visits.cutDays, []);
+});
+
+test('a day over 20,000 is cut to its first ones, the same each time, and named', async () => {
+  // Backwards, so the order isn't simply the one they were saved in.
+  addVisits(Array.from({ length: 20_002 }, (_, i) => ({ ...busy('2027-03-30', 20_001 - i), source: i < 2 ? 'last' : null })));
+  addVisits([busy('2027-03-29', 1), busy('2027-03-31', 1)]);
+  const { visits } = await report('?days=7');
+  assert.deepEqual(visits.cutDays, ['2027-03-30']);
+  assert.deepEqual(visits.days.slice(-3), [
+    { day: '2027-03-29', visitors: 1, pages: 1 },
+    { day: '2027-03-30', visitors: 20_000, pages: 20_000 },
+    { day: '2027-03-31', visitors: 1, pages: 1 }
+  ]);
+  assert.deepEqual(visits.sources.map((line) => line.name), ['Direct or unknown']);
+});
+
+test('over 300,000 visits: a 503 that says so, before reading any', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const find = t.mock.method(db.pageVisit, 'findMany', async () => []);
+  let last = 1;
+  t.mock.method(db.pageVisit, 'groupBy', async () => [{ day: day('2027-03-30'), _count: { _all: 299_999 } }, { day: day('2027-03-31'), _count: { _all: last } }]);
+  assert.equal((await ask()).status, 200);
+  assert.equal(find.mock.callCount(), 2);
+  last = 2;
+  const { status, json, cache } = await ask();
+  assert.deepEqual([status, json, cache], [503, { error: 'Too many visits to add up. Ask for fewer days.', code: 'TOO_MANY_VISITS' }, 'no-store']);
+  assert.equal(find.mock.callCount(), 2);
 });
 
 test('the trend is what was saved in the period, and today', async () => {

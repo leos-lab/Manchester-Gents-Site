@@ -119,19 +119,30 @@ function matchesOne(value, wanted) {
   });
 }
 const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : matchesOne(row[k], v)));
+const countAll = (list, all) => {
+  if (all !== true) throw new Error('The test database can only count all of a list.');
+  return (list || []).length;
+};
 // Only the columns asked for, so code that forgot one doesn't pass here. A
 // relation is on the row itself, as for the filters.
 function pick(row, select) {
   const columns = Object.entries(select).filter(([, wanted]) => wanted);
   return Object.fromEntries(
     columns.map(([name, wanted]) => {
-      if (name === '_count') return [name, Object.fromEntries(Object.keys(wanted.select).map((list) => [list, (row[list] || []).length]))];
+      if (name === '_count') return [name, Object.fromEntries(Object.entries(wanted.select).map(([list, all]) => [list, countAll(row[list], all)]))];
       const value = row[name] ?? null;
       if (wanted === true || !value) return [name, value];
       return [name, Array.isArray(value) ? value.filter((each) => matches(each, wanted.where)).map((each) => pick(each, wanted.select)) : pick(value, wanted.select)];
     })
   );
 }
+// By plain columns, the first that differs deciding. Missing values are last.
+const sorted = (rows, orderBy) => {
+  const by = [orderBy || []].flat().flatMap(Object.entries);
+  if (by.some(([, way]) => way !== 'asc' && way !== 'desc')) throw new Error('The test database only sorts by plain columns.');
+  const compare = (a, b) => (same(a ?? null, b ?? null) ? 0 : a == null ? 1 : b == null ? -1 : a < b ? -1 : 1);
+  return [...rows].sort((a, b) => by.reduce((order, [name, way]) => order || (way === 'desc' ? -1 : 1) * compare(a[name], b[name]), 0));
+};
 // `keys`: what no two rows may share besides `id`, each a list of columns.
 function table(defaults = () => ({}), ...keys) {
   const rows = [];
@@ -144,13 +155,20 @@ function table(defaults = () => ({}), ...keys) {
   return {
     rows,
     findUnique: async ({ where }) => find(where),
-    findMany: async ({ where, select } = {}) => rows.filter((row) => matches(row, where)).map((row) => (select ? pick(row, select) : row)),
-    count: async ({ where } = {}) => rows.filter((row) => matches(row, where)).length,
-    findFirst: async ({ where, orderBy } = {}) => {
-      const found = rows.filter((row) => matches(row, where));
-      if (orderBy?.createdAt === 'desc') found.sort((a, b) => b.createdAt - a.createdAt);
-      return found[0] || null;
+    findMany: async ({ where, select, orderBy, take } = {}) =>
+      sorted(rows.filter((row) => matches(row, where)), orderBy).slice(0, take).map((row) => (select ? pick(row, select) : row)),
+    // How many rows there are of each value of one column.
+    groupBy: async ({ by: [column], where }) => {
+      const groups = new Map();
+      for (const row of rows.filter((each) => matches(each, where))) {
+        const key = row[column]?.getTime?.() ?? row[column];
+        if (!groups.has(key)) groups.set(key, { [column]: row[column], _count: { _all: 0 } });
+        groups.get(key)._count._all += 1;
+      }
+      return [...groups.values()];
     },
+    count: async ({ where } = {}) => rows.filter((row) => matches(row, where)).length,
+    findFirst: async ({ where, orderBy } = {}) => sorted(rows.filter((row) => matches(row, where)), orderBy)[0] || null,
     create: async ({ data }) => {
       const row = newRow(data);
       if (clashes(row, rows)) throw duplicate();

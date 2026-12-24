@@ -1,4 +1,4 @@
-import { analyticsReport } from '@/lib/analytics/report';
+import { analyticsReport, TOO_MANY_VISITS } from '@/lib/analytics/report';
 import { isDatabaseDown, isMaintenanceSwitchOn } from '@/lib/health';
 import { secretMatches } from '@/lib/linkPreview';
 import { requestHost, stageFromHost } from '@/lib/stage';
@@ -29,6 +29,7 @@ export async function GET(request) {
   } catch (error) {
     // Only the kind of error: its message could hold what was being read.
     console.error('Analytics: the report failed', error?.code || error?.name);
+    if (error?.code === TOO_MANY_VISITS) return reply({ error: 'Too many visits to add up. Ask for fewer days.', code: TOO_MANY_VISITS }, 503);
     // No such table, or column: the code is here before its migration.
     if (['P2021', 'P2022'].includes(error?.code)) return reply({ error: 'The analytics tables aren’t on this database yet.' }, 503);
     if (isDatabaseDown(error)) return reply({ error: 'Database unavailable.' }, 503);
