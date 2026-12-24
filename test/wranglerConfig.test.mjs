@@ -41,8 +41,8 @@ test('refused sign-ins are counted on all three', () => {
 test('news goes through Amazon on every stage, from an address that says which', () => {
   const news = ({ vars }) => [vars.NEWS_EMAIL_FROM, vars.NEWS_SMTP_HOST, vars.NEWS_SMTP_PORT];
   const amazon = ['email-smtp.eu-west-2.amazonaws.com', '465'];
-  assert.deepEqual(news(stages.dev), ['[DEV] Manchester Gents <dev@news.manchestergents.com>', ...amazon]);
-  assert.deepEqual(news(stages.uat), ['[UAT] Manchester Gents <uat@news.manchestergents.com>', ...amazon]);
+  assert.deepEqual(news(stages.dev), ['[DEV] Manchester Gents <events+dev@news.manchestergents.com>', ...amazon]);
+  assert.deepEqual(news(stages.uat), ['[UAT] Manchester Gents <events+uat@news.manchestergents.com>', ...amazon]);
   assert.deepEqual(news(stages.prod), ['Manchester Gents <events@news.manchestergents.com>', ...amazon]);
 });
 
