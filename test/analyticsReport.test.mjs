@@ -1,0 +1,465 @@
+// The club's numbers at their private address (lib/analytics/report.js,
+// app/api/internal/analytics): who gets them, who is in them, and that nothing
+// private goes with a member's name. Everything here is made up.
+import { test, beforeEach, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { Prisma } from '@prisma/client';
+import { db, load, reset } from './helpers/site.mjs';
+
+const { GET } = await load('app/api/internal/analytics/route.js');
+const { analyticsReport } = await load('lib/analytics/report.js');
+const { getDisplayName } = await load('lib/displayName.js');
+const { middleware } = await load('middleware.js');
+const { NextRequest } = await import('next/server.js');
+
+const SECRET = 'made-up-read-secret';
+const WRITE_SECRET = 'made-up-write-secret';
+const NOW = new Date('2027-03-31T12:00:00Z');
+const DAY = 24 * 60 * 60 * 1000;
+const ago = (days) => new Date(NOW - days * DAY);
+const day = (date) => new Date(`${date}T00:00:00Z`);
+
+async function ask({ query = '?days=30', authorization = `Bearer ${SECRET}`, host = 'www.manchestergents.com' } = {}) {
+  const res = await GET(new Request(`https://${host}/api/internal/analytics${query}`, { headers: { host, ...(authorization ? { authorization } : {}) } }));
+  const text = await res.text();
+  return { status: res.status, cache: res.headers.get('cache-control'), text, json: JSON.parse(text) };
+}
+const report = async (query) => {
+  const { status, json } = await ask({ query });
+  assert.equal(status, 200);
+  return json;
+};
+
+const SETTINGS = ['ANALYTICS_SKIP', 'ANALYTICS_OFF', 'COUNT_APPS', 'MAINTENANCE_MODE'];
+beforeEach(() => {
+  reset();
+  mock.timers.reset();
+  mock.timers.enable({ apis: ['Date'], now: NOW });
+  for (const name of SETTINGS) delete process.env[name];
+  Object.assign(process.env, { ANALYTICS_READ_SECRET: SECRET, ANALYTICS_WRITE_SECRET: WRITE_SECRET });
+});
+
+// ---- rows ----
+
+// Every private column has a value that's easy to find in a reply.
+const PRIVATE = {
+  passwordHash: 'private-hash',
+  phoneNumber: 'private-phone',
+  preferredContactMethod: 'private-contact',
+  profilePhotoUrl: 'private-photo',
+  profilePhotoOriginalUrl: 'private-original',
+  avatarUrl: 'private-avatar',
+  avatarPhotoId: 'private-avatar-id',
+  bio: 'private-bio',
+  fullName: 'Private Fullname',
+  supporter: { stripeCustomerId: 'private-customer', status: 'private-support', amountPence: 987654 }
+};
+const member = (id, rest = {}) =>
+  db.user.create({
+    data: {
+      ...PRIVATE,
+      id,
+      email: `${id}@private.example`,
+      instagramHandle: `handle.${id}`,
+      firstName: 'Alfie',
+      lastName: 'Made-up',
+      preferredName: null,
+      name: null,
+      shareFirstName: true,
+      isTest: false,
+      emailNews: false,
+      emailVerifiedAt: ago(1),
+      welcomeEmailSentAt: ago(1),
+      eventsSignedUp: [],
+      pushTokens: [],
+      webPushSubscriptions: [],
+      createdAt: ago(400),
+      ...rest
+    }
+  });
+const signIn = (userId, rest = {}) => db.signIn.create({ data: { userId, kind: 'WEB', signedInAt: ago(3), lastUsedAt: ago(1), ...rest } });
+const visit = (date, visitor, rest = {}) =>
+  db.pageVisit.create({ data: { day: day(date), visitor, page: '/', referrer: null, source: null, medium: null, campaign: null, content: null, country: 'GB', region: 'England', city: 'Manchester', device: 'phone', ...rest } });
+const join = (date, rest = {}) => db.webJoin.create({ data: { day: day(date), referrer: null, source: null, medium: null, campaign: null, ...rest } });
+const night = (id, startTime, rest = {}) => db.event.create({ data: { id, slug: id, title: `The ${id}`, startTime, location: 'private-place', ...rest } });
+// Relations are on the row itself in the test database.
+const place = async (eventId, userId, rest = {}) => {
+  const [event, user] = [db.event, db.user].map((table, i) => table.rows.find((row) => row.id === [eventId, userId][i]));
+  const row = await db.eventSignup.create({ data: { eventId, userId, event, user, note: 'private-note', specialRequests: 'private-request', ...rest } });
+  user.eventsSignedUp.push(row);
+  return row;
+};
+const install = (id, rest = {}) =>
+  db.appInstall.create({ data: { id, platform: 'ios', runtimeVersion: 'private-runtime', updateId: 'u1', builtIn: false, onLatest: true, firstSeenAt: ago(5), lastSeenAt: ago(1), ...rest } });
+
+// A bit of everything, for the tests on the whole reply.
+async function seed() {
+  await member('one', { emailNews: true, pushTokens: [{ token: 'private-token' }], createdAt: ago(5) });
+  await member('two', { firstName: 'Bert', shareFirstName: false, createdAt: ago(4) });
+  await member('guest', { firstName: 'Guest', isPlaceholder: true });
+  await signIn('one', { kind: 'IPHONE_APP', osVersion: 'iOS 27.2', appVersion: 'private-version' });
+  await signIn('two');
+  await night('spring', ago(10));
+  await night('summer', ago(-10));
+  await place('spring', 'one', { checkedInAt: ago(10), checkedInById: 'private-admin' });
+  await place('spring', 'guest');
+  await place('summer', 'two', { status: 'WAITLISTED' });
+  await visit('2027-03-30', 'private-visitor', { source: 'instagram', medium: 'story', campaign: 'spring-social', content: 'private-content' });
+  await visit('2027-03-30', 'private-visitor', { page: '/events/spring' });
+  await visit('2027-03-31', 'private-other', { page: '/events/made-up-address', city: null });
+  await join('2027-03-30', { source: 'instagram', medium: 'story', campaign: 'spring-social' });
+  await db.activityDay.create({ data: { day: day('2027-03-30'), webOnly: 1, appOnly: 1, both: 0 } });
+  await db.appUpdate.create({ data: { id: 'u1', platform: 'ios', runtimeVersion: 'private-runtime', publishedAt: ago(3), message: 'A fix' } });
+  await install('private-install', { failedUpdateIds: ['private-failed'] });
+  await db.appInstallUpdate.create({ data: { installId: 'private-install', updateId: 'u1' } });
+}
+
+// ---- who gets in ----
+
+test('401 without the secret, with a wrong one, and with the update server’s', async () => {
+  await seed();
+  for (const authorization of [null, 'Bearer ', 'Bearer wrong', `Bearer ${WRITE_SECRET}`, SECRET, `Basic ${SECRET}`, `Bearer ${SECRET}x`, `Bearer ${SECRET.toUpperCase()}`]) {
+    const { status, json, cache } = await ask({ authorization });
+    assert.deepEqual([status, json, cache], [401, { error: 'Not allowed.' }, 'no-store'], String(authorization));
+  }
+  // Nor from the address, where it would end up in logs.
+  assert.equal((await ask({ authorization: null, query: `?days=30&secret=${SECRET}` })).status, 401);
+});
+
+test('503 while the secret isn’t set, whatever is sent', async () => {
+  for (const unset of [undefined, '']) {
+    if (unset === undefined) delete process.env.ANALYTICS_READ_SECRET;
+    else process.env.ANALYTICS_READ_SECRET = unset;
+    for (const authorization of [null, 'Bearer ', 'Bearer undefined', `Bearer ${WRITE_SECRET}`]) {
+      const { status, cache, json } = await ask({ authorization });
+      assert.deepEqual([status, cache, Object.keys(json)], [503, 'no-store', ['error']]);
+    }
+  }
+});
+
+test('nothing is read from the database without the secret', async (t) => {
+  const reads = Object.values(db).filter((table) => table.findMany).map((table) => t.mock.method(table, 'findMany'));
+  await ask({ authorization: 'Bearer wrong' });
+  await ask({ query: '?days=5' });
+  assert.equal(reads.reduce((sum, read) => sum + read.mock.callCount(), 0), 0);
+});
+
+test('only 7, 30, 90 or 365 days', async () => {
+  for (const query of ['', '?days=', '?days=5', '?days=30.0', '?days=-7', '?days=1e2', '?days=__proto__', '?days= 7']) {
+    const { status, cache } = await ask({ query });
+    assert.deepEqual([status, cache], [400, 'no-store'], query);
+  }
+  for (const days of [7, 30, 90, 365]) assert.equal((await report(`?days=${days}`)).days, days);
+});
+
+test('503 during maintenance', async () => {
+  process.env.MAINTENANCE_MODE = '1';
+  assert.equal((await ask()).status, 503);
+});
+
+test('coming soon: the portal still gets through, and nobody without a bearer header', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ sessionVersion: '1', comingSoon: { enabled: true }, photoNotice: { enabled: true } }));
+  const visitAs = (headers) => middleware(new NextRequest('https://numbers.example.com/api/internal/analytics?days=30', { headers: { host: 'numbers.example.com', ...headers } }));
+  assert.equal((await visitAs({ authorization: `Bearer ${SECRET}` })).headers.get('x-middleware-next'), '1');
+  assert.equal((await visitAs({})).status, 503);
+});
+
+// ---- when it can't answer ----
+
+test('a missing table or no database is a clear 503, anything else a 500, with no details', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const cases = [
+    [{ code: 'P2021' }, 503, 'The analytics tables aren’t on this database yet.'],
+    [{ code: 'P2022' }, 503, 'The analytics tables aren’t on this database yet.'],
+    [{ code: 'P1001' }, 503, 'Database unavailable.'],
+    [{ code: 'P2010' }, 500, 'Something went wrong.'],
+    [{}, 500, 'Something went wrong.']
+  ];
+  for (const [details, status, error] of cases) {
+    const broken = t.mock.method(db.pageVisit, 'findMany', async () => {
+      throw Object.assign(new Error('private detail'), details);
+    });
+    const reply = await ask();
+    assert.deepEqual([reply.status, reply.json, reply.cache], [status, { error }, 'no-store']);
+    broken.mock.restore();
+  }
+  // Only the kind of error is logged.
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), cases.map(([{ code }]) => ['Analytics: the report failed', code || 'Error']));
+});
+
+// ---- the whole reply ----
+
+// Every name of a field in it, "list[].name" style.
+function fields(value, path = '', found = new Set()) {
+  if (Array.isArray(value)) for (const each of value) fields(each, `${path}[]`, found);
+  else if (value && typeof value === 'object') for (const [key, each] of Object.entries(value)) fields(each, path ? `${path}.${key}` : key, found);
+  else found.add(path);
+  return found;
+}
+
+test('the reply has these fields and no others', async () => {
+  await seed();
+  process.env.COUNT_APPS = '1';
+  assert.deepEqual([...fields(await report())].sort(), [
+    'apps', 'counting', 'days', 'from', 'madeAt', 'stage', 'to',
+    'headline.activeMembers', 'headline.joined', 'headline.latestPercent', 'headline.visitors',
+    'joining.confirmed', 'joining.firstNight', 'joining.inApp', 'joining.signedUp',
+    'members.active', 'members.appOnly', 'members.both', 'members.webOnly',
+    'members.list[].android', 'members.list[].app', 'members.list[].id', 'members.list[].iphone', 'members.list[].lastUsed', 'members.list[].name', 'members.list[].versions[]', 'members.list[].web',
+    'members.trend[].appOnly', 'members.trend[].both', 'members.trend[].day', 'members.trend[].webOnly',
+    'members.versions[].members', 'members.versions[].name', 'members.versions[].platform',
+    'nights[].cameBack', 'nights[].date', 'nights[].firstTimers', 'nights[].id', 'nights[].noShows', 'nights[].places', 'nights[].title', 'nights[].turnedUp', 'nights[].waiting',
+    'reach.emailNews', 'reach.members', 'reach.push',
+    'updates.latest.of', 'updates.latest.on', 'updates.latestPercent', 'updates.list[].android', 'updates.list[].failed',
+    'updates.list[].ios.of', 'updates.list[].ios.on', 'updates.list[].ios.percent', 'updates.list[].message', 'updates.list[].publishedAt',
+    'updates.needsStore.android', 'updates.needsStore.ios',
+    'visits.campaigns[].campaign', 'visits.campaigns[].joined', 'visits.campaigns[].medium', 'visits.campaigns[].source', 'visits.campaigns[].visitors',
+    'visits.countries[].country', 'visits.countries[].visitors', 'visits.days[].day', 'visits.days[].pages', 'visits.days[].visitors',
+    'visits.devices[].device', 'visits.devices[].visitors', 'visits.pages[].page', 'visits.pages[].title', 'visits.pages[].views',
+    'visits.sources[].joined', 'visits.sources[].name', 'visits.sources[].visitors',
+    'visits.towns[].country', 'visits.towns[].region', 'visits.towns[].town', 'visits.towns[].visitors', 'visits.visitors'
+  ].sort());
+});
+
+test('no email, phone, handle, photo, support or other private value is anywhere in it', async () => {
+  await seed();
+  // Someone whose saved name is their handle, as an old account can have.
+  await member('three', { firstName: null, lastName: null, name: 'handle.three' });
+  await signIn('three');
+  process.env.COUNT_APPS = '1';
+  const { text, json } = await ask({ query: '?days=365' });
+  assert.equal(json.members.list.length, 3);
+  assert.doesNotMatch(text, /private|handle|987654|@/i);
+  assert.ok(!text.includes(SECRET) && !text.includes(WRITE_SECRET));
+  assert.equal(json.members.list.find(({ id }) => id === 'three').name, 'No name');
+});
+
+test('only the columns the sums need are asked for, and they all exist', async (t) => {
+  await seed();
+  const asked = {};
+  for (const [name, table] of Object.entries(db)) {
+    if (!table.findMany) continue;
+    const find = table.findMany;
+    t.mock.method(table, 'findMany', async (query) => {
+      (asked[name] ||= []).push(query);
+      return find(query);
+    });
+  }
+  await report();
+
+  const models = new Map(Prisma.dmmf.datamodel.models.map((model) => [model.name, new Map(model.fields.map((field) => [field.name, field.type]))]));
+  const columns = (model, select, path = '') =>
+    Object.entries(select).flatMap(([name, wanted]) => {
+      if (name === '_count') return columns(model, wanted.select, `${path}_count.`);
+      assert.ok(models.get(model).has(name), `${model}.${name}`);
+      return wanted === true ? [`${path}${name}`] : columns(models.get(model).get(name), wanted.select, `${path}${name}.`);
+    });
+  const got = Object.fromEntries(
+    Object.entries(asked).map(([name, queries]) => {
+      const model = name[0].toUpperCase() + name.slice(1);
+      // Without a `select`, every column would come.
+      return [name, [...new Set(queries.flatMap((query) => columns(model, query.select)))].sort()];
+    })
+  );
+  assert.deepEqual(got, {
+    user: ['_count.pushTokens', '_count.webPushSubscriptions', 'createdAt', 'emailNews', 'emailVerifiedAt', 'eventsSignedUp.status', 'firstName', 'id', 'instagramHandle', 'lastName', 'name', 'preferredName', 'shareFirstName', 'welcomeEmailSentAt'],
+    event: ['endTime', 'id', 'isTest', 'published', 'slug', 'startTime', 'title'],
+    eventSignup: ['checkedInAt', 'eventId', 'status', 'user.id', 'user.isPlaceholder'],
+    signIn: ['endedAt', 'kind', 'lastUsedAt', 'osVersion', 'signedInAt', 'userId'],
+    activityDay: ['appOnly', 'both', 'day', 'webOnly'],
+    pageVisit: ['campaign', 'city', 'country', 'day', 'device', 'medium', 'page', 'referrer', 'region', 'source', 'visitor'],
+    webJoin: ['campaign', 'day', 'medium', 'referrer', 'source'],
+    appInstall: ['builtIn', 'failedUpdateIds', 'firstSeenAt', 'id', 'lastSeenAt', 'onLatest', 'platform', 'runtimeVersion', 'updateId'],
+    appInstallUpdate: ['installId', 'updateId'],
+    appUpdate: ['id', 'message', 'platform', 'publishedAt', 'runtimeVersion']
+  });
+});
+
+test('nothing is written', async (t) => {
+  await seed();
+  const WRITES = ['create', 'createMany', 'update', 'updateMany', 'upsert', 'delete', 'deleteMany'];
+  const writes = Object.values(db).filter((table) => table.rows).flatMap((table) => WRITES.map((name) => t.mock.method(table, name)));
+  await report();
+  assert.equal(writes.reduce((sum, write) => sum + write.mock.callCount(), 0), 0);
+});
+
+test('with no rows at all, every number is nothing and every list empty', async () => {
+  const { visits, ...rest } = await report('?days=7');
+  assert.deepEqual(rest, {
+    madeAt: '2027-03-31T12:00:00.000Z', from: '2027-03-25', to: '2027-03-31', days: 7, stage: 'prod', counting: true, apps: false,
+    headline: { visitors: 0, joined: 0, activeMembers: 0, latestPercent: null },
+    joining: { signedUp: 0, confirmed: 0, firstNight: 0, inApp: null },
+    members: { active: 0, webOnly: 0, appOnly: 0, both: 0, list: [], versions: [], trend: [] },
+    updates: { latestPercent: null, latest: { on: 0, of: 0 }, needsStore: { ios: 0, android: 0 }, list: [] },
+    nights: [],
+    reach: { push: 0, emailNews: 0, members: 0 }
+  });
+  assert.equal(visits.days.length, 7);
+  assert.ok(Object.entries(visits).every(([name, value]) => name === 'days' || value === 0 || value.length === 0));
+});
+
+test('it says which copy of the site this is, and what is being counted', async () => {
+  const says = async (host) => {
+    const { stage, counting, apps } = (await ask({ host })).json;
+    return [stage, counting, apps];
+  };
+  assert.deepEqual(await says('www.manchestergents.com'), ['prod', true, false]);
+  process.env.COUNT_APPS = '1';
+  assert.deepEqual(await says('uat.manchestergents.com'), ['uat', true, true]);
+  process.env.ANALYTICS_OFF = '1';
+  assert.deepEqual(await says('dev.manchestergents.com'), ['dev', false, false]);
+});
+
+// ---- who is in the numbers ----
+
+test('test members, placeholders and ANALYTICS_SKIP are in no number or list', async () => {
+  process.env.COUNT_APPS = '1';
+  process.env.ANALYTICS_SKIP = 'Reviewer@Private.example';
+  await seed();
+  const before = await report();
+  const unseen = { createdAt: ago(2), emailNews: true, pushTokens: [{}] };
+  await member('tester', { ...unseen, firstName: 'Tester', isTest: true });
+  await member('reviewer', { ...unseen, firstName: 'Reviewer' });
+  await member('held', { ...unseen, firstName: 'Held', isPlaceholder: true });
+  for (const id of ['tester', 'reviewer', 'held']) {
+    await signIn(id);
+    await signIn(id, { kind: 'ANDROID_APP', osVersion: 'Android 17' });
+  }
+  for (const id of ['tester', 'reviewer']) await place('spring', id, { checkedInAt: ago(10) });
+  assert.deepEqual(await report(), before);
+});
+
+test('a night counts its guests without an account, but they are not first-timers', async () => {
+  await seed();
+  const [summer, spring] = (await report()).nights;
+  assert.deepEqual([spring.places, spring.turnedUp, spring.noShows, spring.firstTimers], [2, 1, 1, 1]);
+  assert.deepEqual([summer.waiting, summer.turnedUp, summer.firstTimers], [1, null, null]);
+});
+
+test('members are named as the site names them, and never by a hidden name', async () => {
+  const people = {
+    full: { firstName: 'Alfie', lastName: 'Made-up', shareFirstName: true },
+    hidden: { firstName: 'Bertram', lastName: 'Secretname', preferredName: 'Bertie', name: 'Bertram Secretname', shareFirstName: false },
+    first: { firstName: 'Cecil', lastName: 'Secretname', name: 'Cecil Secretname', shareFirstName: false },
+    preferred: { firstName: 'David', lastName: 'Made-up', preferredName: 'Dai', shareFirstName: true }
+  };
+  for (const [id, names] of Object.entries(people)) {
+    await member(id, names);
+    await signIn(id);
+  }
+  const { text, json } = await ask();
+  const shown = Object.fromEntries(json.members.list.map(({ id, name }) => [id, name]));
+  assert.deepEqual(shown, { full: 'Alfie Made-up', hidden: 'Bertie', first: 'Cecil', preferred: 'Dai' });
+  for (const user of db.user.rows) assert.equal(shown[user.id], getDisplayName(user));
+  assert.doesNotMatch(text, /Secretname|Bertram/);
+});
+
+// ---- the period ----
+
+test('the period is UK days up to today, and the first one starts at midnight here', async () => {
+  // 00:30 on 1 July in the UK, still 30 June in UTC.
+  mock.timers.setTime(Date.parse('2027-06-30T23:30:00Z'));
+  await member('in', { createdAt: new Date('2027-06-24T23:00:00Z') }); // midnight on the 25th
+  await member('out', { createdAt: new Date('2027-06-24T22:59:59Z') });
+  for (const date of ['2027-06-24', '2027-06-25', '2027-07-01']) await visit(date, 'a');
+  const { from, to, visits, headline, joining } = await report('?days=7');
+  assert.deepEqual([from, to, visits.days.length], ['2027-06-25', '2027-07-01', 7]);
+  assert.deepEqual([headline.visitors, headline.joined, joining.signedUp], [2, 1, 1]);
+});
+
+test('365 days, whatever the clocks do in between', async () => {
+  const { from, to, visits } = await report('?days=365');
+  assert.deepEqual([from, to, visits.days.length], ['2026-04-01', '2027-03-31', 365]);
+});
+
+test('only nights in the period and those to come, but first-timers know the whole history', async () => {
+  await member('regular');
+  await member('fresh');
+  await night('long-ago', ago(200));
+  await night('recent', ago(10));
+  await night('next', ago(-5));
+  await night('after-next', ago(-15));
+  await night('draft', ago(3), { published: false });
+  await night('trial', ago(3), { isTest: true });
+  for (const id of ['long-ago', 'recent', 'draft', 'trial']) await place(id, 'regular');
+  await place('recent', 'fresh');
+  const { nights } = await report();
+  assert.deepEqual(nights.map(({ id, firstTimers }) => [id, firstTimers]), [['next', null], ['recent', 1]]);
+  assert.deepEqual((await report('?days=365')).nights.map(({ id }) => id), ['next', 'recent', 'long-ago']);
+});
+
+test('pages name published nights only; the rest are "other"', async () => {
+  await night('spring', ago(10));
+  await night('draft', ago(-3), { published: false });
+  await night('trial', ago(-3), { isTest: true });
+  for (const slug of ['spring', 'draft', 'trial', 'never-was']) await visit('2027-03-30', 'a', { page: `/events/${slug}` });
+  assert.deepEqual((await report()).visits.pages, [
+    { page: '/events/spring', title: 'The spring', views: 1 },
+    { page: 'other', title: null, views: 3 }
+  ]);
+});
+
+test('a first night is a place at a real one', async () => {
+  await night('spring', ago(10));
+  await night('draft', ago(3), { published: false });
+  await night('trial', ago(3), { isTest: true });
+  for (const id of ['spring', 'draft', 'trial']) {
+    await member(`at-${id}`, { createdAt: ago(12) });
+    await place(id, `at-${id}`);
+  }
+  await member('unconfirmed', { createdAt: ago(12), emailVerifiedAt: null, welcomeEmailSentAt: null });
+  const { signedUp, confirmed, firstNight } = (await report()).joining;
+  assert.deepEqual([signedUp, confirmed, firstNight], [4, 3, 1]);
+});
+
+test('joined in the app: sign-ups the website didn’t count, never below nothing', async () => {
+  const inApp = async () => (await report()).joining.inApp;
+  await member('early', { createdAt: ago(20) });
+  // Nothing counted in the period, so nobody can say.
+  assert.equal(await inApp(), null);
+  // Counting began here: "early" may well have joined on the website.
+  await visit('2027-03-27', 'a');
+  assert.equal(await inApp(), 0);
+  await member('late', { createdAt: ago(2) });
+  await member('later', { createdAt: ago(1) });
+  await join('2027-03-29');
+  assert.equal(await inApp(), 1);
+  // A "joined" holds no member, so a test member's can't be told apart.
+  await member('tester', { createdAt: ago(1), isTest: true });
+  await join('2027-03-30');
+  await join('2027-03-30');
+  assert.equal(await inApp(), 0);
+});
+
+test('the trend is what was saved in the period, and today', async () => {
+  await member('one');
+  await signIn('one');
+  const saved = (date, webOnly) => db.activityDay.create({ data: { day: day(date), webOnly, appOnly: 0, both: 0 } });
+  await saved('2027-03-24', 4);
+  await saved('2027-03-25', 3);
+  await saved('2027-03-28', 0); // no data
+  await saved('2027-03-31', 0); // made when the day began
+  assert.deepEqual((await report('?days=7')).members.trend.map((row) => [row.day, row.webOnly]), [['2027-03-25', 3], ['2027-03-31', 1]]);
+});
+
+test('updates look at every install and its history, however long ago', async () => {
+  const update = (id, publishedAt) => db.appUpdate.create({ data: { id, platform: 'ios', runtimeVersion: 'r1', publishedAt, message: id } });
+  await update('u1', ago(300));
+  await update('u2', ago(100));
+  await install('a', { runtimeVersion: 'r1', updateId: 'u1', firstSeenAt: ago(310) });
+  await install('b', { runtimeVersion: 'r1', updateId: null, builtIn: true, onLatest: false, firstSeenAt: ago(310) });
+  await install('c', { runtimeVersion: 'r0', updateId: null, builtIn: true, firstSeenAt: ago(320) });
+  await db.appInstallUpdate.create({ data: { installId: 'b', updateId: 'u2' } });
+  const { updates, headline } = await report('?days=7');
+  assert.deepEqual(updates.latest, { on: 1, of: 2 });
+  assert.equal(headline.latestPercent, 50);
+  assert.equal(updates.needsStore.ios, 1);
+  assert.deepEqual(updates.list.map((line) => line.message), ['u2', 'u1']);
+});
+
+test('the headline is the same numbers as below it', async () => {
+  await seed();
+  const { headline, visits, joining, members, updates } = await analyticsReport({ days: 30, stage: 'dev', now: NOW });
+  assert.deepEqual(headline, { visitors: 2, joined: 2, activeMembers: 2, latestPercent: 100 });
+  assert.deepEqual([visits.visitors, joining.signedUp, members.active, updates.latestPercent], [2, 2, 2, 100]);
+});

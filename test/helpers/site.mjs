@@ -118,11 +118,24 @@ function matchesOne(value, wanted) {
     return FILTERS[op](value, arg, wanted);
   });
 }
+const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : matchesOne(row[k], v)));
+// Only the columns asked for, so code that forgot one doesn't pass here. A
+// relation is on the row itself, as for the filters.
+function pick(row, select) {
+  const columns = Object.entries(select).filter(([, wanted]) => wanted);
+  return Object.fromEntries(
+    columns.map(([name, wanted]) => {
+      if (name === '_count') return [name, Object.fromEntries(Object.keys(wanted.select).map((list) => [list, (row[list] || []).length]))];
+      const value = row[name] ?? null;
+      if (wanted === true || !value) return [name, value];
+      return [name, Array.isArray(value) ? value.filter((each) => matches(each, wanted.where)).map((each) => pick(each, wanted.select)) : pick(value, wanted.select)];
+    })
+  );
+}
 // `keys`: what no two rows may share besides `id`, each a list of columns.
 function table(defaults = () => ({}), ...keys) {
   const rows = [];
   let n = 0;
-  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : matchesOne(row[k], v)));
   const find = (where) => rows.find((row) => matches(row, where)) || null;
   const clashes = (row, others) =>
     [['id'], ...keys].some((key) => others.some((other) => key.every((column) => row[column] != null && same(row[column], other[column]))));
@@ -131,7 +144,7 @@ function table(defaults = () => ({}), ...keys) {
   return {
     rows,
     findUnique: async ({ where }) => find(where),
-    findMany: async ({ where } = {}) => rows.filter((row) => matches(row, where)),
+    findMany: async ({ where, select } = {}) => rows.filter((row) => matches(row, where)).map((row) => (select ? pick(row, select) : row)),
     count: async ({ where } = {}) => rows.filter((row) => matches(row, where)).length,
     findFirst: async ({ where, orderBy } = {}) => {
       const found = rows.filter((row) => matches(row, where));
@@ -186,6 +199,8 @@ function table(defaults = () => ({}), ...keys) {
 
 export const db = {
   user: table(() => ({ sessionVersion: 0, role: 'MEMBER', isPlaceholder: false, whatsNewSeenAt: null })),
+  event: table(() => ({ published: true, isTest: false, endTime: null })),
+  eventSignup: table(() => ({ status: 'CONFIRMED', checkedInAt: null })),
   emailVerificationToken: table(),
   passwordResetToken: table(),
   pushToken: table(),
@@ -485,7 +500,7 @@ export let stripe = (site.stripe = fakeStripe()); // a new account after each re
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
+  const tables = [db.user, db.event, db.eventSignup, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
     db.signIn, db.signInOptOut, db.activityDay, db.pageVisit, db.webJoin, db.appInstall, db.appInstallUpdate, db.appUpdate];
   // A test file may have put its own in place of one.
   for (const t of tables) if (t.rows) t.rows.length = 0;
