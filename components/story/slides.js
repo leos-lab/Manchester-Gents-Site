@@ -96,6 +96,11 @@ export function storySlides({ firstName, newMember = false, news = false, needsP
   return slides;
 }
 
+// Questions that need an answer, even if it's no: Skip stops at each one, and
+// nothing turns past it. The slide's place, or -1 once they're all answered.
+const QUESTIONS = ['news', 'photo'];
+export const unanswered = (slides, answered) => slides.findIndex(({ key }) => QUESTIONS.includes(key) && !answered.includes(key));
+
 // Pages the story waits behind: signing in and confirming, the notices, admin.
 // It opens on the next page after them.
 export const storyWaits = (pathname) => isOpenBeforeEmailCheck(pathname) || /^\/(admin|offline)(\/|$)/.test(pathname || '');
