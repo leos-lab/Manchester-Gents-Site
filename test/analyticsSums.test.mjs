@@ -93,16 +93,29 @@ test('joins count under their source, with or without visitors', () => {
   ]);
 });
 
-test('a campaign is a line for each source, and a visitor-day is in one', () => {
-  const tag = (source) => ({ source, campaign: 'april-drinks' });
+test('a campaign is a line for each source and medium, and a visitor-day is in one', () => {
+  const tag = (source, medium = null) => ({ source, medium, campaign: 'april-drinks' });
   const out = sums({
-    visits: [visit('a', tag('instagram')), visit('a', tag('instagram')), visit('a', { campaign: 'other-one' }), visit('b', tag('news')), visit('c')],
-    joins: [join(tag('instagram.com'))]
+    visits: [
+      visit('a', tag('instagram', 'story')), visit('a', tag('instagram', 'story')), visit('a', { campaign: 'other-one' }),
+      visit('b', tag('instagram', 'bio')), visit('c', tag('news')), visit('d')
+    ],
+    joins: [join(tag('instagram.com', 'story')), join(tag('news'))]
   });
   assert.deepEqual(out.campaigns, [
-    { campaign: 'april-drinks', source: 'Instagram', visitors: 1, joined: 1 },
-    { campaign: 'april-drinks', source: 'News email', visitors: 1, joined: 0 }
+    { campaign: 'april-drinks', source: 'Instagram', medium: 'bio', visitors: 1, joined: 0 },
+    { campaign: 'april-drinks', source: 'Instagram', medium: 'story', visitors: 1, joined: 1 },
+    { campaign: 'april-drinks', source: 'News email', medium: null, visitors: 1, joined: 1 }
   ]);
+});
+
+test('a campaign’s source and medium come from the same visit', () => {
+  // Instagram and "bio" are each seen most, but never on the same visit.
+  const tag = (source, medium) => visit('a', { source, medium, campaign: 'april-drinks' });
+  const visits = [tag('instagram', 'post'), tag('instagram', 'story'), tag('poster', 'bio'), tag('poster', 'bio'), tag('instagram', 'story')];
+  for (const rows of [visits, [...visits].reverse()]) {
+    assert.deepEqual(sums({ visits: rows }).campaigns, [{ campaign: 'april-drinks', source: 'Instagram', medium: 'story', visitors: 1, joined: 0 }]);
+  }
 });
 
 // Pages
@@ -169,7 +182,7 @@ test('past 20 sources, campaigns and towns, the rest are one other line', () => 
   const out = sums({ visits, joins: [join({ source: 's32', campaign: 'c32' })] });
   assert.equal(out.sources.length, 21);
   assert.deepEqual(out.sources[20], { name: 'Other', visitors: 3, joined: 1 });
-  assert.deepEqual(out.campaigns[20], { campaign: 'Other', source: null, visitors: 3, joined: 1 });
+  assert.deepEqual(out.campaigns[20], { campaign: 'Other', source: null, medium: null, visitors: 3, joined: 1 });
   assert.deepEqual(out.towns[20], { town: 'Other', region: null, country: null, visitors: 3 });
 });
 
