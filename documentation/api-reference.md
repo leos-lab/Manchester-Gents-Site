@@ -113,13 +113,19 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 ### `POST /api/profile/photo`
 - **Auth:** Optional (used by registration and profile flows).
 - **Payload:** `multipart/form-data` with fields:
-  - `file` – JPEG/PNG/WebP ≤ 5 MB.
+  - `file` – JPEG, PNG, WebP, AVIF or HEIC, up to 10 MB.
   - `variant` – either `original` (default) or `cropped`.
 - **Behaviour:** Uploads to Pinstripe as a `private` member photo (kept in Pinstripe's private storage, never at a public address). Signed-in members upload under their own id; sign-up uploads are held under `registration` and moved to the new member when the account is created. `original` is the full-resolution suited reference; `cropped` is the 400×400 circular PNG.
 - **Responses:**
   - `201` `{ url: "pinstripe:<photoId>", previewUrl, variant }`; save `url` on the profile, use `previewUrl` (valid 30 minutes) to show it straight away.
   - `400` when file missing/invalid.
   - `500` on storage failure.
+
+### `POST /api/profile/photo/preview`
+- **Auth:** Optional, as above. Its own five a minute per IP.
+- **Payload:** `multipart/form-data` with `file`, as above.
+- **Behaviour:** Answers with the photo as a JPEG (at most 1600 px), for the cropper when the browser can't draw the file (HEIC outside Safari). Nothing is stored.
+- **Responses:** `200` `image/jpeg`, `400` not a photo we take or it can't be read, `403` email not confirmed, `429`, `502`.
 
 ## Events
 

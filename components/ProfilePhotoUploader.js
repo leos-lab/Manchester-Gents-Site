@@ -6,15 +6,13 @@ import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Cropper from 'react-easy-crop';
 import 'react-easy-crop/react-easy-crop.css';
-import { getCroppedImage } from '@/lib/cropImage';
+import { getCroppedImage, pictureToCrop } from '@/lib/cropImage';
 import Image from 'next/image';
 import { photoSrc } from '@/lib/memberPhotoRef';
 import { REFERENCE_PHOTO_NOTE } from '@/lib/consentContent';
 import { friendlyError } from '@/lib/friendlyError';
-
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-
+import { STILL_ACCEPT } from '@/lib/photoUpload';
+import { photoProblem } from '@/lib/referencePhoto';
 
 export default function ProfilePhotoUploader({
   value,
@@ -24,6 +22,7 @@ export default function ProfilePhotoUploader({
   label = 'Private reference photo',
   note = REFERENCE_PHOTO_NOTE
 }) {
+  const [isOpening, setIsOpening] = useState(false);
   const [isOriginalUploading, setIsOriginalUploading] = useState(false);
   const [isCroppedUploading, setIsCroppedUploading] = useState(false);
   const [error, setError] = useState(null);
@@ -61,23 +60,31 @@ export default function ProfilePhotoUploader({
     if (!file) {
       return;
     }
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      setError('Only JPEG, PNG, or WebP images are accepted.');
-      return;
-    }
-    if (file.size > MAX_FILE_SIZE) {
-      setError('Image must be 5MB or smaller.');
+    const problem = photoProblem(file);
+    if (problem) {
+      setError(problem);
       return;
     }
 
     setError(null);
+    setIsOpening(true);
+    let blobUrl;
+    try {
+      blobUrl = await pictureToCrop(file);
+    } catch (openError) {
+      setError(friendlyError(openError, 'We couldn’t open that photo. Try again, or use a JPG.'));
+      return;
+    } finally {
+      setIsOpening(false);
+    }
     if (cropSource && cropSourceIsObjectUrl) {
       URL.revokeObjectURL(cropSource);
     }
     setSelectedFile(file);
     setOriginalUpload(null);
     setCropSourceIsObjectUrl(true);
-    const blobUrl = URL.createObjectURL(file);
+    setCrop({ x: 0, y: 0 });
+    setZoom(1);
     setCropSource(blobUrl);
     setShowCropper(true);
   };
@@ -205,13 +212,14 @@ export default function ProfilePhotoUploader({
           {value?.croppedUrl ? 'Choose a different photo' : 'Choose a photo'}
           <input
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept={STILL_ACCEPT}
             onChange={handleFileSelection}
-            disabled={disabled || isOriginalUploading || isCroppedUploading}
+            disabled={disabled || isOpening || isOriginalUploading || isCroppedUploading}
             aria-required={required}
             aria-label={`${label}: ${value?.croppedUrl ? 'choose a different photo' : 'choose a photo'}`}
           />
         </label>
+        {isOpening && <p className="upload-status" role="status">Opening your photo…</p>}
         {(isOriginalUploading || isCroppedUploading) && <p className="upload-status">Uploading…</p>}
         {error && <p className="upload-error">{error}</p>}
         {value?.croppedUrl ? (
