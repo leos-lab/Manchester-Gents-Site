@@ -56,7 +56,7 @@ Code: `lib/analytics/`, `/api/visit`, `/api/internal/app-checks`, `/api/internal
 
 | Setting | Kind, and where it's set | What it does |
 |---|---|---|
-| `SECURITY_COUNTS` | var in `wrangler.jsonc`: `1` on dev and UAT, `0` on live until after the launch | `1` turns the counting on |
+| `SECURITY_COUNTS` | var in `wrangler.jsonc`: `1` on all three | `1` turns the counting on |
 | `SECURITY_READ_SECRET` | Worker secret, one value per stage | Lets a private watcher read `/api/internal/security`. Without it the address answers 503 |
 
 **Cloudflare's own request logs and traces are off** in every stage (`observability` in `wrangler.jsonc`: `invocation_logs` and `traces.enabled` are `false`; the environments inherit it, and `test/wranglerConfig.test.mjs` checks all three). Each of those lines holds the request's headers, so the visitor's address, their browser and the page they came from, for up to 7 days, and the privacy policy says we keep neither. The site's own log lines stay on, and never have an address, a header or a member's page in them: log an error's `code` or `name`, not the error. To look into a problem, watch live with `npx wrangler tail`, which keeps nothing. **After each stage's deploy, check the dashboard** (Workers & Pages → the Worker → Settings → Observability): invocation logs and traces are off, and a new line under Logs has no request headers with it. A setting changed there lasts only until the next deploy.
