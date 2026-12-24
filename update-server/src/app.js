@@ -10,15 +10,18 @@ import { readBody } from './r2.js';
 const PROTOCOL_HEADERS = { 'expo-protocol-version': '1', 'expo-sfv-version': '0', 'cache-control': 'private, max-age=0' };
 
 // A pointer read from storage, kept for ttlMs (misses too, so a channel with
-// nothing published doesn't cost a storage read per app launch).
-export function createPointerCache({ storage, ttlMs = 30_000, now = Date.now }) {
+// nothing published doesn't cost a storage read per app launch). Anyone can ask
+// about made-up runtime versions, so it holds `max` at most, oldest out first.
+export function createPointerCache({ storage, ttlMs = 30_000, now = Date.now, max = 500 }) {
   const cache = new Map();
   return async function getPointer(key) {
     const hit = cache.get(key);
     if (hit && now() - hit.at < ttlMs) return hit.value;
     const obj = await storage.get(key);
     const value = obj ? JSON.parse((await readBody(obj.body)).toString('utf8')) : null;
+    cache.delete(key); // read again, so it's the newest
     cache.set(key, { at: now(), value });
+    if (cache.size > max) cache.delete(cache.keys().next().value);
     return value;
   };
 }

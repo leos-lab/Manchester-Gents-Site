@@ -40,7 +40,7 @@ Node 22, no dependencies (node:http, node:crypto, fetch; SigV4 for R2 by hand in
 - `GET /assets/<key>` — streams a file from R2 with its content type and `cache-control: public, max-age=31536000, immutable`. Keys must be exactly 43
   base64url characters (a sha256), so nothing outside `assets/` can be asked for.
 - `GET /health` — `ok`.
-- Pointers are cached in memory for 30 s (`POINTER_CACHE_SECONDS`), hits and misses alike: a new publish reaches phones within 30 s.
+- Pointers are cached in memory for 30 s (`POINTER_CACHE_SECONDS`), hits and misses alike: a new publish reaches phones within 30 s. 500 are kept at most, the oldest dropped first.
 - Tests: `cd update-server && npm test` (a fake in-memory R2; also covers the publish tool and an end-to-end signature check with expo's own libraries from
   `mobile/node_modules`).
 

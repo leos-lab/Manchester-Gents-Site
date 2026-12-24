@@ -2,6 +2,7 @@
 // platform / runtime version, hits and misses alike.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createPointerCache } from '../src/app.js';
 import { pointerKey } from '../src/keys.js';
 import { RUNTIME, fakeStorage, parseMultipart, startServer, updateHeaders } from './helpers.js';
 
@@ -51,4 +52,36 @@ test('pointer reads are cached for the TTL, then read again', async () => {
   } finally {
     await srv.close();
   }
+});
+
+// Anyone can ask about made-up runtime versions, so the cache can't keep them all.
+function reader(options) {
+  const storage = fakeStorage();
+  const get = createPointerCache({ storage, ...options });
+  return async (key) => {
+    const before = storage.calls.get;
+    await get(key);
+    return storage.calls.get - before; // 1 if it had to go to storage
+  };
+}
+
+test('keeps 500 pointers at most, dropping the oldest', async () => {
+  const reads = reader({ now: () => 0 });
+  for (let i = 0; i < 500; i++) await reads(`k${i}`);
+  assert.equal(await reads('k0'), 0);
+  assert.equal(await reads('made-up'), 1);
+  assert.equal(await reads('k499'), 0);
+  assert.equal(await reads('k0'), 1);
+});
+
+test('a pointer read again counts as new', async () => {
+  let time = 0;
+  const reads = reader({ ttlMs: 1000, now: () => time, max: 2 });
+  await reads('a');
+  await reads('b');
+  time = 1000;
+  assert.equal(await reads('a'), 1);
+  await reads('c');
+  assert.equal(await reads('a'), 0);
+  assert.equal(await reads('b'), 1);
 });
