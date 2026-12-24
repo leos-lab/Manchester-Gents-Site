@@ -6,43 +6,50 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
+import react from 'eslint-plugin-react';
+import importPlugin from 'eslint-plugin-import';
+import globals from 'globals';
 
 const cwd = fileURLToPath(new URL('..', import.meta.url));
 // Browsers define these, so a forgotten `const` or import of the same name
 // would pass; the website writes window.name and so on when it means them.
 const EASILY_MEANT = ['close', 'event', 'find', 'length', 'name', 'open', 'parent', 'print', 'scroll', 'self', 'status', 'stop', 'top'];
 
+const readonly = (names) => Object.fromEntries(names.map((n) => [n, 'readonly']));
+
 const eslint = new ESLint({
   cwd,
-  useEslintrc: false,
+  overrideConfigFile: true,
   // The files' own notes switch off rules this doesn't load.
   allowInlineConfig: false,
-  overrideConfig: {
-    parserOptions: { ecmaVersion: 'latest', sourceType: 'module', ecmaFeatures: { jsx: true } },
-    plugins: ['react', 'import'],
-    settings: {
-      'import/resolver': { [fileURLToPath(new URL('./lib/ourFiles.cjs', import.meta.url))]: {} },
-      'import/extensions': ['.js', '.jsx', '.mjs']
-    },
-    env: { es2024: true },
-    rules: { 'no-undef': 'error', 'react/jsx-no-undef': 'error', 'import/named': 'error', 'import/default': 'error', 'import/no-unresolved': ['error', { ignore: ['^(?!@/|\\.)'] }] },
-    overrides: [
-      {
-        files: ['app/**', 'components/**', 'lib/**', 'middleware.js'],
-        env: { browser: true, node: true },
-        rules: { 'no-restricted-globals': ['error', ...EASILY_MEANT] }
+  overrideConfig: [
+    {
+      files: ['**/*.{js,jsx,mjs}'],
+      languageOptions: { ecmaVersion: 'latest', sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } },
+      plugins: { react, import: importPlugin },
+      settings: {
+        'import/resolver': { [fileURLToPath(new URL('./lib/ourFiles.cjs', import.meta.url))]: {} },
+        'import/extensions': ['.js', '.jsx', '.mjs']
       },
-      { files: ['chat-server/**', 'update-server/**', 'next.config.js'], env: { node: true } },
-      {
-        // React Native has no document or window as a browser does.
-        files: ['mobile/**'],
-        env: { 'shared-node-browser': true },
-        globals: Object.fromEntries(
-          ['__DEV__', 'alert', 'cancelAnimationFrame', 'ErrorUtils', 'FormData', 'global', 'process', 'requestAnimationFrame', 'require', 'WebSocket', 'XMLHttpRequest'].map((n) => [n, 'readonly'])
-        )
+      rules: { 'no-undef': 'error', 'react/jsx-no-undef': 'error', 'import/named': 'error', 'import/default': 'error', 'import/no-unresolved': ['error', { ignore: ['^(?!@/|\\.)'] }] }
+    },
+    {
+      files: ['app/**', 'components/**', 'lib/**', 'middleware.js'],
+      languageOptions: { globals: { ...globals.browser, ...globals.node } },
+      rules: { 'no-restricted-globals': ['error', ...EASILY_MEANT] }
+    },
+    { files: ['chat-server/**', 'update-server/**', 'next.config.js'], languageOptions: { globals: globals.node } },
+    {
+      // React Native has no document or window as a browser does.
+      files: ['mobile/**'],
+      languageOptions: {
+        globals: {
+          ...globals['shared-node-browser'],
+          ...readonly(['__DEV__', 'alert', 'cancelAnimationFrame', 'ErrorUtils', 'FormData', 'global', 'process', 'requestAnimationFrame', 'require', 'WebSocket', 'XMLHttpRequest'])
+        }
       }
-    ]
-  }
+    }
+  ]
 });
 
 const undefinedIn = (results) =>
