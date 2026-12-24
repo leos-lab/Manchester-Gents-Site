@@ -17,6 +17,7 @@ import { registerValidationError } from '@/lib/registerErrors';
 import { signOutForGood } from '@/lib/sessionVersion';
 import { dropCustomer } from '@/lib/support/service';
 import { claimInvitation } from '@/lib/testers';
+import { saveWebJoin } from '@/lib/analytics/visits';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -150,6 +151,9 @@ export async function POST(request) {
         }
       });
     }
+
+    // For the visit numbers: website sign-ups only. It doesn't wait or throw.
+    if (request.headers.get('x-mg-client') !== 'app') await saveWebJoin(request);
 
     // Invited to test before they'd joined (Admin, Beta testers): straight in.
     if (testSite) await claimInvitation(user).catch((error) => console.error('Claiming a tester invitation failed', error));

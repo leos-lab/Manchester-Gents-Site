@@ -105,6 +105,16 @@ For testing before launch, on dev and UAT only (Admin, Beta testers and `/select
 - `BetaTesterTick`: a line of the list they've ticked (`task` is a key in `lib/testerTasks.js`; never reuse one).
 - `BetaFeedback`: what they told us. Emailed to `TESTER_FEEDBACK_EMAIL` (uat@manchestergents.com unless set). `screenshotRef` is a private member photo.
 
+### Analytics (`lib/analytics/`)
+`SignIn` (one row per sign-in) and `SignInOptOut` belong to a member. `ActivityDay`, `PageVisit`, `WebJoin` and `AppInstall` hold no member.
+
+**A member asks us not to keep how they sign in** (the privacy policy offers this). It's done by hand: add their row to `SignInOptOut`, which stops new rows, then delete what's there.
+
+```sql
+INSERT INTO "SignInOptOut" ("userId") VALUES ('<member id>') ON CONFLICT DO NOTHING;
+DELETE FROM "SignIn" WHERE "userId" = '<member id>';
+```
+
 ### Enums
 - `Role`: `MEMBER`, `ADMIN`.
 - `SignupStatus`: `CONFIRMED`, `WAITLISTED`, `CANCELLED`.

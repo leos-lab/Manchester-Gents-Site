@@ -10,15 +10,18 @@ import { readBody } from './r2.js';
 const PROTOCOL_HEADERS = { 'expo-protocol-version': '1', 'expo-sfv-version': '0', 'cache-control': 'private, max-age=0' };
 
 // A pointer read from storage, kept for ttlMs (misses too, so a channel with
-// nothing published doesn't cost a storage read per app launch).
-export function createPointerCache({ storage, ttlMs = 30_000, now = Date.now }) {
+// nothing published doesn't cost a storage read per app launch). Anyone can ask
+// about made-up runtime versions, so it holds `max` at most, oldest out first.
+export function createPointerCache({ storage, ttlMs = 30_000, now = Date.now, max = 500 }) {
   const cache = new Map();
   return async function getPointer(key) {
     const hit = cache.get(key);
     if (hit && now() - hit.at < ttlMs) return hit.value;
     const obj = await storage.get(key);
     const value = obj ? JSON.parse((await readBody(obj.body)).toString('utf8')) : null;
+    cache.delete(key); // read again, so it's the newest
     cache.set(key, { at: now(), value });
+    if (cache.size > max) cache.delete(cache.keys().next().value);
     return value;
   };
 }
@@ -31,12 +34,21 @@ export function multipartBody(name, body, signature, boundary = crypto.randomByt
   return { boundary, bytes };
 }
 
-export function createApp({ storage, channels = CHANNELS, cacheTtlMs = 30_000, now = Date.now, log = console } = {}) {
+export function createApp({ storage, channels = CHANNELS, cacheTtlMs = 30_000, now = Date.now, log = console, checks } = {}) {
   const getPointer = createPointerCache({ storage, ttlMs: cacheTtlMs, now });
 
   const text = (res, status, msg, extra = {}) => {
     res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...extra });
     res.end(msg + '\n');
+  };
+
+  // Always after the reply has gone, and nothing it does can reach it.
+  const note = (headers, pointer) => {
+    try {
+      checks?.note(headers, pointer);
+    } catch (e) {
+      log.error('app check not noted', e?.name);
+    }
   };
 
   async function manifest(req, res) {
@@ -54,12 +66,14 @@ export function createApp({ storage, channels = CHANNELS, cacheTtlMs = 30_000, n
     const current = pointer?.current;
     if (!current) {
       res.writeHead(204, PROTOCOL_HEADERS);
-      return res.end();
+      res.end();
+      return note(h, pointer);
     }
     const part = current.kind === 'directive' ? 'directive' : 'manifest';
     const { boundary, bytes } = multipartBody(part, current.body, current.signature);
     res.writeHead(200, { ...PROTOCOL_HEADERS, 'content-type': `multipart/mixed; boundary=${boundary}`, 'content-length': bytes.length });
     res.end(bytes);
+    note(h, pointer);
   }
 
   async function asset(req, res, key) {

@@ -10,6 +10,7 @@ const hooks = `
 const STUBS = {
   '../config': 'export const API_URL = "https://mg.test";',
   './filePart': 'export const filePart = () => "file"; export const uploadFile = null;',
+  './appStats': 'export const appStatsHeader = () => null;',
   'expo-file-system': 'export const Directory = null, File = null, Paths = {};',
   'expo-media-library': 'export default null;'
 };

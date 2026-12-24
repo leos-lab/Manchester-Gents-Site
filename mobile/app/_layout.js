@@ -13,6 +13,7 @@ import { ChatProvider } from '../src/context/ChatContext';
 import { ActionSheetHost } from '../src/components/ActionSheetHost';
 import { DialogHost } from '../src/components/DialogHost';
 import { registerForPush, notificationPath } from '../src/lib/push';
+import { loadAppStats } from '../src/lib/appStats';
 import { needsEmailCheck } from '../src/lib/emailCheck';
 import { LINK_SCREENS, membersOpen } from '../src/lib/emailLinks';
 import { whatsNewStep } from '../src/lib/story';
@@ -25,6 +26,9 @@ import { useMaintenanceRecoveries } from '../src/lib/maintenance';
 import { chatScreenOptions, fitSheetOptions, formSheetOptions, navigationTheme, stackScreenOptions, sheetOptions } from '../src/navigation';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+// Whether to say which versions this phone has, read before the first request
+// (never waited for: until it's known, nothing is said).
+loadAppStats();
 
 function Navigator() {
   const { loading, signedIn, emailPending, refreshMe } = useAuth();

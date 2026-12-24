@@ -1,6 +1,8 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, setAuthToken, setEmailUnverifiedHandler, setUnauthorizedHandler } from '../lib/api';
+import { api, getAuthToken, setAuthToken, setEmailUnverifiedHandler, setUnauthorizedHandler } from '../lib/api';
 import { needsEmailCheck } from '../lib/emailCheck';
+import { refreshProfile } from '../lib/refreshProfile';
+import { replaceSessionToken } from '../lib/newToken';
 import { clearSession, loadSession, saveChatUrl, saveSession, saveUser } from '../lib/session';
 import { unregisterPush } from '../lib/push';
 import { clearSelections } from '../lib/duo';
@@ -78,14 +80,23 @@ export function AuthProvider({ children }) {
   // A new app token for the same member (after changing the password, the
   // server signs out other devices and hands this one a fresh token; GET
   // /api/v1/me also hands one over once the current one is 30 days old).
-  const replaceToken = useCallback(async (token) => {
-    if (!token) return;
-    setAuthToken(token);
-    setState((s) => {
-      saveSession({ token, user: s.user, chatUrl: s.chatUrl }).catch(() => {});
-      return { ...s, token };
-    });
-  }, []);
+  // Resolves false, having done nothing, once signing out (src/lib/newToken.js).
+  const latest = useRef(state);
+  latest.current = state;
+  const replaceToken = useCallback(
+    (token) =>
+      replaceSessionToken(token, {
+        getToken: getAuthToken,
+        isSigningOut: () => signingOut.current !== null,
+        hold: (next) => {
+          setAuthToken(next);
+          setState((s) => (s.token ? { ...s, token: next } : s));
+        },
+        save: (next) => saveSession({ token: next, user: latest.current.user, chatUrl: latest.current.chatUrl }),
+        clear: clearSession
+      }),
+    []
+  );
 
   // The member as a PATCH /api/v1/me reply (or any other `me`) gives it.
   const updateUser = useCallback(async (me) => {
@@ -94,14 +105,22 @@ export function AuthProvider({ children }) {
     await saveUser(me).catch(() => {});
   }, []);
 
-  // Refresh the cached profile (name, avatar, events attended…).
-  const refreshMe = useCallback(async () => {
-    const { me, refreshedToken } = await api.me();
-    if (refreshedToken) await replaceToken(refreshedToken);
-    await saveUser(me);
-    setState((s) => ({ ...s, user: me }));
-    return me;
-  }, [replaceToken]);
+  // Refresh the cached profile (name, avatar, events attended…). A reply that
+  // arrives late can't bring a session back (src/lib/refreshProfile.js).
+  const userId = useRef(null);
+  userId.current = state.user?.id ?? null;
+  const refreshMe = useCallback(
+    () =>
+      refreshProfile({
+        fetchMe: api.me,
+        getToken: getAuthToken,
+        isSigningOut: () => signingOut.current !== null,
+        userId: () => userId.current,
+        replaceToken,
+        keepUser: updateUser
+      }),
+    [replaceToken, updateUser]
+  );
 
   // The chat server's address from GET /api/v1/chat/token (ChatContext), so a
   // move of the chat server reaches phones that signed in before it.

@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import LongformPage, { LongformBlocks, LongformSection } from '@/components/longform/LongformPage';
+import VisitSwitch from '@/components/VisitSwitch';
 import { recentNightCover } from '@/components/longform/recentCover';
-import { privacyPolicy, PRIVACY_EMAIL } from '@/lib/consentContent';
+import { privacyPolicyFor, PRIVACY_EMAIL } from '@/lib/consentContent';
+import { appCountingOn } from '@/lib/analytics/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +15,7 @@ export const metadata = {
 // shows the same words as plain paragraphs).
 export default async function PrivacyPage() {
   const cover = await recentNightCover();
-  const { sections, updated } = privacyPolicy;
+  const { sections, updated } = privacyPolicyFor({ apps: appCountingOn() });
   return (
     <LongformPage
       title="Privacy"
@@ -30,6 +32,7 @@ export default async function PrivacyPage() {
       {sections.map((section) => (
         <LongformSection key={section.id} id={section.id} title={section.title}>
           <LongformBlocks blocks={section.body} />
+          {section.id === 'cookies' ? <VisitSwitch /> : null}
           {section.id === 'your-rights' ? (
             <p>
               <Link href="/delete-account">How to delete your account</Link>, or email{' '}

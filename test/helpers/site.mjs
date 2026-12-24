@@ -11,7 +11,8 @@ import { pathToFileURL } from 'node:url';
 import { createElement } from 'react';
 
 const ROOT = new URL('../../', import.meta.url).href;
-const ESBUILD = pathToFileURL(createRequire(import.meta.url).resolve('esbuild')).href;
+const resolved = (name) => pathToFileURL(createRequire(import.meta.url).resolve(name)).href;
+const ESBUILD = resolved('esbuild');
 const stand = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
 
 const STANDINS = {
@@ -31,6 +32,8 @@ const STANDINS = {
     'export const getStripe = ({ quick = false } = {}) => { if (!process.env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY isn’t set."); const { stripe } = globalThis.__site; return quick ? stripe.quick : stripe; };'
   ),
   'next-auth': stand('export const getServerSession = async () => globalThis.__site.cookie.session;'),
+  // The real one, which only a bundler imports cleanly.
+  'next-auth/providers/credentials': stand(`import provider from ${JSON.stringify(resolved('next-auth/providers/credentials'))}; export default provider.default;`),
   'next-auth/jwt': stand('export const getToken = async () => globalThis.__site.cookie.token;'),
   'next/navigation': stand(
     'export const redirect = (url) => { throw Object.assign(new Error(`redirect to ${url}`), { redirect: url }); };' +
@@ -39,12 +42,12 @@ const STANDINS = {
   ),
   'next/link': stand('export default ({ children, prefetch, ...props }) => globalThis.__site.createElement("a", props, children);'),
   'next/font/local': stand('export default () => ({ className: "", variable: "" });'),
-  'next/headers': stand('export const headers = async () => new Headers({ host: globalThis.__site.host }); export const cookies = async () => new Map();'),
+  'next/headers': stand('export const headers = async () => new Headers({ host: globalThis.__site.host, ...globalThis.__site.headers }); export const cookies = async () => new Map();'),
   'next-auth/react': stand('export const useSession = () => ({ data: globalThis.__site.cookie.session, status: "authenticated", update: async () => {} }); export const getCsrfToken = async () => ""; export const signOut = async () => {}; export const signIn = async () => {};'),
   // The picture itself isn't drawn: `element` and `options` say what would be.
   'next/og': stand('export class ImageResponse extends Response { constructor(element, options = {}) { super("png", { headers: options.headers }); Object.assign(this, { element, options }); } }'),
   nodemailer: stand('export default { createTransport: () => ({ sendMail: async (m) => { globalThis.__site.sendMail(m); return { messageId: "1" }; } }) };'),
-  '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: globalThis.__site.workerEnv, ctx: {} });')
+  '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: globalThis.__site.workerEnv, ctx: {}, cf: globalThis.__site.cf });')
 };
 
 register(
@@ -86,21 +89,28 @@ process.env.MCR_BASE_URL = 'https://www.manchestergents.com';
 delete process.env.EMAIL_REDIRECT_TO;
 Object.assign(process.env, { SMTP_HOST: 'smtp.invalid', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p' });
 
+// Two dates are the same when their times are.
+const same = (a, b) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
+const sameIn = (mode) => (a, b) => (mode === 'insensitive' ? String(a).toLowerCase() === String(b).toLowerCase() : same(a, b));
 // A table with the few Prisma calls these routes make, and the few filters.
 const FILTERS = {
-  equals: (value, wanted, { mode }) => (mode === 'insensitive' ? String(value).toLowerCase() === wanted.toLowerCase() : value === wanted),
-  lt: (value, limit) => value < limit,
-  gte: (value, limit) => value >= limit,
-  in: (value, list) => list.includes(value),
-  notIn: (value, list) => !list.includes(value),
-  not: (value, other) => (value ?? null) !== other,
+  equals: (value, wanted, { mode }) => sameIn(mode)(value, wanted),
+  // As in SQL, a missing value is neither side of a limit.
+  lt: (value, limit) => value != null && value < limit,
+  lte: (value, limit) => value != null && value <= limit,
+  gt: (value, limit) => value != null && value > limit,
+  gte: (value, limit) => value != null && value >= limit,
+  in: (value, list, { mode }) => list.some((each) => sameIn(mode)(value, each)),
+  notIn: (value, list, { mode }) => !list.some((each) => sameIn(mode)(value, each)),
+  // Nor is it "not" something, only not null.
+  not: (value, other) => value != null && !same(value, other),
   // A list of related rows, on the row itself.
   some: (value, wanted) => (value || []).some((row) => matchesOne(row, wanted)),
   mode: () => true
 };
 const isFilter = (v) => v !== null && typeof v === 'object' && !(v instanceof Date);
 function matchesOne(value, wanted) {
-  if (!isFilter(wanted)) return (value ?? null) === wanted;
+  if (!isFilter(wanted)) return same(value ?? null, wanted);
   return Object.entries(wanted).every(([op, arg]) => {
     // A row holding its relation (`message: { imageUrl }`).
     if (!FILTERS[op] && value && typeof value === 'object') return op === 'OR' ? arg.some((each) => matchesOne(value, each)) : matchesOne(value[op], arg);
@@ -108,25 +118,77 @@ function matchesOne(value, wanted) {
     return FILTERS[op](value, arg, wanted);
   });
 }
-function table(defaults = () => ({})) {
+const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : matchesOne(row[k], v)));
+const countAll = (list, all) => {
+  if (all !== true) throw new Error('The test database can only count all of a list.');
+  return (list || []).length;
+};
+// Only the columns asked for, so code that forgot one doesn't pass here. A
+// relation is on the row itself, as for the filters.
+function pick(row, select) {
+  const columns = Object.entries(select).filter(([, wanted]) => wanted);
+  return Object.fromEntries(
+    columns.map(([name, wanted]) => {
+      if (name === '_count') return [name, Object.fromEntries(Object.entries(wanted.select).map(([list, all]) => [list, countAll(row[list], all)]))];
+      const value = row[name] ?? null;
+      if (wanted === true || !value) return [name, value];
+      return [name, Array.isArray(value) ? value.filter((each) => matches(each, wanted.where)).map((each) => pick(each, wanted.select)) : pick(value, wanted.select)];
+    })
+  );
+}
+// By plain columns, the first that differs deciding. Missing values are last.
+const sorted = (rows, orderBy) => {
+  const by = [orderBy || []].flat().flatMap(Object.entries);
+  if (by.some(([, way]) => way !== 'asc' && way !== 'desc')) throw new Error('The test database only sorts by plain columns.');
+  const compare = (a, b) => (same(a ?? null, b ?? null) ? 0 : a == null ? 1 : b == null ? -1 : a < b ? -1 : 1);
+  return [...rows].sort((a, b) => by.reduce((order, [name, way]) => order || (way === 'desc' ? -1 : 1) * compare(a[name], b[name]), 0));
+};
+// `keys`: what no two rows may share besides `id`, each a list of columns.
+function table(defaults = () => ({}), ...keys) {
   const rows = [];
   let n = 0;
-  const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : matchesOne(row[k], v)));
   const find = (where) => rows.find((row) => matches(row, where)) || null;
+  const clashes = (row, others) =>
+    [['id'], ...keys].some((key) => others.some((other) => key.every((column) => row[column] != null && same(row[column], other[column]))));
+  const newRow = (data) => ({ id: `row${(n += 1)}`, createdAt: new Date(), ...defaults(), ...data });
+  const duplicate = () => Object.assign(new Error('Unique constraint failed.'), { code: 'P2002' });
   return {
     rows,
     findUnique: async ({ where }) => find(where),
-    findMany: async ({ where } = {}) => rows.filter((row) => matches(row, where)),
-    count: async ({ where } = {}) => rows.filter((row) => matches(row, where)).length,
-    findFirst: async ({ where, orderBy } = {}) => {
-      const found = rows.filter((row) => matches(row, where));
-      if (orderBy?.createdAt === 'desc') found.sort((a, b) => b.createdAt - a.createdAt);
-      return found[0] || null;
+    findMany: async ({ where, select, orderBy, take } = {}) =>
+      sorted(rows.filter((row) => matches(row, where)), orderBy).slice(0, take).map((row) => (select ? pick(row, select) : row)),
+    // Each set of values of these columns, with how many rows or the lowest of a column.
+    groupBy: async ({ by, where, _count, _min }) => {
+      const groups = new Map();
+      for (const row of rows.filter((each) => matches(each, where))) {
+        const key = JSON.stringify(by.map((column) => row[column]));
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      return [...groups.values()].map((group) => ({
+        ...Object.fromEntries(by.map((column) => [column, group[0][column]])),
+        ...(_count ? { _count: { _all: group.length } } : {}),
+        ...(_min ? { _min: Object.fromEntries(Object.keys(_min).map((column) => [column, sorted(group, { [column]: 'asc' })[0][column]])) } : {})
+      }));
     },
+    count: async ({ where } = {}) => rows.filter((row) => matches(row, where)).length,
+    findFirst: async ({ where, orderBy } = {}) => sorted(rows.filter((row) => matches(row, where)), orderBy)[0] || null,
     create: async ({ data }) => {
-      const row = { id: `row${(n += 1)}`, createdAt: new Date(), ...defaults(), ...data };
+      const row = newRow(data);
+      if (clashes(row, rows)) throw duplicate();
       rows.push(row);
       return row;
+    },
+    // All or none, unless duplicates are to be skipped.
+    createMany: async ({ data, skipDuplicates }) => {
+      const added = [];
+      for (const each of data) {
+        const row = newRow(each);
+        if (!clashes(row, rows) && !clashes(row, added)) added.push(row);
+        else if (!skipDuplicates) throw duplicate();
+      }
+      rows.push(...added);
+      return { count: added.length };
     },
     update: async ({ where, data }) => {
       const row = find(where);
@@ -159,6 +221,8 @@ function table(defaults = () => ({})) {
 
 export const db = {
   user: table(() => ({ sessionVersion: 0, role: 'MEMBER', isPlaceholder: false, whatsNewSeenAt: null })),
+  event: table(() => ({ published: true, isTest: false, endTime: null })),
+  eventSignup: table(() => ({ status: 'CONFIRMED', checkedInAt: null })),
   emailVerificationToken: table(),
   passwordResetToken: table(),
   pushToken: table(),
@@ -173,13 +237,42 @@ export const db = {
   betaTester: table(() => ({ userId: null, email: null, invitedAt: null, googleEmail: null, googleAddedAt: null, lastSeenAt: null })),
   betaTesterTick: table(),
   betaFeedback: table(() => ({ status: 'NEW' })),
+  signIn: table(() => ({ signedInAt: new Date(), lastUsedAt: new Date(), endedAt: null, osVersion: null, appVersion: null })),
+  signInOptOut: table(undefined, ['userId']),
+  activityDay: table(undefined, ['day']),
+  pageVisit: table(),
+  webJoin: table(),
+  appInstall: table(() => ({ failedUpdateIds: [], firstSeenAt: new Date(), lastSeenAt: new Date() })),
+  appInstallUpdate: table(() => ({ firstSeenAt: new Date() }), ['installId', 'updateId']),
+  appUpdate: table(),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
-  // Only getMemberSessionState (lib/sessionVersion.js) uses raw SQL here: its
-  // last value is the member's id.
+  // Two use raw SQL here: the report's count of earlier visitors, given two days
+  // (lib/analytics/report.js), and getMemberSessionState (lib/sessionVersion.js),
+  // whose last value is the member's id.
   $queryRaw: async (strings, ...values) => {
+    if (strings.join('').includes('"PageVisit"')) {
+      const [from, to] = values.map((day) => new Date(`${day}T00:00:00Z`));
+      const days = Map.groupBy(db.pageVisit.rows.filter(({ day }) => day >= from && day < to), ({ day }) => day.getTime());
+      const each = [...days.values()].map((rows) => ({ visitors: new Set(rows.map((row) => row.visitor)).size, visits: rows.length }));
+      return [{ visitors: each.reduce((sum, { visitors }) => sum + visitors, 0), busiest: Math.max(0, ...each.map(({ visits }) => visits)) }];
+    }
     const user = db.user.rows.find((row) => row.id === values.at(-1));
     return user ? [{ ...user, userVersion: user.sessionVersion, globalVersion: null }] : [];
   }
+};
+// Deleting a member takes these with it (onDelete: Cascade).
+const deleteUser = db.user.delete;
+db.user.delete = async (query) => {
+  const user = await deleteUser(query);
+  for (const table of [db.signIn, db.signInOptOut]) await table.deleteMany({ where: { userId: user.id } });
+  return user;
+};
+// And a copy of the app takes what it has run.
+const deleteInstalls = db.appInstall.deleteMany;
+db.appInstall.deleteMany = async (query) => {
+  const gone = db.appInstall.rows.filter((row) => matches(row, query.where)).map((row) => row.id);
+  await db.appInstallUpdate.deleteMany({ where: { installId: { in: gone } } });
+  return deleteInstalls(query);
 };
 // A link comes with its member, as the queries ask (`include: { user }`).
 for (const links of [db.emailVerificationToken, db.passwordResetToken]) {
@@ -432,8 +525,9 @@ export const cookie = { session: null, token: null, admin: null }; // admin: for
 export const notices = []; // what the chat server was told (lib/chatNotify.js)
 export const alerts = []; // what admins were told (lib/adminAlerts.js)
 export const workerEnv = {}; // the Worker's bindings, such as a rate limit
+export const setCf = (cf) => { site.cf = cf; }; // what Cloudflare knows about a request
 export const setHost = (host) => { site.host = host; }; // which copy of the site the pages think they're on
-const site = { host: 'www.manchestergents.com', db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
+const site = { host: 'www.manchestergents.com', headers: {}, db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
   if (site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
   mail.push(m);
 } };
@@ -442,7 +536,8 @@ export let stripe = (site.stripe = fakeStripe()); // a new account after each re
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback];
+  const tables = [db.user, db.event, db.eventSignup, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
+    db.signIn, db.signInOptOut, db.activityDay, db.pageVisit, db.webJoin, db.appInstall, db.appInstallUpdate, db.appUpdate];
   // A test file may have put its own in place of one.
   for (const t of tables) if (t.rows) t.rows.length = 0;
   mail.length = 0;
@@ -451,6 +546,8 @@ export function reset() {
   for (const name of Object.keys(workerEnv)) delete workerEnv[name];
   site.mailFails = false;
   site.host = 'www.manchestergents.com';
+  site.headers = {};
+  site.cf = undefined;
   stripe = site.stripe = fakeStripe();
   cookie.session = null;
   cookie.token = null;
@@ -463,10 +560,17 @@ export const load = (path) => {
   return import(url.href);
 };
 
-// Signed in as this member, as the app is.
-export async function appToken(user) {
+// Signed in as this member, as the app is. `days`: how long ago; `sid`: the
+// sign-in it was noted as.
+export async function appToken(user, { days = 0, sid } = {}) {
   const { signAppToken } = await load('lib/appToken.js');
-  return signAppToken({ sub: user.id, sv: '1', uv: user.sessionVersion });
+  const { now } = Date;
+  Date.now = () => now() - days * 24 * 60 * 60 * 1000;
+  try {
+    return signAppToken({ sub: user.id, sv: '1', uv: user.sessionVersion, sid });
+  } finally {
+    Date.now = now;
+  }
 }
 
 export async function call(handler, { method = 'POST', body, token, params = {}, url = 'https://www.manchestergents.com/api/x', headers = {} } = {}) {

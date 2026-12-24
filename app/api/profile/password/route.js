@@ -37,11 +37,14 @@ export const POST = v1(async ({ request, user }) => {
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(newPassword) } });
   await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
   // The other phones' push tokens go; this phone's stays if the app sent it.
-  const userSessionVersion = await bumpUserSessionVersion(user.id, { keepPushToken: user.via === 'app' ? pushToken : undefined });
+  const userSessionVersion = await bumpUserSessionVersion(user.id, {
+    keepPushToken: user.via === 'app' ? pushToken : undefined,
+    keepSignInId: user.signInId
+  });
 
   if (user.via === 'app') {
     if (!appTokenConfigured()) return { changed: true, token: null };
-    const token = signAppToken({ sub: user.id, sv: await getSessionVersion(), uv: userSessionVersion });
+    const token = signAppToken({ sub: user.id, sv: await getSessionVersion(), uv: userSessionVersion, sid: user.signInId });
     return { changed: true, token };
   }
   return { changed: true, sessionProof: signSessionRefresh(user.id, userSessionVersion) };

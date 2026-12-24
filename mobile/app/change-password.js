@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Alert } from '../src/lib/alert';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { api } from '../src/lib/api';
+import { closeSheet } from '../src/lib/closeSheet';
 import { useAuth } from '../src/context/AuthContext';
 import { useSheetPadding } from '../src/lib/layout';
 import { Button } from '../src/components/Button';
@@ -27,6 +28,16 @@ export default function ChangePassword() {
   const [again, setAgain] = useState('');
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  // The reply, or OK on the message, can come after Cancel.
+  const navigation = useNavigation();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const close = () => closeSheet({ mounted: mounted.current, isFocused: () => navigation.isFocused(), back: () => router.back() });
 
   const problems = (values = { current, next, again }) => {
     const e = {};
@@ -56,9 +67,13 @@ export default function ChangePassword() {
     setBusy(true);
     try {
       const reply = await api.changePassword(current, next);
-      await replaceToken(reply?.token);
+      // Signed out meanwhile: nothing to say about staying signed in, just close.
+      if (reply?.signedOut || (reply?.token && !(await replaceToken(reply.token)))) {
+        close();
+        return;
+      }
       Alert.alert('Password changed', 'You’re still signed in here. Other phones and browsers will ask you to sign in again.', [
-        { text: 'OK', onPress: () => router.back() }
+        { text: 'OK', onPress: close }
       ]);
     } catch (err) {
       if (err.status === 400 || err.status === 401 || err.status === 403) setErrors({ current: err.message || 'That isn’t your current password.' });

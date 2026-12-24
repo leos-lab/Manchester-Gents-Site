@@ -1,0 +1,9 @@
+/* In the privacy page's column of text: ruled off above and below. */
+.row {
+  margin: 4px 0 18px;
+  border-bottom: 1px solid var(--night-faint, rgba(247, 244, 237, 0.14));
+}
+
+.error {
+  color: #f2b8a8;
+}

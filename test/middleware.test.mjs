@@ -149,3 +149,31 @@ test('coming soon: turning emails off from an email still works', async () => {
   const { to } = await visit('/go/unsubscribe?t=abc', { host });
   assert.equal((await visit(`${to.pathname}${to.search}`, { host })).passed, true);
 });
+
+test('coming soon: visits are still counted, but not from another site with the sign-in cookie', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  assert.equal((await visit('/api/visit', { host, method: 'POST' })).passed, true);
+  const headers = { cookie: '__Secure-next-auth.session-token=x', origin: 'https://evil.example' };
+  assert.equal((await visit('/api/visit', { host, method: 'POST', headers })).status, 403);
+  assert.equal((await visit('/api/visits', { host, method: 'POST' })).status, 503);
+});
+
+test('coming soon: the redirect keeps the campaign tags and nothing else', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  const sent = async (path) => (await visit(path, { host })).to;
+  const tagged = await sent('/?utm_source=instagram&utm_campaign=launch&x=1');
+  assert.equal(`${tagged.pathname}${tagged.search}`, '/coming-soon?utm_source=instagram&utm_campaign=launch');
+  const all = await sent('/events?utm_source=A%20b&utm_medium=m&utm_campaign=c&utm_content=d&utm_term=t&token=secret&admin');
+  assert.deepEqual([...all.searchParams], [['admin', '1'], ['utm_source', 'A b'], ['utm_medium', 'm'], ['utm_campaign', 'c'], ['utm_content', 'd']]);
+  assert.equal((await sent('/events?token=secret')).search, '');
+});
+
+test('coming soon: the update server can still say what the apps are on', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  const headers = { authorization: 'Bearer shared-secret' };
+  assert.equal((await visit('/api/internal/app-checks', { host, method: 'POST', headers })).passed, true);
+  assert.equal((await visit('/api/internal/app-checks', { host, method: 'POST' })).status, 503);
+});
