@@ -15,11 +15,17 @@ export class ApiError extends Error {
 }
 
 let authToken = null;
+let signOuts = 0;
+// Settles when the password change under way has its answer (or has taken too
+// long); null when there's none.
+let passwordChange = null;
+const PASSWORD_WAIT_MS = 15_000;
 let onUnauthorized = null;
 let onEmailUnverified = null;
 
 export function setAuthToken(token) {
   authToken = token;
+  if (!token) signOuts += 1;
 }
 
 export const getAuthToken = () => authToken;
@@ -68,12 +74,47 @@ export async function request(path, { method = 'GET', body, form, token = authTo
   return answer({ ok: res.ok, status: res.status, redirected: res.redirected, parsed, token });
 }
 
+// A 401 signs the member out if it was for the session's own token. A password
+// change ends that token on the server before its reply brings the new one, so
+// while one is under way this waits for it and looks again. Nothing awaits this,
+// so the change's own 401 can't wait for itself.
+function sessionRefused(token) {
+  const signOutIfHeld = () => {
+    if (token === authToken) onUnauthorized?.();
+  };
+  if (passwordChange) passwordChange.then(signOutIfHeld);
+  else signOutIfHeld();
+}
+
+// { changed, token }: a fresh app token for this phone (the others are signed
+// out). It's held as soon as it arrives, unless the member has signed out since.
+function changePassword(currentPassword, newPassword) {
+  const before = signOuts;
+  const change = request('/api/profile/password', { method: 'POST', body: { currentPassword, newPassword } }).then((reply) => {
+    if (signOuts !== before) return { ...reply, token: null };
+    if (reply.token) authToken = reply.token;
+    return reply;
+  });
+  const answered = new Promise((resolve) => {
+    const limit = setTimeout(resolve, PASSWORD_WAIT_MS);
+    change
+      .catch(() => {})
+      .then(() => {
+        clearTimeout(limit);
+        if (passwordChange === answered) passwordChange = null;
+        resolve();
+      });
+  });
+  passwordChange = answered;
+  return change;
+}
+
 // A reply's JSON, or the error it means.
 function answer({ ok, status, redirected = false, parsed, token }) {
   const json = parsed && typeof parsed === 'object' ? parsed : null;
   if (!ok) {
     // Only the session's own token signs the member out (not one being checked).
-    if (status === 401 && token && token === authToken && onUnauthorized) onUnauthorized();
+    if (status === 401 && token) sessionRefused(token);
     if (json?.maintenance) enterMaintenance(json.error);
     else if (status >= 500) probeAfterServerError();
     const error = new ApiError(json?.error || 'Something went wrong.', status, json?.code);
@@ -122,8 +163,7 @@ export const api = {
   me: ({ token } = {}) => request('/api/v1/me', token ? { token } : undefined),
   updateMe: (changes) => request('/api/v1/me', { method: 'PATCH', body: changes }),
   deleteAccount: (password) => request('/api/v1/me', { method: 'DELETE', body: { password } }),
-  // { changed, token }: a fresh app token for this device (others are signed out).
-  changePassword: (currentPassword, newPassword) => request('/api/profile/password', { method: 'POST', body: { currentPassword, newPassword } }),
+  changePassword,
   // Reporting a member, a gallery photo or a group chat to the team (chat
   // messages are reported through the chat server). 409 if already reported.
   //   kind: 'member' | 'photo' | 'room'
