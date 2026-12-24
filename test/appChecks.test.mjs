@@ -7,6 +7,7 @@ import { db, load, reset } from './helpers/site.mjs';
 import { isRuntimeVersion } from '../update-server/src/keys.js';
 
 const { POST } = await load('app/api/internal/app-checks/route.js');
+const { updateSums } = await load('lib/analytics/sums/updates.js');
 
 const SECRET = 'test-analytics-secret';
 const INSTALL = 'a'.repeat(43);
@@ -179,8 +180,48 @@ test('copies that say the same are brought up to date in one query', async (t) =
   }
   const checks = Array.from({ length: 200 }, (_, n) => check({ install: install(n), updateId: id((n % 2) + 1) }));
   await send(checks, [update(), update({ id: id(2) })]);
-  // One each to add, and one for each different state.
-  assert.deepEqual(calls.sort(), ['appInstall.createMany', 'appInstall.updateMany', 'appInstall.updateMany', 'appInstallUpdate.createMany', 'appUpdate.createMany']);
+  // One each to add, one for the runtime version, and one for each different state.
+  assert.deepEqual(calls.sort(), ['appInstall.createMany', 'appInstall.updateMany', 'appInstall.updateMany', 'appInstall.updateMany', 'appInstallUpdate.createMany', 'appUpdate.createMany']);
+});
+
+test('a copy that moves to another runtime version is first seen on it then, and only then', async () => {
+  const before = new Date('2026-12-01T00:00:00Z');
+  await send([check(), check({ install: install(1) })]);
+  for (const row of db.appInstall.rows) row.firstSeenAt = before;
+
+  await send([check({ runtimeVersion: 'next', updateId: null, builtIn: true }), check({ install: install(1), updateId: id(2) })]);
+  const [moved, stayed] = db.appInstall.rows;
+  assert.equal(moved.runtimeVersion, 'next');
+  assert.ok(moved.firstSeenAt > before);
+  assert.deepEqual(stayed.firstSeenAt, before); // another update isn't another runtime version
+
+  moved.firstSeenAt = before;
+  await send([check({ runtimeVersion: 'next', updateId: null, builtIn: true })]);
+  assert.deepEqual(moved.firstSeenAt, before);
+});
+
+test('a copy whose state misses out on the limit keeps its runtime version and date', async () => {
+  const before = new Date('2026-12-01T00:00:00Z');
+  const checks = Array.from({ length: 51 }, (_, n) => check({ install: install(n), runtimeVersion: `new-${n}` }));
+  for (const { install: known } of checks) {
+    await db.appInstall.create({ data: { id: known, platform: 'ios', runtimeVersion: RUNTIME, updateId: null, builtIn: true, onLatest: true, firstSeenAt: before, lastSeenAt: before } });
+  }
+  await send(checks);
+  const kept = db.appInstall.rows.filter((row) => row.runtimeVersion === RUNTIME);
+  assert.deepEqual(kept.map((row) => [row.id, row.firstSeenAt, row.lastSeenAt]), [[install(50), before, before]]);
+  assert.ok(db.appInstall.rows.slice(0, 50).every((row) => row.firstSeenAt > before));
+});
+
+test('an old phone moving to a brand-new build doesn’t make that build look old', async () => {
+  const days = (n) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
+  // Both on the last build, which has an update. The old one never took it.
+  await send([check({ updateId: null, builtIn: true }), check({ install: install(1) })], [update({ publishedAt: days(10).toISOString() })]);
+  db.appInstall.rows[0].firstSeenAt = days(90);
+  db.appInstall.rows[1].firstSeenAt = days(20);
+  // It's given the new store build, which has no update yet.
+  await send([check({ runtimeVersion: 'next', updateId: null, builtIn: true })]);
+  const { needsStore } = updateSums({ installs: db.appInstall.rows, reached: db.appInstallUpdate.rows, updates: db.appUpdate.rows, now: new Date() });
+  assert.equal(needsStore.ios, 0);
 });
 
 test('at most 50 different states are brought up to date, those most copies share first', async (t) => {
@@ -193,7 +234,7 @@ test('at most 50 different states are brought up to date, those most copies shar
   }
   const writes = t.mock.method(db.appInstall, 'updateMany');
   assert.equal((await send(checks)).status, 200);
-  assert.equal(writes.mock.callCount(), 50);
+  assert.equal(writes.mock.callCount(), 51); // and one for the runtime version they share
   const moved = db.appInstall.rows.filter((row) => row.lastSeenAt > before).map((row) => row.id);
   assert.equal(moved.length, 52); // both pairs, and 48 of the others
   for (const n of [58, 59, 60, 61]) assert.ok(moved.includes(install(n)), `copy ${n}`);

@@ -693,6 +693,7 @@ model AppInstall {
   builtIn         Boolean
   onLatest        Boolean
   failedUpdateIds String[]           @default([])
+  // When this copy was first seen on its present runtime version.
   firstSeenAt     DateTime           @default(now())
   lastSeenAt      DateTime           @default(now())
   updates         AppInstallUpdate[]

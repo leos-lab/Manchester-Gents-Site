@@ -169,13 +169,6 @@ test('a runtime’s start counts phones not heard from lately', () => {
   assert.equal(stored(installs, updates).ios, 1);
 });
 
-test('a phone that moved runtime doesn’t date the one it moved to', () => {
-  const updates = [update('u1', 'ios', ago(10))];
-  // First seen long ago on ios-1, since given the newer store build.
-  const installs = [on('upgraded', 'ios-2', 90), on('current', 'ios-1', 20)];
-  assert.equal(stored(installs, updates, [{ installId: 'upgraded', updateId: 'u1' }]).ios, 0);
-});
-
 test('one fix published to two runtimes: neither needs the store', () => {
   const at = ago(10);
   const installs = [on('a', 'ios-1', 20), on('b', 'ios-2', 15), on('older', 'ios-0', 40)];
