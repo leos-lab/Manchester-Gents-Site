@@ -15,7 +15,10 @@ const after = (date, minutes) => new Date(date.getTime() + minutes * MIN);
 // ---- app updates ----
 
 const update = (id, platform, publishedAt, message = id, runtimeVersion = `${platform}-1`) => ({ id, platform, runtimeVersion, publishedAt, message });
-const install = (id, platform, rest = {}) => ({ id, platform, runtimeVersion: `${platform}-1`, updateId: null, builtIn: false, onLatest: false, failedUpdateIds: [], lastSeenAt: ago(1), ...rest });
+const install = (id, platform, rest = {}) => ({
+  id, platform, runtimeVersion: `${platform}-1`, updateId: null, builtIn: false, onLatest: Boolean(rest.updateId) && !rest.builtIn,
+  failedUpdateIds: [], firstSeenAt: ago(5), lastSeenAt: ago(1), ...rest
+});
 const sums = ({ installs = [], reached = [], updates = [] }) => updateSums({ installs, reached, updates, now: NOW });
 
 test('no rows: nothing to say', () => {
@@ -75,6 +78,33 @@ test('after a roll-back to the built-in version, a phone told so is on the lates
   assert.deepEqual(sums({ installs, updates }).latest, { on: 1, of: 2 });
 });
 
+test('a phone still on a withdrawn update isn’t on the latest', () => {
+  const updates = [update('u2', 'ios', ago(10))];
+  const installs = [
+    install('rolled-back', 'ios', { builtIn: true, onLatest: true }),
+    install('still-on-u2', 'ios', { updateId: 'u2', onLatest: false }),
+    install('never-took-it', 'ios', { builtIn: true })
+  ];
+  const { latest, list } = sums({ installs, updates, reached: [{ installId: 'rolled-back', updateId: 'u2' }] });
+  assert.deepEqual(latest, { on: 1, of: 3 });
+  assert.deepEqual(list[0].ios, { on: 2, of: 3, percent: 67 }); // the meter still says who had it
+});
+
+test('a newer update to one platform, after one to both', () => {
+  const updates = [update('i1', 'ios', ago(10), 'Fix'), update('a1', 'android', ago(10), 'Fix'), update('i2', 'ios', ago(5), 'iPhone only')];
+  const installs = [
+    install('1', 'ios', { updateId: 'i2' }),
+    install('2', 'ios', { updateId: 'i1' }),
+    install('3', 'android', { updateId: 'a1' })
+  ];
+  const { list, latest } = sums({ installs, updates });
+  assert.deepEqual(list.map((line) => [line.message, line.ios, line.android]), [
+    ['iPhone only', { on: 1, of: 2, percent: 50 }, null],
+    ['Fix', { on: 2, of: 2, percent: 100 }, { on: 1, of: 1, percent: 100 }]
+  ]);
+  assert.deepEqual(latest, { on: 2, of: 3 });
+});
+
 test('iPhone and Android share a line when published up to an hour apart with the same message', () => {
   const at = ago(10);
   const lines = (minutes) => sums({ updates: [update('i', 'ios', at, 'Fix'), update('a', 'android', after(at, minutes), 'Fix')] }).list;
@@ -111,15 +141,51 @@ test('failed counts phones seen lately that list either update', () => {
   assert.equal(sums({ installs, updates }).list[0].failed, 2);
 });
 
-test('needs the store: not on the runtime of that platform’s newest update', () => {
+const stored = (installs, updates, reached = []) => sums({ installs, updates, reached }).needsStore;
+// A phone on another runtime, first seen that many days ago.
+const on = (id, runtimeVersion, days, rest = {}) => install(id, 'ios', { runtimeVersion, firstSeenAt: ago(days), ...rest });
+
+test('needs the store: on an older runtime than that platform’s newest update', () => {
   const updates = [update('old', 'ios', ago(20), 'old', 'ios-0'), update('new', 'ios', ago(10))];
   const installs = [
-    install('current', 'ios'),
-    install('behind', 'ios', { runtimeVersion: 'ios-0' }),
-    install('gone', 'ios', { runtimeVersion: 'ios-0', lastSeenAt: ago(31) }),
+    on('current', 'ios-1', 2),
+    on('behind', 'ios-0', 2), // its runtime started with `old`
+    on('before-any-update', 'ios-early', 30),
+    on('gone', 'ios-0', 40, { lastSeenAt: ago(31) }),
     install('no-android-updates', 'android', { runtimeVersion: 'android-0' })
   ];
-  assert.deepEqual(sums({ installs, updates }).needsStore, { ios: 1, android: 0 });
+  assert.deepEqual(stored(installs, updates), { ios: 2, android: 0 });
+});
+
+test('a newer store build with no update yet doesn’t need the store', () => {
+  const updates = [update('u1', 'ios', ago(10))];
+  assert.equal(stored([on('current', 'ios-1', 20), on('newer', 'ios-2', 3)], updates).ios, 0);
+  assert.equal(stored([on('current', 'ios-1', 20), on('made-up', 'ios-nonsense', 0)], updates).ios, 0);
+});
+
+test('a runtime’s start counts phones not heard from lately', () => {
+  const updates = [update('u1', 'ios', ago(10))];
+  const installs = [on('behind', 'ios-0', 2), on('long-gone', 'ios-0', 90, { lastSeenAt: ago(60) })];
+  assert.equal(stored(installs, updates).ios, 1);
+});
+
+test('a phone that moved runtime doesn’t date the one it moved to', () => {
+  const updates = [update('u1', 'ios', ago(10))];
+  // First seen long ago on ios-1, since given the newer store build.
+  const installs = [on('upgraded', 'ios-2', 90), on('current', 'ios-1', 20)];
+  assert.equal(stored(installs, updates, [{ installId: 'upgraded', updateId: 'u1' }]).ios, 0);
+});
+
+test('one fix published to two runtimes: neither needs the store', () => {
+  const at = ago(10);
+  const installs = [on('a', 'ios-1', 20), on('b', 'ios-2', 15), on('older', 'ios-0', 40)];
+  for (const [first, second] of [['ios-1', 'ios-2'], ['ios-2', 'ios-1']]) {
+    const updates = [update('x', 'ios', at, 'Fix', first), update('y', 'ios', after(at, 30), 'Fix', second)];
+    assert.equal(stored(installs, updates).ios, 1);
+  }
+  // More than an hour apart, they're two releases.
+  const apart = [update('x', 'ios', at, 'Fix', 'ios-1'), update('y', 'ios', after(at, 61), 'Fix', 'ios-2')];
+  assert.equal(stored(installs, apart).ios, 2);
 });
 
 test('the rows are left as they were', () => {
@@ -132,7 +198,8 @@ test('the rows are left as they were', () => {
 // ---- nights ----
 
 const night = (id, start, rest = {}) => ({ id, title: id, startTime: new Date(start), endTime: null, published: true, isTest: false, ...rest });
-const places = (eventId, users, rest = {}) => users.map((userId) => ({ eventId, userId, status: 'CONFIRMED', checkedInAt: null, ...rest }));
+const places = (eventId, users, rest = {}) =>
+  users.map((id) => ({ eventId, user: { id, isPlaceholder: id.startsWith('guest') }, status: 'CONFIRMED', checkedInAt: null, ...rest }));
 const ticked = (eventId, users) => places(eventId, users, { checkedInAt: NOW });
 const nights = (events, signups = [], now = NOW) => nightSums({ events, signups, now });
 const gents = (n) => Array.from({ length: n }, (_, i) => `gent${i}`);
@@ -144,6 +211,26 @@ test('no nights', () => {
 test('turned up and no-shows come from the door list', () => {
   const [row] = nights([night('Drinks', '2027-03-01T19:00:00Z')], [...ticked('Drinks', gents(8)), ...places('Drinks', ['late', 'later'])]);
   assert.deepEqual(row, { id: 'Drinks', title: 'Drinks', date: '2027-03-01T19:00:00.000Z', places: 10, waiting: 0, turnedUp: 8, noShows: 2, firstTimers: 8, cameBack: null });
+});
+
+test('guests without an account take places and are ticked off', () => {
+  const guests = ['guest1', 'guest2', 'guest3', 'guest4'];
+  const [row] = nights([night('Drinks', '2027-03-01T19:00:00Z')], [
+    ...ticked('Drinks', gents(40)),
+    ...places('Drinks', ['a', 'b', 'c', 'd', 'e', 'f']),
+    ...ticked('Drinks', guests),
+    ...places('Drinks', ['guest5'], { status: 'WAITLISTED' })
+  ]);
+  assert.deepEqual([row.places, row.waiting, row.turnedUp, row.noShows, row.firstTimers], [50, 1, 44, 6, 40]);
+});
+
+test('a door list with only guests ticked off was still used', () => {
+  const events = [night('Jan', '2027-01-01T19:00:00Z'), night('Feb', '2027-02-01T19:00:00Z')];
+  const signups = [...ticked('Jan', ['guest1']), ...places('Jan', ['a']), ...places('Feb', ['a', 'guest1'])];
+  assert.deepEqual(nights(events, signups).map((row) => [row.id, row.turnedUp, row.noShows, row.firstTimers, row.cameBack]), [
+    ['Feb', null, null, 1, null], // a wasn’t at January
+    ['Jan', 1, 1, 0, 0] // and a guest is never counted as back
+  ]);
 });
 
 test('nobody ticked off: not recorded', () => {
@@ -204,6 +291,12 @@ test('only the next night to come is listed, first, with no results yet', () => 
   assert.deepEqual(rows.map((row) => row.id), ['April', 'March']);
   assert.deepEqual(rows[0], { id: 'April', title: 'April', date: '2027-04-17T18:00:00.000Z', places: 3, waiting: 0, turnedUp: null, noShows: null, firstTimers: null, cameBack: null });
   assert.equal(rows[1].cameBack, null); // the latest night that has happened
+});
+
+test('a night in progress is listed along with the one after it', () => {
+  const events = [night('May', '2027-05-01T18:00:00Z'), night('April', '2027-04-17T18:00:00Z'), night('Tonight', '2027-03-31T11:00:00Z')];
+  const rows = nights(events, ticked('Tonight', ['a']));
+  assert.deepEqual(rows.map((row) => [row.id, row.turnedUp, row.firstTimers]), [['April', null, null], ['Tonight', null, null]]);
 });
 
 test('a night is over at 6am the next morning, UK time', () => {
