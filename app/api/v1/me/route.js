@@ -96,7 +96,9 @@ async function loadMe(userId) {
 // days old; the app stores it in place of the old one.
 export const GET = v1(async ({ request, user }) => {
   const me = await loadMe(user.id);
-  if (user.via === 'app' && !user.signInNoted) noteOldSignIn({ id: user.signInId, userId: user.id, app: appAbout(request.headers) });
+  if (user.via === 'app' && !user.signInNoted) {
+    noteOldSignIn({ id: user.signInId, userId: user.id, app: appAbout(request.headers), issuedAt: user.tokenIssuedAt });
+  }
   const refreshedToken = refreshedAppToken(user);
   return refreshedToken ? { me, refreshedToken } : { me };
 });

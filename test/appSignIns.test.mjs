@@ -10,7 +10,8 @@ import { appToken, call, db, load, reset } from './helpers/site.mjs';
 import { signChatToken as chatServerSign, verifyChatToken as chatServerVerify } from '../chat-server/src/token.js';
 
 const { appAbout } = await load('lib/analytics/appAbout.js');
-const { startSignIn } = await load('lib/analytics/signIns.js');
+const { noteOldSignIn, noteUse, startSignIn } = await load('lib/analytics/signIns.js');
+const { noteUse: noteElsewhere } = await load('lib/analytics/signIns.js?elsewhere'); // another instance, with its own memory
 const { settled } = await load('lib/analytics/afterReply.js');
 const { APP_TOKEN_TTL_SECONDS, oldTokenSignInId, refreshedAppToken, signAppToken, verifyAppToken } = await load('lib/appToken.js');
 const { signChatToken, verifyChatToken } = await load('lib/chatToken.js');
@@ -128,6 +129,8 @@ test('an old token gets a row at the next /me, once, even asked twice at once, a
   const [saved] = db.signIn.rows;
   const { sub, iat } = verifyAppToken(old);
   assert.deepEqual([saved.id, saved.userId, saved.kind, saved.osVersion], [oldTokenSignInId({ sub, iat }), 'cal', 'IPHONE_APP', null]);
+  // Signed in when the token was given out, and used now.
+  assert.deepEqual([saved.signedInAt.getTime(), Math.floor(saved.lastUsedAt / 1000)], [iat * 1000, Math.floor(Date.now() / 1000)]);
   // A later one moves that row on.
   t.mock.timers.tick(6 * MINUTE);
   assert.deepEqual(Object.keys((await me(old, ios('27.2'))).json), ['me']);
@@ -349,6 +352,95 @@ test('a new iOS version updates the row; "off" clears both versions; an older ap
   assert.deepEqual(versions(id), ['iOS 27.2', '1.0.0 (5)']);
   await ask({ 'x-mg-app': 'off' });
   assert.deepEqual(versions(id), [null, null]);
+});
+
+// What a request says, noted by this instance or another.
+const said = (header) => ({ id: 'phone', userId: 'cal', app: appAbout(h({ 'user-agent': IPHONE_UA, ...(header ? { 'x-mg-app': header } : {}) })) });
+const phone = (rest) => signIn('phone', user.id, rest);
+const inTime = (t) => t.mock.timers.enable({ apis: ['Date'], now: Date.now() + (days += 1) * 24 * 60 * MINUTE }); // what earlier tests left is long past
+
+test('the 5 minutes hold for the row, whichever instance is asked', async (t) => {
+  inTime(t);
+  const used = ago(1);
+  await phone({ lastUsedAt: used, osVersion: 'iOS 27.2', appVersion: '1.0.0 (5)' });
+  for (const note of [noteUse, noteElsewhere]) note(said('ios 27.2; 1.0.0 (5)'));
+  await settled();
+  assert.deepEqual(row('phone').lastUsedAt, used);
+  // Older than that, it moves.
+  row('phone').lastUsedAt = ago(6);
+  t.mock.timers.tick(5 * MINUTE);
+  noteElsewhere(said('ios 27.2; 1.0.0 (5)'));
+  await settled();
+  assert.deepEqual(row('phone').lastUsedAt, new Date());
+});
+
+test('anything that differs from the row is saved at once, a first version too', async (t) => {
+  inTime(t);
+  const cases = [
+    [{ osVersion: null, appVersion: null }, 'ios 27.2; 1.0.0 (5)'],
+    [{ osVersion: 'iOS 27.2', appVersion: null }, 'ios 27.2; 1.0.0 (5)'],
+    [{ osVersion: 'iOS 27.1', appVersion: '1.0.0 (5)' }, 'ios 27.2; 1.0.0 (5)'],
+    [{ kind: 'APP', osVersion: 'iOS 27.2', appVersion: '1.0.0 (5)' }, 'ios 27.2; 1.0.0 (5)']
+  ];
+  for (const [saved, header] of cases) {
+    db.signIn.rows.length = 0;
+    await phone({ lastUsedAt: ago(1), ...saved });
+    noteUse(said(header));
+    await settled();
+    assert.deepEqual([row('phone').kind, ...versions('phone')], ['IPHONE_APP', 'iOS 27.2', '1.0.0 (5)'], JSON.stringify(saved));
+    t.mock.timers.tick(5 * MINUTE);
+  }
+});
+
+test('"off" always clears what’s saved, whatever another instance did since', async (t) => {
+  inTime(t);
+  await phone();
+  noteUse(said('off'));
+  await settled();
+  noteElsewhere(said('ios 27.2; 1.0.0 (5)'));
+  await settled();
+  assert.deepEqual(versions('phone'), ['iOS 27.2', '1.0.0 (5)']);
+  noteUse(said('off'));
+  await settled();
+  assert.deepEqual(versions('phone'), [null, null]);
+  // With nothing left to clear, the row isn't written again.
+  const { lastUsedAt } = row('phone');
+  t.mock.timers.tick(MINUTE);
+  noteUse(said('off'));
+  await settled();
+  assert.deepEqual(row('phone').lastUsedAt, lastUsedAt);
+});
+
+test('a write that failed is tried again at the next request', async (t) => {
+  inTime(t);
+  quiet(t);
+  await phone({ lastUsedAt: ago(1), osVersion: 'iOS 27.1' });
+  for (const [header, saved] of [['ios 27.2; 1.0.0 (5)', ['iOS 27.2', '1.0.0 (5)']], ['off', [null, null]]]) {
+    const broken = t.mock.method(db.signIn, 'updateMany', noTable);
+    noteUse(said(header));
+    await settled();
+    broken.mock.restore();
+    assert.notDeepEqual(versions('phone'), saved);
+    noteUse(said(header));
+    await settled();
+    assert.deepEqual(versions('phone'), saved);
+  }
+});
+
+test('an old token’s row: signed in when it was given out, if that can be right', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const now = Math.floor(Date.now() / 1000);
+  const day = 24 * 60 * 60;
+  const about = said('ios 27.2; 1.0.0 (5)').app;
+  const signedIn = async (issuedAt) => {
+    const id = `at ${issuedAt}`;
+    noteOldSignIn({ id, userId: user.id, app: about, issuedAt });
+    await settled();
+    assert.deepEqual(versions(id), ['iOS 27.2', '1.0.0 (5)']);
+    return row(id).signedInAt.getTime() / 1000;
+  };
+  for (const right of [now - 1, now - 59 * day]) assert.equal(await signedIn(right), right);
+  for (const wrong of [now + 60, now - 61 * day, 0, -5, now - 10.5, NaN, Infinity, null, undefined, String(now - 5)]) assert.equal(Math.floor(await signedIn(wrong)), now, String(wrong));
 });
 
 test('an app of unknown type is put right once it says which it is, and never the other way', async () => {

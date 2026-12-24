@@ -75,8 +75,9 @@ and how quickly app updates reach them. It's shown in the PinstripeHQ portal *(L
   regular's monthly sign-in would show as "Web 2".
 - **In use** means not ended and used in the last 30 days. "iPhone ×2" means two sign-ins in use, so signing out of the
   app and back in within 30 days can briefly count twice. Signed-in means signed-in, not installed.
-- **People already signed in to the app** are picked up the next time they open it: `GET /api/v1/me` hands a token without a row ID a
-  new one that has it, as it already does for old tokens. On the website, it's their next sign-in, within 30 days.
+- **People already signed in to the app** are picked up the next time they open it: a token without a row ID has one worked out from
+  it, and `GET /api/v1/me` makes the row after its reply. No token is reissued for it: the app saves whatever new token it's sent,
+  even after signing out. The usual 30-day renewal carries the ID on. On the website, it's their next sign-in, within 30 days.
 - Rows are deleted with the account, and 12 months after last use. Test members (`isTest`) are left out of every number, and so
   are the two store review accounts, by a separate list. Don't mark those as test members: test members' reports alert nobody,
   and the review notes promise action on reports.

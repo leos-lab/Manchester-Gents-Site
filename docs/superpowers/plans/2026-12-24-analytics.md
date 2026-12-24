@@ -270,7 +270,7 @@ test('an account claimed by someone new keeps none of the earlier sign-ins', asy
 
 **Interfaces:**
 - Consumes `startSignIn`, `noteUse` (Task 4), `appCountingOn` (Task 2).
-- Produces: request header **`X-MG-App`**: `ios 27.2; 1.0.0 (5)`, `android 16; 1.0.0 (5)`, or `off`. `appAbout(headers): { kind: SignInKind, osVersion, appVersion, off: boolean }`. App token claim `sid`. `oldTokenSignInId({ sub, iat }): string`. `refreshedAppToken(user, { signInId, now })`.
+- Produces: request header **`X-MG-App`**: `ios 27.2; 1.0.0 (5)`, `android 16; 1.0.0 (5)`, or `off`. `appAbout(headers): { kind: SignInKind, osVersion, appVersion, off: boolean }`. App token claim `sid`. `oldTokenSignInId({ sub, iat }): string`. `tokenSignInId(claims): string | null`. `refreshedAppToken(user, nowSeconds)`, whose new token carries `user.signInId`.
 
 - [ ] **Step 1: Check the User-Agents.** With `npx wrangler tail mg-site-dev --format json`, open the dev app on the iPhone simulator and the Android emulator and note the `user-agent` of a `/api/v1/` request from each (nothing else from the log). Use both strings in the tests. If either can't be told apart, that kind is `APP` until the app sends `X-MG-App`.
 - [ ] **Step 2: Failing tests**
@@ -287,13 +287,13 @@ test('what the app says about itself', () => {
   assert.equal(appAbout(h({})).kind, 'APP');
 });
 test('signing in to the app makes one row, and its id travels in the token', async () => { /* one IPHONE_APP row; verifyAppToken(json.token).sid === row.id */ });
-test('an old token gets a row and a new token at the next /me, once, even asked twice at once', async () => { /* Promise.all of two GET /me → one row; both refreshedTokens carry the same sid; a third call with the new token returns no refreshedToken */ });
+test('an old token gets a row at the next /me, once, even asked twice at once, and no new token', async () => { /* Promise.all of two GET /me → one row, its id worked out from the token; neither reply has a refreshedToken; a later /me updates the row */ });
 test('a refreshed token, and one after a password change, keep the row', async () => { /* token issued 31 days ago with a sid → refreshedToken has the same sid; password route → same sid, row not ended, their other row ended */ });
 test('a new iOS version updates the row; "off" clears both versions; an older app leaves them', async () => { /* 'iOS 27.1' → 'iOS 27.2' within 5 minutes of the last note; off → both null; no X-MG-App → unchanged */ });
 test('counting apps switched off: no row, no new token, sign-in as before', async () => { /* COUNT_APPS unset */ });
 ```
 
-- [ ] **Step 3:** See them fail, then implement. `oldTokenSignInId` is a UUID-shaped SHA-256 of `sub:iat`, so two requests agree. Versions match `/^\d{1,3}(\.\d{1,3}){0,2}$/` and `/^\d+(\.\d+){0,2} \(\d{1,9}\)$/`; anything else is null. `noteUse`'s 5-minute memory is keyed by id **and** versions, so a change is saved at once.
+- [ ] **Step 3:** See them fail, then implement. `oldTokenSignInId` is a UUID-shaped SHA-256 of `sub:iat`, so two requests agree and no token is reissued just to carry an id. Versions match `/^\d{1,3}(\.\d{1,3}){0,2}$/` and `/^\d+(\.\d+){0,2} \(\d{1,9}\)$/`; anything else is null. A changed version is saved at once: the query, not only `noteUse`'s memory, decides what's 5 minutes old or different.
 - [ ] **Step 4:** `npm run test:unit` passes. Commit "App sign-ins: iPhone or Android, and their versions".
 
 ### Task 10: The app says which version it is, with a switch

@@ -102,7 +102,8 @@ const FILTERS = {
   gte: (value, limit) => value != null && value >= limit,
   in: (value, list, { mode }) => list.some((each) => sameIn(mode)(value, each)),
   notIn: (value, list, { mode }) => !list.some((each) => sameIn(mode)(value, each)),
-  not: (value, other) => !same(value ?? null, other),
+  // Nor is it "not" something, only not null.
+  not: (value, other) => value != null && !same(value, other),
   // A list of related rows, on the row itself.
   some: (value, wanted) => (value || []).some((row) => matchesOne(row, wanted)),
   mode: () => true
