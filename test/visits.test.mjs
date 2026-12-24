@@ -307,6 +307,24 @@ test('joined: without a source, the referrer', async () => {
   assert.deepEqual(await joined(), [{ ...nothingKnown(), referrer: 'example.com' }]);
 });
 
+test('joined: the most seen source, and its campaign, not another’s', async () => {
+  await visited({ source: 'facebook', campaign: 'x' });
+  await visited({ source: 'poster' });
+  await visited({ source: 'poster' });
+  assert.deepEqual(await joined(), [{ ...nothingKnown(), source: 'poster' }]);
+});
+
+test('joined: the source, medium and campaign of one visit', async () => {
+  for (const [medium, campaign] of [['bio', null], ['bio', null], ['story', 'launch']]) await visited({ source: 'instagram', medium, campaign });
+  await visited({ referrer: 'example.com', campaign: 'other-one' });
+  assert.deepEqual(await joined(), [{ ...nothingKnown(), source: 'instagram', medium: 'story', campaign: 'launch' }]);
+});
+
+test('joined: a campaign with no source or referrer is kept', async () => {
+  await visited({ campaign: 'launch' });
+  assert.deepEqual(await joined(), [{ ...nothingKnown(), campaign: 'launch' }]);
+});
+
 test('joined: with no visit of their own today, only the date', async () => {
   await visited({ source: 'poster', visitor: 'someone-else' });
   await visited({ source: 'story', day: dayDate('2026-01-01') });
@@ -321,7 +339,7 @@ test('joined: no visitor code is kept', async () => {
 
 test('joined: with Sec-GPC, only the date, and no visit is looked up', async (t) => {
   await visited({ source: 'poster' });
-  const find = t.mock.method(db.pageVisit, 'findFirst');
+  const find = t.mock.method(db.pageVisit, 'findMany');
   workerEnv.VISIT_SALT = { get: t.mock.fn(), put: t.mock.fn() };
   assert.deepEqual(await joined({ 'sec-gpc': '1' }), [nothingKnown()]);
   // Nor is a visitor code worked out, which would ask for the day's value.
@@ -335,12 +353,12 @@ test('joined: nothing with counting off', async () => {
 
 test('joined: doesn’t wait for the database', async (t) => {
   let release;
-  t.mock.method(db.pageVisit, 'findFirst', () => new Promise((resolve) => (release = resolve)));
+  t.mock.method(db.pageVisit, 'findMany', () => new Promise((resolve) => (release = resolve)));
   await saveWebJoin(request());
   assert.equal(db.webJoin.rows.length, 0);
   while (!release) await new Promise((resolve) => setImmediate(resolve));
   t.mock.restoreAll();
-  release(null);
+  release([]);
   await settled();
   assert.equal(db.webJoin.rows.length, 1);
 });

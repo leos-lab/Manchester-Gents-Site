@@ -118,6 +118,29 @@ test('a campaign’s source and medium come from the same visit', () => {
   }
 });
 
+test('a visitor and their join are on the same lines', () => {
+  const rows = [
+    visit('a', { source: 'facebook', campaign: 'x' }),
+    visit('a', { source: 'poster' }),
+    visit('a', { source: 'poster' })
+  ];
+  const out = sums({ visits: rows, joins: [join({ source: 'poster' })] });
+  assert.deepEqual(out.sources, [{ name: 'Poster', visitors: 1, joined: 1 }]);
+  assert.deepEqual(out.campaigns, []);
+});
+
+test('a campaign counts only among the visits with the day’s source', () => {
+  const out = sums({
+    visits: [
+      // Instagram by its tag; the poster campaign is on a visit that only Google referred.
+      visit('a', { source: 'instagram' }), visit('a', { referrer: 'google.com', campaign: 'y' }),
+      // A campaign with nothing to say where from is direct.
+      visit('b', { campaign: 'z' })
+    ]
+  });
+  assert.deepEqual(out.campaigns, [{ campaign: 'z', source: 'Direct or unknown', medium: null, visitors: 1, joined: 0 }]);
+});
+
 // Pages
 
 test('a night’s pages take its title, and unknown nights count as other', () => {
@@ -208,9 +231,16 @@ test('joining: signed up, confirmed, then a confirmed place', () => {
   assert.deepEqual(joiningSums({ members: [] }), { signedUp: 0, confirmed: 0, firstNight: 0 });
 });
 
-test('joining: someone who has changed address, or has a place, got past confirming', () => {
-  const members = [person(false, [], true), person(false, ['CONFIRMED'])];
+test('joining: someone who has since changed address had confirmed', () => {
+  const members = [person(false, [], true), person(false, ['CONFIRMED'], true)];
   assert.deepEqual(joiningSums({ members }), { signedUp: 2, confirmed: 2, firstNight: 1 });
+});
+
+test('joining: a place alone confirms nothing (an admin added them, or a claimed account kept it)', () => {
+  const added = person(false, ['CONFIRMED']);
+  // Claiming clears both dates and leaves the earlier person's places.
+  const claimed = { ...person(false, ['CONFIRMED', 'CONFIRMED']), emailVerifiedAt: null, welcomeEmailSentAt: null };
+  assert.deepEqual(joiningSums({ members: [added, claimed] }), { signedUp: 2, confirmed: 0, firstNight: 0 });
 });
 
 // Members
@@ -257,7 +287,23 @@ test('version totals are members per major version, with the unknown ones', () =
       signIn('c', 'APP'), signIn('c', 'WEB')
     ]
   });
-  assert.deepEqual(out.versions, [{ name: 'iOS 27', members: 2 }, { name: 'Android 16', members: 1 }, { name: 'Unknown', members: 1 }]);
+  assert.deepEqual(out.versions, [
+    { name: 'iOS 27', platform: 'ios', members: 2 },
+    { name: 'Android 16', platform: 'android', members: 1 },
+    { name: 'Unknown', platform: null, members: 1 }
+  ]);
+});
+
+test('unknown versions are a line for each platform', () => {
+  const out = who({
+    members: ['a', 'b'].map((id) => member(id)),
+    signIns: [signIn('a', 'IPHONE_APP'), signIn('a', 'IPHONE_APP'), signIn('a', 'ANDROID_APP'), signIn('b', 'IPHONE_APP'), signIn('b', 'APP')]
+  });
+  assert.deepEqual(out.versions, [
+    { name: 'Unknown', platform: 'ios', members: 2 },
+    { name: 'Unknown', platform: 'android', members: 1 },
+    { name: 'Unknown', platform: null, members: 1 }
+  ]);
 });
 
 test('names follow the site’s rule, and a handle is never one', () => {
