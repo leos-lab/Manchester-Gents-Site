@@ -368,6 +368,8 @@ model WebPushSubscription {
   endpoint  String   @unique
   p256dh    String
   auth      String
+  // No longer written, and cleared by 20261224130000: can be dropped later, once
+  // no deployed code names it.
   userAgent String?
   createdAt DateTime @default(now())
 

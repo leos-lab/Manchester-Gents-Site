@@ -17,14 +17,15 @@ export const GET = v1(async () => ({ publicKey: process.env.NEXT_PUBLIC_VAPID_PU
 // notifying whoever signed in there before.
 export const POST = v1(async ({ request, user }) => {
   if (user.via !== 'web') throw new ApiError('Browser notifications are for the website.', 403);
-  const { subscription, error } = parseSubscription(await request.json().catch(() => null), request.headers.get('user-agent'));
+  const { subscription, error } = parseSubscription(await request.json().catch(() => null));
   if (error) throw new ApiError(error, 400);
-  const { endpoint, p256dh, auth, userAgent } = subscription;
+  const { endpoint, p256dh, auth } = subscription;
   await prisma.webPushSubscription.upsert({
     where: { endpoint },
     // A new createdAt: "oldest" below means the one subscribed longest ago.
-    update: { userId: user.id, p256dh, auth, userAgent, createdAt: new Date() },
-    create: { userId: user.id, endpoint, p256dh, auth, userAgent }
+    // userAgent: null clears what was once saved; which browser it is isn't kept.
+    update: { userId: user.id, p256dh, auth, userAgent: null, createdAt: new Date() },
+    create: { userId: user.id, endpoint, p256dh, auth }
   });
   const extra = await prisma.webPushSubscription.findMany({
     where: { userId: user.id },

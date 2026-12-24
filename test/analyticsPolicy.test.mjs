@@ -47,10 +47,23 @@ for (const apps of [false, true]) {
   });
 }
 
+const signingIn = (apps) => privacyPolicyFor({ apps }).sections.find((each) => each.id === 'what-we-keep').body[0].list.find((item) => item.lead === 'How you sign in').text;
+
+test('how you sign in: the times kept, signing out included, and not the phone or computer', () => {
+  assert.equal(
+    signingIn(false),
+    'when you signed in to the website, when you last used it and when you signed out. We don’t keep which phone or computer it was. It helps us see how the club uses the site and decide what to improve (our legitimate interests).'
+  );
+  assert.equal(
+    signingIn(true),
+    'whether you use the iPhone app, the Android app or the website, when you signed in, when you last used it and when you signed out. In the app we also keep your iOS or Android version and the app’s version. We don’t keep which phone or computer it was. It helps us see how the club uses them and decide what to improve (our legitimate interests). You can stop the app sending these versions in your profile.'
+  );
+});
+
 test('the app parts wait for app counting', () => {
   assert.doesNotMatch(text(false), APP_ONLY);
   assert.doesNotMatch(text(false), /iPhone app, the Android app/);
-  assert.match(section(false, 'what-we-keep'), /when you signed in to the website and when you last used it\. We don’t record which phone or computer you have\./);
+  assert.match(section(false, 'what-we-keep'), /when you signed in to the website, when you last used it and when you signed out\./);
   assert.match(text(true), /whether you use the iPhone app, the Android app or the website/);
   assert.match(text(true), /Android version/);
   assert.match(text(true), /random number/);
