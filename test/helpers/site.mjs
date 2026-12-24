@@ -528,12 +528,13 @@ export const workerEnv = {}; // the Worker's bindings, such as a rate limit
 export const setCf = (cf) => { site.cf = cf; }; // what Cloudflare knows about a request
 export const setHost = (host) => { site.host = host; }; // which copy of the site the pages think they're on
 const site = { host: 'www.manchestergents.com', headers: {}, db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m, host) => {
-  if (site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
+  if (typeof site.mailFails === 'string' ? site.mailFails === host : site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
   mail.push(m);
   mailHosts.push(host);
 } };
 globalThis.__site = site;
 export let stripe = (site.stripe = fakeStripe()); // a new account after each reset()
+// true, an error to fail with, or the one mail server that's down.
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
