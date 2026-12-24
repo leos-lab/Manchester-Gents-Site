@@ -11,7 +11,8 @@ import { pathToFileURL } from 'node:url';
 import { createElement } from 'react';
 
 const ROOT = new URL('../../', import.meta.url).href;
-const ESBUILD = pathToFileURL(createRequire(import.meta.url).resolve('esbuild')).href;
+const resolved = (name) => pathToFileURL(createRequire(import.meta.url).resolve(name)).href;
+const ESBUILD = resolved('esbuild');
 const stand = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
 
 const STANDINS = {
@@ -31,6 +32,8 @@ const STANDINS = {
     'export const getStripe = ({ quick = false } = {}) => { if (!process.env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY isn’t set."); const { stripe } = globalThis.__site; return quick ? stripe.quick : stripe; };'
   ),
   'next-auth': stand('export const getServerSession = async () => globalThis.__site.cookie.session;'),
+  // The real one, which only a bundler imports cleanly.
+  'next-auth/providers/credentials': stand(`import provider from ${JSON.stringify(resolved('next-auth/providers/credentials'))}; export default provider.default;`),
   'next-auth/jwt': stand('export const getToken = async () => globalThis.__site.cookie.token;'),
   'next/navigation': stand(
     'export const redirect = (url) => { throw Object.assign(new Error(`redirect to ${url}`), { redirect: url }); };' +
@@ -39,7 +42,7 @@ const STANDINS = {
   ),
   'next/link': stand('export default ({ children, prefetch, ...props }) => globalThis.__site.createElement("a", props, children);'),
   'next/font/local': stand('export default () => ({ className: "", variable: "" });'),
-  'next/headers': stand('export const headers = async () => new Headers({ host: globalThis.__site.host }); export const cookies = async () => new Map();'),
+  'next/headers': stand('export const headers = async () => new Headers({ host: globalThis.__site.host, ...globalThis.__site.headers }); export const cookies = async () => new Map();'),
   'next-auth/react': stand('export const useSession = () => ({ data: globalThis.__site.cookie.session, status: "authenticated", update: async () => {} }); export const getCsrfToken = async () => ""; export const signOut = async () => {}; export const signIn = async () => {};'),
   // The picture itself isn't drawn: `element` and `options` say what would be.
   'next/og': stand('export class ImageResponse extends Response { constructor(element, options = {}) { super("png", { headers: options.headers }); Object.assign(this, { element, options }); } }'),
@@ -472,7 +475,7 @@ export const alerts = []; // what admins were told (lib/adminAlerts.js)
 export const workerEnv = {}; // the Worker's bindings, such as a rate limit
 export const setCf = (cf) => { site.cf = cf; }; // what Cloudflare knows about a request
 export const setHost = (host) => { site.host = host; }; // which copy of the site the pages think they're on
-const site = { host: 'www.manchestergents.com', db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
+const site = { host: 'www.manchestergents.com', headers: {}, db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
   if (site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
   mail.push(m);
 } };
@@ -491,6 +494,7 @@ export function reset() {
   for (const name of Object.keys(workerEnv)) delete workerEnv[name];
   site.mailFails = false;
   site.host = 'www.manchestergents.com';
+  site.headers = {};
   site.cf = undefined;
   stripe = site.stripe = fakeStripe();
   cookie.session = null;
@@ -504,10 +508,12 @@ export const load = (path) => {
   return import(url.href);
 };
 
-// Signed in as this member, as the app is.
-export async function appToken(user) {
-  const { signAppToken } = await load('lib/appToken.js');
-  return signAppToken({ sub: user.id, sv: '1', uv: user.sessionVersion });
+// Signed in as this member, as the app is. `days`: how long ago; `sid`: the
+// sign-in it was noted as.
+export async function appToken(user, { days = 0, sid } = {}) {
+  const { APP_TOKEN_TTL_SECONDS, signAppToken } = await load('lib/appToken.js');
+  const iat = Math.floor(Date.now() / 1000) - days * 24 * 60 * 60;
+  return signAppToken({ sub: user.id, sv: '1', uv: user.sessionVersion, sid }, { iat, exp: iat + APP_TOKEN_TTL_SECONDS });
 }
 
 export async function call(handler, { method = 'POST', body, token, params = {}, url = 'https://www.manchestergents.com/api/x', headers = {} } = {}) {

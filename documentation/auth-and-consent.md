@@ -56,7 +56,7 @@
 ## Session Security Notes
 - **`NEXTAUTH_SECRET`:** Must be set in all environments; used to sign JWTs.
 - **Callback behaviour:** `session` callback injects `role`, `instagramHandle`, `id` into session for easy access.
-- **Sign-ins are noted** (`lib/analytics/signIns.js`): signing in adds a `SignIn` row (when, and that it was the website), whose random id travels as `signInId` in the cookie and session. Signed-in requests move its "last used" at most every 5 minutes, and signing out ends it. If any of this fails, signing in and out work as usual.
+- **Sign-ins are noted** (`lib/analytics/signIns.js`): signing in adds a `SignIn` row (when, and that it was the website), whose random id travels as `signInId` in the cookie and session. The app's sign-ins too, where `COUNT_APPS` is `1`: iPhone or Android and the versions, with the id as `sid` in its token (`documentation/app-api.md`). Signed-in requests move its "last used" at most every 5 minutes, and signing out on the website ends it (the app doesn't tell the server). If any of this fails, signing in and out work as usual.
 - **Logout:** Uses `signOut({ callbackUrl: '/' })` returning user to home page.
 
 ## Password Resets

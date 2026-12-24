@@ -21,6 +21,14 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   `GET /api/v1/me` adds `refreshedToken` (a new 60-day app token for the same
   member and session version). Store it in place of the old one. Not sent to
   the website (cookie sessions) or for younger tokens.
+- Noted sign-ins (2026-12-24, only where `COUNT_APPS` is `1`): the token may carry
+  `sid`, the id of its `SignIn` row (iPhone or Android, when, last used). It's only
+  for counting: no check looks at it. A token without one gets it from
+  `GET /api/v1/me` as a `refreshedToken` with the same dates. If the row can't be
+  made, or they've asked us not to, no token is sent.
+- `X-MG-App` (optional): `ios 27.2; 1.0.0 (5)`, `android 16; 1.0.0 (5)`, or `off` if
+  the member doesn't share versions, which clears the saved ones. Without it the
+  kind comes from the User-Agent, which isn't kept.
 - While the website shows coming soon (2026-12-21), the app keeps working for
   everyone: `/api/v1/*`, `/api/register` and any `/api/*` request with
   `Authorization: Bearer …` or `X-MG-Client: app` skip the gate (middleware.js

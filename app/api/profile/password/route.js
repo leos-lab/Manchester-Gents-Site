@@ -44,7 +44,7 @@ export const POST = v1(async ({ request, user }) => {
 
   if (user.via === 'app') {
     if (!appTokenConfigured()) return { changed: true, token: null };
-    const token = signAppToken({ sub: user.id, sv: await getSessionVersion(), uv: userSessionVersion });
+    const token = signAppToken({ sub: user.id, sv: await getSessionVersion(), uv: userSessionVersion, sid: user.signInId });
     return { changed: true, token };
   }
   return { changed: true, sessionProof: signSessionRefresh(user.id, userSessionVersion) };

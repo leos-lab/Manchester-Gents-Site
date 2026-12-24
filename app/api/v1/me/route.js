@@ -9,7 +9,9 @@ import { deleteAllMemberPhotos } from '@/lib/pinstripeMedia';
 import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib/publicProfile';
 import { getDisplayName } from '@/lib/displayName';
 import { photoSrc } from '@/lib/memberPhotoRef';
-import { refreshedAppToken } from '@/lib/appToken';
+import { oldTokenSignInId, refreshedAppToken } from '@/lib/appToken';
+import { appAbout } from '@/lib/analytics/appAbout';
+import { startSignIn } from '@/lib/analytics/signIns';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
@@ -90,11 +92,20 @@ async function loadMe(userId) {
   };
 }
 
+// The app's noted sign-in. A token from before they were noted gets its row here.
+// Null if that isn't possible (or they asked us not to): they keep the token they
+// have, and the next GET tries again.
+async function appSignInId(request, user) {
+  if (user.via !== 'app' || user.signInId || user.tokenIssuedAt === null) return user.signInId;
+  return startSignIn({ userId: user.id, ...appAbout(request.headers), id: oldTokenSignInId({ sub: user.id, iat: user.tokenIssuedAt }) });
+}
+
 // `refreshedToken` (app only): a new app token once the one in use is over 30
-// days old; the app stores it in place of the old one.
-export const GET = v1(async ({ user }) => {
-  const me = await loadMe(user.id);
-  const refreshedToken = refreshedAppToken(user);
+// days old, or to carry the id of a sign-in only now noted; the app stores it in
+// place of the old one.
+export const GET = v1(async ({ request, user }) => {
+  const [me, signInId] = await Promise.all([loadMe(user.id), appSignInId(request, user)]);
+  const refreshedToken = refreshedAppToken(user, { signInId });
   return refreshedToken ? { me, refreshedToken } : { me };
 });
 

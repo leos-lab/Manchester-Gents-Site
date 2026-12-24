@@ -4,23 +4,12 @@
 // breaks or holds up a sign-in.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire, register } from 'node:module';
+import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { appToken, call, cookie, db, load, notices, reset } from './helpers/site.mjs';
 
 const require = createRequire(import.meta.url);
-const stand = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
-// The real one, which only a bundler imports cleanly.
-const credentials = stand(`import provider from ${JSON.stringify(pathToFileURL(require.resolve('next-auth/providers/credentials')).href)}; export default provider.default;`);
-register(
-  stand(`
-    export async function resolve(specifier, context, next) {
-      return specifier === 'next-auth/providers/credentials' ? { url: ${JSON.stringify(credentials)}, shortCircuit: true } : next(specifier, context);
-    }`),
-  import.meta.url
-);
 const { default: NextAuth } = require('next-auth/next');
 
 const { startSignIn, noteUse, endSignIn, endSignIns, forgetSignIns } = await load('lib/analytics/signIns.js');
@@ -48,6 +37,7 @@ beforeEach(async () => {
   await settled();
   reset();
   delete process.env.ANALYTICS_OFF;
+  process.env.COUNT_APPS = '1'; // test/appSignIns.test.mjs has it off
   user = await member('cal');
 });
 
@@ -338,7 +328,7 @@ test('a database that fails breaks no sign-out, password change or claim', async
   assert.ok(logged.mock.calls.every((c) => !c.arguments.join(' ').includes('secret')));
 });
 
-test('who is asking comes with their sign-in; the app’s has none yet', async () => {
+test('who is asking comes with their sign-in; an older app token has none', async () => {
   const ask = (headers = {}) => getRequestUser(new Request('https://www.manchestergents.com/api/x', { headers }));
   cookie.session = { user: { id: user.id, role: 'MEMBER' }, signInId: 'here' };
   assert.equal((await ask()).signInId, 'here');
