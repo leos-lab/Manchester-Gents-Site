@@ -593,3 +593,16 @@ test('a removed photo reported again opens again only for under 18, and only unt
   await say(sam, { type: 'report', messageId, reason: LOCK });
   assert.match(await reportNow(), /^DISMISSED/);
 });
+
+test('a member’s reports stay when their account goes, without saying who made them', async () => {
+  const { connect, say } = await setup();
+  const [alex, sam] = [await connect('alex'), await connect('sam')];
+  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
+  await say(alex, { type: 'send', roomId: alex.last('joined').roomId, clientId: 'kept', body: 'rude' });
+  await say(sam, { type: 'report', messageId: alex.last('sent').message.id, reason: 'Hate or abuse' });
+  await sql(`INSERT INTO "ContentReport" ("id", "kind", "targetId", "reporterId", "reason") VALUES ('cr1', 'MEMBER', 'alex', 'sam', 'Rude')`);
+  await sql(`DELETE FROM "User" WHERE "id" = 'sam'`);
+  for (const [table, reason] of [['ChatReport', 'Hate or abuse'], ['ContentReport', 'Rude']]) {
+    assert.equal(await sql(`SELECT "status" || '/' || ("reporterId" IS NULL) || '/' || "reason" FROM "${table}"`), `OPEN/true/${reason}`, table);
+  }
+});

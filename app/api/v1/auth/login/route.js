@@ -8,6 +8,7 @@ import { startSignIn } from '@/lib/analytics/signIns';
 import { appTokenConfigured, signAppToken } from '@/lib/appToken';
 import { requestHost, stageFromHost } from '@/lib/stage';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
+import { noteSecurity } from '@/lib/securityCounts';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -34,6 +35,7 @@ export async function POST(request) {
   // A password check runs even for unknown accounts, so timing doesn't say who's a member.
   const passwordOk = await verifyPasswordOrDummy(password, user?.passwordHash);
   if (!user || user.isPlaceholder || !passwordOk) {
+    noteSecurity('sign_in_failed');
     return Response.json({ error: 'Email, handle or password is incorrect.' }, { status: 401 });
   }
 
