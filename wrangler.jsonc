@@ -49,12 +49,26 @@
   "vars": {
     "NEXTAUTH_URL": "https://dev.manchestergents.com",
     "CHAT_SERVER_URL": "wss://chat-dev.manchestergents.com/ws",
-    "EMAIL_FROM": "Manchester Gents <dev@manchestergents.com>",
+    "EMAIL_FROM": "[DEV] Manchester Gents <dev@manchestergents.com>",
     "SMTP_HOST": "heracles.mxrouting.net",
     "SMTP_PORT": "465",
+    // News emails, through Amazon SES (documentation/ENVIRONMENTS.md). Used once
+    // the secrets NEWS_SMTP_USER and NEWS_SMTP_PASS are set; until then news goes as above.
+    "NEWS_EMAIL_FROM": "[DEV] Manchester Gents <events+dev@news.manchestergents.com>",
+    "NEWS_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+    "NEWS_SMTP_PORT": "465",
+    // What the club is told (reports, testers): the same, with CLUB_SMTP_USER and CLUB_SMTP_PASS.
+    "CLUB_EMAIL_FROM": "[DEV] Manchester Gents <club+dev@alerts.manchestergents.com>",
+    "CLUB_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+    "CLUB_SMTP_PORT": "465",
+    // Members' own emails: the same, with ACCOUNT_SMTP_USER and ACCOUNT_SMTP_PASS.
+    "ACCOUNT_EMAIL_FROM": "[DEV] Manchester Gents <hello+dev@account.manchestergents.com>",
+    "ACCOUNT_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+    "ACCOUNT_SMTP_PORT": "465",
     "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
     "MAINTENANCE_MODE": "0",
     "COUNT_APPS": "1",
+    "SECURITY_COUNTS": "1",
     "STRIPE_PRODUCT_ID": "prod_VrFB6dZbn30SqL",
     "STRIPE_PUBLISHABLE_KEY": "pk_test_51UpWY3JSoLD7MrTeOkbZFgmXeJQKridmNN8zlkjTtUtKCQB1Z2JjZkqkwxpwPAmQWwsNaoAkLkjjxNUYZB95p5VX00xVtZnGyT"
   },
@@ -79,12 +93,22 @@
       "vars": {
         "NEXTAUTH_URL": "https://uat.manchestergents.com",
         "CHAT_SERVER_URL": "wss://chat-uat.manchestergents.com/ws",
-        "EMAIL_FROM": "Manchester Gents <uat@manchestergents.com>",
+        "EMAIL_FROM": "[UAT] Manchester Gents <uat@manchestergents.com>",
         "SMTP_HOST": "heracles.mxrouting.net",
         "SMTP_PORT": "465",
+        "NEWS_EMAIL_FROM": "[UAT] Manchester Gents <events+uat@news.manchestergents.com>",
+        "NEWS_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+        "NEWS_SMTP_PORT": "465",
+        "CLUB_EMAIL_FROM": "[UAT] Manchester Gents <club+uat@alerts.manchestergents.com>",
+        "CLUB_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+        "CLUB_SMTP_PORT": "465",
+        "ACCOUNT_EMAIL_FROM": "[UAT] Manchester Gents <hello+uat@account.manchestergents.com>",
+        "ACCOUNT_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+        "ACCOUNT_SMTP_PORT": "465",
         "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
         "MAINTENANCE_MODE": "0",
         "COUNT_APPS": "1",
+        "SECURITY_COUNTS": "1",
         "STRIPE_PRODUCT_ID": "prod_VrFB6dZbn30SqL",
         "STRIPE_PUBLISHABLE_KEY": "pk_test_51UpWY3JSoLD7MrTeOkbZFgmXeJQKridmNN8zlkjTtUtKCQB1Z2JjZkqkwxpwPAmQWwsNaoAkLkjjxNUYZB95p5VX00xVtZnGyT"
       }
@@ -116,9 +140,19 @@
         "EMAIL_FROM": "Manchester Gents <info@manchestergents.com>",
         "SMTP_HOST": "heracles.mxrouting.net",
         "SMTP_PORT": "465",
+        "NEWS_EMAIL_FROM": "Manchester Gents <events@news.manchestergents.com>",
+        "NEWS_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+        "NEWS_SMTP_PORT": "465",
+        "CLUB_EMAIL_FROM": "Manchester Gents <club@alerts.manchestergents.com>",
+        "CLUB_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+        "CLUB_SMTP_PORT": "465",
+        "ACCOUNT_EMAIL_FROM": "Manchester Gents <hello@account.manchestergents.com>",
+        "ACCOUNT_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+        "ACCOUNT_SMTP_PORT": "465",
         "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
         "MAINTENANCE_MODE": "0",
         "COUNT_APPS": "0",
+        "SECURITY_COUNTS": "1",
         "STRIPE_PRODUCT_ID": "prod_VrFcatgBJnT18d"
       }
     }

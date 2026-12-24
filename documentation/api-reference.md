@@ -62,6 +62,13 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - **Behaviour:** A bad entry is left out on its own; a message is cut at 500 characters and `failed` at 10 ids. How many entries were left out is logged. `publishedAt` must be 2020 or later. At most 50 different states are brought up to date from one body, the most shared first; the other copies wait for their next check. An update already known keeps its first message; the date a copy was first seen on an update never moves, and the date it was first seen on its runtime version starts again when that changes. The copies in `off` are deleted with all they've run, even while counting is off.
 - **Responses:** `200 { ok: true }` (also, saving nothing, unless `COUNT_APPS` is `1`), `400` wrong shape or too long, `401` wrong secret, `503` secret not set or maintenance, `500` not saved.
 
+## Refused sign-ins
+
+### `GET /api/internal/security`
+- **Purpose:** How many sign-ins and floods were turned away in the last two hours, and who the admins are (`lib/securityCounts.js`). It holds admins' names, so treat a reply as private.
+- **Auth:** `Authorization: Bearer <SECURITY_READ_SECRET>`.
+- **Response:** `200 { madeAt, stage, counting, windows: [{ at, kind, count }], admins: [{ ref, name, changes }] }`, `no-store`; `401` wrong secret; `503` secret or table not set up, maintenance, or no database.
+
 ## The club's numbers
 
 ### `GET /api/internal/analytics`
@@ -106,13 +113,19 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 ### `POST /api/profile/photo`
 - **Auth:** Optional (used by registration and profile flows).
 - **Payload:** `multipart/form-data` with fields:
-  - `file` – JPEG/PNG/WebP ≤ 5 MB.
+  - `file` – JPEG, PNG, WebP, AVIF or HEIC, up to 10 MB.
   - `variant` – either `original` (default) or `cropped`.
 - **Behaviour:** Uploads to Pinstripe as a `private` member photo (kept in Pinstripe's private storage, never at a public address). Signed-in members upload under their own id; sign-up uploads are held under `registration` and moved to the new member when the account is created. `original` is the full-resolution suited reference; `cropped` is the 400×400 circular PNG.
 - **Responses:**
   - `201` `{ url: "pinstripe:<photoId>", previewUrl, variant }`; save `url` on the profile, use `previewUrl` (valid 30 minutes) to show it straight away.
   - `400` when file missing/invalid.
   - `500` on storage failure.
+
+### `POST /api/profile/photo/preview`
+- **Auth:** Optional, as above. Its own five a minute per IP.
+- **Payload:** `multipart/form-data` with `file`, as above.
+- **Behaviour:** Answers with the photo as a JPEG (at most 1600 px), for the cropper when the browser can't draw the file (HEIC outside Safari). Nothing is stored.
+- **Responses:** `200` `image/jpeg`, `400` not a photo we take or it can't be read, `403` email not confirmed, `429`, `502`.
 
 ## Events
 

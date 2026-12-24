@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 
 const schema = z.object({
   userId: z.string().min(1, 'Choose who arrived.'),
-  arrived: z.boolean({ required_error: 'Say whether he arrived.', invalid_type_error: 'arrived must be true or false.' })
+  arrived: z.boolean({ error: (issue) => (issue.input === undefined ? 'Say whether he arrived.' : 'arrived must be true or false.') })
 });
 
 // The door list: tick a gent off as he arrives (arrived: true), or undo it

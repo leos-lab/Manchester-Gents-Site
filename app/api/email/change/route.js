@@ -17,7 +17,11 @@ const schema = z.object({
     .toLowerCase()
     .max(254, 'That email address is too long.')
     .email('Enter a valid email address.'),
-  password: z.string({ message: 'Enter your password.' }).min(1, 'Enter your password.').max(200)
+  // Only for a missing one: a plain message here would also be given for .max().
+  password: z
+    .string({ error: (issue) => (issue.code === 'invalid_type' ? 'Enter your password.' : undefined) })
+    .min(1, 'Enter your password.')
+    .max(200)
 });
 
 const TAKEN = 'Another account already uses that email address.';

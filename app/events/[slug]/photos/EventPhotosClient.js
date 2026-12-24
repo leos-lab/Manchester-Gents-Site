@@ -17,11 +17,11 @@ import SectionHeading from '@/components/ui/SectionHeading';
 import { friendlyError } from '@/lib/friendlyError';
 import { newGalleryPass } from '@/lib/newGalleryPass';
 import { passFetch } from '@/lib/passFetch';
+import { PHOTO_ACCEPT, PHOTO_WORDS, isPhoto, sendPhotos, uploadedWords } from '@/lib/photoUpload';
 import { correctedRatio, photoRatio, placePhotos } from '@/lib/photoShape';
 
 const PAGE_LIMIT = 100;
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
-const ACCEPTED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 function buildApiUrl(apiBase, path) {
   return `${apiBase}${path}`;
@@ -614,11 +614,11 @@ export default function EventPhotosClient({
     }
 
     const invalidFile = files.find(
-      (file) => !ACCEPTED_MIME_TYPES.has(file.type) || file.size > MAX_FILE_SIZE_BYTES
+      (file) => !isPhoto(file) || file.size > MAX_FILE_SIZE_BYTES
     );
 
     if (invalidFile) {
-      showFeedback('error', 'Use JPG, PNG, WebP, or GIF files under 20 MB.');
+      showFeedback('error', PHOTO_WORDS);
       event.target.value = '';
       return;
     }
@@ -638,28 +638,18 @@ export default function EventPhotosClient({
       const token = await getUploadToken();
       setUploadProgress(35);
 
-      const form = new FormData();
-      files.forEach((file) => form.append('images[]', file));
-      form.append('uploaderName', uploaderName.trim());
-      form.append('source', 'website');
-
-      await fetch(
-        buildApiUrl(
-          apiBase,
-          `/api/sites/${encodedSiteSlug}/events/${encodedEventSlug}/photos/bulk-upload`
-        ),
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          body: form
-        }
-      ).then(parseApiJson);
-
-      setUploadProgress(100);
-      showFeedback('success', `${files.length} ${files.length === 1 ? 'photo' : 'photos'} added.`);
+      const result = await sendPhotos({
+        url: buildApiUrl(apiBase, `/api/sites/${encodedSiteSlug}/events/${encodedEventSlug}/photos/bulk-upload`),
+        token,
+        files,
+        uploaderName: uploaderName.trim(),
+        onProgress: (done) => setUploadProgress(Math.round(35 + done * 65))
+      });
+      showFeedback(result.failed.length ? 'error' : 'success', uploadedWords(result));
       await loadPhotos({ quiet: true }).catch(() => {});
     } catch (err) {
       showFeedback('error', friendlyError(err, 'Upload failed.'));
+      await loadPhotos({ quiet: true }).catch(() => {}); // some may be in
     } finally {
       setUploading(false);
       setUploadProgress(0);
@@ -998,7 +988,7 @@ export default function EventPhotosClient({
           ref={fileInputRef}
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept={PHOTO_ACCEPT}
           className={styles.hiddenInput}
           onChange={handleFileChange}
         />

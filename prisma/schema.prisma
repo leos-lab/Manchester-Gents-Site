@@ -723,3 +723,14 @@ model AppUpdate {
   publishedAt    DateTime
   message        String
 }
+
+// How often sign-ins and floods were turned away in each ten minutes
+// (lib/securityCounts.js). Counts only: nothing about who.
+model SecurityCount {
+  id    String   @id // "<at> <kind>"
+  at    DateTime
+  kind  String
+  count Int
+
+  @@index([at])
+}

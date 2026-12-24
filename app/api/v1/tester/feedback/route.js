@@ -8,12 +8,12 @@ import { uploadMemberPhoto } from '@/lib/pinstripeMedia';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { requireTester } from '@/lib/testers';
 import { isTask } from '@/lib/testerTasks';
+import { STILL_WORDS, isStillPhoto } from '@/lib/photoUpload';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const MAX_SIZE = 10 * 1024 * 1024;
-const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'];
 
 const schema = z.object({
   body: z.string().trim().min(1, 'Tell us what happened first.').max(4000, 'Keep it under 4,000 characters.'),
@@ -36,7 +36,7 @@ export const POST = v1(async ({ request, user }) => {
   let screenshotRef = null;
   if (file && typeof file.arrayBuffer === 'function' && file.size) {
     if (file.size > MAX_SIZE) throw new ApiError('Screenshots must be 10MB or smaller.');
-    if (!TYPES.includes(file.type)) throw new ApiError('Add a JPEG, PNG, WebP or HEIC picture.');
+    if (!isStillPhoto(file)) throw new ApiError(STILL_WORDS);
     const photo = await uploadMemberPhoto(tester.id, 'private', {
       buffer: Buffer.from(await file.arrayBuffer()),
       filename: file.name || 'screenshot.png',

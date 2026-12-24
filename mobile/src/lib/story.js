@@ -15,6 +15,11 @@ export function whatsNewStep(me) {
 // it while signing up.
 export const needsPhoto = (me) => !me?.avatarUrl && !(me?.newMember && me?.avatarPromptDoneAt);
 
+// Questions that need an answer, even if it's no: Skip stops at each one, and
+// nothing turns past it. The slide's place, or -1 once they're all answered.
+const QUESTIONS = ['news', 'photo'];
+export const unanswered = (slides, answered) => slides.findIndex(({ key }) => QUESTIONS.includes(key) && !answered.includes(key));
+
 // After this they aren't the first any more.
 const EARLY_UNTIL = Date.parse('2027-02-01T00:00:00Z');
 

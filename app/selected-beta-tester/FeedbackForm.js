@@ -8,6 +8,7 @@ import FormMessage from '@/components/ui/FormMessage';
 import { FEEDBACK_KINDS, deviceGuess } from '@/lib/testerTasks';
 import { friendlyError } from '@/lib/friendlyError';
 import styles from './page.module.css';
+import { STILL_ACCEPT } from '@/lib/photoUpload';
 
 // Where they said they were last time ("iPhone 17 Pro, app"), so it's typed once.
 const remembered = (where) => `mg-tester-device-${where}`;
@@ -90,7 +91,7 @@ export default function FeedbackForm({ task = null, where = 'app', userAgent = '
         onChange={(e) => setDevice(e.target.value)}
       />
       <div className={styles.shot}>
-        <input ref={picker} id={fileId} type="file" accept="image/jpeg,image/png,image/webp,image/heic" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+        <input ref={picker} id={fileId} type="file" accept={STILL_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] || null)} />
         <label htmlFor={fileId}>{file ? file.name : 'Add a screenshot'}</label>
         {file ? (
           <button

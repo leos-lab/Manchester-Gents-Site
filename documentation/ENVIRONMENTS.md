@@ -10,7 +10,7 @@ Three environments, each with its own database, chat server, photo site and app 
 | Chat server (`mg-chat`, on the VPS in `/opt/mg-chat`; stopped standby on the N100) | `chat-dev` service + `tunnel-dev`, chat-dev.manchestergents.com | `chat-uat` service + `tunnel-uat`, chat-uat.manchestergents.com | `chat-prod`, chat.manchestergents.com (since 2026-12-22) |
 | Pinstripe site | `manchestergents-dev` (parent: live) | `manchestergents-uat` (parent: live) | `manchestergents` |
 | App | `APP_VARIANT=development`, `com.manchestergents.app.dev`, DEV badge | `APP_VARIANT=uat` / EAS profile `uat`, `com.manchestergents.app.uat`, UAT badge | EAS profile `production`, `com.manchestergents.app` |
-| Email | to members, from dev@manchestergents.com | to members, from uat@manchestergents.com | to members, from info@manchestergents.com |
+| Email | to members, from “[DEV] Manchester Gents” (dev@manchestergents.com) | to members, from “[UAT] Manchester Gents” (uat@manchestergents.com) | to members, from info@manchestergents.com |
 
 All apps are called MCR Gents and install side by side.
 
@@ -21,6 +21,10 @@ All apps are called MCR Gents and install side by side.
 
 - Never run migrations against `production`. Migrate dev, then UAT, over the direct (non-pooler) URL. Before each one, check the host.
 - Dev and UAT hold real member emails, and since 2026-11-01 they email members for real (`EMAIL_FROM` says which site sent it). All three send through heracles.mxrouting.net as leoleung@manchestergents.com. To send every email to one test inbox instead, set `EMAIL_REDIRECT_TO`.
+- **News emails go through Amazon SES** (MXroute doesn't allow marketing): club news and "Are you coming?", which is every email with a "Turn them off" link. Settings: `NEWS_EMAIL_FROM`, `NEWS_SMTP_HOST` and `NEWS_SMTP_PORT` in `wrangler.jsonc`, and the Worker secrets `NEWS_SMTP_USER` and `NEWS_SMTP_PASS`. Without them all, news goes through MXroute as before. `EMAIL_REDIRECT_TO` catches news too.
+- **What the club itself is told goes through Amazon SES too**: member reports and their reminders, tester feedback, and Android testers to add. Same settings, starting `CLUB_` (1Password: `aws-ses-mg-alerts-smtp`). If Amazon fails, or the login isn't set, MXroute sends it.
+- **Every other email to members goes through Amazon SES as well**: passwords, confirming an address, supporter payments, a night they're going to, beta testers. Same settings, starting `ACCOUNT_` (1Password: `aws-ses-mg-account-smtp`), and the same MXroute fallback. When an address no longer works, Amazon tells `/api/email/ses` and the admins get a notification from the site that sent it.
+- Spam complaints: Amazon posts them to `/api/email/ses?k=<SES_EVENTS_SECRET>` (a Worker secret, one value per stage) and that member's news is turned off. Without the secret the address answers 503.
 - **Dev deploys to Cloudflare:** `npm run cf:deploy:dev`. It builds committed code only and needs `npx wrangler login` once on the Mac. Worker settings are in `wrangler.jsonc`, public build settings in `cloudflare/<env>.build.env`, and secrets are Worker secrets. The database is reached through Hyperdrive (`mg-dev`, `mg-uat`). See `documentation/HOSTING-PLAN.md`. Vercel `mg-dev` is no longer on the dev domain and is kept only to roll back.
 - The old Vercel projects (`mg-new`, `mg-uat`, `mg-dev`) are paused and not connected to GitHub (2026-12-22). Don't unpause them: they run old code on live member data.
 - `mcr.gent` and `www.mcr.gent` redirect to the same page on www.manchestergents.com: Worker `mcr-gent-redirect`, in `cloudflare/mcr-gent/` (`npx wrangler deploy` from that folder).
@@ -49,6 +53,15 @@ Code: `lib/analytics/`, `/api/visit`, `/api/internal/app-checks`, `/api/internal
 | `VISIT_SALT` | Workers KV binding, in `wrangler.jsonc`, one namespace for each stage (`mg-visit-salt-dev`, `-uat`, `-prod`) | Keeps the random value that changes daily, which visitor codes are made from |
 | `RL_VISIT` | Rate limit in `wrangler.jsonc` | At most 60 visits a minute from one address (for IPv6, from one /64 network) |
 | `RL_VISIT_ALL` | Rate limit in `wrangler.jsonc` | At most 600 visits a minute from everyone together, at each Cloudflare location |
+
+### Refused sign-ins
+
+`lib/securityCounts.js` counts wrong passwords and requests over a rate limit, for each ten minutes, with nothing about who. Needs the migration `20261224190000_security_counts` before `SECURITY_COUNTS` is `1`.
+
+| Setting | Kind, and where it's set | What it does |
+|---|---|---|
+| `SECURITY_COUNTS` | var in `wrangler.jsonc`: `1` on all three | `1` turns the counting on |
+| `SECURITY_READ_SECRET` | Worker secret, one value per stage | Lets a private watcher read `/api/internal/security`. Without it the address answers 503 |
 
 **Cloudflare's own request logs and traces are off** in every stage (`observability` in `wrangler.jsonc`: `invocation_logs` and `traces.enabled` are `false`; the environments inherit it, and `test/wranglerConfig.test.mjs` checks all three). Each of those lines holds the request's headers, so the visitor's address, their browser and the page they came from, for up to 7 days, and the privacy policy says we keep neither. The site's own log lines stay on, and never have an address, a header or a member's page in them: log an error's `code` or `name`, not the error. To look into a problem, watch live with `npx wrangler tail`, which keeps nothing. **After each stage's deploy, check the dashboard** (Workers & Pages → the Worker → Settings → Observability): invocation logs and traces are off, and a new line under Logs has no request headers with it. A setting changed there lasts only until the next deploy.
 

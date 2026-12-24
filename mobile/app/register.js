@@ -329,7 +329,7 @@ export default function Register() {
               <Field
                 {...field('email')}
                 label="Email"
-                hint="We’ll email you about new nights and club news. Turn that off any time in your profile; emails about your account and the nights you’re going to always arrive."
+                hint="We’ll email you about your account and the nights you’re going to."
                 maxLength={MAX.email}
                 autoCapitalize="none"
                 autoComplete="email"

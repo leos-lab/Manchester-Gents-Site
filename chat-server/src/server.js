@@ -43,6 +43,9 @@ else {
 }
 
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
+// An idle connection drops when the database restarts. Without this, Node ends
+// the whole server; the pool itself opens a new connection when next asked.
+pool.on('error', (e) => console.error('idle database connection lost', e.message));
 const store = createStore(pool);
 const expoPush = createPusher({ store, accessToken: EXPO_ACCESS_TOKEN });
 

@@ -2,12 +2,13 @@
 // Checks each site, the photo API and the chat servers. Emails ALERT_TO when a
 // check fails twice in a row, and again when it recovers. State lives in KV.
 // GET / on the Worker shows the latest results (no secrets).
-// Secrets: ALERT_TO, SMTP_USER, SMTP_PASS. Vars: SMTP_HOST, SMTP_PORT, ALERT_FROM,
-// STATUS_URL (optional). The email itself: alertEmail.js.
+// Settings: wrangler.jsonc, and STATUS_URL (optional). The email itself: alertEmail.js;
+// how it's sent: mail.js.
 import { connect } from 'cloudflare:sockets';
 import { WorkerMailer } from 'worker-mailer/dist/index.mjs';
 import { renderAlert } from './alertEmail.js';
 import { CHECKS } from './checks.js';
+import { sendAlert } from './mail.js';
 
 const FAILS_BEFORE_ALERT = 2;
 const TIMEOUT_MS = 15_000;
@@ -54,20 +55,6 @@ async function runCheck(check) {
   }
 }
 
-async function sendEmail(env, { subject, text, html }) {
-  if (!env.ALERT_TO || !env.SMTP_USER || !env.SMTP_PASS) return;
-  await WorkerMailer.send(
-    {
-      host: env.SMTP_HOST,
-      port: Number(env.SMTP_PORT),
-      secure: Number(env.SMTP_PORT) === 465,
-      credentials: { username: env.SMTP_USER, password: env.SMTP_PASS },
-      authType: ['plain', 'login']
-    },
-    { from: { name: 'MG uptime', email: env.ALERT_FROM }, to: env.ALERT_TO, subject, text, html }
-  );
-}
-
 async function sweep(env, statusUrl) {
   const previous = (await env.STATE.get('state', 'json')) || {};
   const now = new Date();
@@ -96,7 +83,7 @@ async function sweep(env, statusUrl) {
   }
   await env.STATE.put('state', JSON.stringify(next));
   if (report.some((r) => r.change)) {
-    await sendEmail(env, renderAlert({ results: report, now, statusUrl }));
+    await sendAlert(env, renderAlert({ results: report, now, statusUrl }), (server, message) => WorkerMailer.send(server, message));
   }
   return next;
 }

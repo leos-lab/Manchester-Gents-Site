@@ -447,6 +447,12 @@
   margin-top: 18px;
 }
 
+/* The quiet answer on its own line, even where there's room beside. */
+.act.stacked {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .slide p.problem {
   color: var(--night-gold);
   font-size: 15px;

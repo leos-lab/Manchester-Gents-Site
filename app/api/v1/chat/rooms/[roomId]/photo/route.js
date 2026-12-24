@@ -2,12 +2,12 @@ import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { uploadMemberPhoto, deleteMemberPhoto } from '@/lib/pinstripeMedia';
 import { notifyChat } from '@/lib/chatNotify';
+import { STILL_WORDS, isStillPhoto } from '@/lib/photoUpload';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const MAX_SIZE = 10 * 1024 * 1024;
-const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'];
 
 // Who can change a chat's picture: a group's admins, or for the community
 // and event chats, the site's admins.
@@ -36,7 +36,7 @@ export const POST = v1(async ({ request, params, user }) => {
   const file = (await request.formData()).get('file');
   if (!file || typeof file.arrayBuffer !== 'function') throw new ApiError('No photo attached.');
   if (file.size > MAX_SIZE) throw new ApiError('Photos must be 10MB or smaller.');
-  if (!TYPES.includes(file.type)) throw new ApiError('Use a JPEG, PNG, WebP or HEIC photo.');
+  if (!isStillPhoto(file)) throw new ApiError(STILL_WORDS);
   const photo = await uploadMemberPhoto(`room-${params.roomId}`, 'avatar', {
     buffer: Buffer.from(await file.arrayBuffer()),
     filename: file.name || 'group.jpg',

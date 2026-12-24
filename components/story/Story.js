@@ -6,7 +6,7 @@ import Button from '@/components/ui/Button';
 import { AVATAR_TYPES, copyReference, uploadAvatar } from '@/lib/avatarUpload';
 import { friendlyError } from '@/lib/friendlyError';
 import Lights from './Lights';
-import { storySlides, storyWaits } from './slides';
+import { storySlides, storyWaits, unanswered } from './slides';
 import styles from './story.module.css';
 
 // A tap this short turns the page; longer is a hold, which pauses.
@@ -24,7 +24,8 @@ const Chevron = ({ d }) => (
 // The "what's new" story (documentation/mockups/whats-new-story.html): full
 // screen, over the page they were going to, once for each member. Slides move
 // on by themselves; tap right or left (or the arrow keys) to turn, hold to
-// pause, Skip or Escape to leave. WhatsNew.js loads what it shows.
+// pause. Skip or Escape leaves, once the questions (news emails, their photo)
+// are answered. WhatsNew.js loads what it shows.
 export default function Story({ mine, newMember = false, news = false, needsPhoto, referencePhoto, support, stores }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -46,6 +47,8 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
   // As it was when it opened: a new photo mustn't take its own slide away.
   const [slides] = useState(() => storySlides({ firstName: mine.firstName, newMember, news, needsPhoto, reference: Boolean(referencePhoto), support, stores }));
   const [at, setAt] = useState(0);
+  const [answers, setAnswers] = useState([]); // the questions they've answered
+  const [skipped, setSkipped] = useState(false);
   const [paused, setPaused] = useState(false);
   const [still, setStill] = useState(false); // "reduce motion": nothing moves by itself
   const [busy, setBusy] = useState(null); // 'reference' | 'upload'
@@ -64,17 +67,19 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
   const slide = slides[at];
   const last = at === slides.length - 1;
   const waits = last || slide.secs === 0;
+  const question = unanswered(slides, answers);
+  const asking = question === at;
   const lights = useMemo(() => ({ ...mine, referencePhoto }), [mine, referencePhoto]);
 
   const turn = useCallback(
     (by) => {
-      if (busy) return;
+      if (busy || (by > 0 && asking)) return;
       // What had the keyboard is about to go.
       if (words.current?.contains(document.activeElement)) dialog.current?.focus();
       setProblem(null);
       setAt((now) => Math.max(0, Math.min(slides.length - 1, now + by)));
     },
-    [busy, slides.length]
+    [asking, busy, slides.length]
   );
 
   useEffect(() => {
@@ -144,13 +149,27 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
     }
   };
 
-  // They've answered: on to the next slide, or the end.
-  const answered = (what = { avatarPromptDone: true }) => {
-    if (what) save(what);
-    if (last) onFinish();
+  // Skip and Escape: to the next question, or out if there are none left.
+  const skip = () => {
+    if (busy || asking) return;
+    if (question < 0) onFinish();
     else {
       dialog.current?.focus();
-      setAt((now) => now + 1);
+      setSkipped(true);
+      setAt(question);
+    }
+  };
+  // They've answered: on to the next slide, or the end. Someone who skipped goes
+  // only to the questions.
+  const answered = (what = { avatarPromptDone: true }) => {
+    save(what);
+    const now = [...answers, slide.key];
+    const next = skipped ? unanswered(slides, now) : at + 1;
+    if (last || next < 0) onFinish();
+    else {
+      dialog.current?.focus();
+      setAnswers(now);
+      setAt(next);
     }
   };
   const setPhoto = async (how, work) => {
@@ -178,13 +197,12 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
         ) : null}
       </>
     ) : null,
-    // No, or Skip, leaves them off.
     news: (
       <>
         <Button onClick={() => answered({ emailNews: true })}>Yes, email me</Button>
-        <Button variant="line" onClick={() => answered(null)}>
+        <button type="button" className={styles.quiet} onClick={() => answered({ emailNews: false })}>
           No thanks
-        </Button>
+        </button>
       </>
     ),
     photo: (
@@ -244,9 +262,16 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
       tabIndex={-1}
       onCancel={(event) => {
         event.preventDefault();
-        if (!busy) onFinish();
+        skip();
       }}
-      onClose={onFinish}
+      // A browser can close it on a second Escape, whatever we say above.
+      onClose={() => {
+        if (question < 0) onFinish();
+        else {
+          dialog.current.showModal();
+          skip();
+        }
+      }}
       onPointerDown={press}
       onPointerUp={release}
       onPointerCancel={release}
@@ -274,8 +299,8 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
               </svg>
             </button>
           )}
-          {last ? null : (
-            <button type="button" className={styles.tool} onClick={onFinish} disabled={Boolean(busy)}>
+          {last || asking ? null : (
+            <button type="button" className={styles.tool} onClick={skip} disabled={Boolean(busy)}>
               Skip
             </button>
           )}
@@ -292,7 +317,7 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
             <h2>{title}</h2>
             <p>{text}</p>
             {act[name] || (n === slides.length - 1 && name === 'app') ? (
-              <div className={styles.act}>
+              <div className={name === 'news' ? `${styles.act} ${styles.stacked}` : styles.act}>
                 {act[name]}
                 {n === slides.length - 1 && name === 'app' ? (
                   <Button href="/dashboard" variant={stores ? 'line' : 'gold'} onClick={onFinish}>
@@ -313,7 +338,7 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
       <button type="button" className={`${styles.turn} ${styles.back}`} aria-label="Back" onClick={() => turn(-1)} disabled={at === 0 || Boolean(busy)}>
         <Chevron d="M11.5 3 5.5 9l6 6" />
       </button>
-      <button type="button" className={`${styles.turn} ${styles.next}`} aria-label="Next" onClick={() => turn(1)} disabled={last || Boolean(busy)}>
+      <button type="button" className={`${styles.turn} ${styles.next}`} aria-label="Next" onClick={() => turn(1)} disabled={last || asking || Boolean(busy)}>
         <Chevron d="m6.5 3 6 6-6 6" />
       </button>
       <p className={styles.spoken} aria-live="polite">

@@ -46,7 +46,7 @@ const STANDINS = {
   'next-auth/react': stand('export const useSession = () => ({ data: globalThis.__site.cookie.session, status: "authenticated", update: async () => {} }); export const getCsrfToken = async () => ""; export const signOut = async () => {}; export const signIn = async () => {};'),
   // The picture itself isn't drawn: `element` and `options` say what would be.
   'next/og': stand('export class ImageResponse extends Response { constructor(element, options = {}) { super("png", { headers: options.headers }); Object.assign(this, { element, options }); } }'),
-  nodemailer: stand('export default { createTransport: () => ({ sendMail: async (m) => { globalThis.__site.sendMail(m); return { messageId: "1" }; } }) };'),
+  nodemailer: stand('export default { createTransport: ({ host }) => ({ sendMail: async (m) => { globalThis.__site.sendMail(m, host); return { messageId: "1" }; } }) };'),
   '@opennextjs/cloudflare': stand('export const getCloudflareContext = () => ({ env: globalThis.__site.workerEnv, ctx: {}, cf: globalThis.__site.cf });')
 };
 
@@ -61,8 +61,6 @@ register(
       let url = null;
       if (specifier.startsWith('@/')) url = new URL(specifier.slice(2), ROOT);
       else if (specifier.startsWith('.') && context.parentURL?.startsWith(ROOT) && !context.parentURL.includes('/node_modules/')) url = new URL(specifier, context.parentURL);
-      // Node wants a file where a bundler takes a folder.
-      if (specifier.startsWith('react-icons/')) specifier += '/index.js';
       if (!url) return next(specifier, context);
       const file = [url.href, url.href + '.js', url.href + '/index.js'].find((href) => existsSync(new URL(href)) && !statSync(new URL(href)).isDirectory());
       url = new URL(file || url);
@@ -245,6 +243,7 @@ export const db = {
   appInstall: table(() => ({ failedUpdateIds: [], firstSeenAt: new Date(), lastSeenAt: new Date() })),
   appInstallUpdate: table(() => ({ firstSeenAt: new Date() }), ['installId', 'updateId']),
   appUpdate: table(),
+  securityCount: table(),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
   // Two use raw SQL here: the report's count of earlier visitors, given two days
   // (lib/analytics/report.js), and getMemberSessionState (lib/sessionVersion.js),
@@ -521,26 +520,30 @@ function fakeStripe() {
 }
 
 export const mail = []; // what was sent: { to, subject, text, html }
+export const mailHosts = []; // the mail server each of those went through
 export const cookie = { session: null, token: null, admin: null }; // admin: for requireAuth('ADMIN')
 export const notices = []; // what the chat server was told (lib/chatNotify.js)
 export const alerts = []; // what admins were told (lib/adminAlerts.js)
 export const workerEnv = {}; // the Worker's bindings, such as a rate limit
 export const setCf = (cf) => { site.cf = cf; }; // what Cloudflare knows about a request
 export const setHost = (host) => { site.host = host; }; // which copy of the site the pages think they're on
-const site = { host: 'www.manchestergents.com', headers: {}, db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m) => {
-  if (site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
+const site = { host: 'www.manchestergents.com', headers: {}, db, cookie, notices, alerts, workerEnv, createElement, mailFails: false, sendMail: (m, host) => {
+  if (typeof site.mailFails === 'string' ? site.mailFails === host : site.mailFails) throw site.mailFails instanceof Error ? site.mailFails : new Error('SMTP is down');
   mail.push(m);
+  mailHosts.push(host);
 } };
 globalThis.__site = site;
 export let stripe = (site.stripe = fakeStripe()); // a new account after each reset()
+// true, an error to fail with, or the one mail server that's down.
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
   const tables = [db.user, db.event, db.eventSignup, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
-    db.signIn, db.signInOptOut, db.activityDay, db.pageVisit, db.webJoin, db.appInstall, db.appInstallUpdate, db.appUpdate];
+    db.signIn, db.signInOptOut, db.activityDay, db.pageVisit, db.webJoin, db.appInstall, db.appInstallUpdate, db.appUpdate, db.securityCount];
   // A test file may have put its own in place of one.
   for (const t of tables) if (t.rows) t.rows.length = 0;
   mail.length = 0;
+  mailHosts.length = 0;
   notices.length = 0;
   alerts.length = 0;
   for (const name of Object.keys(workerEnv)) delete workerEnv[name];

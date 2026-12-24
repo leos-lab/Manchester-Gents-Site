@@ -88,6 +88,7 @@ import TextLink from '@/components/ui/TextLink';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { ReportDialog } from '@/components/ui/ReportButton';
 import { PHOTO_HIDDEN_NOTE } from '@/lib/reportReasons';
+import { STILL_ACCEPT } from '@/lib/photoUpload';
 import { friendlyError } from '@/lib/friendlyError';
 import { openTarget } from '@/lib/webNotify';
 import { askChatToken, untilAnswered } from '@/lib/chatTokenRequest';
@@ -2636,7 +2637,7 @@ export default function ChatApp({ me, initialOpen }) {
                   <input
                     ref={fileRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp,image/heic"
+                    accept={STILL_ACCEPT}
                     hidden
                     onChange={(e) => sendPhoto(e.target.files?.[0])}
                   />

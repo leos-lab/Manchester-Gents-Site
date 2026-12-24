@@ -189,7 +189,7 @@ function checkRegisterSteps(formState, throughStep) {
   const errors = {};
   const parsed = registerValidation.safeParse(probe);
   if (!parsed.success) {
-    for (const issue of parsed.error.errors) {
+    for (const issue of parsed.error.issues) {
       const field = issue.path[0];
       if (STEP_OF_FIELD[field] === undefined || STEP_OF_FIELD[field] > throughStep) continue;
       if (!errors[field]) errors[field] = friendlyIssue(issue);
@@ -507,7 +507,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
             error={errorFor('preferredContactMethod')}
           />
         )}
-        <p className={styles.note}>We’ll email you about your nights and club news. Turn it off any time in your profile.</p>
+        <p className={styles.note}>We’ll email you about your account and the nights you’re going to.</p>
         <FormField
           id={fieldId('password')}
           label="Password"
@@ -814,7 +814,7 @@ export function ForgotPasswordForm() {
     const again = Boolean(success);
     const parsed = passwordResetRequestSchema.safeParse({ identifier });
     if (!parsed.success) {
-      setError(parsed.error.errors?.[0]?.message || 'Please enter your email or Instagram username.');
+      setError(parsed.error.issues[0]?.message || 'Please enter your email or Instagram username.');
       return;
     }
     setIsSubmitting(true);
@@ -972,7 +972,7 @@ export function ResetPasswordForm({ token = '' }) {
       password: formState.password
     });
     if (!parsed.success) {
-      setError(parsed.error.errors?.[0]?.message || 'Please double-check your details.');
+      setError(parsed.error.issues[0]?.message || 'Please double-check your details.');
       return;
     }
     if (formState.password !== formState.confirmPassword) {

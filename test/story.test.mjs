@@ -11,7 +11,7 @@ const empty = { findUnique: async () => null, findFirst: async () => null, findM
 db.event ??= { ...empty };
 db.eventSignup ??= { ...empty };
 
-const { storySlides, storyWaits } = await load('components/story/slides.js');
+const { storySlides, storyWaits, unanswered } = await load('components/story/slides.js');
 const { default: Story } = await load('components/story/Story.js');
 const { default: WhatsNew } = await load('components/story/WhatsNew.js');
 const { whatsNewStory } = await load('lib/whatsNew.js');
@@ -58,6 +58,18 @@ test('the words: their name, the photo they gave us, and the stores only once it
   assert.match(slide('app', { stores: { ios: 'https://a', android: null } }).text, /same email and password/);
 });
 
+test('Skip goes to the next question they haven’t answered, and leaves once there are none', () => {
+  const stops = (options, answered = []) => {
+    const slides = storySlides({ ...all, ...options });
+    return slides[unanswered(slides, answered)]?.key ?? null;
+  };
+  assert.equal(stops(), 'news');
+  assert.equal(stops({}, ['news']), 'photo');
+  assert.equal(stops({}, ['news', 'photo']), null, 'never held for the support slide');
+  assert.equal(stops({ news: false }), 'photo');
+  assert.equal(stops({ news: false, needsPhoto: false }), null);
+});
+
 test('it waits behind signing in, confirming, the notices and admin', () => {
   for (const path of ['/login', '/verify-email', '/photo-notice', '/support-the-club', '/admin', '/admin/members']) assert.equal(storyWaits(path), true, path);
   for (const path of ['/', '/dashboard', '/events/social', '/chat', '/members']) assert.equal(storyWaits(path), false, path);
@@ -82,6 +94,13 @@ test('their own photo, their initial, and a night that isn’t made up', () => {
   const without = words(render({ referencePhoto: null, support: false, mine: { ...options.mine, night: { sentence: 'This Friday: the January Social.', sub: 'Doors at seven.' } } }));
   for (const text of ['Choose a photo', 'This Friday: the January Social.']) assert.ok(without.includes(text), text);
   assert.doesNotMatch(without, /Use this photo|Support the club|Eleven days/);
+});
+
+test('news emails: “No thanks” is plain text under the Yes button, like “Not now” for the photo', () => {
+  const classOf = (label) => render({ referencePhoto: null }).match(new RegExp(`<button[^>]*class="([^"]*)"[^>]*>(?:<i[^>]*>[^<]*</i>)?${label}`))?.[1];
+  assert.ok(classOf('Not now, show my initial'));
+  assert.equal(classOf('No thanks'), classOf('Not now, show my initial'));
+  assert.notEqual(classOf('Yes, email me'), classOf('No thanks'));
 });
 
 test('with nothing after the app slide, it ends with a way in', () => {
