@@ -1,7 +1,7 @@
 // The "what's new" story (src/lib/story.js): who sees it, and its slides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { needsPhoto, storySlides, whatsNewStep } from '../src/lib/story.js';
+import { needsPhoto, storySlides, unanswered, whatsNewStep } from '../src/lib/story.js';
 import { SCENES } from '../src/lib/storyScenes.js';
 
 const SEEN = '2027-01-01T10:00:00Z';
@@ -58,4 +58,16 @@ test('the photo question: not twice for someone who answered it while joining', 
   assert.equal(needsPhoto({ newMember: true, avatarPromptDoneAt: null, avatarUrl: null }), true);
   assert.equal(needsPhoto({ newMember: false, avatarPromptDoneAt: SEEN, avatarUrl: null }), true);
   assert.equal(needsPhoto({ avatarPromptDoneAt: null, avatarUrl: 'x' }), false);
+});
+
+test('Skip and Android’s Back go to the next question they haven’t answered, and leave once there are none', () => {
+  const stops = (options, answered = []) => {
+    const slides = storySlides({ ...all, news: true, ...options });
+    return slides[unanswered(slides, answered)]?.key ?? null;
+  };
+  assert.equal(stops(), 'news');
+  assert.equal(stops({}, ['news']), 'photo');
+  assert.equal(stops({}, ['news', 'photo']), null);
+  assert.equal(stops({ step: 'photo' }), 'photo');
+  assert.equal(stops({ news: false, needsPhoto: false }), null);
 });

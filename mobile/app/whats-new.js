@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { ScreenInsets } from '../src/components/ScreenInsets';
 import { Story } from '../src/components/story/Story';
 import { useAuth } from '../src/context/AuthContext';
@@ -65,21 +64,13 @@ export default function WhatsNew() {
     [navigation, refreshMe, router, step]
   );
 
-  // Android's Back button closes it like Skip.
-  useFocusEffect(
-    useCallback(() => {
-      const back = BackHandler.addEventListener('hardwareBackPress', () => {
-        close(false);
-        return true;
-      });
-      return () => back.remove();
-    }, [close])
-  );
+  // Android's Back button goes through these too (Story.js).
+  const leave = useCallback(() => close(false), [close]);
 
-  // Saved behind the story, like the rest. No, or Skip, leaves them off.
-  const sayYesToNews = () => {
+  // Saved behind the story, like the rest.
+  const answerNews = (emailNews) => {
     api
-      .updateMe({ emailNews: true })
+      .updateMe({ emailNews })
       .then(refreshMe)
       .catch(() => {});
   };
@@ -119,8 +110,8 @@ export default function WhatsNew() {
         mine={mine}
         referencePhoto={reference}
         busy={busy}
-        onClose={() => close(false)}
-        onNews={sayYesToNews}
+        onClose={leave}
+        onNews={answerNews}
         onUseReference={() => answer('reference', () => request('/api/v1/me/avatar/from-reference', { method: 'POST' }))}
         onChoose={chooseAnother}
         onNoPhoto={() => close(true)}
