@@ -81,7 +81,8 @@ test('the same install twice in one body: the last one wins', async () => {
   assert.deepEqual([db.appInstall.rows[0].platform, db.appInstall.rows[0].updateId], ['android', id(2)]);
 });
 
-test('a bad check is left out without losing the good ones', async () => {
+test('a bad check is left out without losing the good ones', async (t) => {
+  t.mock.method(console, 'warn', () => {});
   const bad = [
     { install: 'a'.repeat(42) }, { install: 'a'.repeat(44) }, { install: `${'a'.repeat(42)}+` }, { install: 7 },
     { platform: 'web' }, { platform: 'IOS' },
@@ -106,7 +107,8 @@ test('ids are saved in lower case, and a long list of failed ones is cut', async
   assert.equal(db.appUpdate.rows[0].id, id(1));
 });
 
-test('runtime versions are allowed as the update server allows them', async () => {
+test('runtime versions are allowed as the update server allows them', async (t) => {
+  t.mock.method(console, 'warn', () => {});
   for (const runtimeVersion of ['1', '1.0.0', 'a_b-c.d', 'a'.repeat(128), 'a..b', '.a', 'a/b', 'a b', 'a'.repeat(129), 'é']) {
     reset();
     await send([check({ runtimeVersion })]);
@@ -114,16 +116,32 @@ test('runtime versions are allowed as the update server allows them', async () =
   }
 });
 
-test('a bad update is left out, and a long message is cut at 500 characters', async () => {
+test('a bad update is left out, and a long message is cut at 500 characters', async (t) => {
+  t.mock.method(console, 'warn', () => {});
   const bad = [
     { id: 'x' }, { platform: 'web' }, { runtimeVersion: '..' }, { publishedAt: 'yesterday' },
-    { publishedAt: '2026-02-30T10:00:00.000Z' }, { publishedAt: '2026-13-01T10:00:00Z' }, { publishedAt: 1766224800000 }, { message: null }
+    { publishedAt: '2026-02-30T10:00:00.000Z' }, { publishedAt: '2026-13-01T10:00:00Z' }, { publishedAt: 1766224800000 }, { message: null },
+    // Before there was an app. Postgres has no year 0, so it would lose the whole batch.
+    { publishedAt: '0000-01-01T00:00:00Z' }, { publishedAt: '2019-12-31T23:59:59.999Z' }
   ];
   const long = `${'m'.repeat(499)}😀tail`;
   await send([], [...bad.map((rest, n) => update({ id: id(n + 20), ...rest })), null, update({ message: long }), update({ id: id(2), message: 'a\0b\ud800', publishedAt: '2026-12-20T10:00:00Z' })]);
   assert.deepEqual(db.appUpdate.rows.map((row) => row.id), [id(1), id(2)]);
   assert.equal(db.appUpdate.rows[0].message, `${'m'.repeat(499)}😀`); // never half a character
   assert.equal(db.appUpdate.rows[1].message, 'ab\ufffd'); // nothing the database would refuse
+});
+
+test('an update published from 2020 on is kept', async () => {
+  await send([], [update({ publishedAt: '2020-01-01T00:00:00Z' })]);
+  assert.equal(db.appUpdate.rows.length, 1);
+});
+
+test('how many entries were left out is logged, and nothing of them', async (t) => {
+  const log = t.mock.method(console, 'warn', () => {});
+  await send([check(), check()], [update()]); // the same copy twice isn't a bad entry
+  assert.equal(log.mock.callCount(), 0);
+  await send([check(), check({ platform: 'web' }), null], [update(), update({ id: 'secret detail' })]);
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [['Analytics: app check entries left out', 3]]);
 });
 
 test('a body of the wrong shape, or with over 500 checks or updates, is refused whole', async () => {
@@ -148,7 +166,7 @@ test('a full batch of 500 with failed ids fits; a body over the limit is refused
   assert.deepEqual(saved(), [0, 0, 0]);
 });
 
-test('a batch takes a few queries, however many checks it holds', async (t) => {
+test('copies that say the same are brought up to date in one query', async (t) => {
   const calls = [];
   for (const name of ['appInstall', 'appInstallUpdate', 'appUpdate']) {
     for (const method of ['create', 'createMany', 'update', 'updateMany', 'upsert', 'findUnique', 'findMany']) {
@@ -163,6 +181,33 @@ test('a batch takes a few queries, however many checks it holds', async (t) => {
   await send(checks, [update(), update({ id: id(2) })]);
   // One each to add, and one for each different state.
   assert.deepEqual(calls.sort(), ['appInstall.createMany', 'appInstall.updateMany', 'appInstall.updateMany', 'appInstallUpdate.createMany', 'appUpdate.createMany']);
+});
+
+test('at most 50 different states are brought up to date, those most copies share first', async (t) => {
+  const before = new Date('2026-12-01T00:00:00Z');
+  // 58 copies that each say something of their own, then 2 pairs that agree.
+  const states = [...Array.from({ length: 58 }, (_, n) => n + 10), 1, 1, 2, 2];
+  const checks = states.map((state, n) => check({ install: install(n), updateId: id(state) }));
+  for (const { install: known } of checks) {
+    await db.appInstall.create({ data: { id: known, platform: 'ios', runtimeVersion: RUNTIME, updateId: null, builtIn: false, onLatest: false, firstSeenAt: before, lastSeenAt: before } });
+  }
+  const writes = t.mock.method(db.appInstall, 'updateMany');
+  assert.equal((await send(checks)).status, 200);
+  assert.equal(writes.mock.callCount(), 50);
+  const moved = db.appInstall.rows.filter((row) => row.lastSeenAt > before).map((row) => row.id);
+  assert.equal(moved.length, 52); // both pairs, and 48 of the others
+  for (const n of [58, 59, 60, 61]) assert.ok(moved.includes(install(n)), `copy ${n}`);
+  // The rest wait for their next check; what each was seen on is kept all the same.
+  assert.equal(db.appInstallUpdate.rows.length, 62);
+});
+
+test('what each copy was seen on is saved before the states, which a cut-off request may not reach', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(db.appInstall, 'updateMany', async () => {
+    throw new Error('cut off');
+  });
+  assert.equal((await send([check()])).status, 500);
+  assert.equal(db.appInstallUpdate.rows.length, 1);
 });
 
 test('no secret set: 503; a wrong or missing one: 401, whatever is sent', async () => {
