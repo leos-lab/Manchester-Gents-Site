@@ -7,7 +7,7 @@ import { createStore } from './store.js';
 import { createPusher } from './push.js';
 import { createWebPusher } from './webPush.js';
 import { createPreviewClient, parseWebsiteUrl } from './previewClient.js';
-import { createReportEmailer } from './reportEmail.js';
+import { createReportEmailer, createReportReminder } from './reportEmail.js';
 
 const {
   DATABASE_URL,
@@ -28,15 +28,18 @@ if (!DATABASE_URL || !CHAT_TOKEN_SECRET) {
 
 // Link previews come from the website (WEBSITE_URL, with LINK_PREVIEW_SECRET);
 // this server never opens members' links. The website also emails the club
-// about reports, asked the same way. Both off without both, or if
+// about reports, asked the same way, and reminds admins about open ones when
+// this server's clock asks it to. All off without both, or if
 // WEBSITE_URL isn't https (http only for localhost).
 let requestPreview = null;
 let emailReport = null;
+let remindReports = null;
 if (!WEBSITE_URL || !LINK_PREVIEW_SECRET) console.log('link previews and report emails off: WEBSITE_URL and LINK_PREVIEW_SECRET are not both set');
 else if (!parseWebsiteUrl(WEBSITE_URL)) console.error('link previews and report emails off: WEBSITE_URL must be https (http only for localhost)');
 else {
   requestPreview = createPreviewClient({ websiteUrl: WEBSITE_URL, secret: LINK_PREVIEW_SECRET });
   emailReport = createReportEmailer({ websiteUrl: WEBSITE_URL, secret: LINK_PREVIEW_SECRET });
+  remindReports = createReportReminder({ websiteUrl: WEBSITE_URL, secret: LINK_PREVIEW_SECRET });
 }
 
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 10 });
@@ -144,6 +147,9 @@ setInterval(() => {
     socket.ping();
   }
 }, 30_000);
+
+// The website knows which reports are due a reminder, and sends each once.
+if (remindReports) setInterval(remindReports, 5 * 60_000);
 
 listen();
 server.listen(Number(PORT), () => console.log(`chat server on :${PORT}`));

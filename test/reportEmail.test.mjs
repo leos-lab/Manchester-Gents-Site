@@ -26,7 +26,8 @@ beforeEach(async () => {
 
 test('a member report: one email to the club, with the reason and no names', async () => {
   assert.equal((await send({ kind: 'member', targetId: 'sam', reason: 'Harassment or bullying: at the bar' })).status, 200);
-  assert.equal(alerts.length, 1, 'and the notification, as before');
+  assert.equal(alerts.length, 1, 'and the notification');
+  assert.equal(alerts[0].urgent, true, 'as a priority');
   assert.equal(mail.length, 1);
   const [{ to, subject, text, html }] = mail;
   assert.equal(to, 'reports@manchestergents.com');
