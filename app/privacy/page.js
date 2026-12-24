@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import LongformPage, { LongformBlocks, LongformSection } from '@/components/longform/LongformPage';
+import VisitSwitch from '@/components/VisitSwitch';
 import { recentNightCover } from '@/components/longform/recentCover';
 import { privacyPolicy, PRIVACY_EMAIL } from '@/lib/consentContent';
 
@@ -30,6 +31,7 @@ export default async function PrivacyPage() {
       {sections.map((section) => (
         <LongformSection key={section.id} id={section.id} title={section.title}>
           <LongformBlocks blocks={section.body} />
+          {section.id === 'cookies' ? <VisitSwitch /> : null}
           {section.id === 'your-rights' ? (
             <p>
               <Link href="/delete-account">How to delete your account</Link>, or email{' '}
