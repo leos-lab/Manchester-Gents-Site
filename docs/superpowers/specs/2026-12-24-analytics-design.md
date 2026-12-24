@@ -22,7 +22,7 @@ and how quickly app updates reach them. It's shown in the PinstripeHQ portal *(L
   The iOS or Android version is collected and shown next to the member's name *(Leo)*: see section 1.
 - **Building "online now".** This only leaves the groundwork (see that section).
 - The rest of the portal: customer sign-in, mail, documents, status.
-- Anything from chats or direct messages, location beyond a visitor's country, tracking of opened emails, and
+- Anything from chats or direct messages, location beyond a visitor's town, tracking of opened emails, and
   support payments (the privacy policy limits who sees those).
 
 ## Anti-goals
@@ -86,7 +86,7 @@ and how quickly app updates reach them. It's shown in the PinstripeHQ portal *(L
 ## 2. Website visits
 
 - A small script on the site sends each page view to the site's own address: the page, the referring site, UTM tags
-  (source, medium, campaign, content). The server adds the country (from Cloudflare) and phone, tablet or computer.
+  (source, medium, campaign, content). The server adds the country, region and town (Cloudflare's own estimate; Leo asked for geography, 2026-12-24) and phone, tablet or computer.
 - **No cookies and nothing stored on the visitor's device.** To count people rather than pages, the server makes a one-way code from
   the IP address, User-Agent and a random value that changes daily and is then destroyed. Neither input is saved.
   So visitors are per day: "visitors this month" adds up daily visitors, and the page says so.
@@ -155,7 +155,7 @@ Manchester Gents › Analytics     [7 days | 30 days | 90 days | 12 months]
  Visitors 412    Joined 18    Active members 96    On latest update 88%
 
  VISITORS   ▁▂▂▅▇▃▂   by day
-   Sources          Campaigns            Pages          Countries · phone/computer
+   Sources          Campaigns            Pages          Places · phone/computer
  JOINING    signed up 18 → confirmed 16 → first night 9
  MEMBERS    web only 40 · app only 31 · both 25
    Name        iPhone          Android   Web   Last used
@@ -192,7 +192,7 @@ and the app asks once. Everything else stays the same.
 - *What we keep and why*, new entries:
   - **How you sign in:** "whether you use the iPhone app, the Android app or the website, when you signed in and when you last used it. In the app we
     also keep your iOS or Android version and the app's version. We don't record which phone or computer you have. It helps us see how the club uses them and decide what to improve (our legitimate interests). You can stop the app sending these versions in your profile."
-  - **Visits to the website:** "we count visits: the page, the site or link that brought you, your country, and whether you're on a phone, tablet
+  - **Visits to the website:** "we count visits: the page, the site or link that brought you, your country and nearest town (a rough guess from your internet connection), and whether you're on a phone, tablet
     or computer. It isn't linked to your account (our legitimate interests). You can turn it off on the privacy page of our website."
   - **App updates:** "the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. It isn't linked to your account (our legitimate interests). You can turn it off in your profile in the app."
 - *Who can see it*, added: "Only the people who run the website and app at PinstripeHQ see how you sign in and the visit numbers."

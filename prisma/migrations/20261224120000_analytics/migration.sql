@@ -47,6 +47,8 @@ CREATE TABLE "PageVisit" (
     "campaign" TEXT,
     "content" TEXT,
     "country" TEXT,
+    "region" TEXT,
+    "city" TEXT,
     "device" TEXT NOT NULL,
 
     CONSTRAINT "PageVisit_pkey" PRIMARY KEY ("id")

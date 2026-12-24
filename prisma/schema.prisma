@@ -665,6 +665,8 @@ model PageVisit {
   campaign String?
   content  String?
   country  String?
+  region   String? // Cloudflare's estimate, from the connection
+  city     String?
   device   String
 
   @@index([day])

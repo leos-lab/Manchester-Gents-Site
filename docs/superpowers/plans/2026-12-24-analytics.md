@@ -84,7 +84,7 @@ model ActivityDay { day DateTime @id @db.Date; webOnly Int; appOnly Int; both In
 // uuid(), not cuid(): a cuid holds the time it was made.
 model PageVisit {
   id String @id @default(uuid()); day DateTime @db.Date; visitor String; page String
-  referrer String?; source String?; medium String?; campaign String?; content String?; country String?; device String
+  referrer String?; source String?; medium String?; campaign String?; content String?; country String?; region String?; city String?; device String
   @@index([day])
 }
 model WebJoin { id String @id @default(uuid()); day DateTime @db.Date; referrer String?; source String?; medium String?; campaign String?; @@index([day]) }
@@ -216,8 +216,8 @@ test('an account claimed by someone new keeps none of the earlier sign-ins', asy
 - Consumes Task 2 and `runDaily`.
 - Produces: `POST /api/visit` with JSON `{ page, referrer?, utm?: { source, medium, campaign, content } }`, **always 204 with no body**. `saveVisit(request, body): Promise<void>`. `saveWebJoin(request): Promise<void>`. Rate limit binding `RL_VISIT`.
 
-- [ ] **Step 1: Failing tests:** a visit is saved with exactly `day, visitor, page, referrer, source, medium, campaign, content, country, device`, no time and no IP or User-Agent anywhere in the row's JSON. A signed-in member's row holds nothing of theirs. Not saved, still 204: `Sec-GPC: 1`; a bot; `cookie.token.role === 'ADMIN'`; `/admin`; a body over 2 KB; not JSON; rate limited; `pageVisit.create` throwing; `ANALYTICS_OFF=1`. `saveWebJoin` copies the source of that visitor's first visit of the day that has one, falls back to the first visit's referrer, saves a row with only the date when there's none, and holds no visitor code. The register route calls it for a website sign-up and not when `X-MG-Client: app`; registering still answers 201 when it fails. In `middleware.test.mjs`: with coming soon on, `POST /api/visit` passes, a cross-site one with the sign-in cookie is still 403, and `/?utm_source=instagram&utm_campaign=launch&x=1` goes to `/coming-soon?utm_source=instagram&utm_campaign=launch`.
-- [ ] **Step 2:** See them fail. **Step 3:** Implement. `visit` joins `INTERNAL_STATUS_PATH` in the middleware. The redirect to `/coming-soon` keeps only `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` (and `admin`, as now). Read the admin role with `getToken` (no database). Country: `getCloudflareContext().cf?.country`, else `cf-ipcountry`, else null. Save with `afterReply`. In `wrangler.jsonc`, `RL_VISIT` is 60 a minute with namespace ids `1106`, `1206` and `1306`, and each environment gets a `VISIT_SALT` KV namespace.
+- [ ] **Step 1: Failing tests:** a visit is saved with exactly `day, visitor, page, referrer, source, medium, campaign, content, country, region, city, device`, no time and no IP or User-Agent anywhere in the row's JSON. A signed-in member's row holds nothing of theirs. Not saved, still 204: `Sec-GPC: 1`; a bot; `cookie.token.role === 'ADMIN'`; `/admin`; a body over 2 KB; not JSON; rate limited; `pageVisit.create` throwing; `ANALYTICS_OFF=1`. `saveWebJoin` copies the source of that visitor's first visit of the day that has one, falls back to the first visit's referrer, saves a row with only the date when there's none, and holds no visitor code. The register route calls it for a website sign-up and not when `X-MG-Client: app`; registering still answers 201 when it fails. In `middleware.test.mjs`: with coming soon on, `POST /api/visit` passes, a cross-site one with the sign-in cookie is still 403, and `/?utm_source=instagram&utm_campaign=launch&x=1` goes to `/coming-soon?utm_source=instagram&utm_campaign=launch`.
+- [ ] **Step 2:** See them fail. **Step 3:** Implement. `visit` joins `INTERNAL_STATUS_PATH` in the middleware. The redirect to `/coming-soon` keeps only `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` (and `admin`, as now). Read the admin role with `getToken` (no database). Country: `getCloudflareContext().cf?.country`, else `cf-ipcountry`, else null. Region and town: `cf?.region` and `cf?.city`, trimmed to 60 characters, else null; never latitude, longitude or postcode. Save with `afterReply`. In `wrangler.jsonc`, `RL_VISIT` is 60 a minute with namespace ids `1106`, `1206` and `1306`, and each environment gets a `VISIT_SALT` KV namespace.
 - [ ] **Step 4:** Creating the three KV namespaces needs Leo's OK: `npx wrangler kv namespace create mg-visit-salt-dev` (then `-uat`, `-prod`); put the ids in `wrangler.jsonc`.
 - [ ] **Step 5:** Tests pass. Commit "Counting visits to the website, without cookies".
 
@@ -241,7 +241,7 @@ test('an account claimed by someone new keeps none of the earlier sign-ins', asy
 - [ ] **Step 2:** See them fail. **Step 3:** Use this copy exactly.
   - *What we keep*, **How you sign in**, `apps: false`: "when you signed in to the website and when you last used it. We don’t record which phone or computer you have. It helps us see how the club uses the site and decide what to improve (our legitimate interests)."
   - The same, `apps: true`: "whether you use the iPhone app, the Android app or the website, when you signed in and when you last used it. In the app we also keep your iOS or Android version and the app’s version. We don’t record which phone or computer you have. It helps us see how the club uses them and decide what to improve (our legitimate interests). You can stop the app sending these versions in your profile."
-  - **Visits to the website:** "we count visits: the page, the site or link that brought you, your country, and whether you’re on a phone, tablet or computer. It isn’t linked to your account (our legitimate interests). You can turn it off on the privacy page of our website."
+  - **Visits to the website:** "we count visits: the page, the site or link that brought you, your country and nearest town (a rough guess from your internet connection), and whether you’re on a phone, tablet or computer. It isn’t linked to your account (our legitimate interests). You can turn it off on the privacy page of our website."
   - **App updates** (`apps: true` only): "the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. It isn’t linked to your account (our legitimate interests). You can turn it off in your profile in the app."
   - *Who can see it*, added: "Only the people who run the website and app at PinstripeHQ see how you sign in and the visit numbers."
   - *Who helps us*, first sentence: "We don’t sell your information or use it for advertising, and we don’t use anyone else’s analytics or tracking tools. We keep a few simple counts of our own, described above. These services handle data for us, only to run the club, apart from Stripe’s own uses set out below:"
@@ -255,7 +255,7 @@ test('an account claimed by someone new keeps none of the earlier sign-ins', asy
 
 - [ ] **Step 1:** `vars` in `wrangler.jsonc`: `COUNT_APPS` `"0"` everywhere (nothing counts apps yet, and the policy's app parts follow it). Update `documentation/ENVIRONMENTS.md` (`ANALYTICS_OFF`, `COUNT_APPS`, `ANALYTICS_SKIP`, `VISIT_SALT`, `RL_VISIT`). Commit.
 - [ ] **Step 2, Leo's OK:** migrate then deploy **dev** (`npx prisma migrate deploy` with `DIRECT_URL`, host checked first; `npm run cf:deploy:dev`).
-- [ ] **Step 3: Check on dev** in a browser: a visit with UTM tags makes one row with a country; signing in makes a `WEB` row; signing out ends it; the switch stops visits; `/privacy` reads right. Then run `npm run test:e2e`.
+- [ ] **Step 3: Check on dev** in a browser: a visit with UTM tags makes one row with a country, region and town; signing in makes a `WEB` row; signing out ends it; the switch stops visits; `/privacy` reads right. Then run `npm run test:e2e`.
 - [ ] **Step 4, Leo's OK:** the same on **UAT**. Leave it a day, and compare visit counts with Cloudflare's own request numbers for a rough match.
 - [ ] **Step 5, Leo's OK, by 29 December or else after launch:** set `ANALYTICS_SKIP` on prod (the two review addresses, from the private notes, through `wrangler secret put`), back up, migrate, deploy **live**. Check one visit row, one sign-in row and the policy. **To stop counting without a deploy:** `wrangler secret put ANALYTICS_OFF --env prod` with `1`.
 - [ ] **Step 6:** Remind Leo of the launch announcement line: "We’ve updated our privacy policy: we now count visits to the website, without cookies."
@@ -355,7 +355,7 @@ test('counting apps switched off: no row, no new token, sign-in as before', asyn
 
 ```js
 visitSums({ visits, joins, from, to }) // → { visitors, days: [{ day, visitors, pages }], sources: [{ name, visitors, joined }], campaigns: [{ campaign, source, visitors, joined }],
-                                       //     pages: [{ page, views }], countries: [{ country, visitors }], devices: [{ device, visitors }] }
+                                       //     pages: [{ page, views }], countries: [{ country, visitors }], towns: [{ town, region, country, visitors }], devices: [{ device, visitors }] }
 joiningSums({ members })               // → { signedUp, confirmed, firstNight }
 memberSums({ members, signIns, activityDays, now })
 // → { active, webOnly, appOnly, both, list: [{ id, name, iphone, android, app, web, versions: ['iOS 27.2'], lastUsed: ISO }],
