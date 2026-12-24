@@ -66,8 +66,12 @@ With them go the current published update of each platform and runtime in the ba
 member turned statistics off in the app (`Expo-Extra-Params: stats="off"`, or parameters the server can't read). Such a phone still gets its updates.
 
 Batches go every 30 s, or at 200 checks, one request at a time per channel with a 5 s limit. A batch the site doesn't take is dropped (one log line, without
-its contents): the phone says it again next time. At most 1,000 checks wait per channel, the oldest dropped first. On `docker compose stop` what's waiting is
-sent, giving up after 3 s.
+its contents): the phone says it again next time. After a failure nothing is sent on that channel for 30 s. At most 1,000 checks wait per channel, the oldest
+dropped first. On `docker compose stop` what's waiting is sent, giving up after 3 s.
+
+`/manifest` is public and needs no sign-in, so anyone can make checks up. **At most 2,000 checks an hour are noted per channel** (every accepted check counts,
+including repeats from one phone); the rest of that hour aren't noted, with one log line. Phones get their updates as usual. If real phones ever come near the
+limit, raise `hourly` in `src/checks.js`.
 
 **To turn it on for a channel**, set both in the server's `.env` and run `docker compose up -d`:
 
@@ -76,7 +80,9 @@ ANALYTICS_URL_UAT=https://<that channel's site>
 ANALYTICS_SECRET_UAT=<the same value as that site's ANALYTICS_WRITE_SECRET>
 ```
 
-Likewise `_DEVELOPMENT` and `_PRODUCTION`. Use a different secret for each site, never written into the repo. **To turn it off** for a channel, empty either
+Likewise `_DEVELOPMENT` and `_PRODUCTION`. Use a different secret for each site, never written into the repo (the server warns at start-up if two channels share
+one). **Changing a channel's secret changes every `install` code**, so each copy of the app counts as a new one, and the old codes still look in use for up to 30
+days: take-up reads low until then. **To turn it off** for a channel, empty either
 value and run `docker compose up -d` (leave both empty to avoid the warning). The URL must be `https` (`http` only for localhost). A channel with only one of
 the two, or a value that isn't valid, isn't counted, and the log says so once at start-up, naming only the channel.
 

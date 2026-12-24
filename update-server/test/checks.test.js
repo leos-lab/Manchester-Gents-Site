@@ -26,6 +26,11 @@ const manifest = (over = {}) => ({ current: { kind: 'manifest', id: PUBLISHED, c
 const directive = () => ({ current: { kind: 'directive', id: OLD, createdAt: '2026-12-23T10:00:00.000Z', body: '{}', message: '' } });
 const codeFor = (id, secret = SECRET) => crypto.createHmac('sha256', secret).update(id.toLowerCase()).digest('base64url');
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const HOUR = 3_600_000;
+// Lets whatever a send has queued up run, without waiting on the clock.
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+};
 
 // createChecks with a stand-in for fetch that keeps what was posted.
 function make({ reply = () => new Response('{"ok":true}'), ...options } = {}) {
@@ -171,16 +176,24 @@ test('sends by itself at `most`, in batches no bigger, and on the timer', async 
   const full = make({ most: 2 });
   for (let i = 0; i < 5; i++) full.checks.note(phone({ 'eas-client-id': id(i) }), null);
   assert.equal(full.sent.length, 0, 'nothing is sent inside note');
-  await new Promise((r) => setTimeout(r, 20));
+  await settle();
   assert.deepEqual(full.sent.map((s) => s.body.checks.length), [2, 2]);
   await full.checks.stop();
   assert.deepEqual(full.sent.map((s) => s.body.checks.length), [2, 2, 1]);
 
-  const timed = make({ everyMs: 10 });
-  timed.checks.note(phone(), null);
-  await new Promise((r) => setTimeout(r, 50));
-  assert.equal(timed.sent.length, 1);
-  await timed.checks.stop();
+});
+
+test('sends what is waiting every 30 s', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const m = make({ everyMs: 30_000 });
+  m.checks.note(phone(), null);
+  t.mock.timers.tick(29_999);
+  await settle();
+  assert.equal(m.sent.length, 0);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(m.sent.length, 1);
+  await m.checks.stop();
 });
 
 test('one request at a time to a slow site, never more than `keep` waiting, oldest dropped', async () => {
@@ -188,9 +201,9 @@ test('one request at a time to a slow site, never more than `keep` waiting, olde
   const held = new Promise((r) => (release = r));
   const m = make({ most: 200, reply: async (n) => (n === 1 && (await held), new Response('{}')) });
   for (let i = 0; i < 200; i++) m.checks.note(phone({ 'eas-client-id': id(i) }), null);
-  await new Promise((r) => setTimeout(r, 10));
+  await settle();
   for (let i = 200; i < 1700; i++) m.checks.note(phone({ 'eas-client-id': id(i) }), null);
-  await new Promise((r) => setTimeout(r, 10));
+  await settle();
   assert.equal(m.sent.length, 1);
   release();
   await m.checks.stop();
@@ -219,24 +232,111 @@ test('a failed batch is dropped, not retried, and the log says nothing about its
   }
 });
 
-test('a request is given up after the time limit', async () => {
-  const hang = (n, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
-  const m = make({ reply: hang, timeoutMs: 20 });
+const hang = (n, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+
+test('a request is given up after the time limit', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const m = make({ reply: hang });
   m.checks.note(phone(), null);
-  const keepAlive = setTimeout(() => {}, 1000);
-  await m.checks.flush();
-  clearTimeout(keepAlive);
+  const flushed = m.checks.flush();
+  await settle();
+  t.mock.timers.tick(4999);
+  assert.equal(m.sent[0].init.signal.aborted, false);
+  t.mock.timers.tick(1);
+  await flushed;
   assert.match(m.logged[0], /TimeoutError/);
   await m.checks.stop();
 });
 
-test('stop() gives up on a hanging site within its limit', async () => {
-  const m = make({ reply: () => new Promise(() => {}), stopMs: 50 });
-  m.checks.note(phone(), null);
-  const start = Date.now();
+test('each batch has its own signal, so none is kept once it is done', async () => {
+  const m = make();
+  for (let i = 0; i < 2; i++) {
+    m.checks.note(phone(), null);
+    await m.checks.flush();
+  }
+  assert.notEqual(m.sent[0].init.signal, m.sent[1].init.signal);
   await m.checks.stop();
-  assert.ok(Date.now() - start < 1000);
+  assert.equal(m.sent[0].init.signal.aborted, false, 'finished requests are let go');
+});
+
+test('stop() gives up on a hanging site within its limit', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const m = make({ reply: hang, timeoutMs: HOUR });
+  m.checks.note(phone(), null);
+  const stopped = m.checks.stop();
+  await settle();
+  t.mock.timers.tick(3000);
+  await stopped;
   assert.equal(m.sent[0].init.signal.aborted, true);
+  m.checks.note(phone(), null);
+  await m.checks.flush();
+  assert.equal(m.sent.length, 1, 'nothing is sent once stopped');
+});
+
+test('after a failed batch the next waits 30 s, however many are waiting', async () => {
+  let time = 0;
+  const m = make({ most: 2, now: () => time, reply: () => new Response('no', { status: 500 }) });
+  const note = async (from, to) => {
+    for (let i = from; i < to; i++) m.checks.note(phone({ 'eas-client-id': id(i) }), null);
+    await settle();
+  };
+  await note(0, 2);
+  assert.equal(m.sent.length, 1);
+  await note(2, 20);
+  await m.checks.flush();
+  time = 29_999;
+  await note(20, 22);
+  assert.equal(m.sent.length, 1);
+  time = 30_000;
+  await note(22, 23);
+  assert.equal(m.sent.length, 2);
+  await m.checks.stop();
+});
+
+test('at most 2,000 checks a channel an hour, with one log line an hour', async () => {
+  let time = 1000;
+  const m = make({
+    now: () => time,
+    keep: 5000, // so the hourly limit is what's being counted, not the queue's
+    targets: { production: { url: URL_PROD, secret: SECRET }, uat: { url: 'https://uat.site.test', secret: 'test-secret-uat' } }
+  });
+  const note = (from, to, over) => {
+    for (let i = from; i < to; i++) m.checks.note(phone({ 'eas-client-id': id(i), ...over }), null);
+  };
+  const posted = () => m.sent.splice(0).flatMap((s) => s.body.checks.map((c) => c.install));
+
+  note(0, 1999);
+  await m.checks.flush();
+  assert.equal(posted().length, 1999);
+  note(1999, 2500);
+  note(0, 3, { 'expo-channel-name': 'uat' });
+  await m.checks.flush();
+  assert.equal(posted().length, 1 + 3, 'each channel has its own hour');
+  assert.deepEqual(m.logged.filter((l) => /production/.test(l)).length, 1);
+  assert.equal(m.logged.length, 1);
+  assert.ok(!m.logged[0].includes(SECRET));
+
+  time += HOUR - 1;
+  note(3000, 3001);
+  await m.checks.flush();
+  assert.equal(posted().length, 0);
+
+  time += 1;
+  note(3000, 5500);
+  await m.checks.flush();
+  assert.equal(posted().length, 2000);
+  assert.equal(m.logged.length, 2);
+  await m.checks.stop();
+});
+
+test('past the hourly limit, what is already waiting stays, and "off" still removes it', async () => {
+  const m = make({ hourly: 2 });
+  m.checks.note(phone({ 'eas-client-id': id(1) }), null);
+  m.checks.note(phone({ 'eas-client-id': id(2) }), null);
+  m.checks.note(phone({ 'eas-client-id': id(1) }), null);
+  m.checks.note(phone({ 'eas-client-id': id(2), 'expo-extra-params': 'stats="off"' }), null);
+  await m.checks.stop();
+  assert.deepEqual(m.sent.flatMap((s) => s.body.checks.map((c) => c.install)), [codeFor(id(1))]);
 });
 
 test('targets from the environment: https, or http on this machine only', () => {
@@ -268,6 +368,23 @@ test('targets from the environment: https, or http on this machine only', () => 
     assert.match(logged[0], /development/);
     assert.doesNotMatch(logged[0], /site\.test|password|token|hidden-value|lines/);
   }
+});
+
+test('channels sharing a secret are named at start-up, never the secret', () => {
+  const logged = [];
+  const env = {
+    ANALYTICS_URL_DEVELOPMENT: 'https://dev.site.test',
+    ANALYTICS_SECRET_DEVELOPMENT: 'same-value',
+    ANALYTICS_URL_UAT: 'https://uat.site.test',
+    ANALYTICS_SECRET_UAT: 'other-value',
+    ANALYTICS_URL_PRODUCTION: URL_PROD,
+    ANALYTICS_SECRET_PRODUCTION: 'same-value'
+  };
+  const targets = targetsFromEnv(env, { warn: (line) => logged.push(line) });
+  assert.deepEqual(Object.keys(targets), ['development', 'uat', 'production']);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /development and production/);
+  assert.doesNotMatch(logged[0], /uat|same-value|site\.test/);
 });
 
 // ---- with the server ----
@@ -318,13 +435,14 @@ test('the reply is the same, and as quick, whatever the site does', async () => 
       throw new Error('broken');
     }
   };
-  const real = (url) => createChecks({ targets: { production: { url, secret: SECRET } }, most: 1, stopMs: 20, log: { error() {} } });
+  const real = (url, over) => createChecks({ targets: { production: { url, secret: SECRET } }, most: 1, stopMs: 20, log: { error() {}, warn() {} }, ...over });
 
   for (const pointer of [manifest(), directive(), { current: null }]) {
     const plain = await startServer({ storage: storageWith(pointer) });
     const expected = await rawReply(plain.base, phone());
     await plain.close();
-    for (const checks of [real(hanging.url), real(failing.url), real(gone.url), throwing]) {
+    // The last but one is past its hourly limit after the first request.
+    for (const checks of [real(hanging.url), real(failing.url), real(gone.url), real(failing.url, { hourly: 1 }), throwing]) {
       const srv = await startServer({ storage: storageWith(pointer), checks });
       const start = Date.now();
       for (let i = 0; i < 5; i++) assert.deepEqual(await rawReply(srv.base, phone({ 'eas-client-id': id(i) })), expected);

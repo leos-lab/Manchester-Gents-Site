@@ -73,6 +73,10 @@ export function targetsFromEnv(env, log = console) {
     if (isSiteUrl(url) && /^[!-~]+$/.test(secret ?? '')) targets[channel] = { url, secret };
     else log.warn(`app checks: the ${channel} settings are incomplete or not valid, so ${channel} isn't counted`);
   }
+  // Each site should have its own, or one site's secret writes to another.
+  for (const channels of Map.groupBy(Object.keys(targets), (c) => targets[c].secret).values()) {
+    if (channels.length > 1) log.warn(`app checks: ${channels.join(' and ')} share a secret`);
+  }
   return targets;
 }
 
@@ -84,14 +88,19 @@ export function createChecks({
   keep = 1000,
   timeoutMs = 5000,
   stopMs = 3000,
+  // /manifest is public: made-up checks mustn't flood the site.
+  hourly = 2000,
+  retryMs = 30_000,
+  now = () => performance.now(),
   log = console
 } = {}) {
   // One queue a channel: install code -> { check, update }, oldest first.
+  // `request` is the one in flight; `noted` counts the hour begun at `since`.
   const queues = new Map();
   for (const [channel, { url, secret } = {}] of Object.entries(targets)) {
-    if (url && secret) queues.set(channel, { channel, url: `${url.replace(/\/+$/, '')}/api/internal/app-checks`, secret, waiting: new Map(), sending: null });
+    if (url && secret) queues.set(channel, { channel, url: `${url.replace(/\/+$/, '')}/api/internal/app-checks`, secret, waiting: new Map(), sending: null, request: null, retryAt: -Infinity, since: -Infinity, noted: 0 });
   }
-  const abort = new AbortController();
+  let stopped = false;
   let stopping = null;
 
   async function sendBatch(q) {
@@ -99,6 +108,12 @@ export function createChecks({
     for (const [install] of batch) q.waiting.delete(install);
     const updates = new Map();
     for (const [, { update }] of batch) if (update) updates.set(`${update.platform} ${update.runtimeVersion} ${update.id}`, update);
+    // A controller of its own: a signal joined to one that outlives the batch
+    // (AbortSignal.any) is never freed.
+    const request = (q.request = new AbortController());
+    const limit = setTimeout(() => request.abort(new DOMException('took too long', 'TimeoutError')), timeoutMs);
+    limit.unref?.();
+    let sent = false;
     try {
       const res = await fetchImpl(q.url, {
         method: 'POST',
@@ -106,23 +121,26 @@ export function createChecks({
         body: JSON.stringify({ checks: batch.map(([, entry]) => entry.check), updates: [...updates.values()] }),
         // Never carry the batch or the secret on to another address.
         redirect: 'error',
-        signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), abort.signal])
+        signal: request.signal
       });
       await res.body?.cancel();
-      if (!res.ok) log.error(`app checks: ${q.channel} batch dropped, HTTP ${res.status}`);
-      return res.ok;
+      sent = res.ok;
+      if (!sent) log.error(`app checks: ${q.channel} batch dropped, HTTP ${res.status}`);
     } catch (e) {
       // The name only: a fetch error's message can quote the address or a header.
       log.error(`app checks: ${q.channel} batch dropped, ${e?.name}`);
-      return false;
+    } finally {
+      clearTimeout(limit);
+      q.request = null;
     }
+    if (!sent) q.retryAt = now() + retryMs;
   }
 
-  // Sends while at least `least` are waiting, one request at a time, and stops
-  // at the first failure so a broken site isn't hammered.
+  // Sends while at least `least` are waiting, one request at a time, and not
+  // for retryMs after a failure so a broken site isn't hammered.
   function send(q, least) {
     q.sending ??= (async () => {
-      while (q.waiting.size >= least && !abort.signal.aborted) if (!(await sendBatch(q))) break;
+      while (q.waiting.size >= least && !stopped && now() >= q.retryAt) await sendBatch(q);
     })().finally(() => (q.sending = null));
     return q.sending;
   }
@@ -144,10 +162,18 @@ export function createChecks({
     note(headers, pointer) {
       const q = queues.get(headers['expo-channel-name']);
       const clientId = uuid(headers['eas-client-id']);
-      if (!q || !clientId || abort.signal.aborted) return;
+      if (!q || !clientId || stopped) return;
       const install = crypto.createHmac('sha256', q.secret).update(clientId).digest('base64url');
-      q.waiting.delete(install); // only the latest, at the back of the queue
-      if (statsOff(headers['expo-extra-params'])) return;
+      if (statsOff(headers['expo-extra-params'])) return void q.waiting.delete(install);
+
+      if (now() - q.since >= 3_600_000) {
+        q.since = now();
+        q.noted = 0;
+      }
+      if (++q.noted > hourly) {
+        if (q.noted === hourly + 1) log.warn(`app checks: ${q.channel} is over ${hourly} an hour, the rest aren't counted`);
+        return;
+      }
 
       const platform = headers['expo-platform'];
       const runtimeVersion = headers['expo-runtime-version'];
@@ -157,6 +183,7 @@ export function createChecks({
       const published = pointer?.current && pointer.current.kind !== 'directive' ? pointer.current : null;
       const onLatest = published ? updateId !== null && updateId === uuid(published.id) : builtIn;
 
+      q.waiting.delete(install); // only the latest, at the back of the queue
       q.waiting.set(install, {
         check: { install, platform, runtimeVersion, updateId, builtIn, onLatest, failed: failedIds(headers['expo-recent-failed-update-ids']) },
         update: published && updateOf(published, platform, runtimeVersion)
@@ -175,7 +202,8 @@ export function createChecks({
         let deadline;
         await Promise.race([flush(), new Promise((resolve) => (deadline = setTimeout(resolve, stopMs)))]);
         clearTimeout(deadline);
-        abort.abort();
+        stopped = true;
+        queues.forEach((q) => q.request?.abort());
       })();
       return stopping;
     }
