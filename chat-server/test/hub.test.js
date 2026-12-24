@@ -187,6 +187,7 @@ test('reports alert admins without quoting the message', async () => {
   const alert = pushes.at(-1);
   assert.deepEqual(alert.targets.map((t) => t.userId), ['admin']);
   assert.equal(alert.msg.title, 'Message reported');
+  assert.equal(alert.msg.urgent, true, 'a priority notification');
   assert.equal(alert.msg.body, 'Reason: rude');
   assert.ok(!JSON.stringify(alert.msg).includes('something private'));
   assert.equal(alert.msg.data.path, '/admin/reports');

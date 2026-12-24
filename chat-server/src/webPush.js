@@ -67,15 +67,15 @@ export function createLimiter(limit, maxQueued) {
   };
 }
 
-// A `web_push` notice from the website: { userIds, title, body, path }.
+// A `web_push` notice from the website: { userIds, title, body, path, urgent? }.
 // Returns it cleaned, or null if it isn't one.
 export function parseWebPushNotice(notice) {
-  const { userIds, title, body, path } = notice || {};
+  const { userIds, title, body, path, urgent } = notice || {};
   if (!Array.isArray(userIds) || !userIds.length || userIds.length > MAX_NOTICE_USERS) return null;
   if (!userIds.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 64)) return null;
   if (typeof title !== 'string' || !title || typeof body !== 'string') return null;
   if (path !== undefined && path !== null && typeof path !== 'string') return null;
-  return { userIds: [...new Set(userIds)], msg: { title, body, path: sitePath(path) } };
+  return { userIds: [...new Set(userIds)], msg: { title, body, path: sitePath(path), ...(urgent === true ? { urgent } : {}) } };
 }
 
 // send: web-push's sendNotification; tests pass a stub. Throws if the keys
@@ -122,9 +122,9 @@ export function createWebPusher({ store, publicKey, privateKey, subject, log = c
       return deliver(targets, { title, body, url, tag: roomId ? `room-${roomId}` : undefined }, 'high');
     },
     // The website's sends (announcements, night reminders, admin alerts).
-    async toUsers(userIds, { title, body, path }) {
+    async toUsers(userIds, { title, body, path, urgent = false }) {
       const targets = await store.webPushSubscriptions(userIds);
-      return deliver(targets, { title, body, url: sitePath(path) }, 'normal');
+      return deliver(targets, { title, body, url: sitePath(path) }, urgent ? 'high' : 'normal');
     }
   };
 }

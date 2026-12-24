@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateVAPIDKeys } from 'web-push';
 import { sql, seed, pool } from './setup.js';
 import { createStore } from '../src/store.js';
-import { createWebPusher } from '../src/webPush.js';
+import { createWebPusher, parseWebPushNotice } from '../src/webPush.js';
 import { createPusher } from '../src/push.js';
 
 // Throwaway keys, made fresh for each run; the send is a stub, so nothing
@@ -212,6 +212,12 @@ test('web push: website sends go to every browser the members have, not urgent',
 
   await toUsers(['sam'], { title: 't', body: 'b', path: '//evil.example' });
   assert.equal(calls.at(-1).payload.url, '/');
+
+  await toUsers(['sam'], { title: 'New report', body: 'b', path: '/admin/chat-reports', urgent: true });
+  assert.equal(calls.at(-1).options.urgency, 'high');
+  const notice = { userIds: ['sam'], title: 't', body: 'b', path: '/' };
+  assert.equal(parseWebPushNotice({ ...notice, urgent: true }).msg.urgent, true);
+  assert.ok(!('urgent' in parseWebPushNotice({ ...notice, urgent: 'yes' }).msg));
 });
 
 test('web push: the keys must be valid', () => {
@@ -239,4 +245,18 @@ test('expo push: browser targets are left out; targets without a kind still coun
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('expo push: urgent ones are high priority and time sensitive; refusals are logged without the token', async (t) => {
+  const bodies = [];
+  const logged = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => (bodies.push(...JSON.parse(init.body)), Response.json({ data: [{ status: 'error', message: 'ExponentPushToken[sam] is wrong', details: { error: 'InvalidCredentials' } }] })));
+  const sendPush = createPusher({ store: createStore(pool), log: { error: (...a) => logged.push(a.join(' ')) } });
+  await sendPush([expo('sam')], { title: 't', body: 'b', data: {}, urgent: true });
+  await sendPush([expo('sam')], { title: 't', body: 'b', data: {} });
+  assert.equal(bodies[0].priority, 'high');
+  assert.equal(bodies[0].interruptionLevel, 'time-sensitive');
+  assert.ok(!('priority' in bodies[1]) && !('interruptionLevel' in bodies[1]));
+  assert.match(logged[0], /InvalidCredentials/);
+  assert.doesNotMatch(logged.join(' '), /ExponentPushToken/);
 });

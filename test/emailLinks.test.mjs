@@ -28,7 +28,8 @@ const EVERY = {
   sendTesterAndroidEmail: () => ({ to, name: 'A', googleEmail: 'a@gmail.example', androidAppUrl: 'https://play.google.com/x' }),
   sendTesterFeedbackEmail: () => ({ tester: { name: 'A', email: to }, task: 'rsvp', body: 'Hello', kind: 'IDEA', device: 'iPhone, app' }),
   sendTesterGoogleEmail: () => ({ tester: { name: 'A', email: to }, googleEmail: 'a@gmail.example' }),
-  sendReportEmail: () => ({ what: 'a member', reason: 'Spam or scam' })
+  sendReportEmail: () => ({ what: 'a member', reason: 'Spam or scam' }),
+  sendReportReminderEmail: () => ({ heading: 'Report due in 6 hours', waiting: 'Nobody has dealt with it yet.' })
 };
 
 test('this covers every email there is', () => {
