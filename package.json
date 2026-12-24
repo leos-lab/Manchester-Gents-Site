@@ -59,6 +59,16 @@
   "overrides": {
     "next-auth": {
       "nodemailer": "$nodemailer"
+    },
+    "next": {
+      "postcss": "^8.5.35"
+    },
+    "@node-minify/terser": {
+      "terser": "^5.51.4"
+    },
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.3",
+      "effect": "^3.22.6"
     }
   }
 }
