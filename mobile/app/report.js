@@ -79,7 +79,7 @@ export default function Report() {
       <Stack.Screen options={{ title }} />
       <SheetCancel />
       <ThemedText variant="callout" tone="muted">
-        What’s wrong with {what || 'it'}? The team reads every report within 24 hours.{hides ? ` ${PHOTO_HIDDEN_NOTE}` : ''}
+        What’s wrong with {what || 'it'}? We aim to look at every report within 24 hours, and always within 48.{hides ? ` ${PHOTO_HIDDEN_NOTE}` : ''}
       </ThemedText>
       <View style={styles.reasons} accessibilityRole="radiogroup">
         {reasonsFor(kind).map((r) => {

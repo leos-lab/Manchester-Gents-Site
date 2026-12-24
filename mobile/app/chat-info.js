@@ -241,7 +241,7 @@ export default function ChatInfo() {
         </ListGroup>
         {/* Reporting and blocking, out in the open (they used to need a long
             press on a message). */}
-        <ListGroup title="Report or block" footer="Reports go to the team, who read every one within 24 hours. Nobody else is told who sent it.">
+        <ListGroup title="Report or block" footer="Reports go to the team. We aim to look at every one within 24 hours, and always within 48. Nobody else is told who sent it.">
           {/* A report about the chat itself, not a dead end (M5). A single
               message is reported by pressing and holding it. */}
           <ListRow
