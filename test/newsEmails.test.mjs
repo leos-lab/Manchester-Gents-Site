@@ -3,7 +3,7 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { appToken, call, db, load, mail, reset } from './helpers/site.mjs';
+import { appToken, call, db, load, mail, mailHosts, reset } from './helpers/site.mjs';
 
 const announce = (await load('app/api/v1/admin/announcements/route.js')).POST;
 let boss;
@@ -39,6 +39,9 @@ test('club news: only those who said yes, with a way to stop them', async () => 
   assert.deepEqual(mail.map((m) => m.to), ['yes@example.com']);
   assert.match(mail[0].text, /Turn them off/);
   assert.ok(mail[0].headers['List-Unsubscribe']);
+  // No news sender on this copy of the site: the ordinary mail server, as before.
+  assert.deepEqual(mailHosts, ['smtp.invalid']);
+  assert.equal(mail[0].headers['X-SES-TENANT'], undefined);
 });
 
 test('about a night they’ve booked: everyone going, and no “turn them off”', async () => {
