@@ -34,6 +34,22 @@ All apps are called MCR Gents and install side by side.
 - A new website address must be added in two places. Photos: add it to `CORS_ALLOWED_ORIGINS` in `/opt/Pinstripe-API/.env` on the N100, then `docker compose up -d app`. Chat: add it to `ALLOWED_ORIGINS` in that environment's chat env file. Otherwise browsers block the requests.
 - Databases live on PinstripeHQ DB (`/opt/pinstripehq-db` on the N100, repo leos-lab/PinstripeHQ-DB), moved off Neon on 2026-11-07. Connection strings: `bin/pgdb url manchester_gents_<env>` there. Vercel uses `DATABASE_URL` (via db.pinstripehq.com:6432); migrations use `DIRECT_URL`; the chat servers use `INTERNAL_DATABASE_URL` over the `pinstripehq-db` docker network.
 
+## Counting (analytics)
+
+Code: `lib/analytics/`, `/api/visit`. Each stage needs the migration `20261224120000_analytics` on its database; without it nothing is counted and the site works as before.
+
+| Setting | Kind, and where it's set | What it does |
+|---|---|---|
+| `ANALYTICS_OFF` | Not set normally. A Worker secret, so it needs no deploy: `npx wrangler secret put ANALYTICS_OFF --env prod` (leave out `--env` for dev) | `1` stops counting visits and sign-ins, and takes the apps' part out of the privacy policy |
+| `COUNT_APPS` | var in `wrangler.jsonc`, `0` in every stage | `1` turns on the apps' counting and describes it in the privacy policy. Stays `0` on live until both stores' answers and the live builds cover it |
+| `ANALYTICS_SKIP` | Worker secret (addresses aren't kept in this public repo) | Accounts to leave out of the daily totals that aren't test members, such as the store reviewers': email addresses, separated by commas |
+| `VISIT_SALT` | Workers KV binding, in `wrangler.jsonc`. **Not created yet** | Keeps the random value that changes daily, which visitor codes are made from |
+| `RL_VISIT` | Rate limit in `wrangler.jsonc` | At most 60 visits a minute from one address |
+
+**Before counting goes live, create `VISIT_SALT`**, one namespace for each stage: `npx wrangler kv namespace create mg-visit-salt-dev` (then `-uat` and `-prod`). Put each id it prints in that stage's part of `wrangler.jsonc`, as `"kv_namespaces": [{ "binding": "VISIT_SALT", "id": "…" }]`. Without it each running copy of the site makes its own value, so one visitor can be counted more than once.
+
+On a local copy `ANALYTICS_OFF`, `COUNT_APPS` and `ANALYTICS_SKIP` go in `.env`.
+
 ## Card payments on the website (Stripe)
 
 Built, not switched on yet (2026-12-22). Code: `lib/support/`, `app/api/support/`, `/support-the-club`.

@@ -46,6 +46,7 @@
     "SMTP_PORT": "465",
     "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
     "MAINTENANCE_MODE": "0",
+    "COUNT_APPS": "0",
     "STRIPE_PRODUCT_ID": "prod_VrFB6dZbn30SqL",
     "STRIPE_PUBLISHABLE_KEY": "pk_test_51UpWY3JSoLD7MrTeOkbZFgmXeJQKridmNN8zlkjTtUtKCQB1Z2JjZkqkwxpwPAmQWwsNaoAkLkjjxNUYZB95p5VX00xVtZnGyT"
   },
@@ -73,6 +74,7 @@
         "SMTP_PORT": "465",
         "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
         "MAINTENANCE_MODE": "0",
+        "COUNT_APPS": "0",
         "STRIPE_PRODUCT_ID": "prod_VrFB6dZbn30SqL",
         "STRIPE_PUBLISHABLE_KEY": "pk_test_51UpWY3JSoLD7MrTeOkbZFgmXeJQKridmNN8zlkjTtUtKCQB1Z2JjZkqkwxpwPAmQWwsNaoAkLkjjxNUYZB95p5VX00xVtZnGyT"
       }
@@ -104,6 +106,7 @@
         "SMTP_PORT": "465",
         "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
         "MAINTENANCE_MODE": "0",
+        "COUNT_APPS": "0",
         "STRIPE_PRODUCT_ID": "prod_VrFcatgBJnT18d"
       }
     }
