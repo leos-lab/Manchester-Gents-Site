@@ -26,7 +26,7 @@ beforeEach(() => {
   // The same stand-in table for the website's own reports.
   content = [];
   db.contentReport = {
-    findMany: async ({ where }) => content.filter((r) => r.status === where.status && r.createdAt <= where.createdAt.lte && !r.reporter.isTest),
+    findMany: async ({ where }) => content.filter((r) => r.status === where.status && r.createdAt <= where.createdAt.lte && where.OR.some((each) => (each.reporterId === null ? !r.reporter : r.reporter?.isTest === each.reporter.isTest))),
     updateMany: async ({ where, data }) => {
       const row = content.find((r) => r.id === where.id && r.status === 'OPEN' && (r.remindedHours == null || r.remindedHours > data.remindedHours));
       if (row) Object.assign(row, data);
@@ -108,6 +108,13 @@ test('test members’ reports and test nights remind nobody', async () => {
   content.push({ id: 'c1', kind: 'PHOTO', targetId: 'p', status: 'OPEN', createdAt: NOW, remindedHours: 0, reason: null, reporter: kit });
   assert.equal(await remindAboutReports(at(12)), 0);
   assert.equal(mail.length + alerts.length, 0);
+});
+
+test('a report is still followed up after the member who made it has left', async () => {
+  await chat({ reporterId: null, reporter: null });
+  content.push({ id: 'c1', kind: 'MEMBER', targetId: 'pat', status: 'OPEN', createdAt: NOW, remindedHours: null, reason: null, reporterId: null, reporter: null });
+  assert.equal(await remindAboutReports(at(12)), 2);
+  assert.equal(mail.length, 1);
 });
 
 test('a failed email doesn’t stop the notification', async (t) => {

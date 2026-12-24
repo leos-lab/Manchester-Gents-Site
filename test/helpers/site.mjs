@@ -61,8 +61,6 @@ register(
       let url = null;
       if (specifier.startsWith('@/')) url = new URL(specifier.slice(2), ROOT);
       else if (specifier.startsWith('.') && context.parentURL?.startsWith(ROOT) && !context.parentURL.includes('/node_modules/')) url = new URL(specifier, context.parentURL);
-      // Node wants a file where a bundler takes a folder.
-      if (specifier.startsWith('react-icons/')) specifier += '/index.js';
       if (!url) return next(specifier, context);
       const file = [url.href, url.href + '.js', url.href + '/index.js'].find((href) => existsSync(new URL(href)) && !statSync(new URL(href)).isDirectory());
       url = new URL(file || url);
@@ -245,6 +243,7 @@ export const db = {
   appInstall: table(() => ({ failedUpdateIds: [], firstSeenAt: new Date(), lastSeenAt: new Date() })),
   appInstallUpdate: table(() => ({ firstSeenAt: new Date() }), ['installId', 'updateId']),
   appUpdate: table(),
+  securityCount: table(),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
   // Two use raw SQL here: the report's count of earlier visitors, given two days
   // (lib/analytics/report.js), and getMemberSessionState (lib/sessionVersion.js),
@@ -537,7 +536,7 @@ export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
   const tables = [db.user, db.event, db.eventSignup, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
-    db.signIn, db.signInOptOut, db.activityDay, db.pageVisit, db.webJoin, db.appInstall, db.appInstallUpdate, db.appUpdate];
+    db.signIn, db.signInOptOut, db.activityDay, db.pageVisit, db.webJoin, db.appInstall, db.appInstallUpdate, db.appUpdate, db.securityCount];
   // A test file may have put its own in place of one.
   for (const t of tables) if (t.rows) t.rows.length = 0;
   mail.length = 0;

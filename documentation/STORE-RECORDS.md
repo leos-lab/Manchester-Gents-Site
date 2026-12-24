@@ -176,7 +176,18 @@ suits,suited,social,club,events,members,night out,chat,dapper,style,dress up,bla
 | User Content: Other User Content (bio, notes, reports) | App Functionality |
 | Identifiers: User ID | App Functionality |
 
-Leave everything else unticked. This matches the privacy file inside the app (`mobile/app.config.js`).
+Leave everything else unticked. This matches the privacy file inside 1.0.0 (`mobile/app.config.js`).
+
+**With 1.0.1, which counts app use** (Leo, 2026-12-24: on by default, with a switch in Profile), before it's sent for review:
+
+| Change | Purpose | Linked to the user |
+|---|---|---|
+| Identifiers: User ID (already ticked) | add Analytics | Yes |
+| Usage Data: Product Interaction | Analytics | Yes |
+| Diagnostics: Other Diagnostic Data | Analytics | Yes |
+| Identifiers: Device ID | Analytics | No |
+
+None is used for tracking. In Play Console's Data safety: Analytics on User IDs and Device or other IDs, plus App interactions and Diagnostics.
 
 ### 2.7 App Review information
 
@@ -187,7 +198,7 @@ Leave everything else unticked. This matches the privacy file inside the app (`m
 **Notes**
 
 ```
-Manchester Gents is a social club for adults (18+) that holds four suited social nights a year in Manchester, UK. Anyone can join, in the app or on our website: new members confirm their email address and they're in. There's nothing to buy.
+Manchester Gents is a social club for adults (18+) that holds four suited social nights a year in Manchester, UK. Anyone can join, in the app or on our website: new members confirm their email address and they're in. There's nothing to buy in the app. From our launch on 1 January 2027, members can choose to support the club with a monthly payment on our website. It gives a Supporter badge and a thank-you on the website only: it unlocks nothing in the app, and the app has no link to it.
 
 The account above is a ready member, so you don't need to confirm an email.
 
@@ -286,10 +297,12 @@ Members' app for Manchester's quarterly suited social: nights, chat and photos.
 | Trader status | Yes. No terms link, as there's no terms page |
 | Account deletion URL | `https://www.manchestergents.com/delete-account` |
 
+The support payments line was saved on 2026-12-24 but **not sent for review**, so it doesn't disturb the review of 1.0.0: send it once that's approved. Apple's notes (2.7) were changed the same day, with 1.0.0 still waiting for review.
+
 **Sign-in details, ready to paste.** Name: `Member account for review`. Username: the Android review account's email. You type the password. Other information:
 
 ```
-Open the app, tap Sign in, and use the email and password above. This is a ready member, so there's no email to confirm and no code. Home shows the nights: say you're coming to open that night's chat. Chat has the community chat and direct messages. Past nights have a gallery. To report a message, press and hold it. You can block a member from their profile. Members are 18 or over. The app has nothing to buy.
+Open the app, tap Sign in, and use the email and password above. This is a ready member, so there's no email to confirm and no code. Home shows the nights: say you're coming to open that night's chat. Chat has the community chat and direct messages. Past nights have a gallery. To report a message, press and hold it. You can block a member from their profile. Members are 18 or over. There’s nothing to buy in the app. From 1 January 2027 members can support the club monthly, only on our website.
 ```
 
 **Location permissions** (✅ saved on the live app, 2026-12-23). Tick **One-time location sharing** only. If it asks why approximate location isn't enough:

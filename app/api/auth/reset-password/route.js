@@ -28,7 +28,7 @@ export async function POST(request) {
     const parsed = passwordResetSchema.safeParse(body);
     if (!parsed.success) {
       return Response.json(
-        { error: parsed.error.errors?.[0]?.message || 'Invalid reset request.' },
+        { error: parsed.error.issues[0]?.message || 'Invalid reset request.' },
         { status: 400 }
       );
     }
