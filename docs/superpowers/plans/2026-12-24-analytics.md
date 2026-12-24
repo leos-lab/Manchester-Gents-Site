@@ -255,6 +255,7 @@ test('an account claimed by someone new keeps none of the earlier sign-ins', asy
 
 - [ ] **Step 1:** `vars` in `wrangler.jsonc`: `COUNT_APPS` `"0"` everywhere (nothing counts apps yet, and the policy's app parts follow it). Update `documentation/ENVIRONMENTS.md` (`ANALYTICS_OFF`, `COUNT_APPS`, `ANALYTICS_SKIP`, `VISIT_SALT`, `RL_VISIT`). Commit.
 - [ ] **Step 2, Leo's OK:** migrate then deploy **dev** (`npx prisma migrate deploy` with `DIRECT_URL`, host checked first; `npm run cf:deploy:dev`).
+- [ ] **After each stage's deploy, Leo's OK:** run the `UPDATE` in `20261224130000_web_push_forget_user_agent` once more. The migration runs before the deploy, so the old code can refill a few rows in between.
 - [ ] **Step 3: Check on dev** in a browser: a visit with UTM tags makes one row with a country, region and town; signing in makes a `WEB` row; signing out ends it; the switch stops visits; `/privacy` reads right. Then run `npm run test:e2e`.
 - [ ] **Step 4, Leo's OK:** the same on **UAT**. Leave it a day, and compare visit counts with Cloudflare's own request numbers for a rough match.
 - [ ] **Step 5, Leo's OK, by 29 December or else after launch:** set `ANALYTICS_SKIP` on prod (the two review addresses, from the private notes, through `wrangler secret put`), back up, migrate, deploy **live**. Check one visit row, one sign-in row and the policy. **To stop counting without a deploy:** `wrangler secret put ANALYTICS_OFF --env prod` with `1`.
