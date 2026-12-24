@@ -1,7 +1,8 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   // Uptime monitor: npx wrangler deploy (from this folder). See index.js.
-  // Secrets: ALERT_TO, SMTP_USER, SMTP_PASS.
+  // Secrets: ALERT_TO; SES_SMTP_USER and SES_SMTP_PASS (1Password: aws-ses-pinstripe-alerts-smtp);
+  // SMTP_USER and SMTP_PASS (the fallback mailbox: smtp-manchester-gents).
   "name": "mg-uptime",
   "main": "index.js",
   "compatibility_date": "2026-11-01",
@@ -12,8 +13,13 @@
   "kv_namespaces": [{ "binding": "STATE", "id": "9c4aec58f9984ac9865e1b08de3a7af3" }],
   "observability": { "enabled": true },
   "vars": {
+    "SES_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
+    "SES_SMTP_PORT": "465",
+    "ALERT_TENANT": "pinstripe-alerts",
+    "ALERT_FROM": "uptime@alerts.pinstripehq.com",
+    // Only if Amazon fails:
     "SMTP_HOST": "heracles.mxrouting.net",
     "SMTP_PORT": "465",
-    "ALERT_FROM": "info@manchestergents.com"
+    "FALLBACK_FROM": "info@manchestergents.com"
   }
 }
