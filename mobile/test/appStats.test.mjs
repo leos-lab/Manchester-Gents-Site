@@ -3,14 +3,17 @@
 // loader hook swaps the Expo modules for stubs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const hooks = `
 const STUBS = {
   '../config': 'export const API_URL = "https://mg.test";',
   './filePart': 'export const filePart = (a) => a; export const uploadFile = (...a) => globalThis.phone.upload(...a);',
   'expo': 'export const requireOptionalNativeModule = (name) => globalThis.phone.native[name] ?? null;',
-  'expo-constants': 'export default { get expoConfig() { return { version: "1.0.0" }; }, get platform() { return globalThis.phone.platform; } };',
+  'expo-constants': 'export default { get expoConfig() { return { version: "1.0.0", extra: { variant: globalThis.phone?.variant } }; }, get platform() { return globalThis.phone.platform; } };',
   'expo-device': 'export const osVersion = "27.2";',
   'expo-secure-store': 'export const getItemAsync = (k) => globalThis.phone.store.get(k); export const setItemAsync = (k, v) => globalThis.phone.store.set(k, v); export const deleteItemAsync = (k) => globalThis.phone.store.delete(k);',
   'expo-updates': 'export const isEnabled = true; export const setExtraParamAsync = (...a) => globalThis.phone.extra(...a);'
@@ -24,7 +27,7 @@ register(`data:text/javascript,${encodeURIComponent(hooks)}`, import.meta.url);
 process.env.EXPO_OS = 'ios';
 
 // A phone: its keychain, what it has told the update server, and its build.
-function phone({ kept = {}, extra = async () => {}, platform = { ios: { buildNumber: '5' } }, native = {} } = {}) {
+function phone({ kept = {}, extra = async () => {}, platform = { ios: { buildNumber: '5' } }, native = {}, variant = 'uat' } = {}) {
   const items = new Map(Object.entries(kept));
   const told = [];
   globalThis.phone = {
@@ -32,6 +35,7 @@ function phone({ kept = {}, extra = async () => {}, platform = { ios: { buildNum
     told,
     platform,
     native,
+    variant,
     store: {
       get: async (k) => items.get(k) ?? null,
       set: async (k, v) => void items.set(k, v),
@@ -199,6 +203,43 @@ test('updates that are off, or fail, never hold up the switch', async () => {
     await tick();
     assert.equal(app.appStatsHeader(), 'off');
   }
+});
+
+test('only the dev and UAT apps offer it; the store app, or one that doesn’t know, says nothing', async () => {
+  for (const variant of ['development', 'uat']) {
+    phone({ variant });
+    const app = await openApp();
+    assert.equal(app.APP_STATS_OFFERED, true, variant);
+    assert.equal(await app.loadAppStats(), true);
+    assert.equal(app.appStatsHeader(), 'ios 27.2; 1.0.0 (5)');
+  }
+  for (const variant of ['production', null, '', 'UAT', 'preview']) {
+    for (const kept of [{}, { 'mg.device.noStats': '1' }]) {
+      const device = phone({ variant, kept });
+      const app = await openApp();
+      assert.equal(app.APP_STATS_OFFERED, false, String(variant));
+      assert.equal(await app.loadAppStats(), null);
+      await tick();
+      assert.equal(app.appStatsHeader(), null);
+      assert.deepEqual(device.told, []);
+    }
+  }
+});
+
+test('the profile shows the switch only where it’s offered, and says what it covers', () => {
+  const screen = readFileSync(new URL('../app/(tabs)/profile/index.js', import.meta.url), 'utf8');
+  assert.match(screen, /\{APP_STATS_OFFERED \? \(\s*<View style=\{styles\.setting\}>\s*<NativeSwitch label="Share app statistics"/);
+  assert.match(screen, /Your iOS or Android version, the app’s version and which update it’s on, so we know what to support\. Off, we don’t keep them\./);
+});
+
+test('app.config.js says which stage each build and update is for', () => {
+  const variantOf = (APP_VARIANT) => {
+    const env = { ...process.env, APP_VARIANT };
+    if (!APP_VARIANT) delete env.APP_VARIANT;
+    const code = 'process.stdout.write(require("./app.config.js")({ config: {} }).extra.variant)';
+    return execFileSync(process.execPath, ['-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env, encoding: 'utf8' });
+  };
+  assert.deepEqual([undefined, 'development', 'uat'].map(variantOf), ['production', 'development', 'uat']);
 });
 
 test('the header goes with requests to our own API, and nowhere else', async (t) => {

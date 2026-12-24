@@ -13,6 +13,15 @@ import * as Updates from 'expo-updates';
 
 const KEY = 'mg.device.noStats';
 
+// The stages whose app says these things and has the switch. 'production' waits
+// until the live privacy policy, both stores' answers and the solicitor allow it:
+// add it here then, and nowhere else (Task 13 in
+// docs/superpowers/plans/2026-12-24-analytics.md). The stage is app.config.js's
+// `extra.variant`, which each build and each app update carries; an app that
+// doesn't know its stage says nothing.
+const STAGES = ['development', 'uat'];
+export const APP_STATS_OFFERED = STAGES.includes(Constants.expoConfig?.extra?.variant);
+
 // "ios 27.2; 1.0.0 (5)", "android 16; 1.0.0 (5)" or "off". What isn't known is
 // left out, and the app's version only goes with its build number.
 export function aboutHeader({ os, osVersion, version, build, off }) {
@@ -44,8 +53,10 @@ function apply(on) {
 }
 
 // Whether the switch is on. A read that fails answers null: the choice stays
-// unknown, nothing is sent, and the next call reads again.
+// unknown, nothing is sent, and the next call reads again. Null too where it isn't
+// offered, and the update server isn't told anything.
 export function loadAppStats() {
+  if (!APP_STATS_OFFERED) return Promise.resolve(null);
   if (choice !== null) return Promise.resolve(choice);
   reading ??= SecureStore.getItemAsync(KEY)
     .then((off) => {
@@ -69,10 +80,10 @@ export async function setAppStats(on) {
 
 let versions = null; // worked out once: neither version changes while the app runs
 
-// The X-MG-App header, or null while the choice isn't known. It goes on every
+// The X-MG-App header, or null while the choice isn't known or isn't offered. It goes on every
 // request, sign-in included, so it never throws.
 export function appStatsHeader() {
-  if (choice === null) return null;
+  if (!APP_STATS_OFFERED || choice === null) return null;
   if (!choice) return aboutHeader({ off: true });
   try {
     versions ??= aboutHeader({
