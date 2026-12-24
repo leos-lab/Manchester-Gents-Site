@@ -14,7 +14,7 @@ const { GET } = await load('app/api/v1/content/route.js');
 db.event = { findMany: async () => [], findFirst: async () => null };
 db.siteSetting = { findUnique: async () => null, findMany: async () => [] };
 
-const APP_ONLY = /Android version|random number|App updates|App versions|in your profile in the app|stop the app sending/i;
+const APP_ONLY = /Android version|random number|App updates|App versions|which updates it has had|in your profile in the app|stop the app sending/i;
 const text = (apps) => JSON.stringify(privacyPolicyFor({ apps }));
 const section = (apps, id) => JSON.stringify(privacyPolicyFor({ apps }).sections.find((each) => each.id === id).body);
 
@@ -60,6 +60,14 @@ test('how you sign in: the times kept, signing out included, and not the phone o
   );
 });
 
+test('app updates: everything that’s kept of a copy, and that turning it off deletes it', () => {
+  const updates = privacyPolicyFor({ apps: true }).sections.find((each) => each.id === 'what-we-keep').body[0].list.find((item) => item.lead === 'App updates').text;
+  assert.equal(
+    updates,
+    'the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. We keep whether it’s on an iPhone or Android, which updates it has had and which failed, and when we first and last saw that copy. We don’t save your name or account with any of it (our legitimate interests). You can turn it off in your profile in the app, and we then delete what we’ve kept the next time the app checks for updates.'
+  );
+});
+
 test('the app parts wait for app counting', () => {
   assert.doesNotMatch(text(false), APP_ONLY);
   assert.doesNotMatch(text(false), /iPhone app, the Android app/);
@@ -67,7 +75,7 @@ test('the app parts wait for app counting', () => {
   assert.match(text(true), /whether you use the iPhone app, the Android app or the website/);
   assert.match(text(true), /Android version/);
   assert.match(text(true), /random number/);
-  assert.match(section(true, 'how-long'), /\["App versions","12 months after that copy of the app was last used"\]/);
+  assert.match(section(true, 'how-long'), /\["App versions and updates","12 months after that copy of the app was last used, or sooner if you turn it off"\]/);
 });
 
 test('the page and the app’s reply follow COUNT_APPS as it is when asked', async (t) => {

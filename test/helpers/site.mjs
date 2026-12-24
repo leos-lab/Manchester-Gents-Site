@@ -267,6 +267,13 @@ db.user.delete = async (query) => {
   for (const table of [db.signIn, db.signInOptOut]) await table.deleteMany({ where: { userId: user.id } });
   return user;
 };
+// And a copy of the app takes what it has run.
+const deleteInstalls = db.appInstall.deleteMany;
+db.appInstall.deleteMany = async (query) => {
+  const gone = db.appInstall.rows.filter((row) => matches(row, query.where)).map((row) => row.id);
+  await db.appInstallUpdate.deleteMany({ where: { installId: { in: gone } } });
+  return deleteInstalls(query);
+};
 // A link comes with its member, as the queries ask (`include: { user }`).
 for (const links of [db.emailVerificationToken, db.passwordResetToken]) {
   const plainFind = links.findUnique;

@@ -64,7 +64,8 @@ test('posts the agreed body, with a one-way code and never the install ID', asyn
   assert.equal(init.redirect, 'error');
   assert.deepEqual(body, {
     checks: [{ install: codeFor(INSTALL), platform: 'ios', runtimeVersion: RUNTIME, updateId: OLD, builtIn: false, onLatest: false, failed: [] }],
-    updates: [{ id: PUBLISHED, platform: 'ios', runtimeVersion: RUNTIME, publishedAt: '2026-12-22T10:00:00.000Z', message: 'Fix' }]
+    updates: [{ id: PUBLISHED, platform: 'ios', runtimeVersion: RUNTIME, publishedAt: '2026-12-22T10:00:00.000Z', message: 'Fix' }],
+    off: []
   });
   assert.equal(body.checks[0].install.length, 43);
   assert.ok(!init.body.toLowerCase().includes(INSTALL.toLowerCase()));
@@ -115,19 +116,45 @@ test('failed update IDs come from the structured list, as both platforms write i
 
 test('statistics off, or unreadable, is not noted', async () => {
   const counted = [undefined, '', 'other="x"', 'stats="on"', 'statsx="off"', 'note="stats=\\"off\\"", other="y"'];
-  const not = ['stats="off"', 'a="b", stats="off"', 'stats="off",a="b"', 'stats=off', 'stats', 'stats="OFF"', 'stats="off', 'stats=?0', '???', 'stats="on", stats="off"'];
-  for (const [list, count] of [[counted, 1], [not, 0]]) {
+  const off = ['stats="off"', 'a="b", stats="off"', 'stats="off",a="b"', 'stats="OFF"', 'stats="on", stats="off"'];
+  // Not plainly "off", so nothing is deleted for it either.
+  const unreadable = ['stats=off', 'stats', 'stats="off', 'stats=?0', '???'];
+  for (const [list, expected] of [[counted, [1, 0]], [off, [0, 1]], [unreadable, null]]) {
     for (const header of list) {
       const headers = header === undefined ? phone() : phone({ 'expo-extra-params': header });
       const { sent } = await noted([headers, manifest()]);
-      assert.equal(sent.length, count, String(header));
+      assert.deepEqual(sent[0] ? [sent[0].body.checks.length, sent[0].body.off.length] : null, expected, String(header));
+      if (expected) assert.equal(sent[0].body.updates.length, expected[0], String(header));
     }
   }
 });
 
-test('switching statistics off also drops what was waiting to be sent', async () => {
-  const { sent } = await noted([phone(), null], [phone({ 'expo-extra-params': 'stats="off"' }), null]);
+const isOff = { 'expo-extra-params': 'stats="off"' };
+
+test('switching statistics off drops what was waiting to be sent, and has the site forget that copy', async () => {
+  const { sent } = await noted([phone(), manifest()], [phone(isOff), manifest()], [phone({ 'eas-client-id': id(2) }), null]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].body.off, [codeFor(INSTALL)]);
+  assert.deepEqual(sent[0].body.checks.map((each) => each.install), [codeFor(id(2))]);
+  assert.deepEqual(sent[0].body.updates, []);
+  assert.ok(!sent[0].init.body.toLowerCase().includes(INSTALL.toLowerCase()));
+});
+
+test('on again before it was sent: the check goes instead', async () => {
+  const { sent } = await noted([phone(isOff), null], [phone(), null]);
+  assert.deepEqual([sent[0].body.off, sent[0].body.checks.length], [[], 1]);
+});
+
+test('only a phone’s own random ID can say "off": the code made from it can’t', async () => {
+  const { sent } = await noted([phone({ ...isOff, 'eas-client-id': codeFor(INSTALL) }), null]);
   assert.equal(sent.length, 0);
+});
+
+test('"off" counts towards the hourly limit, so made-up ones can’t flood the site', async () => {
+  const m = make({ hourly: 2 });
+  for (let n = 0; n < 5; n++) m.checks.note(phone({ ...isOff, 'eas-client-id': id(n) }), null);
+  await m.checks.stop();
+  assert.deepEqual(m.sent.flatMap((s) => s.body.off), [codeFor(id(0)), codeFor(id(1))]);
 });
 
 test('not noted without a real install ID, or for a channel with no target', async () => {

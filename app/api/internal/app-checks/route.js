@@ -1,6 +1,6 @@
 import { secretMatches } from '@/lib/linkPreview';
 import { isMaintenanceSwitchOn } from '@/lib/health';
-import { saveAppChecks, tidyAppChecks } from '@/lib/analytics/appChecks';
+import { forgetInstalls, saveAppChecks, tidyAppChecks } from '@/lib/analytics/appChecks';
 import { readJson } from '@/lib/analytics/readJson';
 import { appCountingOn } from '@/lib/analytics/settings';
 
@@ -14,7 +14,8 @@ const reply = (body, status = 200) => Response.json(body, { status, headers: { '
 
 // The update server says here which update the apps' checks showed them on.
 // Private: only with "Authorization: Bearer <ANALYTICS_WRITE_SECRET>".
-//   POST { checks: [...], updates: [...] }  ->  { ok: true }
+//   POST { checks: [...], updates: [...], off: [...] }  ->  { ok: true }
+// `off` are the copies to forget: their member has switched statistics off.
 // It drops a batch that gets anything else, and the phones check again anyway.
 export async function POST(request) {
   const secret = process.env.ANALYTICS_WRITE_SECRET;
@@ -22,12 +23,13 @@ export async function POST(request) {
   if (!secretMatches(request.headers.get('authorization'), secret)) return reply({ error: 'Not allowed.' }, 401);
   // Nothing is written during maintenance (such as a migration).
   if (isMaintenanceSwitchOn()) return reply({ error: 'Down for maintenance.' }, 503);
-  if (!appCountingOn()) return reply({ ok: true });
 
   try {
     const sent = tidyAppChecks(await readJson(request, MAX_BYTES));
     if (!sent) return reply({ error: 'That isn’t a list of app checks.' }, 400);
-    await saveAppChecks(sent);
+    // Even with counting off, as it only deletes.
+    await forgetInstalls(sent.off);
+    if (appCountingOn()) await saveAppChecks(sent);
     return reply({ ok: true });
   } catch (error) {
     console.error('Analytics: saving app checks failed', error?.code || error?.name);

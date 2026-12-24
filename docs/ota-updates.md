@@ -62,8 +62,13 @@ posts it in batches to `POST <site>/api/internal/app-checks` on that channel's s
 
 With them go the current published update of each platform and runtime in the batch: id, publish time and message.
 
-**Not noted:** the raw install ID, IP address, User-Agent or any other header; asset downloads; refused requests; a check with no install ID; and a phone whose
-member turned statistics off in the app (`Expo-Extra-Params: stats="off"`, or parameters the server can't read). Such a phone still gets its updates.
+A phone whose member turned statistics off in the app (`Expo-Extra-Params: stats="off"`) isn't noted. Its `install` code goes in the batch's `off` list instead, and
+the site deletes everything it has about that copy. The phone says it at every check, so a lost batch doesn't matter. A site from before `off` ignores the list, and
+an update server from before it sends none, so either can be released first. The code can't be guessed: it's made with the channel's secret from a random ID
+(122 bits) that only the phone sends, and the site takes the list only with its `ANALYTICS_WRITE_SECRET`.
+
+**Not noted:** the raw install ID, IP address, User-Agent or any other header; asset downloads; refused requests; a check with no install ID; and a phone
+whose parameters the server can't read, as they might say "off" (nothing is deleted for those). Every phone still gets its updates.
 
 Batches go every 30 s, or at 200 checks, one request at a time per channel with a 5 s limit. A batch the site doesn't take is dropped (one log line, without
 its contents): the phone says it again next time. After a failure nothing is sent on that channel for 30 s. At most 1,000 checks wait per channel, the oldest

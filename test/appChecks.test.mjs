@@ -251,6 +251,61 @@ test('what each copy was seen on is saved before the states, which a cut-off req
   assert.equal(db.appInstallUpdate.rows.length, 1);
 });
 
+// ---- switched off ----
+
+const seen = async () => {
+  await send([check({ failed: [id(9)] }), check({ install: install(1) })], [update()]);
+  await send([check({ updateId: id(2) })]);
+  assert.deepEqual(saved(), [2, 3, 1]);
+};
+
+test('a copy that says "off" is forgotten, with what it ran; the others stay', async () => {
+  await seen();
+  assert.deepEqual(await post({ checks: [], updates: [], off: [INSTALL, install(7)] }), { status: 200, json: { ok: true } });
+  assert.deepEqual(saved(), [1, 1, 1]);
+  assert.deepEqual([db.appInstall.rows[0].id, db.appInstallUpdate.rows[0].installId], [install(1), install(1)]);
+});
+
+test('said to be off and on in one body, it’s off', async () => {
+  await seen();
+  await post({ checks: [check(), check({ install: install(1) })], updates: [], off: [INSTALL] });
+  assert.deepEqual(db.appInstall.rows.map((row) => row.id), [install(1)]);
+});
+
+test('a copy is forgotten with counting off too, and nothing else is saved', async () => {
+  await seen();
+  for (const [name, value, off] of [['COUNT_APPS', '0', INSTALL], ['ANALYTICS_OFF', '1', install(1)]]) {
+    process.env[name] = value;
+    assert.equal((await post({ checks: [check({ install: install(5) })], updates: [], off: [off] })).status, 200);
+  }
+  assert.deepEqual(saved(), [0, 0, 1]);
+});
+
+test('nobody is forgotten without the update server’s secret, or during maintenance', async () => {
+  await seen();
+  const body = { checks: [], updates: [], off: [INSTALL] };
+  for (const authorization of [null, 'Bearer wrong', 'Bearer ']) assert.equal((await post(body, { authorization })).status, 401);
+  process.env.ANALYTICS_READ_SECRET = 'the-portal-secret';
+  assert.equal((await post(body, { authorization: 'Bearer the-portal-secret' })).status, 401);
+  delete process.env.ANALYTICS_READ_SECRET;
+  process.env.MAINTENANCE_MODE = '1';
+  assert.equal((await post(body)).status, 503);
+  assert.deepEqual(saved(), [2, 3, 1]);
+});
+
+test('an update server from before "off" sends none, and one that isn’t a list, or is too long, is refused', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  await seen();
+  assert.equal((await send([], [])).status, 200);
+  const forget = t.mock.method(db.appInstall, 'deleteMany');
+  assert.equal((await post({ checks: [], updates: [], off: [] })).status, 200);
+  for (const off of ['x', {}, null, INSTALL, Array(501).fill(INSTALL)]) assert.equal((await post({ checks: [], updates: [], off })).status, 400);
+  // Only a whole code: nothing that could match more than one copy.
+  for (const off of [null, 7, '', 'a', '%', {}, { contains: 'a' }, [INSTALL]]) assert.equal((await post({ checks: [], updates: [], off: [off] })).status, 200);
+  assert.equal(forget.mock.callCount(), 0);
+  assert.deepEqual(saved(), [2, 3, 1]);
+});
+
 test('no secret set: 503; a wrong or missing one: 401, whatever is sent', async () => {
   const body = { checks: [check()], updates: [] };
   for (const authorization of [null, 'Bearer wrong', SECRET, 'Bearer ']) {

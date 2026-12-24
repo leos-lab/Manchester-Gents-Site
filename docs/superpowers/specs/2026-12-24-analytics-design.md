@@ -104,7 +104,8 @@ and how quickly app updates reach them. It's shown in the PinstripeHQ portal *(L
   must keep the UTM tags (it drops them now). The page first asked for isn't recorded.
 - **Joining:** a sign-up on the website adds a "joined" with only the date and that day's visit's source, and no visitor code.
   Someone who visits on Monday and joins on Friday counts under Friday's source.
-- Rate-limited like the site's other open routes. Rows are kept for 13 months.
+- Rate-limited like the site's other open routes, for each sender and for everyone together, and a day keeps at most 20,000. Rows are kept for 13 months.
+- **Cloudflare's own request logs and traces are off** for the site: they would keep each visitor's address and browser for up to 7 days, which the policy says we don't.
 - **Link maker** on the analytics page: pick a page and a source (Instagram bio, story, post, email, poster) and a name, and
   copy the tagged link. Instagram often hides where a visit came from, so tagged links are the reliable way to know.
 
@@ -125,7 +126,7 @@ and how quickly app updates reach them. It's shown in the PinstripeHQ portal *(L
 - Where nothing has been published for a runtime version, or it was rolled back to the built-in version, the built-in version counts as the latest.
 - **Off switch in the app:** "Share app statistics" in the profile, on by default. Off, the app stops sending its iOS or Android version, the version
   already saved is cleared, and the app marks its update checks (`Updates.setExtraParamAsync`, in the installed `expo-updates`) so the server
-  doesn't record them. Updates still arrive.
+  doesn't record them and has the site delete what it kept about that copy. Updates still arrive.
 - Rows are deleted 12 months after an install was last seen.
 
 ## 4. From what the club already has
@@ -195,13 +196,13 @@ and the app asks once. Everything else stays the same.
   - **How you sign in:** "whether you use the iPhone app, the Android app or the website, when you signed in, when you last used it and when you signed out. In the app we
     also keep your iOS or Android version and the app's version. We don't keep which phone or computer it was. It helps us see how the club uses them and decide what to improve (our legitimate interests). You can stop the app sending these versions in your profile."
   - **Visits to the website:** "we count visits: the page, the site or link that brought you, your country, region and nearest town (a rough guess from your internet connection), and whether you're on a phone, tablet or computer. To count people rather than pages, we turn your internet address and browser type into a code that changes every day, and we don't keep either of them. We don't save your name or account with any of it (our legitimate interests). You can turn it off on the privacy page of our website. If you join on our website, we count that too, with only the day and what brought you."
-  - **App updates:** "the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. We don't save your name or account with it (our legitimate interests). You can turn it off in your profile in the app."
+  - **App updates:** "the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. We keep whether it's on an iPhone or Android, which updates it has had and which failed, and when we first and last saw that copy. We don't save your name or account with any of it (our legitimate interests). You can turn it off in your profile in the app, and we then delete what we've kept the next time the app checks for updates."
 - *Who can see it*, added: "Only the people who run the website and app at PinstripeHQ see how you sign in and the visit numbers."
 - *Who helps us run things*: "we don't use analytics or tracking tools" becomes "we don't use anyone else's analytics or tracking tools. We keep a few simple
   counts of our own, described above."
 - *Cookies*, two paragraphs: "The website uses only the cookies it needs to keep you signed in and secure. The one addition is the payment window on the website: it's Stripe's, and opening it sets Stripe's own cookies, to take the payment and prevent fraud. We use no analytics or advertising cookies, so there's nothing to accept." and "We count visits ourselves, without cookies. A few of your choices, such as not counting your visits, are saved on your own device."
-- *How long we keep it*: how you sign in, until you delete your account or 12 months after you last used it; visits, 13 months; app versions, 12 months after that copy
-  was last used.
+- *How long we keep it*: how you sign in, until you delete your account or 12 months after you last used it; visits, 13 months; app versions and updates, 12 months after that copy
+  was last used, or sooner if it's turned off.
 - *Your rights*: the switch, and "ask us if you'd rather we didn't keep how you sign in". That request is handled by hand: the member's rows are deleted and a
   flag on their account stops new ones.
 

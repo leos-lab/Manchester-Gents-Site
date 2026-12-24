@@ -49,8 +49,8 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 ### `POST /api/internal/app-checks`
 - **Purpose:** The update server says which update each copy of the app is on (`lib/analytics/appChecks.js`), for take-up. Nothing is linked to a member.
 - **Auth:** `Authorization: Bearer <ANALYTICS_WRITE_SECRET>`. Open while the site is "coming soon", as other bearer calls are.
-- **Payload:** `{ checks: [{ install, platform, runtimeVersion, updateId, builtIn, onLatest, failed }], updates: [{ id, platform, runtimeVersion, publishedAt, message }] }`, JSON, at most 512 KB, 500 of each. `install` is a one-way code (43 base64url characters).
-- **Behaviour:** A bad entry is left out on its own; a message is cut at 500 characters and `failed` at 10 ids. How many entries were left out is logged. `publishedAt` must be 2020 or later. At most 50 different states are brought up to date from one body, the most shared first; the other copies wait for their next check. An update already known keeps its first message; a copy's first-seen dates never move.
+- **Payload:** `{ checks: [{ install, platform, runtimeVersion, updateId, builtIn, onLatest, failed }], updates: [{ id, platform, runtimeVersion, publishedAt, message }], off: [install] }`, JSON, at most 512 KB, 500 of each. `install` is a one-way code (43 base64url characters). `off` can be left out: the copies whose member has switched statistics off.
+- **Behaviour:** A bad entry is left out on its own; a message is cut at 500 characters and `failed` at 10 ids. How many entries were left out is logged. `publishedAt` must be 2020 or later. At most 50 different states are brought up to date from one body, the most shared first; the other copies wait for their next check. An update already known keeps its first message; a copy's first-seen dates never move. The copies in `off` are deleted with all they've run, even while counting is off.
 - **Responses:** `200 { ok: true }` (also, saving nothing, unless `COUNT_APPS` is `1`), `400` wrong shape or too long, `401` wrong secret, `503` secret not set or maintenance, `500` not saved.
 
 ## The club's numbers
@@ -63,8 +63,8 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
   - `stage` is `prod`, `uat` or `dev`, from the address asked. `counting`: visits and sign-ins are being counted. `apps`: the apps' part is too.
   - `headline`: `{ visitors, joined, activeMembers, latestPercent }`, the same numbers as further down. `latestPercent` is null when no phone could have an update.
   - The other parts are described where they're worked out, in `lib/analytics/sums/`. Active members and app updates are always about the last 30 days, and reach about now, whatever `days` is.
-  - `visits.before`: `{ visitors }` in the same number of days just before `from`, or null when that can't be compared: counting began during those days, some are older than visits are kept (always so for 365 days), a day in either was over 20,000 visits, or they couldn't be counted.
-  - `visits.cutDays`: days with over 20,000 visits, of which only 20,000 are in the numbers. Normally `[]`.
+  - `visits.before`: `{ visitors }` in the same number of days just before `from`, or null when that can't be compared: counting began during those days, some are older than visits are kept (always so for 365 days), a day in either reached 20,000 visits, or they couldn't be counted.
+  - `visits.cutDays`: days that reached 20,000 visits, the most a day keeps, so their numbers are too low. Normally `[]`.
   - `joining.inApp`: sign-ups the website didn't count as its own, from the day counting began (the first visit there is). Null when there has never been one.
   - `updates.cut`: true when over 5,000 installs were seen in the last 30 days, or they've run over 50,000 updates between them; only the most recent are counted. Normally false.
   - `nights`: those in the period, any in progress, and the next one, newest first. `slug` is the night's address: `/events/<slug>`.

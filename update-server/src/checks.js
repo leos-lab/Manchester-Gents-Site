@@ -27,12 +27,14 @@ function members(header, member) {
   return out;
 }
 
-// The app sets stats="off" when a member turns statistics off. A header we
-// can't read might be saying that, so it counts as off.
-function statsOff(header) {
-  if (header === undefined) return false;
+// The app sets stats="off" when a member turns statistics off: 'off'. A header we
+// can't read might be saying that, so such a check isn't noted, but nor is
+// anything deleted for it: 'unknown'.
+function statsChoice(header) {
+  if (header === undefined) return 'on';
   const params = members(header, DICTIONARY_MEMBER);
-  return !params || params.some(([, key, value]) => key === 'stats' && value !== 'on');
+  if (!params) return 'unknown';
+  return params.some(([, key, value]) => key === 'stats' && value !== 'on') ? 'off' : 'on';
 }
 
 // The client names five at most.
@@ -47,6 +49,21 @@ function updateOf(published, platform, runtimeVersion) {
     .slice(0, 500)
     .replace(/[\uD800-\uDBFF]$/, '');
   return { id, platform, runtimeVersion, publishedAt: published.createdAt, message };
+}
+
+// What a check says, and the update it was answered with.
+function entryOf(install, headers, pointer) {
+  const platform = headers['expo-platform'];
+  const runtimeVersion = headers['expo-runtime-version'];
+  const updateId = uuid(headers['expo-current-update-id']);
+  const builtIn = updateId !== null && updateId === uuid(headers['expo-embedded-update-id']);
+  // With nothing published, or a roll-back, the built-in version is the latest.
+  const published = pointer?.current && pointer.current.kind !== 'directive' ? pointer.current : null;
+  const onLatest = published ? updateId !== null && updateId === uuid(published.id) : builtIn;
+  return {
+    check: { install, platform, runtimeVersion, updateId, builtIn, onLatest, failed: failedIds(headers['expo-recent-failed-update-ids']) },
+    update: published && updateOf(published, platform, runtimeVersion)
+  };
 }
 
 const isLocal = (host) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
@@ -94,7 +111,8 @@ export function createChecks({
   now = () => performance.now(),
   log = console
 } = {}) {
-  // One queue a channel: install code -> { check, update }, oldest first.
+  // One queue a channel: install code -> { check, update }, or { off: true } for
+  // one the site is to forget, oldest first.
   // `request` is the one in flight; `noted` counts the hour begun at `since`.
   const queues = new Map();
   for (const [channel, { url, secret } = {}] of Object.entries(targets)) {
@@ -107,6 +125,9 @@ export function createChecks({
     const batch = [...q.waiting].slice(0, most);
     for (const [install] of batch) q.waiting.delete(install);
     const updates = new Map();
+    const checks = batch.flatMap(([, { check }]) => check ?? []);
+    // A site from before `off` reads the other two and leaves it.
+    const off = batch.filter(([, entry]) => entry.off).map(([install]) => install);
     for (const [, { update }] of batch) if (update) updates.set(`${update.platform} ${update.runtimeVersion} ${update.id}`, update);
     // A controller of its own: a signal joined to one that outlives the batch
     // (AbortSignal.any) is never freed.
@@ -118,7 +139,7 @@ export function createChecks({
       const res = await fetchImpl(q.url, {
         method: 'POST',
         headers: { authorization: `Bearer ${q.secret}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ checks: batch.map(([, entry]) => entry.check), updates: [...updates.values()] }),
+        body: JSON.stringify({ checks, updates: [...updates.values()], off }),
         // Never carry the batch or the secret on to another address.
         redirect: 'error',
         signal: request.signal
@@ -164,7 +185,9 @@ export function createChecks({
       const clientId = uuid(headers['eas-client-id']);
       if (!q || !clientId || stopped) return;
       const install = crypto.createHmac('sha256', q.secret).update(clientId).digest('base64url');
-      if (statsOff(headers['expo-extra-params'])) return void q.waiting.delete(install);
+      const choice = statsChoice(headers['expo-extra-params']);
+      if (choice !== 'on') q.waiting.delete(install);
+      if (choice === 'unknown') return;
 
       if (now() - q.since >= 3_600_000) {
         q.since = now();
@@ -175,19 +198,9 @@ export function createChecks({
         return;
       }
 
-      const platform = headers['expo-platform'];
-      const runtimeVersion = headers['expo-runtime-version'];
-      const updateId = uuid(headers['expo-current-update-id']);
-      const builtIn = updateId !== null && updateId === uuid(headers['expo-embedded-update-id']);
-      // With nothing published, or a roll-back, the built-in version is the latest.
-      const published = pointer?.current && pointer.current.kind !== 'directive' ? pointer.current : null;
-      const onLatest = published ? updateId !== null && updateId === uuid(published.id) : builtIn;
-
       q.waiting.delete(install); // only the latest, at the back of the queue
-      q.waiting.set(install, {
-        check: { install, platform, runtimeVersion, updateId, builtIn, onLatest, failed: failedIds(headers['expo-recent-failed-update-ids']) },
-        update: published && updateOf(published, platform, runtimeVersion)
-      });
+      // "Off" is said at each check, so one that's lost is said again.
+      q.waiting.set(install, choice === 'off' ? { off: true } : entryOf(install, headers, pointer));
       while (q.waiting.size > keep) q.waiting.delete(q.waiting.keys().next().value);
       // Later, so a full batch is never built while a request is being handled.
       if (q.waiting.size >= most) setImmediate(send, q, most);
