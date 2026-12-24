@@ -97,7 +97,8 @@ and how quickly app updates reach them. It's shown in the PinstripeHQ portal *(L
 - Left out: `/admin`, signed-in admins, known bots, and the inside of the app.
 - **Opting out:** a "Don't count my visits" switch on the privacy page, saved in that browser. Global Privacy Control is
   honoured too.
-- Visits are saved with the **date only**, not the time, so they can't be matched to a member by when they joined.
+- Visits are saved with the **date only**, not the time, and nothing of a member. On a day when only one person joins, someone holding the whole
+  database could still guess which visit was theirs, so the policy says what we save, and never that a match is impossible.
 - `/coming-soon` is counted. The middleware must let the counting address through while "coming soon" is on, and the redirect
   must keep the UTM tags (it drops them now). The page first asked for isn't recorded.
 - **Joining:** a sign-up on the website adds a "joined" with only the date and that day's visit's source, and no visitor code.
@@ -193,8 +194,8 @@ and the app asks once. Everything else stays the same.
   - **How you sign in:** "whether you use the iPhone app, the Android app or the website, when you signed in and when you last used it. In the app we
     also keep your iOS or Android version and the app's version. We don't record which phone or computer you have. It helps us see how the club uses them and decide what to improve (our legitimate interests). You can stop the app sending these versions in your profile."
   - **Visits to the website:** "we count visits: the page, the site or link that brought you, your country and nearest town (a rough guess from your internet connection), and whether you're on a phone, tablet
-    or computer. It isn't linked to your account (our legitimate interests). You can turn it off on the privacy page of our website."
-  - **App updates:** "the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. It isn't linked to your account (our legitimate interests). You can turn it off in your profile in the app."
+    or computer. We don't save your name or account with it (our legitimate interests). You can turn it off on the privacy page of our website."
+  - **App updates:** "the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. We don't save your name or account with it (our legitimate interests). You can turn it off in your profile in the app."
 - *Who can see it*, added: "Only the people who run the website and app at PinstripeHQ see how you sign in and the visit numbers."
 - *Who helps us run things*: "we don't use analytics or tracking tools" becomes "we don't use anyone else's analytics or tracking tools. We keep a few simple
   counts of our own, described above."
