@@ -50,6 +50,15 @@ Code: `lib/analytics/`, `/api/visit`, `/api/internal/app-checks`, `/api/internal
 | `RL_VISIT` | Rate limit in `wrangler.jsonc` | At most 60 visits a minute from one address (for IPv6, from one /64 network) |
 | `RL_VISIT_ALL` | Rate limit in `wrangler.jsonc` | At most 600 visits a minute from everyone together, at each Cloudflare location |
 
+### Refused sign-ins
+
+`lib/securityCounts.js` counts wrong passwords and requests over a rate limit, for each ten minutes, with nothing about who. Needs the migration `20261224190000_security_counts` before `SECURITY_COUNTS` is `1`.
+
+| Setting | Kind, and where it's set | What it does |
+|---|---|---|
+| `SECURITY_COUNTS` | var in `wrangler.jsonc`: `1` on dev and UAT, `0` on live until after the launch | `1` turns the counting on |
+| `SECURITY_READ_SECRET` | Worker secret, one value per stage | Lets a private watcher read `/api/internal/security`. Without it the address answers 503 |
+
 **Cloudflare's own request logs and traces are off** in every stage (`observability` in `wrangler.jsonc`: `invocation_logs` and `traces.enabled` are `false`; the environments inherit it, and `test/wranglerConfig.test.mjs` checks all three). Each of those lines holds the request's headers, so the visitor's address, their browser and the page they came from, for up to 7 days, and the privacy policy says we keep neither. The site's own log lines stay on, and never have an address, a header or a member's page in them: log an error's `code` or `name`, not the error. To look into a problem, watch live with `npx wrangler tail`, which keeps nothing. **After each stage's deploy, check the dashboard** (Workers & Pages → the Worker → Settings → Observability): invocation logs and traces are off, and a new line under Logs has no request headers with it. A setting changed there lasts only until the next deploy.
 
 `VISIT_SALT` has one namespace for each stage, made on 24 December 2026. Never share one between stages. Without it each running copy of the site makes its own value, so one visitor can be counted more than once.

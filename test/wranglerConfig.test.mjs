@@ -32,3 +32,8 @@ test('every stage keeps its daily value for visitor codes in a store of its own'
 test('the apps are counted on dev and UAT, not on live', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(stages).map(([stage, { vars }]) => [stage, vars.COUNT_APPS])), { dev: '1', uat: '1', prod: '0' });
 });
+
+// Live joins after the launch of 1 January 2027, with its migration (documentation/ENVIRONMENTS.md).
+test('refused sign-ins are counted on dev and UAT, not yet on live', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(stages).map(([stage, { vars }]) => [stage, vars.SECURITY_COUNTS])), { dev: '1', uat: '1', prod: '0' });
+});
