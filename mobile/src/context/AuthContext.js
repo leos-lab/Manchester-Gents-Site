@@ -1,6 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, setAuthToken, setEmailUnverifiedHandler, setUnauthorizedHandler } from '../lib/api';
+import { api, getAuthToken, setAuthToken, setEmailUnverifiedHandler, setUnauthorizedHandler } from '../lib/api';
 import { needsEmailCheck } from '../lib/emailCheck';
+import { refreshProfile } from '../lib/refreshProfile';
 import { clearSession, loadSession, saveChatUrl, saveSession, saveUser } from '../lib/session';
 import { unregisterPush } from '../lib/push';
 import { clearSelections } from '../lib/duo';
@@ -94,14 +95,12 @@ export function AuthProvider({ children }) {
     await saveUser(me).catch(() => {});
   }, []);
 
-  // Refresh the cached profile (name, avatar, events attended…).
-  const refreshMe = useCallback(async () => {
-    const { me, refreshedToken } = await api.me();
-    if (refreshedToken) await replaceToken(refreshedToken);
-    await saveUser(me);
-    setState((s) => ({ ...s, user: me }));
-    return me;
-  }, [replaceToken]);
+  // Refresh the cached profile (name, avatar, events attended…). A reply that
+  // arrives after signing out or a password change stores nothing.
+  const refreshMe = useCallback(
+    () => refreshProfile({ fetchMe: api.me, heldToken: () => (signingOut.current ? null : getAuthToken()), replaceToken, keepUser: updateUser }),
+    [replaceToken, updateUser]
+  );
 
   // The chat server's address from GET /api/v1/chat/token (ChatContext), so a
   // move of the chat server reaches phones that signed in before it.

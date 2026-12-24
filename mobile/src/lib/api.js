@@ -22,6 +22,8 @@ export function setAuthToken(token) {
   authToken = token;
 }
 
+export const getAuthToken = () => authToken;
+
 // X-MG-App: the phone's iOS or Android version and the app's, or "off"
 // (src/lib/appStats.js). Only ever on requests to our own API.
 function aboutApp() {
