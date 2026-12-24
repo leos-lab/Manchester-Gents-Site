@@ -37,3 +37,11 @@ test('the apps are counted on dev and UAT, not on live', () => {
 test('refused sign-ins are counted on all three', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(stages).map(([stage, { vars }]) => [stage, vars.SECURITY_COUNTS])), { dev: '1', uat: '1', prod: '1' });
 });
+
+test('news goes through Amazon on every stage, from an address that says which', () => {
+  const news = ({ vars }) => [vars.NEWS_EMAIL_FROM, vars.NEWS_SMTP_HOST, vars.NEWS_SMTP_PORT];
+  const amazon = ['email-smtp.eu-west-2.amazonaws.com', '465'];
+  assert.deepEqual(news(stages.dev), ['Manchester Gents (dev) <dev@news.manchestergents.com>', ...amazon]);
+  assert.deepEqual(news(stages.uat), ['Manchester Gents (UAT) <uat@news.manchestergents.com>', ...amazon]);
+  assert.deepEqual(news(stages.prod), ['Manchester Gents <events@news.manchestergents.com>', ...amazon]);
+});
