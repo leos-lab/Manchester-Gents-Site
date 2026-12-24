@@ -96,9 +96,9 @@ const FILTERS = {
   lte: (value, limit) => value != null && value <= limit,
   gt: (value, limit) => value != null && value > limit,
   gte: (value, limit) => value != null && value >= limit,
-  in: (value, list) => list.includes(value),
-  notIn: (value, list) => !list.includes(value),
-  not: (value, other) => (value ?? null) !== other,
+  in: (value, list) => list.some((each) => same(value, each)),
+  notIn: (value, list) => !list.some((each) => same(value, each)),
+  not: (value, other) => !same(value ?? null, other),
   // A list of related rows, on the row itself.
   some: (value, wanted) => (value || []).some((row) => matchesOne(row, wanted)),
   mode: () => true
