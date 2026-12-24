@@ -86,11 +86,16 @@ process.env.MCR_BASE_URL = 'https://www.manchestergents.com';
 delete process.env.EMAIL_REDIRECT_TO;
 Object.assign(process.env, { SMTP_HOST: 'smtp.invalid', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p' });
 
+// Two dates are the same when their times are.
+const same = (a, b) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
 // A table with the few Prisma calls these routes make, and the few filters.
 const FILTERS = {
-  equals: (value, wanted, { mode }) => (mode === 'insensitive' ? String(value).toLowerCase() === wanted.toLowerCase() : value === wanted),
-  lt: (value, limit) => value < limit,
-  gte: (value, limit) => value >= limit,
+  equals: (value, wanted, { mode }) => (mode === 'insensitive' ? String(value).toLowerCase() === wanted.toLowerCase() : same(value, wanted)),
+  // As in SQL, a missing value is neither side of a limit.
+  lt: (value, limit) => value != null && value < limit,
+  lte: (value, limit) => value != null && value <= limit,
+  gt: (value, limit) => value != null && value > limit,
+  gte: (value, limit) => value != null && value >= limit,
   in: (value, list) => list.includes(value),
   notIn: (value, list) => !list.includes(value),
   not: (value, other) => (value ?? null) !== other,
@@ -100,7 +105,7 @@ const FILTERS = {
 };
 const isFilter = (v) => v !== null && typeof v === 'object' && !(v instanceof Date);
 function matchesOne(value, wanted) {
-  if (!isFilter(wanted)) return (value ?? null) === wanted;
+  if (!isFilter(wanted)) return same(value ?? null, wanted);
   return Object.entries(wanted).every(([op, arg]) => {
     // A row holding its relation (`message: { imageUrl }`).
     if (!FILTERS[op] && value && typeof value === 'object') return op === 'OR' ? arg.some((each) => matchesOne(value, each)) : matchesOne(value[op], arg);
@@ -108,11 +113,16 @@ function matchesOne(value, wanted) {
     return FILTERS[op](value, arg, wanted);
   });
 }
-function table(defaults = () => ({})) {
+// `keys`: what no two rows may share besides `id`, each a list of columns.
+function table(defaults = () => ({}), ...keys) {
   const rows = [];
   let n = 0;
   const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : matchesOne(row[k], v)));
   const find = (where) => rows.find((row) => matches(row, where)) || null;
+  const clashes = (row, others) =>
+    [['id'], ...keys].some((key) => others.some((other) => key.every((column) => row[column] != null && same(row[column], other[column]))));
+  const newRow = (data) => ({ id: `row${(n += 1)}`, createdAt: new Date(), ...defaults(), ...data });
+  const duplicate = () => Object.assign(new Error('Unique constraint failed.'), { code: 'P2002' });
   return {
     rows,
     findUnique: async ({ where }) => find(where),
@@ -124,9 +134,21 @@ function table(defaults = () => ({})) {
       return found[0] || null;
     },
     create: async ({ data }) => {
-      const row = { id: `row${(n += 1)}`, createdAt: new Date(), ...defaults(), ...data };
+      const row = newRow(data);
+      if (clashes(row, rows)) throw duplicate();
       rows.push(row);
       return row;
+    },
+    // All or none, unless duplicates are to be skipped.
+    createMany: async ({ data, skipDuplicates }) => {
+      const added = [];
+      for (const each of data) {
+        const row = newRow(each);
+        if (!clashes(row, rows) && !clashes(row, added)) added.push(row);
+        else if (!skipDuplicates) throw duplicate();
+      }
+      rows.push(...added);
+      return { count: added.length };
     },
     update: async ({ where, data }) => {
       const row = find(where);
@@ -173,6 +195,14 @@ export const db = {
   betaTester: table(() => ({ userId: null, email: null, invitedAt: null, googleEmail: null, googleAddedAt: null, lastSeenAt: null })),
   betaTesterTick: table(),
   betaFeedback: table(() => ({ status: 'NEW' })),
+  signIn: table(() => ({ signedInAt: new Date(), lastUsedAt: new Date(), endedAt: null, osVersion: null, appVersion: null })),
+  signInOptOut: table(undefined, ['userId']),
+  activityDay: table(undefined, ['day']),
+  pageVisit: table(),
+  webJoin: table(),
+  appInstall: table(() => ({ failedUpdateIds: [], firstSeenAt: new Date(), lastSeenAt: new Date() })),
+  appInstallUpdate: table(() => ({ firstSeenAt: new Date() }), ['installId', 'updateId']),
+  appUpdate: table(),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
   // Only getMemberSessionState (lib/sessionVersion.js) uses raw SQL here: its
   // last value is the member's id.
@@ -442,7 +472,8 @@ export let stripe = (site.stripe = fakeStripe()); // a new account after each re
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback];
+  const tables = [db.user, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
+    db.signIn, db.signInOptOut, db.activityDay, db.pageVisit, db.webJoin, db.appInstall, db.appInstallUpdate, db.appUpdate];
   // A test file may have put its own in place of one.
   for (const t of tables) if (t.rows) t.rows.length = 0;
   mail.length = 0;
