@@ -36,19 +36,20 @@ All apps are called MCR Gents and install side by side.
 
 ## Counting (analytics)
 
-Code: `lib/analytics/`, `/api/visit`. Each stage needs the migration `20261224120000_analytics` on its database; without it nothing is counted and the site works as before.
+Code: `lib/analytics/`, `/api/visit`, `/api/internal/app-checks`. Each stage needs the migration `20261224120000_analytics` on its database; without it nothing is counted and the site works as before.
 
 | Setting | Kind, and where it's set | What it does |
 |---|---|---|
 | `ANALYTICS_OFF` | Not set normally. A Worker secret, so it needs no deploy: `npx wrangler secret put ANALYTICS_OFF --env prod` (leave out `--env` for dev) | `1` stops counting visits and sign-ins, and takes the apps' part out of the privacy policy |
 | `COUNT_APPS` | var in `wrangler.jsonc`, `0` in every stage | `1` turns on the apps' counting and describes it in the privacy policy. Stays `0` on live until both stores' answers and the live builds cover it |
+| `ANALYTICS_WRITE_SECRET` | Worker secret, one value per stage. **Not set yet** | Lets the update server post to `/api/internal/app-checks`. The same value goes in the update server's `ANALYTICS_SECRET_<CHANNEL>` on the VPS. Without it the address answers 503 and no update take-up is kept |
 | `ANALYTICS_SKIP` | Worker secret (addresses aren't kept in this public repo) | Accounts to leave out of the daily totals that aren't test members, such as the store reviewers': email addresses, separated by commas |
 | `VISIT_SALT` | Workers KV binding, in `wrangler.jsonc`. **Not created yet** | Keeps the random value that changes daily, which visitor codes are made from |
 | `RL_VISIT` | Rate limit in `wrangler.jsonc` | At most 60 visits a minute from one address |
 
 **Before counting goes live, create `VISIT_SALT`**, one namespace for each stage: `npx wrangler kv namespace create mg-visit-salt-dev` (then `-uat` and `-prod`). Put each id it prints in that stage's part of `wrangler.jsonc`, as `"kv_namespaces": [{ "binding": "VISIT_SALT", "id": "…" }]`. Without it each running copy of the site makes its own value, so one visitor can be counted more than once.
 
-On a local copy `ANALYTICS_OFF`, `COUNT_APPS` and `ANALYTICS_SKIP` go in `.env`.
+On a local copy `ANALYTICS_OFF`, `COUNT_APPS`, `ANALYTICS_WRITE_SECRET` and `ANALYTICS_SKIP` go in `.env`.
 
 ## Card payments on the website (Stripe)
 

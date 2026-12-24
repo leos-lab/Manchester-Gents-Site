@@ -44,6 +44,15 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - **Payload:** `{ page, referrer?, utm?: { source, medium, campaign, content } }`, JSON, at most 2 KB.
 - **Response:** Always `204` with no body, whether or not anything was saved. Not counted: maintenance mode, an `Origin` other than our own host, `Sec-GPC: 1`, bots, signed-in admins, admin pages.
 
+## App checks
+
+### `POST /api/internal/app-checks`
+- **Purpose:** The update server says which update each copy of the app is on (`lib/analytics/appChecks.js`), for take-up. Nothing is linked to a member.
+- **Auth:** `Authorization: Bearer <ANALYTICS_WRITE_SECRET>`. Open while the site is "coming soon", as other bearer calls are.
+- **Payload:** `{ checks: [{ install, platform, runtimeVersion, updateId, builtIn, onLatest, failed }], updates: [{ id, platform, runtimeVersion, publishedAt, message }] }`, JSON, at most 512 KB, 500 of each. `install` is a one-way code (43 base64url characters).
+- **Behaviour:** A bad entry is left out on its own; a message is cut at 500 characters and `failed` at 10 ids. An update already known keeps its first message; a copy's first-seen dates never move.
+- **Responses:** `200 { ok: true }` (also, saving nothing, unless `COUNT_APPS` is `1`), `400` wrong shape or too long, `401` wrong secret, `503` secret not set or maintenance, `500` not saved.
+
 ## Profile
 
 ### `PATCH /api/profile`

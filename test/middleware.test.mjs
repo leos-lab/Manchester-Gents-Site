@@ -169,3 +169,11 @@ test('coming soon: the redirect keeps the campaign tags and nothing else', async
   assert.deepEqual([...all.searchParams], [['admin', '1'], ['utm_source', 'A b'], ['utm_medium', 'm'], ['utm_campaign', 'c'], ['utm_content', 'd']]);
   assert.equal((await sent('/events?token=secret')).search, '');
 });
+
+test('coming soon: the update server can still say what the apps are on', async () => {
+  gate.comingSoon = { enabled: true };
+  const host = here();
+  const headers = { authorization: 'Bearer shared-secret' };
+  assert.equal((await visit('/api/internal/app-checks', { host, method: 'POST', headers })).passed, true);
+  assert.equal((await visit('/api/internal/app-checks', { host, method: 'POST' })).status, 503);
+});
