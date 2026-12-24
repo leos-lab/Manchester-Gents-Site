@@ -6,6 +6,7 @@
 // the pass our server gave this admin for each one (lib/galleryPass.js).
 import { newGalleryPass } from '@/lib/newGalleryPass';
 import { passFetch } from '@/lib/passFetch';
+import { PHOTO_WORDS, isPhoto, sendPhotos } from '@/lib/photoUpload';
 
 const cache = new Map();
 
@@ -57,7 +58,6 @@ export async function fetchGallery(apiBase, siteSlug, gallerySlug, { limit = 100
   return request;
 }
 
-const ACCEPTED = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const MAX_BYTES = 20 * 1024 * 1024;
 
 // Upload photos to a gallery (the night's promo photos), as the old assets
@@ -66,9 +66,9 @@ const MAX_BYTES = 20 * 1024 * 1024;
 // opened), our server makes it when asked for the night's cover options.
 export async function uploadToGallery(apiBase, siteSlug, gallerySlug, files, uploaderName, eventId, pass) {
   const list = Array.from(files || []);
-  if (!list.length) return 0;
-  if (list.some((f) => !ACCEPTED.has(f.type) || f.size > MAX_BYTES)) {
-    throw new Error('Use JPG, PNG, WebP or GIF photos under 20 MB.');
+  if (!list.length) return { saved: 0, failed: [] };
+  if (list.some((f) => !isPhoto(f) || f.size > MAX_BYTES)) {
+    throw new Error(PHOTO_WORDS);
   }
   const send = gallerySender(siteSlug, gallerySlug, { pass, eventId, assets: true });
   const askToken = () =>
@@ -85,17 +85,13 @@ export async function uploadToGallery(apiBase, siteSlug, gallerySlug, files, upl
   const tokenJson = await tokenRes.json().catch(() => null);
   const token = tokenJson?.data?.token || tokenJson?.token;
   if (!tokenRes.ok || !token) throw new Error(tokenJson?.error || 'Uploads aren’t open for this gallery yet.');
-  const form = new FormData();
-  list.forEach((file) => form.append('images[]', file));
-  form.append('uploaderName', uploaderName || 'Manchester Gents');
-  form.append('source', 'website');
-  const res = await fetch(`${apiBase}/api/sites/${encodeURIComponent(siteSlug)}/events/${encodeURIComponent(gallerySlug)}/photos/bulk-upload`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: form
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok || json?.success === false) throw new Error(json?.error || 'The upload didn’t work. Try again.');
-  for (const key of cache.keys()) if (key.startsWith(`${siteSlug}/${gallerySlug}/`)) cache.delete(key);
-  return list.length;
+  const forget = () => {
+    for (const key of cache.keys()) if (key.startsWith(`${siteSlug}/${gallerySlug}/`)) cache.delete(key);
+  };
+  return sendPhotos({
+    url: `${apiBase}/api/sites/${encodeURIComponent(siteSlug)}/events/${encodeURIComponent(gallerySlug)}/photos/bulk-upload`,
+    token,
+    files: list,
+    uploaderName: uploaderName || 'Manchester Gents'
+  }).finally(forget); // some may be in even if it stopped part-way
 }
