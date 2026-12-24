@@ -392,8 +392,9 @@ model ChatReport {
   id            String           @id @default(cuid())
   message       ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
   messageId     String
-  reporter      User             @relation("ChatReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  reporterId    String
+  // Null once the member who made it has left: the report stays.
+  reporter      User?            @relation("ChatReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  reporterId    String?
   reason        String?
   status        ChatReportStatus @default(OPEN)
   createdAt     DateTime         @default(now())
@@ -448,8 +449,9 @@ model ContentReport {
   kind          ContentReportKind
   targetId      String
   eventId       String?
-  reporter      User              @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  reporterId    String
+  // Null once the member who made it has left: the report stays.
+  reporter      User?             @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  reporterId    String?
   reason        String?
   status        ChatReportStatus  @default(OPEN)
   createdAt     DateTime          @default(now())
