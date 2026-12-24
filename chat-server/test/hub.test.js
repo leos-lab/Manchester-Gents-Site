@@ -551,3 +551,45 @@ test('reporting text hides nothing, and reports are limited', async () => {
   assert.equal((await store.history(roomId)).find((m) => m.id === messageId).body, 'rude');
   assert.equal(await sql(`SELECT count(*) FROM "HeldPhoto"`), '0');
 });
+
+// Closed an hour before its 24 hours were up, long ago.
+const CLOSE = `UPDATE "ChatReport" SET "status" = 'DISMISSED', "resolvedAt" = now(), "remindedHours" = 1, "createdAt" = '2026-01-01', "bodyAtReport" = 'before'`;
+const reportNow = () => sql(`SELECT "status" || '/' || ("resolvedAt" IS NULL) || '/' || ("remindedHours" IS NULL) || '/' || ("createdAt" > '2026-01-02') || '/' || "reason" FROM "ChatReport"`);
+
+test('reporting a message again after it was closed opens it again, with a new 24 hours', async () => {
+  const { connect, say } = await setup();
+  const [alex, sam] = [await connect('alex'), await connect('sam')];
+  for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
+  await say(alex, { type: 'send', roomId: alex.last('joined').roomId, clientId: 'again', body: 'rude' });
+  const messageId = alex.last('sent').message.id;
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  await sql(CLOSE);
+  await say(sam, { type: 'report', messageId, reason: 'Hate or abuse' });
+  assert.equal(await reportNow(), 'OPEN/true/true/true/Hate or abuse');
+  assert.equal(await sql(`SELECT "bodyAtReport" FROM "ChatReport"`), 'rude', 'the words as they are this time');
+
+  // Still open: its 24 hours and reminders carry on.
+  await sql(`UPDATE "ChatReport" SET "remindedHours" = 12, "createdAt" = '2026-01-01'`);
+  await say(sam, { type: 'report', messageId, reason: 'Something else' });
+  assert.equal(await reportNow(), 'OPEN/true/false/false/Something else');
+
+  // Removed by an admin: nothing left to look at.
+  await sql(CLOSE);
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = now() WHERE "id" = '${messageId}'`);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.match(await reportNow(), /^DISMISSED\/false\/false\/false\//);
+});
+
+test('a removed photo reported again opens again only for under 18, and only until the authorities know', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  await sql(CLOSE);
+  await say(sam, { type: 'report', messageId, reason: 'Hate or abuse' });
+  assert.match(await reportNow(), /^DISMISSED/);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await reportNow(), `OPEN/true/true/true/${LOCK}`);
+  await sql(`UPDATE "HeldPhoto" SET "reportedAt" = now(), "reference" = 'IWF1'`);
+  await sql(CLOSE);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.match(await reportNow(), /^DISMISSED/);
+});
