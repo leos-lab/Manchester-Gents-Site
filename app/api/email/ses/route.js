@@ -1,4 +1,7 @@
 import prisma from '@/lib/prisma';
+import { notifyAdmins } from '@/lib/adminAlerts';
+import { getDisplayName } from '@/lib/displayName';
+import { parseAddress } from '@/lib/email';
 import { secretMatches } from '@/lib/linkPreview';
 
 export const runtime = 'nodejs';
@@ -19,9 +22,33 @@ const isAmazonLink = (link) => {
   return url?.protocol === 'https:' && /^sns\.[a-z0-9-]+\.amazonaws\.com$/.test(url.host);
 };
 
+// With or without a name in front of it.
+const justAddress = (value) => {
+  const address = parseAddress(value);
+  return (address.email || address || '').toLowerCase();
+};
+
+// A member's address doesn't work any more: they can't reset a password or
+// confirm it, so the admins hear whose it is. All three sites hold the same
+// members and hear of every bounce, so only the one that sent the email says so.
+async function bounced({ mail, bounce }) {
+  const ours = justAddress(process.env.ACCOUNT_EMAIL_FROM);
+  if (!ours || bounce?.bounceType !== 'Permanent' || justAddress(mail?.source) !== ours) return;
+  const addresses = (bounce.bouncedRecipients || []).map((each) => each?.emailAddress).filter(Boolean);
+  const members = await prisma.user.findMany({ where: { email: { in: addresses, mode: 'insensitive' } } });
+  for (const member of members) {
+    await notifyAdmins({
+      title: 'Email didn’t arrive',
+      body: `${getDisplayName(member) || 'A member'}’s email address isn’t working. Ask them for a new one.`,
+      path: `/admin/member/${member.id}`,
+      from: member.id
+    });
+  }
+}
+
 // Amazon tells us here when someone marks a news email as spam (SES, through an
 // SNS topic). Their news stops; all else they get from us stays. Amazon itself
-// won't send to them again either.
+// won't send to them again either. It tells us of bounces too (above).
 //   POST /api/email/ses?k=<SES_EVENTS_SECRET>
 // The most a stranger with the address could do is turn someone's news off.
 export async function POST(request) {
@@ -40,6 +67,7 @@ export async function POST(request) {
 
   const event = parsed(notice?.Message);
   if (!event) return reply({ error: 'Not a notice we know.' }, 400);
+  if (event.eventType === 'Bounce') await bounced(event);
   if (event.eventType !== 'Complaint') return reply({ ok: true });
 
   const addresses = (event.complaint?.complainedRecipients || []).map((each) => each?.emailAddress).filter(Boolean);
