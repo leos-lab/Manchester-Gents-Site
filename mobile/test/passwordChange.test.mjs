@@ -131,12 +131,34 @@ test('a second change with the wrong password doesn’t end the first one’s wa
   assert.equal(getAuthToken(), 'new');
 });
 
-test('the last change to succeed is the one held', async () => {
+// Shaped like the website's app tokens: `uv` goes up with each password change.
+const jwt = (uv) => `head.${Buffer.from(JSON.stringify({ sub: 'a', uv })).toString('base64url')}.signature`;
+const gave = (token) => json(200, { changed: true, token });
+
+test('two changes that both succeed: the later password’s token, whichever answers first', async () => {
+  for (const order of [
+    [0, 1],
+    [1, 0]
+  ]) {
+    changes = [];
+    setAuthToken(jwt(0));
+    const both = [api.changePassword('a', 'b'), api.changePassword('b', 'c')];
+    for (const i of order) {
+      changes[i](gave(jwt(i + 1)));
+      await both[i];
+    }
+    assert.equal(getAuthToken(), jwt(2), `answered ${order}`);
+    // The one the screen goes on to save is the one held.
+    assert.equal((await both[order[1]]).token, jwt(2));
+  }
+});
+
+test('tokens that can’t be read: the last to answer is held', async () => {
   const first = api.changePassword('a', 'b');
   const second = api.changePassword('b', 'c');
-  changes[1](json(200, { changed: true, token: 'second' }));
+  changes[1](gave('second'));
   await second;
-  changes[0](json(200, { changed: true, token: 'first' }));
+  changes[0](gave('first'));
   await first;
   assert.equal(getAuthToken(), 'first');
 });

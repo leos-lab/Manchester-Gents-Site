@@ -4,6 +4,7 @@ import { appStatsHeader } from './appStats';
 import { filePart, uploadFile } from './filePart';
 import { isEmailUnverified } from './emailCheck';
 import { enterMaintenance, probeAfterServerError } from './maintenance';
+import { newerToken } from './newToken.js';
 
 export class ApiError extends Error {
   // `code`: the reply's machine-readable reason, if it has one.
@@ -84,14 +85,16 @@ function sessionRefused(token) {
 }
 
 // { changed, token }: a fresh app token for this phone (the others are signed
-// out). It's held as soon as it arrives, unless the member has signed out since:
+// out). It's held as soon as it arrives (the newer one, if two changes answer out
+// of order), unless the member has signed out since:
 // then `signedOut` says so, with no token.
 function changePassword(currentPassword, newPassword) {
   const before = signOuts;
   const change = request('/api/profile/password', { method: 'POST', body: { currentPassword, newPassword } }).then((reply) => {
     if (signOuts !== before) return { ...reply, token: null, signedOut: true };
-    if (reply.token) authToken = reply.token;
-    return reply;
+    if (!reply.token) return reply;
+    authToken = newerToken(authToken, reply.token);
+    return { ...reply, token: authToken };
   });
   const answered = new Promise((resolve) => {
     const limit = setTimeout(resolve, PASSWORD_WAIT_MS);
