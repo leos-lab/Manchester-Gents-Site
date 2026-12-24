@@ -9,7 +9,7 @@ const FRESH = { me: { id: 'a' }, refreshedToken: 'fresh' };
 
 // A request still in flight: `meanwhile` changes the session, then the reply
 // arrives.
-async function refresh({ session = { token: 'old' }, meanwhile = {}, reply = FRESH } = {}) {
+async function refresh({ session = { token: 'old' }, meanwhile = {}, reply = FRESH, whileStoring = {} } = {}) {
   const stored = [];
   const now = { userId: 'a', signingOut: false, ...session };
   const me = await refreshProfile({
@@ -20,7 +20,10 @@ async function refresh({ session = { token: 'old' }, meanwhile = {}, reply = FRE
     getToken: () => now.token,
     isSigningOut: () => now.signingOut,
     userId: () => now.userId,
-    replaceToken: async (value) => stored.push(['token', value]),
+    replaceToken: async (value) => {
+      stored.push(['token', value]);
+      Object.assign(now, whileStoring);
+    },
     keepUser: async (value) => stored.push(['user', value])
   });
   return { me, stored };
@@ -59,6 +62,11 @@ test('someone else signed in while it was in flight: nothing is stored', async (
   assert.deepEqual(stored, []);
   // The caller still gets what was asked for.
   assert.deepEqual(me, { id: 'a' });
+});
+
+test('signed out while the new token was being saved: the profile isn’t kept', async () => {
+  const { stored } = await refresh({ whileStoring: { signingOut: true } });
+  assert.deepEqual(stored, [['token', 'fresh']]);
 });
 
 test('no session: nothing is stored', async () => {

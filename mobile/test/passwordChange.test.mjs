@@ -27,20 +27,23 @@ setUnauthorizedHandler(() => {
   signedOut += 1;
 });
 
-// The password change's reply is held until `reply` is called; everything else
-// is refused at once.
+// Each password change's reply is held until it's answered (`reply` and `fail`
+// are the latest's); everything else is refused at once.
 let reply;
 let fail;
+let changes = [];
 globalThis.fetch = (url) =>
   String(url).endsWith('/api/profile/password')
     ? new Promise((resolve, reject) => {
         reply = resolve;
         fail = reject;
+        changes.push(resolve);
       })
     : Promise.resolve(refused());
 
 beforeEach(() => {
   signedOut = 0;
+  changes = [];
   setAuthToken('old');
 });
 
@@ -95,8 +98,61 @@ test('signed out while the password was changing: the reply doesn’t sign back 
   const change = api.changePassword('a', 'b');
   setAuthToken(null);
   reply(changed());
-  assert.equal((await change).token, null);
+  assert.deepEqual(await change, { changed: true, token: null, signedOut: true });
   assert.equal(getAuthToken(), null);
+});
+
+test('a second change refused while the first is under way waits for the first', async () => {
+  const first = api.changePassword('a', 'b');
+  const second = api.changePassword('a', 'b').catch(() => {});
+  changes[1](refused());
+  await second;
+  await tick();
+  assert.equal(signedOut, 0);
+  changes[0](changed());
+  await first;
+  await tick();
+  assert.equal(signedOut, 0);
+  assert.equal(getAuthToken(), 'new');
+});
+
+test('a second change with the wrong password doesn’t end the first one’s wait', async () => {
+  const first = api.changePassword('a', 'b');
+  const second = api.changePassword('x', 'y').catch(() => {});
+  changes[1](json(403, { error: 'Wrong password.' }));
+  await second;
+  await assert.rejects(api.events());
+  await tick();
+  assert.equal(signedOut, 0);
+  changes[0](changed());
+  await first;
+  await tick();
+  assert.equal(signedOut, 0);
+  assert.equal(getAuthToken(), 'new');
+});
+
+test('the last change to succeed is the one held', async () => {
+  const first = api.changePassword('a', 'b');
+  const second = api.changePassword('b', 'c');
+  changes[1](json(200, { changed: true, token: 'second' }));
+  await second;
+  changes[0](json(200, { changed: true, token: 'first' }));
+  await first;
+  assert.equal(getAuthToken(), 'first');
+});
+
+test('a change started while a refusal is waiting is waited for too', async () => {
+  const first = api.changePassword('a', 'b').catch(() => {});
+  await assert.rejects(api.events());
+  const second = api.changePassword('a', 'b');
+  changes[0](json(403, { error: 'Wrong password.' }));
+  await first;
+  await tick();
+  assert.equal(signedOut, 0);
+  changes[1](changed());
+  await second;
+  await tick();
+  assert.equal(signedOut, 0);
 });
 
 test('once the change is done, a refused request signs out at once', async () => {

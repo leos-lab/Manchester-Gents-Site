@@ -56,7 +56,11 @@ export default function ChangePassword() {
     setBusy(true);
     try {
       const reply = await api.changePassword(current, next);
-      await replaceToken(reply?.token);
+      // Signed out meanwhile: nothing to say about staying signed in, just close.
+      if (reply?.signedOut || (reply?.token && !(await replaceToken(reply.token)))) {
+        if (router.canGoBack()) router.back();
+        return;
+      }
       Alert.alert('Password changed', 'You’re still signed in here. Other phones and browsers will ask you to sign in again.', [
         { text: 'OK', onPress: () => router.back() }
       ]);

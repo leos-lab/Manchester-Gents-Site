@@ -13,7 +13,11 @@ export async function refreshProfile({ fetchMe, getToken, isSigningOut, userId, 
   const { me, refreshedToken } = await fetchMe();
   const now = held();
   if (!now) return me;
-  if (now === sent && refreshedToken) await replaceToken(refreshedToken);
+  if (now === sent && refreshedToken) {
+    await replaceToken(refreshedToken);
+    // Signing out can start while that's being saved.
+    if (!held()) return me;
+  }
   // The token can change for the same member: two refreshes at once, say.
   if (now === sent || me?.id === userId()) await keepUser(me);
   return me;

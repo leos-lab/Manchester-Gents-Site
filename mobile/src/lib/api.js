@@ -16,7 +16,7 @@ export class ApiError extends Error {
 
 let authToken = null;
 let signOuts = 0;
-// Settles when the password change under way has its answer (or has taken too
+// Settles when every password change under way has its answer (or has taken too
 // long); null when there's none.
 let passwordChange = null;
 const PASSWORD_WAIT_MS = 15_000;
@@ -79,19 +79,17 @@ export async function request(path, { method = 'GET', body, form, token = authTo
 // while one is under way this waits for it and looks again. Nothing awaits this,
 // so the change's own 401 can't wait for itself.
 function sessionRefused(token) {
-  const signOutIfHeld = () => {
-    if (token === authToken) onUnauthorized?.();
-  };
-  if (passwordChange) passwordChange.then(signOutIfHeld);
-  else signOutIfHeld();
+  if (passwordChange) passwordChange.then(() => sessionRefused(token));
+  else if (token === authToken) onUnauthorized?.();
 }
 
 // { changed, token }: a fresh app token for this phone (the others are signed
-// out). It's held as soon as it arrives, unless the member has signed out since.
+// out). It's held as soon as it arrives, unless the member has signed out since:
+// then `signedOut` says so, with no token.
 function changePassword(currentPassword, newPassword) {
   const before = signOuts;
   const change = request('/api/profile/password', { method: 'POST', body: { currentPassword, newPassword } }).then((reply) => {
-    if (signOuts !== before) return { ...reply, token: null };
+    if (signOuts !== before) return { ...reply, token: null, signedOut: true };
     if (reply.token) authToken = reply.token;
     return reply;
   });
@@ -101,11 +99,15 @@ function changePassword(currentPassword, newPassword) {
       .catch(() => {})
       .then(() => {
         clearTimeout(limit);
-        if (passwordChange === answered) passwordChange = null;
         resolve();
       });
   });
-  passwordChange = answered;
+  // The sheet can be closed and the password changed again, so each wait takes
+  // in the one before.
+  const all = Promise.all([passwordChange, answered]).then(() => {
+    if (passwordChange === all) passwordChange = null;
+  });
+  passwordChange = all;
   return change;
 }
 
