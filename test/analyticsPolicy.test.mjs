@@ -64,7 +64,7 @@ test('app updates: everything that’s kept of a copy, and that turning it off d
   const updates = privacyPolicyFor({ apps: true }).sections.find((each) => each.id === 'what-we-keep').body[0].list.find((item) => item.lead === 'App updates').text;
   assert.equal(
     updates,
-    'the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. We keep whether it’s on an iPhone or Android, which updates it has had and which failed, and when we first and last saw that copy. We don’t save your name or account with any of it (our legitimate interests). You can turn it off in your profile in the app, and we then delete what we’ve kept the next time the app checks for updates.'
+    'the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. We keep whether it’s on an iPhone or Android, which updates it has had and which failed, when we first saw it on each version, and when we last saw it. We don’t save your name or account with any of it (our legitimate interests). You can turn it off in your profile in the app, and we then delete what we’ve kept the next time the app checks for updates.'
   );
 });
 
