@@ -18,6 +18,8 @@ import { LINK_SCREENS, membersOpen } from '../src/lib/emailLinks';
 import { whatsNewStep } from '../src/lib/story';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
+import { UpdateGate } from '../src/components/UpdateGate';
+import { UpdateOffer } from '../src/components/UpdateOffer';
 import { UrgentUpdates } from '../src/components/UrgentUpdates';
 import { useMaintenanceRecoveries } from '../src/lib/maintenance';
 import { chatScreenOptions, fitSheetOptions, formSheetOptions, navigationTheme, stackScreenOptions, sheetOptions } from '../src/navigation';
@@ -194,7 +196,11 @@ export default function RootLayout() {
               <StatusBar style="light" />
               {/* Dark headers, menus and Back buttons, whatever the phone is set to. */}
               <ThemeProvider value={navigationTheme}>
-                <Navigator key={recoveries} />
+                {/* A new version first, if there is one: before any link or notification opens. */}
+                <UpdateGate>
+                  <Navigator key={recoveries} />
+                  {Updates.isEnabled ? <UpdateOffer /> : null}
+                </UpdateGate>
               </ThemeProvider>
               <MaintenanceOverlay />
               {/* Over-the-air updates marked urgent apply on return to the app (docs/ota-updates.md). */}
