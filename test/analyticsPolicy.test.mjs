@@ -22,8 +22,16 @@ for (const apps of [false, true]) {
   test(`apps ${apps}: says what we count ourselves, without cookies, and how to stop it`, () => {
     assert.doesNotMatch(text(apps), /we don’t use analytics/i);
     assert.match(section(apps, 'who-helps'), /we don’t use anyone else’s analytics or tracking tools\. We keep a few simple counts of our own, described above\./);
-    assert.match(section(apps, 'cookies'), /We count visits ourselves, without cookies\. If you turn that off, your choice is saved on your own device\./);
-    assert.match(section(apps, 'what-we-keep'), /How you sign in.*Visits to the website.*code that changes every day.*You can turn it off on the privacy page of our website\./);
+    assert.deepEqual(privacyPolicyFor({ apps }).sections.find((each) => each.id === 'cookies').body, [
+      'The website uses only the cookies it needs to keep you signed in and secure. The one addition is the payment window on the website: it’s Stripe’s, and opening it sets Stripe’s own cookies, to take the payment and prevent fraud. We use no analytics or advertising cookies, so there’s nothing to accept.',
+      'We count visits ourselves, without cookies. A few of your choices, such as not counting your visits, are saved on your own device.'
+    ]);
+    const visits = privacyPolicyFor({ apps }).sections.find((each) => each.id === 'what-we-keep').body[0].list.find((item) => item.lead === 'Visits to the website');
+    assert.equal(
+      visits.text,
+      'we count visits: the page, the site or link that brought you, your country, region and nearest town (a rough guess from your internet connection), and whether you’re on a phone, tablet or computer. To count people rather than pages, we turn your internet address and browser type into a code that changes every day, and we don’t keep either of them. We don’t save your name or account with any of it (our legitimate interests). You can turn it off on the privacy page of our website. If you join on our website, we count that too, with only the day and what brought you.'
+    );
+    assert.match(section(apps, 'what-we-keep'), /How you sign in.*Visits to the website/);
     assert.match(section(apps, 'who-can-see-it'), /Only the people who run the website and app at PinstripeHQ see how you sign in and the visit numbers\./);
     assert.match(section(apps, 'how-long'), /\["How you sign in","Until you delete your account, or 12 months after you last used it"\],\["Visits to the website","13 months"\]/);
     assert.match(section(apps, 'your-rights'), /Ask us if you’d rather we didn’t keep how you sign in\./);

@@ -193,14 +193,12 @@ and the app asks once. Everything else stays the same.
 - *What we keep and why*, new entries:
   - **How you sign in:** "whether you use the iPhone app, the Android app or the website, when you signed in and when you last used it. In the app we
     also keep your iOS or Android version and the app's version. We don't record which phone or computer you have. It helps us see how the club uses them and decide what to improve (our legitimate interests). You can stop the app sending these versions in your profile."
-  - **Visits to the website:** "we count visits: the page, the site or link that brought you, your country and nearest town (a rough guess from your internet connection), and whether you're on a phone, tablet
-    or computer. To count people rather than pages, we turn your internet address and browser type into a code that changes every day, and we don't keep either of them. If you join on our website, we count that too, with the day and what brought you. We don't save your name or account with any of it (our legitimate interests). You can turn it off on the privacy page of our website."
+  - **Visits to the website:** "we count visits: the page, the site or link that brought you, your country, region and nearest town (a rough guess from your internet connection), and whether you're on a phone, tablet or computer. To count people rather than pages, we turn your internet address and browser type into a code that changes every day, and we don't keep either of them. We don't save your name or account with any of it (our legitimate interests). You can turn it off on the privacy page of our website. If you join on our website, we count that too, with only the day and what brought you."
   - **App updates:** "the app tells our update server which version of the app you have, with a random number for that copy of the app, so we can see that updates arrive. We don't save your name or account with it (our legitimate interests). You can turn it off in your profile in the app."
 - *Who can see it*, added: "Only the people who run the website and app at PinstripeHQ see how you sign in and the visit numbers."
 - *Who helps us run things*: "we don't use analytics or tracking tools" becomes "we don't use anyone else's analytics or tracking tools. We keep a few simple
   counts of our own, described above."
-- *Cookies*: "We use no analytics or advertising cookies, so there's nothing to accept. We count visits ourselves, without cookies. If you turn that off, your choice is
-  saved on your own device."
+- *Cookies*, two paragraphs: "The website uses only the cookies it needs to keep you signed in and secure. The one addition is the payment window on the website: it's Stripe's, and opening it sets Stripe's own cookies, to take the payment and prevent fraud. We use no analytics or advertising cookies, so there's nothing to accept." and "We count visits ourselves, without cookies. A few of your choices, such as not counting your visits, are saved on your own device."
 - *How long we keep it*: how you sign in, until you delete your account or 12 months after you last used it; visits, 13 months; app versions, 12 months after that copy
   was last used.
 - *Your rights*: the switch, and "ask us if you'd rather we didn't keep how you sign in". That request is handled by hand: the member's rows are deleted and a
