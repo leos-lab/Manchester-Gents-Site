@@ -88,16 +88,17 @@ Object.assign(process.env, { SMTP_HOST: 'smtp.invalid', SMTP_PORT: '465', SMTP_U
 
 // Two dates are the same when their times are.
 const same = (a, b) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
+const sameIn = (mode) => (a, b) => (mode === 'insensitive' ? String(a).toLowerCase() === String(b).toLowerCase() : same(a, b));
 // A table with the few Prisma calls these routes make, and the few filters.
 const FILTERS = {
-  equals: (value, wanted, { mode }) => (mode === 'insensitive' ? String(value).toLowerCase() === wanted.toLowerCase() : same(value, wanted)),
+  equals: (value, wanted, { mode }) => sameIn(mode)(value, wanted),
   // As in SQL, a missing value is neither side of a limit.
   lt: (value, limit) => value != null && value < limit,
   lte: (value, limit) => value != null && value <= limit,
   gt: (value, limit) => value != null && value > limit,
   gte: (value, limit) => value != null && value >= limit,
-  in: (value, list) => list.some((each) => same(value, each)),
-  notIn: (value, list) => !list.some((each) => same(value, each)),
+  in: (value, list, { mode }) => list.some((each) => sameIn(mode)(value, each)),
+  notIn: (value, list, { mode }) => !list.some((each) => sameIn(mode)(value, each)),
   not: (value, other) => !same(value ?? null, other),
   // A list of related rows, on the row itself.
   some: (value, wanted) => (value || []).some((row) => matchesOne(row, wanted)),
@@ -210,6 +211,13 @@ export const db = {
     const user = db.user.rows.find((row) => row.id === values.at(-1));
     return user ? [{ ...user, userVersion: user.sessionVersion, globalVersion: null }] : [];
   }
+};
+// Deleting a member takes these with it (onDelete: Cascade).
+const deleteUser = db.user.delete;
+db.user.delete = async (query) => {
+  const user = await deleteUser(query);
+  for (const table of [db.signIn, db.signInOptOut]) await table.deleteMany({ where: { userId: user.id } });
+  return user;
 };
 // A link comes with its member, as the queries ask (`include: { user }`).
 for (const links of [db.emailVerificationToken, db.passwordResetToken]) {

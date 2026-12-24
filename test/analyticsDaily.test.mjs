@@ -47,7 +47,7 @@ test('totals count members, not sign-ins, and only those in use', () => {
 });
 
 test('who is counted: not test members, placeholders or those in ANALYTICS_SKIP', () => {
-  assert.deepEqual(COUNTED_MEMBER(), { isTest: false, isPlaceholder: false, email: { notIn: [] } });
+  assert.deepEqual(COUNTED_MEMBER(), { isTest: false, isPlaceholder: false, email: { notIn: [], mode: 'insensitive' } });
   process.env.ANALYTICS_SKIP = ' One@Example.com, two@example.com,';
   assert.deepEqual(COUNTED_MEMBER().email.notIn, ['one@example.com', 'two@example.com']);
   process.env.ANALYTICS_SKIP = '   ';
@@ -117,6 +117,37 @@ test('a claim that fails is tried again only after a few minutes', async (t) => 
   assert.deepEqual(logged.mock.calls[0].arguments.slice(1), ['P2021']);
   create.mock.restore();
   assert.equal(await runDaily(new Date(now.getTime() + 6 * 60000)), true);
+});
+
+test('ANALYTICS_SKIP finds an address whatever its capitals', async () => {
+  process.env.ANALYTICS_SKIP = 'Review@example.com';
+  await member('kept');
+  await member('review', { email: 'reVIEW@Example.com' });
+  const counted = await db.user.findMany({ where: COUNTED_MEMBER() });
+  assert.deepEqual(counted.map((user) => user.id), ['kept']);
+  const { email } = COUNTED_MEMBER();
+  assert.deepEqual((await db.user.findMany({ where: { email: { in: email.notIn, mode: 'insensitive' } } })).map((user) => user.id), ['review']);
+  assert.equal(await db.user.count({ where: { email: { in: email.notIn } } }), 0);
+});
+
+test('one part of the clean-up failing doesn’t stop the others', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const now = new Date('2028-05-20T12:00:00Z');
+  const long = new Date('2020-01-01T00:00:00Z');
+  await db.pageVisit.create({ data: { id: 'visit', day: long } });
+  await db.webJoin.create({ data: { id: 'join', day: long } });
+  await db.signIn.create({ data: { id: 'signIn', userId: 'a', kind: 'WEB', signedInAt: long, lastUsedAt: long } });
+  await db.appInstall.create({ data: { id: 'install', lastSeenAt: long } });
+  t.mock.method(db.pageVisit, 'deleteMany', async () => {
+    throw Object.assign(new Error('secret detail'), { code: 'P2021' });
+  });
+  // Before it has even started.
+  t.mock.method(db.signIn, 'deleteMany', () => {
+    throw new TypeError('secret detail');
+  });
+  assert.equal(await runDaily(now), true);
+  assert.deepEqual([db.webJoin.rows.length, db.appInstall.rows.length], [0, 0]);
+  assert.deepEqual(logged.mock.calls.map((c) => c.arguments.slice(1)), [['P2021'], ['TypeError']]);
 });
 
 test('a failed clean-up or total doesn’t throw, and the other is still done', async (t) => {
