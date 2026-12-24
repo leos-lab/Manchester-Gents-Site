@@ -10,6 +10,8 @@ import { PUBLIC_MEMBER_SELECT, toPublicMember, eventsAttendedWhere } from '@/lib
 import { getDisplayName } from '@/lib/displayName';
 import { photoSrc } from '@/lib/memberPhotoRef';
 import { refreshedAppToken } from '@/lib/appToken';
+import { appAbout } from '@/lib/analytics/appAbout';
+import { noteOldSignIn } from '@/lib/analytics/signIns';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
@@ -92,8 +94,11 @@ async function loadMe(userId) {
 
 // `refreshedToken` (app only): a new app token once the one in use is over 30
 // days old; the app stores it in place of the old one.
-export const GET = v1(async ({ user }) => {
+export const GET = v1(async ({ request, user }) => {
   const me = await loadMe(user.id);
+  if (user.via === 'app' && !user.signInNoted) {
+    noteOldSignIn({ id: user.signInId, userId: user.id, app: appAbout(request.headers), issuedAt: user.tokenIssuedAt });
+  }
   const refreshedToken = refreshedAppToken(user);
   return refreshedToken ? { me, refreshedToken } : { me };
 });

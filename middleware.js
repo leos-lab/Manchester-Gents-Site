@@ -162,10 +162,11 @@ const STATIC_PUBLIC_PATH =
   /(^\/_next|^\/icons|^\/images|^\/fonts|^\/favicon\.ico$|^\/manifest\.json$|^\/site\.webmanifest$|^\/robots\.txt$|^\/sitemap\.xml$|\/opengraph-image$|\.[^/]+$)/;
 
 // Paths middleware fetches internally (/api/gate, /api/beta-access),
-// plus /api/health, which must answer even when the database (and so every gate) is down.
+// plus /api/health, which must answer even when the database (and so every gate) is down,
+// and /api/visit (counting, open to anyone, which no gate should turn away).
 // These must bail out before any network call, or a request to one of them re-enters
 // middleware, which fetches them again, recursing exponentially.
-const INTERNAL_STATUS_PATH = /^\/api\/(auth|gate|beta-access|health)(\/|$)/;
+const INTERNAL_STATUS_PATH = /^\/api\/(auth|gate|beta-access|health|visit)(\/|$)/;
 
 // The offline page (app/offline/route.js), which the service worker caches
 // when it installs: no gate, sign-in or database, so it caches the same for
@@ -342,6 +343,10 @@ async function gateRequest(req) {
       redirectUrl.search = '';
       if (searchParams.has('admin')) {
         redirectUrl.searchParams.set('admin', searchParams.get('admin') || '1');
+      }
+      // Campaign tags too, so the visit is counted as coming from them.
+      for (const tag of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) {
+        if (searchParams.has(tag)) redirectUrl.searchParams.set(tag, searchParams.get(tag));
       }
       return NextResponse.redirect(redirectUrl);
     }

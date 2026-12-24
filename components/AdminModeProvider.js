@@ -8,6 +8,16 @@ export function useAdminMode() {
   return useContext(AdminModeContext);
 }
 
+// Signing in or joining starts with admin mode off. Never throws: with storage
+// blocked, the redirect that follows must still happen.
+export function resetAdminMode() {
+  try {
+    window.localStorage.setItem('adminMode', 'false');
+  } catch {
+    // Nothing was saved, so there's nothing to forget.
+  }
+}
+
 export default function AdminModeProvider({ children }) {
   const [adminMode, setAdminMode] = useState(false);
 
@@ -15,8 +25,12 @@ export default function AdminModeProvider({ children }) {
     if (typeof window === 'undefined') {
       return;
     }
-    const stored = window.localStorage.getItem('adminMode');
-    setAdminMode(stored === 'true');
+    // Some in-app browsers block storage, and this runs on every page.
+    try {
+      setAdminMode(window.localStorage.getItem('adminMode') === 'true');
+    } catch {
+      // Admin mode just starts off.
+    }
   }, []);
 
   const value = useMemo(
@@ -25,8 +39,10 @@ export default function AdminModeProvider({ children }) {
       toggleAdminMode: () => {
         setAdminMode((prev) => {
           const next = !prev;
-          if (typeof window !== 'undefined') {
+          try {
             window.localStorage.setItem('adminMode', String(next));
+          } catch {
+            // Not remembered: it still changes on this page.
           }
           return next;
         });

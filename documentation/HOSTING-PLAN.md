@@ -118,6 +118,7 @@ Rate limits (Cloudflare rules and/or in the Worker) on:
 **Website: done 2026-11-30 (`279716b`)** with Workers Rate Limiting bindings (`lib/rateLimit.js`), per minute because Cloudflare only allows 10 s or 60 s windows:
 - photo upload 5/min per IP; sign-up 3/min; password reset 3/min
 - sign-in 10/min per IP **and account**, for both the app and website sign-in
+- visit counting (`/api/visit`) 60/min per IP (2026-12-24)
 - Cloudflare counts approximately: in a test the cut-off came after about 8 requests, then 429s.
 
 **Pinstripe: done 2026-11-30 in Nginx Proxy Manager.**

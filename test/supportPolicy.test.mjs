@@ -5,9 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { db, load } from './helpers/site.mjs';
-import { privacyPolicy } from '../lib/consentContent.js';
+import { privacyPolicyFor } from '../lib/consentContent.js';
 
 const POINTS_TO_PAYING = /chip(s|ped|ping)? in|subscri|support(s|ing)? the club|support-the-club|supporter|donat/i;
+// With the apps' counting on, the policy has all its words.
+const privacyPolicy = privacyPolicyFor({ apps: true });
 const section = (id) => JSON.stringify(privacyPolicy.sections.find((each) => each.id === id).body);
 
 test('says who takes card payments, and where', () => {

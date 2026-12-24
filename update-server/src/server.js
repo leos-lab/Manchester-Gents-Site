@@ -2,6 +2,7 @@
 // files in Cloudflare R2. See docs/ota-updates.md.
 import http from 'node:http';
 import { createApp } from './app.js';
+import { createChecks, targetsFromEnv } from './checks.js';
 import { CHANNELS } from './keys.js';
 import { r2FromEnv } from './r2.js';
 
@@ -15,11 +16,12 @@ try {
   process.exit(1);
 }
 
-const handle = createApp({ storage, channels: CHANNELS, cacheTtlMs: Number(POINTER_CACHE_SECONDS) * 1000 });
+const checks = createChecks({ targets: targetsFromEnv(process.env) });
+const handle = createApp({ storage, channels: CHANNELS, cacheTtlMs: Number(POINTER_CACHE_SECONDS) * 1000, checks });
 const server = http.createServer(handle);
 server.keepAliveTimeout = 65_000;
 server.listen(Number(PORT), () => console.log(`update server on :${PORT}, bucket ${process.env.R2_BUCKET || 'mg-app-updates'}`));
 
-const stop = () => server.close(() => process.exit(0));
+const stop = () => Promise.all([new Promise((done) => server.close(done)), checks.stop()]).then(() => process.exit(0));
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

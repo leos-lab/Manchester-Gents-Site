@@ -1,6 +1,7 @@
 import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
-import { termsChecklist, photographyNotice, privacyPolicy } from '@/lib/consentContent';
+import { termsChecklist, photographyNotice, privacyPolicyFor } from '@/lib/consentContent';
+import { appCountingOn } from '@/lib/analytics/settings';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { getHomeContent } from '@/lib/homeContent';
 import { cdnPhotoUrl } from '@/lib/photoUrls';
@@ -36,7 +37,7 @@ export const GET = v1(
         : null;
     return {
       guidelines: termsChecklist,
-      privacy: privacyPolicy,
+      privacy: privacyPolicyFor({ apps: appCountingOn() }),
       photographyNotice: {
         ...photographyNotice,
         required: Boolean(notice.enabled),

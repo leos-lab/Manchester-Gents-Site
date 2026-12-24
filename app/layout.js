@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { getSession } from '@/lib/session';
 import WhatsNew from '@/components/story/WhatsNew';
 import OpenInApp from '@/components/OpenInApp';
+import VisitCounter from '@/components/VisitCounter';
 import SkipLink from '@/components/SkipLink';
 import ServiceWorker from '@/components/ServiceWorker';
 import EmailCheckGate from '@/components/EmailCheckGate';
@@ -124,6 +125,8 @@ export default async function RootLayout({ children }) {
     <html lang="en-GB" className={`${headingFont.variable} ${bodyFont.variable}`} suppressHydrationWarning>
       <body>
         <SkipLink />
+        {/* Before OpenInApp, so it reads the address as it arrived. */}
+        <VisitCounter />
         <OpenInApp />
         <Providers session={session}>
           <EmailCheckGate>{children}</EmailCheckGate>

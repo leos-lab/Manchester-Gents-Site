@@ -9,12 +9,11 @@ const P256DH = 'B' + 'A1b2_C3-d4'.repeat(8) + 'xyzwvu';
 const AUTH = 'Zx9_Yw8-Vu7tS6rQ5pO4nM';
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc:def';
 
-test('subscriptions: a browser’s subscription is accepted, keys unpadded, user agent cut', () => {
+test('subscriptions: a browser’s subscription is accepted, keys unpadded, nothing about the browser', () => {
   assert.equal(P256DH.length, 87);
   assert.equal(AUTH.length, 22);
-  const { subscription } = parseSubscription({ endpoint: ENDPOINT, keys: { p256dh: `${P256DH}=`, auth: `${AUTH}==` } }, 'x'.repeat(400));
-  assert.deepEqual(subscription, { endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH, userAgent: 'x'.repeat(255) });
-  assert.equal(parseSubscription({ endpoint: ENDPOINT, keys: { p256dh: P256DH, auth: AUTH } }).subscription.userAgent, null);
+  const { subscription } = parseSubscription({ endpoint: ENDPOINT, keys: { p256dh: `${P256DH}=`, auth: `${AUTH}==` } });
+  assert.deepEqual(subscription, { endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH });
 });
 
 test('subscriptions: the endpoint must be https on a browser push service', () => {

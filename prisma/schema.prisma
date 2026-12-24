@@ -78,6 +78,8 @@ model User {
   chatMessages            ChatMessage[]
   chatRooms               ChatRoomMember[]
   pushTokens              PushToken[]
+  signIns                 SignIn[]
+  signInOptOut            SignInOptOut?
   webPushSubscriptions    WebPushSubscription[]
   chatReactions           ChatReaction[]
   // Read receipts: on by default; readReceiptsOnAt is when they were last switched on.
@@ -366,6 +368,8 @@ model WebPushSubscription {
   endpoint  String   @unique
   p256dh    String
   auth      String
+  // No longer written, and cleared by 20261224130000: can be dropped later, once
+  // no deployed code names it.
   userAgent String?
   createdAt DateTime @default(now())
 
@@ -610,4 +614,106 @@ model Supporter {
   updatedAt        DateTime  @updatedAt
 
   @@index([status])
+}
+
+// Analytics (lib/analytics). New tables only, never columns on User: sign-in
+// reads every column there, so code ahead of its migration would break it.
+enum SignInKind {
+  IPHONE_APP
+  ANDROID_APP
+  APP // the app, type unknown
+  WEB
+}
+
+model SignIn {
+  id         String     @id @default(uuid())
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  kind       SignInKind
+  osVersion  String? // "iOS 27.2", "Android 16"
+  appVersion String? // "1.0.0 (5)"
+  signedInAt DateTime   @default(now())
+  lastUsedAt DateTime   @default(now())
+  endedAt    DateTime?
+
+  @@index([userId])
+  @@index([lastUsedAt])
+}
+
+// A member who asked us not to keep how they sign in. Set by hand.
+model SignInOptOut {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model ActivityDay {
+  day     DateTime @id @db.Date
+  webOnly Int
+  appOnly Int
+  both    Int
+}
+
+// uuid(), not cuid(): a cuid holds the time it was made, and a visit keeps only
+// its day.
+model PageVisit {
+  id       String   @id @default(uuid())
+  day      DateTime @db.Date
+  visitor  String
+  page     String
+  referrer String?
+  source   String?
+  medium   String?
+  campaign String?
+  content  String?
+  country  String?
+  region   String? // Cloudflare's estimate, from the connection
+  city     String?
+  device   String
+
+  @@index([day])
+}
+
+model WebJoin {
+  id       String   @id @default(uuid())
+  day      DateTime @db.Date
+  referrer String?
+  source   String?
+  medium   String?
+  campaign String?
+
+  @@index([day])
+}
+
+model AppInstall {
+  id              String             @id
+  platform        String
+  runtimeVersion  String
+  updateId        String?
+  builtIn         Boolean
+  onLatest        Boolean
+  failedUpdateIds String[]           @default([])
+  // When this copy was first seen on its present runtime version.
+  firstSeenAt     DateTime           @default(now())
+  lastSeenAt      DateTime           @default(now())
+  updates         AppInstallUpdate[]
+
+  @@index([lastSeenAt])
+}
+
+model AppInstallUpdate {
+  installId   String
+  install     AppInstall @relation(fields: [installId], references: [id], onDelete: Cascade)
+  updateId    String
+  firstSeenAt DateTime   @default(now())
+
+  @@id([installId, updateId])
+}
+
+model AppUpdate {
+  id             String   @id
+  platform       String
+  runtimeVersion String
+  publishedAt    DateTime
+  message        String
 }

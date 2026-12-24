@@ -56,13 +56,14 @@
 ## Session Security Notes
 - **`NEXTAUTH_SECRET`:** Must be set in all environments; used to sign JWTs.
 - **Callback behaviour:** `session` callback injects `role`, `instagramHandle`, `id` into session for easy access.
+- **Sign-ins are noted** (`lib/analytics/signIns.js`): signing in adds a `SignIn` row (when, and that it was the website), whose random id travels as `signInId` in the cookie and session. The app's sign-ins too, where `COUNT_APPS` is `1`: iPhone or Android and the versions, with the id as `sid` in its token (`documentation/app-api.md`). Signed-in requests move its "last used" at most every 5 minutes, and signing out on the website ends it (the app doesn't tell the server). If any of this fails, signing in and out work as usual.
 - **Logout:** Uses `signOut({ callbackUrl: '/' })` returning user to home page.
 
 ## Password Resets
 - **Request flow:** Members visit `/forgot-password` (form validates `identifier` with `passwordResetRequestSchema`) which POSTs to `/api/auth/forgot-password`. API looks up the user by email/Instagram handle, deletes previous tokens, and creates a new `PasswordResetToken` valid for 60 minutes by default (`PASSWORD_RESET_TOKEN_TTL_MINUTES` override).
 - **Delivery:** `sendPasswordResetEmail` sends the reset link via SMTP (`EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`). If SMTP is missing, the link is logged server-side for local testing; it is never returned to the client.
 - **Reset flow:** `/reset-password?token=...` surfaces `ResetPasswordForm`, which verifies the token via `GET /api/auth/reset-password?token=` and submits the new password to `POST /api/auth/reset-password` (`passwordResetSchema`). The token must be unused and unexpired. A link we emailed also confirms that address (`PasswordResetToken.sentTo`, `confirmFromOtherLink`); one an admin made to send by hand doesn't.
-- **Session hygiene:** After a successful reset, the user’s password hash is updated and `bumpSessionVersion()` invalidates all active sessions, forcing re-authentication.
+- **Session hygiene:** After a successful reset, the user’s password hash is updated and `bumpUserSessionVersion()` ends all of that member’s sessions (and their noted sign-ins), forcing re-authentication.
 - **Placeholders:** Placeholder users are ignored for reset requests to avoid emailing throwaway placeholder addresses.
 
 ## LLM Guidance

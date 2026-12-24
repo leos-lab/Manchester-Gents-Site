@@ -36,6 +36,43 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - **Behaviour:** Verifies that the token is unused/unexpired, updates the user password hash, marks the token as used, clears other tokens, and bumps the session version (signs out existing sessions and removes the member's push tokens).
 - **Responses:** `200 { success: true }`, `400` when the token is invalid/expired, `500` on server error.
 
+## Visits
+
+### `POST /api/visit`
+- **Purpose:** Count a page view of the website, without cookies (`lib/analytics/visits.js`).
+- **Auth:** None. Rate limited with `RL_VISIT`, 60/min per IP. Open while the site is "coming soon" or outside the beta; the cross-site check still applies.
+- **Payload:** `{ page, referrer?, utm?: { source, medium, campaign, content } }`, JSON, at most 2 KB.
+- **Response:** Always `204` with no body, whether or not anything was saved. Not counted: maintenance mode, an `Origin` other than our own host, `Sec-GPC: 1`, bots, signed-in admins, admin pages.
+
+## App checks
+
+### `POST /api/internal/app-checks`
+- **Purpose:** The update server says which update each copy of the app is on (`lib/analytics/appChecks.js`), for take-up. Nothing is linked to a member.
+- **Auth:** `Authorization: Bearer <ANALYTICS_WRITE_SECRET>`. Open while the site is "coming soon", as other bearer calls are.
+- **Payload:** `{ checks: [{ install, platform, runtimeVersion, updateId, builtIn, onLatest, failed }], updates: [{ id, platform, runtimeVersion, publishedAt, message }], off: [install] }`, JSON, at most 512 KB, 500 of each. `install` is a one-way code (43 base64url characters). `off` can be left out: the copies whose member has switched statistics off.
+- **Behaviour:** A bad entry is left out on its own; a message is cut at 500 characters and `failed` at 10 ids. How many entries were left out is logged. `publishedAt` must be 2020 or later. At most 50 different states are brought up to date from one body, the most shared first; the other copies wait for their next check. An update already known keeps its first message; the date a copy was first seen on an update never moves, and the date it was first seen on its runtime version starts again when that changes. The copies in `off` are deleted with all they've run, even while counting is off.
+- **Responses:** `200 { ok: true }` (also, saving nothing, unless `COUNT_APPS` is `1`), `400` wrong shape or too long, `401` wrong secret, `503` secret not set or maintenance, `500` not saved.
+
+## The club's numbers
+
+### `GET /api/internal/analytics`
+- **Purpose:** Visits, joining, members, app updates, nights and reach as one report (`lib/analytics/report.js`), for the portal's page on pinstripehq.com. **It holds members' names**, so treat a reply as private: don't save, log or paste one.
+- **Auth:** `Authorization: Bearer <ANALYTICS_READ_SECRET>`, a different value from the update server's. Open while the site is "coming soon", as other bearer calls are.
+- **Query:** `days`, required: `7`, `30`, `90` or `365`. UK days, today included.
+- **Response:** `200 { madeAt, from, to, days, stage, counting, apps, headline, visits, joining, members, updates, nights, reach }`, `no-store`.
+  - `stage` is `prod`, `uat` or `dev`, from the address asked. `counting`: visits and sign-ins are being counted. `apps`: the apps' part is too.
+  - `headline`: `{ visitors, joined, activeMembers, latestPercent }`, the same numbers as further down. `latestPercent` is null when no phone could have an update.
+  - The other parts are described where they're worked out, in `lib/analytics/sums/`. Active members and app updates are always about the last 30 days, and reach about now, whatever `days` is.
+  - `visits.before`: `{ visitors }` in the same number of days just before `from`, or null when that can't be compared: counting began during those days, some are older than visits are kept (always so for 365 days), a day in either reached 20,000 visits, or they couldn't be counted.
+  - `visits.cutDays`: days that reached 20,000 visits, the most a day keeps, so their numbers are too low. Normally `[]`.
+  - `joining.inApp`: sign-ups the website didn't count as its own, from the day counting began (the first visit there is). Null when there has never been one.
+  - `updates.cut`: true when over 5,000 installs were seen in the last 30 days, or they've run over 50,000 updates between them; only the most recent are counted. Normally false.
+  - `nights`: those in the period, any in progress, and the next one, newest first. `slug` is the night's address: `/events/<slug>`.
+- **Who's in it:** Not test members, placeholders or `ANALYTICS_SKIP`, except that a night's places and turn-out include its guests without an account. A website "joined" holds no member, so it can be a test member's.
+- **Names** are the site's own (`getDisplayName`), but never a handle: "No name" instead. No email, phone number, handle, photo or support details.
+- **Responses:** `400` any other `days`, `401` wrong secret, `503` secret not set, maintenance, no database, or the analytics tables not there yet, `500` anything else. Errors are `{ error }`. Over 300,000 visits in the period is a `503` too, with `code: 'TOO_MANY_VISITS'`: ask for fewer days.
+- Only reads. Nothing is saved or cached.
+
 ## Profile
 
 ### `PATCH /api/profile`

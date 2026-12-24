@@ -11,6 +11,7 @@ import {
 } from '@/lib/validators';
 import { photographyNotice, REFERENCE_PHOTO_NOTE, termsChecklist } from '@/lib/consentContent';
 import ProfilePhotoUploader from './ProfilePhotoUploader';
+import { resetAdminMode } from './AdminModeProvider';
 import Field from './ui/Field';
 import PasswordField from './ui/PasswordField';
 import Choices from './ui/Choices';
@@ -34,12 +35,6 @@ const loginSchema = z.object({
 });
 
 const RATE_LIMITED = 'Too many attempts. Please wait a minute and try again.';
-
-function resetAdminMode() {
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem('adminMode', 'false');
-  }
-}
 
 // Moves focus once the element is on screen (after a step change or a failed check).
 // { scroll: true } also brings it to the top of the screen: iOS Safari doesn't

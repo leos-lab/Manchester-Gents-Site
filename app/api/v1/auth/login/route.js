@@ -3,6 +3,8 @@ import { verifyPasswordOrDummy } from '@/lib/password';
 import { getDisplayName } from '@/lib/displayName';
 import { isExistingMember, isLinkSent } from '@/lib/emailVerification';
 import { getSessionVersion } from '@/lib/sessionVersion';
+import { appAbout } from '@/lib/analytics/appAbout';
+import { startSignIn } from '@/lib/analytics/signIns';
 import { appTokenConfigured, signAppToken } from '@/lib/appToken';
 import { requestHost, stageFromHost } from '@/lib/stage';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
@@ -45,7 +47,9 @@ export async function POST(request) {
   }
 
   const sv = await getSessionVersion();
-  const token = signAppToken({ sub: user.id, sv, uv: user.sessionVersion });
+  // Null if it couldn't be noted: they're signed in all the same.
+  const sid = await startSignIn({ userId: user.id, ...appAbout(request.headers) });
+  const token = signAppToken({ sub: user.id, sv, uv: user.sessionVersion, sid });
 
   return Response.json({
     token,
