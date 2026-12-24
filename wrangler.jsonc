@@ -121,7 +121,7 @@
         "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
         "MAINTENANCE_MODE": "0",
         "COUNT_APPS": "0",
-        "SECURITY_COUNTS": "0",
+        "SECURITY_COUNTS": "1",
         "STRIPE_PRODUCT_ID": "prod_VrFcatgBJnT18d"
       }
     }
