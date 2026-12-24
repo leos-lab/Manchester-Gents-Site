@@ -9,22 +9,23 @@ import { Alert } from '../src/lib/alert';
 import { api, privateImage, request, uploadToPinstripe } from '../src/lib/api';
 import { initial } from '../src/lib/format';
 import { pickImage } from '../src/lib/pickImage';
-import { needsPhoto, storySlides, whatsNewStep } from '../src/lib/story';
+import { needsAge, needsPhoto, storySlides, whatsNewStep } from '../src/lib/story';
 
 // Once per member, over the first screen after signing in (app/_layout.js):
-// the "what's new" story (a welcome, for someone who's just joined), or just the photo question if they've seen the story
-// on the website (src/lib/story.js).
+// the "what's new" story (a welcome, for someone who's just joined), or, for
+// someone who's seen that, just a question they haven't answered: 18 or over,
+// or their photo (src/lib/story.js).
 export default function WhatsNew() {
   const router = useRouter();
   const navigation = useNavigation();
-  const { user, refreshMe } = useAuth();
+  const { user, refreshMe, signOut } = useAuth();
   // As it was when it opened: saving mustn't take slides away.
   const [step] = useState(() => whatsNewStep(user) || 'story');
   const [reference] = useState(() => privateImage(user?.referencePhotoUrl));
   const firstName = user?.preferredName || user?.firstName || null;
-  const [slides] = useState(() => storySlides({ step, firstName, newMember: Boolean(user?.newMember), news: user?.emailNews === false, needsPhoto: needsPhoto(user), reference: Boolean(reference) }));
+  const [slides] = useState(() => storySlides({ step, age: needsAge(user), firstName, newMember: Boolean(user?.newMember), news: user?.emailNews === false, needsPhoto: needsPhoto(user), reference: Boolean(reference) }));
   const [mine, setMine] = useState({ firstName, initial: initial(user?.name), night: null, met: [], photos: [] });
-  const [busy, setBusy] = useState(null); // 'reference' | 'upload'
+  const [busy, setBusy] = useState(null); // 'reference' | 'upload' | 'under18'
 
   // Theirs arrives while the first slide is up; without it, it's stand-ins.
   useEffect(() => {
@@ -68,11 +69,27 @@ export default function WhatsNew() {
   const leave = useCallback(() => close(false), [close]);
 
   // Saved behind the story, like the rest.
-  const answerNews = (emailNews) => {
+  const save = (what) => {
     api
-      .updateMe({ emailNews })
+      .updateMe(what)
       .then(refreshMe)
       .catch(() => {});
+  };
+
+  // Sure they're under 18: their account is blocked and signed out everywhere,
+  // so this waits until that's saved. Then the screen that says so, which they
+  // also get if they sign in again (app/sign-in.js).
+  const refuse = async () => {
+    setBusy('under18');
+    try {
+      await api.updateMe({ under18: true });
+      closed.current = true;
+      router.replace('/adults-only');
+      await signOut();
+    } catch (e) {
+      Alert.alert('Couldn’t save that', e.message);
+      setBusy(null);
+    }
   };
 
   // Their new photo, which is always the last slide.
@@ -111,7 +128,9 @@ export default function WhatsNew() {
         referencePhoto={reference}
         busy={busy}
         onClose={leave}
-        onNews={answerNews}
+        onAdult={() => save({ ageConfirmed: true })}
+        onUnder18={refuse}
+        onNews={(emailNews) => save({ emailNews })}
         onUseReference={() => answer('reference', () => request('/api/v1/me/avatar/from-reference', { method: 'POST' }))}
         onChoose={chooseAnother}
         onNoPhoto={() => close(true)}

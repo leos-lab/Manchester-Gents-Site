@@ -288,7 +288,7 @@ async function gateRequest(req) {
     pathname.startsWith('/api/gate') ||
     // Legal pages, unsubscribe links and the link that confirms an email (people
     // join in the app meanwhile) must work while the site is "coming soon".
-    /^\/(privacy|guidelines|photo-notice|delete-account|verify-email)(\/|$)/.test(pathname) ||
+    /^\/(privacy|guidelines|photo-notice|delete-account|verify-email|adults-only)(\/|$)/.test(pathname) ||
     pathname.startsWith('/api/email/') ||
     // Stripe's messages about supporters; the route checks Stripe signed them.
     pathname === '/api/support/webhook' ||

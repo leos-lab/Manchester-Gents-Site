@@ -30,6 +30,9 @@ async function member(m, firstName, role = 'MEMBER') {
     emailVerifiedAt: now,
     // On the app (lib/onApp.js), so the tests can message them.
     whatsNewSeenAt: now,
+    // Or the website and app would ask before anything else.
+    ageConfirmedAt: now,
+    under18At: null,
     welcomeEmailSentAt: now,
     termsAgreed: true,
     termsConsentCulture: true,

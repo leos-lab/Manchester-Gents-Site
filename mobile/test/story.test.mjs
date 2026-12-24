@@ -1,7 +1,7 @@
 // The "what's new" story (src/lib/story.js): who sees it, and its slides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { needsPhoto, storySlides, unanswered, whatsNewStep } from '../src/lib/story.js';
+import { adultsOnly, isBlocked, needsAge, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
 import { SCENES } from '../src/lib/storyScenes.js';
 
 const SEEN = '2027-01-01T10:00:00Z';
@@ -70,4 +70,40 @@ test('Skip and Android’s Back go to the next question they haven’t answered,
   assert.equal(stops({}, ['news', 'photo']), null);
   assert.equal(stops({ step: 'photo' }), 'photo');
   assert.equal(stops({ news: false, needsPhoto: false }), null);
+});
+
+test('18 or over: first in the story, alone for someone who’s seen it, and not again', () => {
+  assert.equal(whatsNewStep({ whatsNewSeenAt: null, ageConfirmed: false, avatarUrl: 'x' }), 'story');
+  assert.equal(whatsNewStep({ whatsNewSeenAt: SEEN, ageConfirmed: false, avatarUrl: 'x' }), 'age');
+  assert.equal(whatsNewStep({ whatsNewSeenAt: SEEN, ageConfirmed: false, avatarPromptDoneAt: null, avatarUrl: null }), 'age', 'before the photo question');
+  assert.equal(whatsNewStep({ whatsNewSeenAt: SEEN, ageConfirmed: true, avatarUrl: 'x' }), null);
+  assert.deepEqual(keys({ age: true }), ['age', ...keys()]);
+  assert.deepEqual(keys({ step: 'age' }), ['age']);
+  assert.equal(storySlides({ ...all, age: true })[0].title, 'First, are you 18 or over?');
+  assert.equal(storySlides({ step: 'age' })[0].title, 'Are you 18 or over?');
+  assert.equal(storySlides({ step: 'age' })[0].secs, 0);
+});
+
+test('18 or over: a website from before the question says nothing about it, so it isn’t asked', () => {
+  assert.equal(needsAge({ whatsNewSeenAt: SEEN }), false);
+  assert.equal(needsAge(null), false);
+  assert.equal(needsAge({ ageConfirmed: false }), true);
+  assert.equal(whatsNewStep({ whatsNewSeenAt: SEEN, avatarUrl: 'x' }), null);
+});
+
+test('18 or over: neither Skip nor Android’s Back gets past it, or past “are you sure?”', () => {
+  const slides = storySlides({ ...all, news: true, age: true });
+  assert.equal(unanswered(slides, []), 0);
+  assert.equal(slides[unanswered(slides, ['age'])].key, 'news');
+  assert.equal(unanswered(storySlides({ step: 'age' }), []), 0);
+  assert.equal(unanswered(sure, []), 0);
+  for (const { scene } of [slides[0], sure[0], adultsOnly[0]]) assert.equal(SCENES[scene].length, 9);
+});
+
+test('under 18: signing in says their account is blocked, on a screen that asks nothing', () => {
+  assert.deepEqual(storySlides({ step: 'adults' }), adultsOnly);
+  assert.equal(unanswered(adultsOnly, []), -1, 'Android’s Back closes it');
+  assert.match(`${adultsOnly[0].title} ${adultsOnly[0].text}`, /adults only.*under 18.*blocked.*hello@manchestergents\.com/);
+  assert.equal(isBlocked({ status: 403, code: 'adults_only' }), true);
+  for (const error of [null, { status: 401 }, { status: 403 }, { status: 403, code: 'email_unverified' }]) assert.equal(isBlocked(error), false);
 });

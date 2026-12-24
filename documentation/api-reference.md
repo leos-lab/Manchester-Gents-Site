@@ -190,7 +190,7 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 
 ### Other admin additions (2026-12-01)
 - `PATCH /api/events/{eventId}/cover`: `coverFocus` may carry `mobile: { x, y }` for tall (phone) crops.
-- `POST /api/admin/members/{userId}/chat-ban` bans from chat (DELETE lifts it). `DELETE /api/admin/members/{userId}` refuses your own account.
+- `POST /api/admin/members/{userId}/chat-ban` bans from chat (DELETE lifts it). `DELETE /api/admin/members/{userId}/under-18` unblocks someone who said they're under 18. `DELETE /api/admin/members/{userId}` refuses your own account.
 - `POST /api/admin/rsvp-reminders/send` takes `kind: 'going'` to remind someone already going.
 - `POST /api/v1/admin/announcements` takes `email: true` to also email audience members without the app (50 per request, one at a time, the rest after the reply; `EMAIL_REDIRECT_TO` applies). Reply adds `email: { sent, failed, queued }`.
 - `POST /api/v1/admin/announcements` (2026-12-21): the Announcement record and the chat post are written first, then the push goes out. A push or email failure after that still replies `200` with `note` ("Posted, but the phone notifications didn't go out."), so a retry never pushes everyone twice.

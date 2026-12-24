@@ -87,6 +87,18 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   instead. `GET /api/v1/me/whats-new` → `{ firstName, initial, night, met, photos }`
   is what its pictures show, and never says anything about supporting the club.
   `PATCH /api/v1/me { whatsNewSeen: true }` ends it.
+- **18 or over.** `me.ageConfirmed` is false for a member from the old site who hasn't
+  said so yet (missing on an older server: don't ask). The website and the app ask
+  before the story, or on its own if they've seen that, and
+  `PATCH /api/v1/me { ageConfirmed: true }` keeps the date: the server's, once, never
+  changed. `me.newMember` goes by when they said it (as they signed up, or later), so
+  answering never turns a member from the old site into a new one.
+- **Under 18.** `PATCH /api/v1/me { under18: true }` (asked once if they're sure) keeps
+  `under18At` and signs them out everywhere, chats included. From then on
+  `POST /api/v1/auth/login` answers `403 { error, code: 'adults_only' }` to the right
+  password: show a screen that says so (the website's is `/adults-only`); `error` is
+  words to show as they are, as older app builds do. An admin unblocks them on their
+  page: `DELETE /api/admin/members/{userId}/under-18`.
 - `GET /api/v1/me` → `{ me, refreshedToken? }`: own profile, incl. `eventsAttended` (`refreshedToken`: see Auth).
 - `GET /api/v1/me` also returns `emailNews` (emails about nights and club news,
   off until they say yes; the "what's new" story asks);

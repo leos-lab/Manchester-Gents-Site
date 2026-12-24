@@ -9,6 +9,7 @@ import { appTokenConfigured, signAppToken } from '@/lib/appToken';
 import { requestHost, stageFromHost } from '@/lib/stage';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { noteSecurity } from '@/lib/securityCounts';
+import { ADULTS_ONLY, ADULTS_ONLY_MESSAGE } from '@/lib/adultsOnly';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -38,6 +39,9 @@ export async function POST(request) {
     noteSecurity('sign_in_failed');
     return Response.json({ error: 'Email, handle or password is incorrect.' }, { status: 401 });
   }
+
+  // Only after the right password: it's about them, and nobody else's business.
+  if (user.under18At) return Response.json({ error: ADULTS_ONLY_MESSAGE, code: ADULTS_ONLY }, { status: 403 });
 
   // Dev and UAT apps are test builds: only beta testers and admins sign in.
   const host = requestHost(request.headers);

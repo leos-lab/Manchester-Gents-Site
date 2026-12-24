@@ -2,12 +2,22 @@
 // React (test/story.test.mjs). The website's are in components/story/slides.js.
 // The app never mentions supporting the club here (App Store rules).
 
+// Members from the old site are asked once, on the website or here, whether
+// they're 18 or over (people who join now say so as they sign up). Only an
+// explicit `false`: a website from before this says nothing about it.
+export const needsAge = (me) => me?.ageConfirmed === false;
+
+// Signing in, someone who's told us they're under 18 is refused: app/adults-only.js.
+export const isBlocked = (error) => error?.status === 403 && error?.code === 'adults_only';
+
 // What to open after signing in: the story once each, on the website or here,
-// then the photo question if it's still unanswered. A website from before the
-// story sends no `whatsNewSeenAt` at all: no story, then.
+// then the questions still unanswered, one at a time: 18 or over, then their
+// photo. A website from before the story sends no `whatsNewSeenAt` at all: no
+// story, then.
 export function whatsNewStep(me) {
   if (!me) return null;
   if (me.whatsNewSeenAt === null) return 'story';
+  if (needsAge(me)) return 'age';
   return !me.avatarUrl && !me.avatarPromptDoneAt ? 'photo' : null;
 }
 
@@ -17,8 +27,30 @@ export const needsPhoto = (me) => !me?.avatarUrl && !(me?.newMember && me?.avata
 
 // Questions that need an answer, even if it's no: Skip stops at each one, and
 // nothing turns past it. The slide's place, or -1 once they're all answered.
-const QUESTIONS = ['news', 'photo'];
+const QUESTIONS = ['age', 'sure', 'news', 'photo'];
 export const unanswered = (slides, answered) => slides.findIndex(({ key }) => QUESTIONS.includes(key) && !answered.includes(key));
+
+// "I'm under 18": asked once if they're sure, as it blocks their account.
+export const sure = [
+  {
+    key: 'sure',
+    scene: 'age',
+    secs: 0,
+    title: 'Are you sure you’re under 18?',
+    text: 'The club is for adults only, so your account will be blocked and you’ll be signed out.'
+  }
+];
+
+// Then, and whenever they sign in again (app/adults-only.js): nothing to answer.
+export const adultsOnly = [
+  {
+    key: 'adults',
+    scene: 'age',
+    secs: 0,
+    title: 'Sorry, the club is for adults only.',
+    text: 'You told us you’re under 18, so your account is blocked on the website and in the app. If that’s a mistake, or to ask about your account, email hello@manchestergents.com.'
+  }
+];
 
 // After this they aren't the first any more.
 const EARLY_UNTIL = Date.parse('2027-02-01T00:00:00Z');
@@ -26,12 +58,15 @@ const EARLY_UNTIL = Date.parse('2027-02-01T00:00:00Z');
 // In order, for one member.
 //   scene   which picture (storyScenes.js)
 //   secs    how long it stays before moving on; 0 waits for an answer
-//   step         'story', or 'photo' for the photo question alone
+//   step         'story'; or 'age' or 'photo' for that question alone, or
+//                'adults' for someone who's told us they're under 18
+//   age          they've still to say they're 18 or over, so that comes first
 //   newMember    they joined on the new site, so nothing has changed for them
 //   news         they haven't said yes to news emails, so the story asks
 //   needsPhoto   no public photo yet
 //   reference    we hold a reference photo to offer them
-export function storySlides({ step = 'story', firstName, newMember = false, news = false, needsPhoto, reference, now = new Date() }) {
+export function storySlides({ step = 'story', age = false, firstName, newMember = false, news = false, needsPhoto, reference, now = new Date() }) {
+  if (step === 'adults') return adultsOnly;
   const photo = {
     key: 'photo',
     scene: reference ? 'photo' : 'initial',
@@ -42,8 +77,17 @@ export function storySlides({ step = 'story', firstName, newMember = false, news
       : 'Members see it on your profile and next to your messages.'
   };
   if (step === 'photo') return [photo];
+  const adult = {
+    key: 'age',
+    scene: 'age',
+    secs: 0,
+    title: step === 'age' ? 'Are you 18 or over?' : 'First, are you 18 or over?',
+    text: 'Manchester Gents nights, the website and this app are for adults only. We ask every member once.'
+  };
+  if (step === 'age') return [adult];
   const early = !newMember && now.getTime() < EARLY_UNTIL;
   return [
+    ...(age ? [adult] : []),
     {
       key: 'hello',
       scene: 'hello',

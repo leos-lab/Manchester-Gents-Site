@@ -15,6 +15,7 @@ import { noteOldSignIn } from '@/lib/analytics/signIns';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
+import { bumpUserSessionVersion } from '@/lib/sessionVersion';
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
 import { isExistingMember, isLinkSent } from '@/lib/emailVerification';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
@@ -80,6 +81,9 @@ async function loadMe(userId) {
     whatsNewSeenAt: user.whatsNewSeenAt,
     // Joined on this site: that story is a welcome instead.
     newMember: isNewMember(user),
+    // False: a member from the old site, still to say they're 18 or over
+    // (PATCH { ageConfirmed: true }).
+    ageConfirmed: Boolean(user.ageConfirmedAt),
     // Emails about nights and club news (PATCH { emailNews }).
     emailNews: user.emailNews,
     // Chat read receipts (PATCH { readReceipts }), and whether the one-time
@@ -141,6 +145,10 @@ const updateSchema = z.object({
   // new" story. Each once, on the website or in the app.
   avatarPromptDone: z.literal(true).optional(),
   whatsNewSeen: z.literal(true).optional(),
+  // "I'm 18 or over", from a member from the old site, or "I'm under 18", which
+  // blocks their account.
+  ageConfirmed: z.literal(true).optional(),
+  under18: z.literal(true).optional(),
   // Chat read receipts on or off, and the one-time note about them is done.
   readReceipts: z.boolean().optional(),
   readReceiptsNoteSeen: z.literal(true).optional(),
@@ -151,7 +159,7 @@ const updateSchema = z.object({
 });
 
 export const PATCH = v1(async ({ request, user }) => {
-  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, whatsNewSeen, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
+  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, whatsNewSeen, ageConfirmed, under18, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
     await request.json()
   );
   const current = await prisma.user.findUnique({ where: { id: user.id } });
@@ -215,6 +223,15 @@ export const PATCH = v1(async ({ request, user }) => {
   }
 
   await prisma.user.update({ where: { id: user.id }, data: update });
+  // The date is the first time they said so, on the website or in the app, even
+  // if both say so at once.
+  if (ageConfirmed && !under18) await prisma.user.updateMany({ where: { id: user.id, ageConfirmedAt: null }, data: { ageConfirmedAt: now } });
+  // Signed out everywhere, this phone or browser too, and signing in is refused
+  // from now on (lib/adultsOnly.js).
+  if (under18) {
+    await prisma.user.updateMany({ where: { id: user.id, under18At: null }, data: { under18At: now } });
+    await bumpUserSessionVersion(user.id);
+  }
   if (referencePhoto) await deleteReplacedPhotos(previousPhotos, nextPhotos);
   // Open chats apply the change live (and the member's other devices update).
   if (Object.keys(receipts).length) await notifyChat({ type: 'user_changed', userId: user.id }).catch(() => {});

@@ -168,6 +168,9 @@ function Navigator() {
       <Stack.Screen name="verify-email" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="reset-password" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="unsubscribe" options={{ headerShown: false, gestureEnabled: false }} />
+      {/* Someone who's told us they're under 18: as they say so, and each time
+          they sign in after that. Only its own buttons (or Android's Back) close it. */}
+      <Stack.Screen name="adults-only" options={{ headerShown: false, animation: 'fade', gestureEnabled: false }} />
       {/* Guidelines, privacy and the photography notice: open to everyone. */}
       <Stack.Screen name="info/[page]" options={{ ...sheetOptions, title: '' }} />
       {/* Development builds: sign in from a link (scripts/sim-sign-in.sh). Elsewhere it redirects home. */}

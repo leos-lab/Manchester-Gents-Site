@@ -5,7 +5,7 @@ import Animated, { Easing, FadeIn, cancelAnimation, useAnimatedStyle, useReduced
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useGutter } from '../../lib/layout';
-import { unanswered } from '../../lib/story';
+import { sure, unanswered } from '../../lib/story';
 import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../../theme';
 import { Letter } from '../Avatar';
 import { Button } from '../Button';
@@ -19,6 +19,13 @@ const STAGE_MAX = 620;
 // Above this (the phone's accessibility sizes) a slide can need scrolling, so it
 // mustn't move on by itself.
 const LARGE_TEXT = 1.5;
+// The slides with two answers: the button, and the quiet one under it.
+const ANSWERS = {
+  age: ['I’m 18 or over', 'I’m under 18'],
+  sure: ['Go back', 'Yes, I’m under 18'],
+  adults: ['Email the club', 'Close'],
+  news: ['Yes, email me', 'No thanks']
+};
 const NIGHT = 'radial-gradient(90% 60% at 70% 38%, rgba(62,88,123,0.62), transparent 70%), linear-gradient(180deg, #141d29, #1a2636 46%, #1c2837)';
 
 function useScreenReader() {
@@ -43,13 +50,18 @@ function useInFront() {
 // The "what's new" story (documentation/mockups/whats-new-story.html). Slides
 // move on by themselves; tap right or left to turn, hold to pause. With Reduce
 // Motion, a screen reader or very large text, it waits, with Back and Next
-// buttons instead. Skip, and Android's Back button, stop at each question (news
-// emails, their photo) until it's answered.
+// buttons instead. Skip, and Android's Back button, stop at each question (18 or
+// over, news emails, their photo) until it's answered.
 //   slides   src/lib/story.js; the photo question, if it's there, is the last
 //   mine, referencePhoto   what the pictures show (Lights.js)
+//   onAdult, onUnder18   their answer about being 18 or over, the second once
+//            they've said they're sure
+//   onEmail  on app/adults-only.js, where the second leads
 //   onNews   with true or false, their answer about news emails
-//   busy     which photo answer is being saved, or null
-export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onUseReference, onChoose, onNoPhoto }) {
+//   busy     which answer is being saved ('under18', or a photo's), or null
+export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAdult, onUnder18, onEmail, onNews, onUseReference, onChoose, onNoPhoto }) {
+  const [checking, setChecking] = useState(false); // they've said they're under 18: sure?
+  const slides = checking ? sure : story;
   const [at, setAt] = useState(0);
   const [answers, setAnswers] = useState([]); // the questions they've answered
   const [paused, setPaused] = useState(false);
@@ -64,6 +76,8 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
 
   const slide = slides[at];
   const last = at === slides.length - 1;
+  // Once they've said they're 18 or over, that question is behind them.
+  const first = answers.includes('age') ? 1 : 0;
   const byHand = reduced || reader || fontScale > LARGE_TEXT;
   const waits = last || slide.secs === 0;
   const question = unanswered(slides, answers);
@@ -71,7 +85,7 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
   const running = !waits && !byHand && !paused && !held && inFront;
 
   const turn = (by) => {
-    if (by < 0 || !asking) setAt(Math.max(0, Math.min(slides.length - 1, at + by)));
+    if (by < 0 || !asking) setAt(Math.max(first, Math.min(slides.length - 1, at + by)));
   };
   // To the next question, or out if there are none left.
   const skip = useCallback(() => {
@@ -81,11 +95,12 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
   useFocusEffect(
     useCallback(() => {
       const back = BackHandler.addEventListener('hardwareBackPress', () => {
-        skip();
+        if (!checking) skip();
+        else if (!busy) setChecking(false);
         return true;
       });
       return () => back.remove();
-    }, [skip])
+    }, [busy, checking, skip])
   );
   // From the clock: only if it's still the slide it was timing.
   const timeUp = useCallback((from) => setAt((now) => (now === from ? now + 1 : now)), []);
@@ -141,13 +156,24 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
     disabled: Boolean(busy)
   };
 
-  const answerNews = (yes) => {
-    onNews(yes);
+  // They've answered: on to the next slide, or out after the last.
+  const answered = () => {
     if (last) onClose();
     else {
       setAnswers([...answers, slide.key]);
       setAt(at + 1);
     }
+  };
+  const answer = (tell) => () => {
+    tell();
+    answered();
+  };
+  // What each of ANSWERS does.
+  const pick = {
+    age: [answer(onAdult), () => setChecking(true)],
+    sure: [() => setChecking(false), onUnder18],
+    adults: [onEmail, onClose],
+    news: [answer(() => onNews(true)), answer(() => onNews(false))]
   };
 
   return (
@@ -235,11 +261,17 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
                     <Text style={styles.quietText}>Not now, show my initial</Text>
                   </Pressable>
                 </View>
-              ) : slide.key === 'news' ? (
+              ) : ANSWERS[slide.key] ? (
                 <View style={[styles.act, styles.answers, { marginTop: short ? space.xs : space.sm }]}>
-                  <Button title="Yes, email me" size="sm" onPress={() => answerNews(true)} />
-                  <Pressable onPress={() => answerNews(false)} style={({ pressed }) => [styles.quiet, pressed && styles.dimmed]} accessibilityRole="button">
-                    <Text style={styles.quietText}>No thanks</Text>
+                  <Button title={ANSWERS[slide.key][0]} size="sm" onPress={pick[slide.key][0]} disabled={Boolean(busy)} />
+                  <Pressable
+                    onPress={pick[slide.key][1]}
+                    disabled={Boolean(busy)}
+                    style={({ pressed }) => [styles.quiet, (pressed || busy) && styles.dimmed]}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: Boolean(busy) }}
+                  >
+                    <Text style={styles.quietText}>{busy === 'under18' ? 'Saving…' : ANSWERS[slide.key][1]}</Text>
                   </Pressable>
                 </View>
               ) : last ? (
@@ -249,7 +281,7 @@ export function Story({ slides, mine, referencePhoto, busy, onClose, onNews, onU
               ) : byHand ? (
                 <View style={styles.act}>
                   <Button title="Next" size="sm" onPress={() => turn(1)} />
-                  {at ? <Button title="Back" size="sm" variant="outline" onPress={() => turn(-1)} /> : null}
+                  {at > first ? <Button title="Back" size="sm" variant="outline" onPress={() => turn(-1)} /> : null}
                 </View>
               ) : null}
             </Animated.View>

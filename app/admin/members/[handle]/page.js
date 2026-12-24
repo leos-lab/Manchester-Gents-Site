@@ -39,6 +39,7 @@ const SELECT = {
   isPlaceholder: true,
   createdAt: true,
   chatBannedAt: true,
+  under18At: true,
   betaApprovedAt: true,
   photoNoticeAgreedAt: true,
   termsSignedAt: true,
@@ -189,6 +190,7 @@ export default async function MemberDetailPage(props) {
               isAdmin: member.role === 'ADMIN',
               isSelf: session?.user?.id === member.id,
               chatBannedAt: member.chatBannedAt?.toISOString() || null,
+              under18At: member.under18At?.toISOString() || null,
               betaApprovedAt: member.betaApprovedAt?.toISOString() || null,
               betaRequest: member.betaRequests[0] ? { ...member.betaRequests[0], createdAt: member.betaRequests[0].createdAt.toISOString() } : null,
               reportedThisWeek
