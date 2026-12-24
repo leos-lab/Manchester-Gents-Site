@@ -205,15 +205,15 @@ test('updates that are off, or fail, never hold up the switch', async () => {
   }
 });
 
-test('only the dev and UAT apps offer it; the store app, or one that doesn’t know, says nothing', async () => {
-  for (const variant of ['development', 'uat']) {
+test('every stage’s app offers it, on until it’s switched off; one that doesn’t know its stage says nothing', async () => {
+  for (const variant of ['development', 'uat', 'production']) {
     phone({ variant });
     const app = await openApp();
     assert.equal(app.APP_STATS_OFFERED, true, variant);
     assert.equal(await app.loadAppStats(), true);
     assert.equal(app.appStatsHeader(), 'ios 27.2; 1.0.0 (5)');
   }
-  for (const variant of ['production', null, '', 'UAT', 'preview']) {
+  for (const variant of [null, '', 'UAT', 'preview']) {
     for (const kept of [{}, { 'mg.device.noStats': '1' }]) {
       const device = phone({ variant, kept });
       const app = await openApp();
@@ -240,6 +240,30 @@ test('app.config.js says which stage each build and update is for', () => {
     return execFileSync(process.execPath, ['-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env, encoding: 'utf8' });
   };
   assert.deepEqual([undefined, 'development', 'uat'].map(variantOf), ['production', 'development', 'uat']);
+});
+
+// Run on its own: app.config.js reads the stage once.
+const configOf = (APP_VARIANT) => {
+  const env = { ...process.env, APP_VARIANT };
+  if (!APP_VARIANT) delete env.APP_VARIANT;
+  const code = 'process.stdout.write(JSON.stringify(require("./app.config.js")({ config: {} }).ios))';
+  return JSON.parse(execFileSync(process.execPath, ['-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env, encoding: 'utf8' }));
+};
+
+test('the app’s privacy file says what is counted, and that none of it is tracking', () => {
+  const { NSPrivacyTracking, NSPrivacyCollectedDataTypes: types } = configOf().privacyManifests;
+  assert.equal(NSPrivacyTracking, false);
+  assert.ok(types.every((t) => t.NSPrivacyCollectedDataTypeTracking === false));
+  const analytics = types
+    .filter((t) => t.NSPrivacyCollectedDataTypePurposes.includes('NSPrivacyCollectedDataTypePurposeAnalytics'))
+    .map((t) => [t.NSPrivacyCollectedDataType.replace('NSPrivacyCollectedDataType', ''), t.NSPrivacyCollectedDataTypeLinked]);
+  assert.deepEqual(analytics, [['UserID', true], ['ProductInteraction', true], ['OtherDiagnosticData', true], ['DeviceID', false]]);
+});
+
+test('report alerts can be marked Time Sensitive on every stage', () => {
+  for (const variant of [undefined, 'development', 'uat']) {
+    assert.equal(configOf(variant).entitlements['com.apple.developer.usernotifications.time-sensitive'], true);
+  }
 });
 
 test('the header goes with requests to our own API, and nowhere else', async (t) => {

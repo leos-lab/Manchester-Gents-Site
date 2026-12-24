@@ -65,9 +65,10 @@ const PHOTOS_PERMISSION = 'Choose photos to send in chats, share to event galler
 // One entry of the privacy manifest's NSPrivacyCollectedDataTypes.
 const PURPOSE_APP = 'NSPrivacyCollectedDataTypePurposeAppFunctionality';
 const PURPOSE_MARKETING = 'NSPrivacyCollectedDataTypePurposeDeveloperAdvertising';
-const collected = (type, purposes = [PURPOSE_APP]) => ({
+const PURPOSE_ANALYTICS = 'NSPrivacyCollectedDataTypePurposeAnalytics';
+const collected = (type, purposes = [PURPOSE_APP], linked = true) => ({
   NSPrivacyCollectedDataType: type,
-  NSPrivacyCollectedDataTypeLinked: true,
+  NSPrivacyCollectedDataTypeLinked: linked,
   NSPrivacyCollectedDataTypeTracking: false,
   NSPrivacyCollectedDataTypePurposes: purposes
 });
@@ -82,7 +83,7 @@ const appConfig = ({ config }) => ({
   // copy of the website: lib/emailCheck.js) reach them even with another build
   // installed.
   scheme: IS_DEV ? ['mcrgents', 'mcrgents.dev'] : IS_UAT ? ['mcrgents', 'mcrgents.uat'] : 'mcrgents',
-  version: '1.0.0',
+  version: '1.0.1',
   orientation: 'default', // iOS 27 apps are resizable; layouts adapt (incl. iPhone Duo)
   icon: `./assets/images/icon${ICON_SUFFIX}.png`,
   userInterfaceStyle: 'dark',
@@ -116,10 +117,14 @@ const appConfig = ({ config }) => ({
       NSPhotoLibraryAddUsageDescription: 'Save event and chat photos to your library.',
       NSCalendarsWriteOnlyAccessUsageDescription: 'Add Manchester Gents events to your calendar.'
     },
+    // Report alerts to admins are sent as Time Sensitive, so they get through
+    // Focus (lib/expoPush.js on the website, chat-server/src/push.js).
+    entitlements: { 'com.apple.developer.usernotifications.time-sensitive': true },
     associatedDomains: LINK_HOSTS.map((host) => `applinks:${host}`),
     // The privacy manifest's collected data, matching the App Store privacy
-    // label (documentation/reviews/round1-compliance.md, 5.1): all linked to
-    // the member's account, none used for tracking.
+    // label (documentation/STORE-RECORDS.md, 2.6): all linked to the member's
+    // account but the update server's random number, none used for tracking.
+    // Analytics is src/lib/appStats.js and the update server's checks.
     privacyManifests: {
       NSPrivacyTracking: false,
       NSPrivacyCollectedDataTypes: [
@@ -131,7 +136,10 @@ const appConfig = ({ config }) => ({
         collected('NSPrivacyCollectedDataTypeEmailsOrTextMessages'),
         collected('NSPrivacyCollectedDataTypeOtherUserContent'),
         collected('NSPrivacyCollectedDataTypePreciseLocation'),
-        collected('NSPrivacyCollectedDataTypeUserID')
+        collected('NSPrivacyCollectedDataTypeUserID', [PURPOSE_APP, PURPOSE_ANALYTICS]),
+        collected('NSPrivacyCollectedDataTypeProductInteraction', [PURPOSE_ANALYTICS]),
+        collected('NSPrivacyCollectedDataTypeOtherDiagnosticData', [PURPOSE_ANALYTICS]),
+        collected('NSPrivacyCollectedDataTypeDeviceID', [PURPOSE_ANALYTICS], false)
       ]
     }
   },

@@ -13,13 +13,12 @@ import * as Updates from 'expo-updates';
 
 const KEY = 'mg.device.noStats';
 
-// The stages whose app says these things and has the switch. 'production' waits
-// until the live privacy policy, both stores' answers and the solicitor allow it:
-// add it here then, and nowhere else (Task 13 in
-// docs/superpowers/plans/2026-12-24-analytics.md). The stage is app.config.js's
-// `extra.variant`, which each build and each app update carries; an app that
-// doesn't know its stage says nothing.
-const STAGES = ['development', 'uat'];
+// The stages whose app says these things and has the switch, on until a member
+// turns it off (Leo, 2026-12-24). The live website only keeps them once its
+// COUNT_APPS is on. The stage is app.config.js's `extra.variant`, which each
+// build and each app update carries; an app that doesn't know its stage says
+// nothing.
+const STAGES = ['development', 'uat', 'production'];
 export const APP_STATS_OFFERED = STAGES.includes(Constants.expoConfig?.extra?.variant);
 
 // "ios 27.2; 1.0.0 (5)", "android 16; 1.0.0 (5)" or "off". What isn't known is
