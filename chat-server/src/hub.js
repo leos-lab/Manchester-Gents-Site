@@ -1066,6 +1066,7 @@ export class ChatHub {
       if (admins.length) {
         this.sendPush(admins, {
           ...alert,
+          urgent: true,
           // The app's screen, and the website's page for browsers.
           data: { path: '/admin/reports', webPath: '/admin/chat-reports' }
         }).catch((error) => this.log.error('report push failed', error?.message || error));

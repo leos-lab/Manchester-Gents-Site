@@ -389,17 +389,19 @@ model PushToken {
 }
 
 model ChatReport {
-  id           String           @id @default(cuid())
-  message      ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  messageId    String
-  reporter     User             @relation("ChatReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  reporterId   String
-  reason       String?
-  status       ChatReportStatus @default(OPEN)
-  createdAt    DateTime         @default(now())
-  resolvedAt   DateTime?
+  id            String           @id @default(cuid())
+  message       ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId     String
+  reporter      User             @relation("ChatReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reporterId    String
+  reason        String?
+  status        ChatReportStatus @default(OPEN)
+  createdAt     DateTime         @default(now())
+  resolvedAt    DateTime?
+  // The last reminder sent before its 24 hours are up (lib/reportReminders.js).
+  remindedHours Int?
   // The message text when it was reported, kept even if it is edited later.
-  bodyAtReport String?
+  bodyAtReport  String?
 
   @@unique([messageId, reporterId])
   @@index([status])
@@ -442,16 +444,18 @@ model HeldPhoto {
 // Reports about a member, a gallery photo or a group chat (chat messages use
 // ChatReport). targetId is the member id, the Pinstripe photo id or the room id.
 model ContentReport {
-  id         String            @id @default(cuid())
-  kind       ContentReportKind
-  targetId   String
-  eventId    String?
-  reporter   User              @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  reporterId String
-  reason     String?
-  status     ChatReportStatus  @default(OPEN)
-  createdAt  DateTime          @default(now())
-  resolvedAt DateTime?
+  id            String            @id @default(cuid())
+  kind          ContentReportKind
+  targetId      String
+  eventId       String?
+  reporter      User              @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reporterId    String
+  reason        String?
+  status        ChatReportStatus  @default(OPEN)
+  createdAt     DateTime          @default(now())
+  resolvedAt    DateTime?
+  // The last reminder sent before its 24 hours are up (lib/reportReminders.js). 0: none to send.
+  remindedHours Int?
 
   @@unique([kind, targetId, reporterId])
   @@index([status])

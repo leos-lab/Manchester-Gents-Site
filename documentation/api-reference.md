@@ -44,6 +44,15 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - **Payload:** `{ page, referrer?, utm?: { source, medium, campaign, content } }`, JSON, at most 2 KB.
 - **Response:** Always `204` with no body, whether or not anything was saved. Not counted: maintenance mode, an `Origin` other than our own host, `Sec-GPC: 1`, bots, signed-in admins, admin pages.
 
+## Report reminders
+
+### `POST /api/internal/report-reminders`
+- **Purpose:** Remind admins (priority notification) and the club (email) about reports still open 12, 6, 2 and 1 hours before their 24 hours are up (`lib/reportReminders.js`). The chat server asks every 5 minutes.
+- **Auth:** `Authorization: Bearer <LINK_PREVIEW_SECRET>`. Open while the site is "coming soon", as other bearer calls are.
+- **Payload:** None used.
+- **Behaviour:** Each reminder goes once, however many checks run at a time. Everything due shares one reminder, and a thing several members reported counts once, from the first report. After an outage only the latest one goes. Reports from test members or about test nights have none.
+- **Responses:** `200 { ok: true, reminded }` (how many reported things), `401` wrong secret, `503` secret not set or maintenance, `500` on failure.
+
 ## App checks
 
 ### `POST /api/internal/app-checks`

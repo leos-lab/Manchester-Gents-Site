@@ -1,7 +1,7 @@
 // The chat server asking the website to email the club about a report.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createReportEmailer } from '../src/reportEmail.js';
+import { createReportEmailer, createReportReminder } from '../src/reportEmail.js';
 
 const which = { messageId: 'm1', reporterId: 'sam' };
 const quiet = { warn() {} };
@@ -24,4 +24,20 @@ test('a website that’s down or says no never throws, and the secret isn’t lo
   assert.equal(await make(async () => new Response('', { status: 500 }))(which), false);
   assert.equal(said.length, 2);
   assert.doesNotMatch(said.join(' '), /top-secret/);
+});
+
+test('the reminder check: only asks, and never two at once', async () => {
+  const calls = [];
+  let answer;
+  const remind = createReportReminder({ websiteUrl: 'https://uat.example.com', secret: 's', log: quiet, fetch: (url, options) => { calls.push({ url, ...options }); return new Promise((resolve) => { answer = () => resolve(new Response('{}', { status: 200 })); }); } });
+  const first = remind();
+  assert.equal(await remind(), false, 'the last one is still going');
+  answer();
+  assert.equal(await first, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://uat.example.com/api/internal/report-reminders');
+  assert.equal(calls[0].headers.Authorization, 'Bearer s');
+  const next = remind();
+  answer();
+  assert.equal(await next, true, 'free again');
 });
