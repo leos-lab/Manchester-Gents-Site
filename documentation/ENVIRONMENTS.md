@@ -10,7 +10,7 @@ Three environments, each with its own database, chat server, photo site and app 
 | Chat server (`mg-chat`, on the VPS in `/opt/mg-chat`; stopped standby on the N100) | `chat-dev` service + `tunnel-dev`, chat-dev.manchestergents.com | `chat-uat` service + `tunnel-uat`, chat-uat.manchestergents.com | `chat-prod`, chat.manchestergents.com (since 2026-12-22) |
 | Pinstripe site | `manchestergents-dev` (parent: live) | `manchestergents-uat` (parent: live) | `manchestergents` |
 | App | `APP_VARIANT=development`, `com.manchestergents.app.dev`, DEV badge | `APP_VARIANT=uat` / EAS profile `uat`, `com.manchestergents.app.uat`, UAT badge | EAS profile `production`, `com.manchestergents.app` |
-| Email | to members, from dev@manchestergents.com | to members, from uat@manchestergents.com | to members, from info@manchestergents.com |
+| Email | to members, from “[DEV] Manchester Gents” (dev@manchestergents.com) | to members, from “[UAT] Manchester Gents” (uat@manchestergents.com) | to members, from info@manchestergents.com |
 
 All apps are called MCR Gents and install side by side.
 

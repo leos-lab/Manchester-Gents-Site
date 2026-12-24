@@ -49,12 +49,12 @@
   "vars": {
     "NEXTAUTH_URL": "https://dev.manchestergents.com",
     "CHAT_SERVER_URL": "wss://chat-dev.manchestergents.com/ws",
-    "EMAIL_FROM": "Manchester Gents <dev@manchestergents.com>",
+    "EMAIL_FROM": "[DEV] Manchester Gents <dev@manchestergents.com>",
     "SMTP_HOST": "heracles.mxrouting.net",
     "SMTP_PORT": "465",
     // News emails, through Amazon SES (documentation/ENVIRONMENTS.md). Used once
     // the secrets NEWS_SMTP_USER and NEWS_SMTP_PASS are set; until then news goes as above.
-    "NEWS_EMAIL_FROM": "Manchester Gents (dev) <dev@news.manchestergents.com>",
+    "NEWS_EMAIL_FROM": "[DEV] Manchester Gents <dev@news.manchestergents.com>",
     "NEWS_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
     "NEWS_SMTP_PORT": "465",
     "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
@@ -85,10 +85,10 @@
       "vars": {
         "NEXTAUTH_URL": "https://uat.manchestergents.com",
         "CHAT_SERVER_URL": "wss://chat-uat.manchestergents.com/ws",
-        "EMAIL_FROM": "Manchester Gents <uat@manchestergents.com>",
+        "EMAIL_FROM": "[UAT] Manchester Gents <uat@manchestergents.com>",
         "SMTP_HOST": "heracles.mxrouting.net",
         "SMTP_PORT": "465",
-        "NEWS_EMAIL_FROM": "Manchester Gents (UAT) <uat@news.manchestergents.com>",
+        "NEWS_EMAIL_FROM": "[UAT] Manchester Gents <uat@news.manchestergents.com>",
         "NEWS_SMTP_HOST": "email-smtp.eu-west-2.amazonaws.com",
         "NEWS_SMTP_PORT": "465",
         "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
