@@ -38,6 +38,7 @@ const rows = () => db.pageVisit.rows;
 beforeEach((t) => {
   reset();
   delete process.env.ANALYTICS_OFF;
+  delete process.env.MAINTENANCE_MODE;
   t.mock.method(console, 'error', () => {});
 });
 
@@ -220,6 +221,32 @@ test('counting off: nothing saved', async () => {
   assert.equal(rows().length, 0);
 });
 
+test('from our own pages, or with no Origin: counted', async () => {
+  await send(undefined, { origin: `https://${HOST}` });
+  await send();
+  assert.equal(rows().length, 2);
+});
+
+test('from another site: nothing saved', async () => {
+  for (const origin of ['https://evil.example', `https://${HOST}.evil.example`, 'null', '']) await send(undefined, { origin });
+  assert.equal(rows().length, 0);
+});
+
+test('another site can’t use up a visitor’s rate limit', async (t) => {
+  const limit = t.mock.fn(async () => ({ success: true }));
+  workerEnv.RL_VISIT = { limit };
+  await send(undefined, { origin: 'https://evil.example' });
+  assert.equal(limit.mock.callCount(), 0);
+});
+
+test('maintenance: nothing saved', async () => {
+  for (const on of ['1', 'true', 'ON']) {
+    process.env.MAINTENANCE_MODE = on;
+    await send();
+  }
+  assert.equal(rows().length, 0);
+});
+
 // Each has days of its own: the daily work is once a day.
 const dayHasRun = () => db.activityDay.rows.length === 1;
 
@@ -234,6 +261,14 @@ test('the daily work runs with counting off too', async (t) => {
   process.env.ANALYTICS_OFF = '1';
   await send();
   assert.ok(dayHasRun());
+});
+
+test('maintenance and other sites don’t run the daily work', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-04T12:00:00Z') });
+  await send(undefined, { origin: 'https://evil.example' });
+  process.env.MAINTENANCE_MODE = '1';
+  await send();
+  assert.equal(db.activityDay.rows.length, 0);
 });
 
 test('bots, refused and rate-limited requests don’t run the daily work', async (t) => {
@@ -284,8 +319,16 @@ test('joined: no visitor code is kept', async () => {
   assert.ok(!JSON.stringify(db.webJoin.rows).includes(await visitorToday()));
 });
 
-test('joined: nothing with Sec-GPC, or with counting off', async () => {
-  assert.deepEqual(await joined({ 'sec-gpc': '1' }), []);
+test('joined: with Sec-GPC, only the date, and no visit is looked up', async (t) => {
+  await visited({ source: 'poster' });
+  const find = t.mock.method(db.pageVisit, 'findFirst');
+  workerEnv.VISIT_SALT = { get: t.mock.fn(), put: t.mock.fn() };
+  assert.deepEqual(await joined({ 'sec-gpc': '1' }), [nothingKnown()]);
+  // Nor is a visitor code worked out, which would ask for the day's value.
+  assert.deepEqual([find.mock.callCount(), workerEnv.VISIT_SALT.get.mock.callCount()], [0, 0]);
+});
+
+test('joined: nothing with counting off', async () => {
   process.env.ANALYTICS_OFF = '1';
   assert.deepEqual(await joined(), []);
 });

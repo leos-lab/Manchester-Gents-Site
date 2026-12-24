@@ -40,9 +40,9 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 
 ### `POST /api/visit`
 - **Purpose:** Count a page view of the website, without cookies (`lib/analytics/visits.js`).
-- **Auth:** None. Rate limited with `RL_VISIT`, 60/min per IP. Open while the site is "coming soon", in maintenance or outside the beta; the cross-site check still applies.
+- **Auth:** None. Rate limited with `RL_VISIT`, 60/min per IP. Open while the site is "coming soon" or outside the beta; the cross-site check still applies.
 - **Payload:** `{ page, referrer?, utm?: { source, medium, campaign, content } }`, JSON, at most 2 KB.
-- **Response:** Always `204` with no body, whether or not anything was saved. Not counted: `Sec-GPC: 1`, bots, signed-in admins, admin pages.
+- **Response:** Always `204` with no body, whether or not anything was saved. Not counted: maintenance mode, an `Origin` other than our own host, `Sec-GPC: 1`, bots, signed-in admins, admin pages.
 
 ## Profile
 
