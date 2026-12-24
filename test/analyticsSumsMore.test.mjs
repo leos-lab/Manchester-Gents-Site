@@ -188,9 +188,23 @@ test('the rows are left as they were', () => {
   assert.deepEqual(updates, before);
 });
 
+test('when each runtime version was first seen can come on its own, with only the recent installs', () => {
+  const updates = [update('u1', 'ios', ago(10), 'Fix', 'new')];
+  const installs = [
+    install('old-gone', 'ios', { runtimeVersion: 'old', firstSeenAt: ago(90), lastSeenAt: ago(60) }),
+    install('old', 'ios', { runtimeVersion: 'old', firstSeenAt: ago(4) }),
+    install('new', 'ios', { runtimeVersion: 'new', updateId: 'u1' })
+  ];
+  const whole = updateSums({ installs, reached: [], updates, now: NOW });
+  assert.equal(whole.needsStore.ios, 1);
+  const runtimes = [{ platform: 'ios', runtimeVersion: 'old', firstSeenAt: ago(90) }, { platform: 'ios', runtimeVersion: 'new', firstSeenAt: ago(5) }];
+  const recent = installs.slice(1).map(({ firstSeenAt, ...rest }) => rest);
+  assert.deepEqual(updateSums({ installs: recent, runtimes, reached: [], updates, now: NOW }), whole);
+});
+
 // ---- nights ----
 
-const night = (id, start, rest = {}) => ({ id, title: id, startTime: new Date(start), endTime: null, published: true, isTest: false, ...rest });
+const night = (id, start, rest = {}) => ({ id, slug: `the-${id.toLowerCase()}`, title: id, startTime: new Date(start), endTime: null, published: true, isTest: false, ...rest });
 const places = (eventId, users, rest = {}) =>
   users.map((id) => ({ eventId, user: { id, isPlaceholder: id.startsWith('guest') }, status: 'CONFIRMED', checkedInAt: null, ...rest }));
 const ticked = (eventId, users) => places(eventId, users, { checkedInAt: NOW });
@@ -203,7 +217,7 @@ test('no nights', () => {
 
 test('turned up and no-shows come from the door list', () => {
   const [row] = nights([night('Drinks', '2027-03-01T19:00:00Z')], [...ticked('Drinks', gents(8)), ...places('Drinks', ['late', 'later'])]);
-  assert.deepEqual(row, { id: 'Drinks', title: 'Drinks', date: '2027-03-01T19:00:00.000Z', places: 10, waiting: 0, turnedUp: 8, noShows: 2, firstTimers: 8, cameBack: null });
+  assert.deepEqual(row, { id: 'Drinks', slug: 'the-drinks', title: 'Drinks', date: '2027-03-01T19:00:00.000Z', places: 10, waiting: 0, turnedUp: 8, noShows: 2, firstTimers: 8, cameBack: null });
 });
 
 test('guests without an account take places and are ticked off', () => {
@@ -282,7 +296,7 @@ test('only the next night to come is listed, first, with no results yet', () => 
   const events = [night('June', '2027-06-01T18:00:00Z'), night('April', '2027-04-17T18:00:00Z'), night('March', '2027-03-01T19:00:00Z')];
   const rows = nights(events, [...places('April', ['a', 'b']), ...ticked('April', ['c']), ...places('March', ['a'])]);
   assert.deepEqual(rows.map((row) => row.id), ['April', 'March']);
-  assert.deepEqual(rows[0], { id: 'April', title: 'April', date: '2027-04-17T18:00:00.000Z', places: 3, waiting: 0, turnedUp: null, noShows: null, firstTimers: null, cameBack: null });
+  assert.deepEqual(rows[0], { id: 'April', slug: 'the-april', title: 'April', date: '2027-04-17T18:00:00.000Z', places: 3, waiting: 0, turnedUp: null, noShows: null, firstTimers: null, cameBack: null });
   assert.equal(rows[1].cameBack, null); // the latest night that has happened
 });
 

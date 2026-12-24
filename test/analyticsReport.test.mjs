@@ -94,6 +94,9 @@ const place = async (eventId, userId, rest = {}) => {
   user.eventsSignedUp.push(row);
   return row;
 };
+// What it has run: the install is on the row, for the filters.
+const ran = (installId, updateId, rest = {}) =>
+  db.appInstallUpdate.create({ data: { installId, updateId, install: db.appInstall.rows.find((row) => row.id === installId), ...rest } });
 const install = (id, rest = {}) =>
   db.appInstall.create({ data: { id, platform: 'ios', runtimeVersion: 'private-runtime', updateId: 'u1', builtIn: false, onLatest: true, firstSeenAt: ago(5), lastSeenAt: ago(1), ...rest } });
 
@@ -116,7 +119,7 @@ async function seed() {
   await db.activityDay.create({ data: { day: day('2027-03-30'), webOnly: 1, appOnly: 1, both: 0 } });
   await db.appUpdate.create({ data: { id: 'u1', platform: 'ios', runtimeVersion: 'private-runtime', publishedAt: ago(3), message: 'A fix' } });
   await install('private-install', { failedUpdateIds: ['private-failed'] });
-  await db.appInstallUpdate.create({ data: { installId: 'private-install', updateId: 'u1' } });
+  await ran('private-install', 'u1');
 }
 
 // ---- who gets in ----
@@ -204,7 +207,7 @@ function fields(value, path = '', found = new Set()) {
 
 test('the reply has these fields and no others', async () => {
   await seed();
-  addVisits(Array.from({ length: 20_001 }, (_, i) => busy('2027-03-29', i)));
+  await visit('2027-01-30', 'a');
   process.env.COUNT_APPS = '1';
   assert.deepEqual([...fields(await report())].sort(), [
     'apps', 'counting', 'days', 'from', 'madeAt', 'stage', 'to',
@@ -214,13 +217,13 @@ test('the reply has these fields and no others', async () => {
     'members.list[].android', 'members.list[].app', 'members.list[].id', 'members.list[].iphone', 'members.list[].lastUsed', 'members.list[].name', 'members.list[].versions[]', 'members.list[].web',
     'members.trend[].appOnly', 'members.trend[].both', 'members.trend[].day', 'members.trend[].webOnly',
     'members.versions[].members', 'members.versions[].name', 'members.versions[].platform',
-    'nights[].cameBack', 'nights[].date', 'nights[].firstTimers', 'nights[].id', 'nights[].noShows', 'nights[].places', 'nights[].title', 'nights[].turnedUp', 'nights[].waiting',
+    'nights[].cameBack', 'nights[].date', 'nights[].firstTimers', 'nights[].id', 'nights[].noShows', 'nights[].places', 'nights[].slug', 'nights[].title', 'nights[].turnedUp', 'nights[].waiting',
     'reach.emailNews', 'reach.members', 'reach.push',
-    'updates.latest.of', 'updates.latest.on', 'updates.latestPercent', 'updates.list[].android', 'updates.list[].failed',
+    'updates.cut', 'updates.latest.of', 'updates.latest.on', 'updates.latestPercent', 'updates.list[].android', 'updates.list[].failed',
     'updates.list[].ios.of', 'updates.list[].ios.on', 'updates.list[].ios.percent', 'updates.list[].message', 'updates.list[].publishedAt',
     'updates.needsStore.android', 'updates.needsStore.ios',
-    'visits.campaigns[].campaign', 'visits.campaigns[].joined', 'visits.campaigns[].medium', 'visits.campaigns[].source', 'visits.campaigns[].visitors',
-    'visits.countries[].country', 'visits.countries[].visitors', 'visits.cutDays[]', 'visits.days[].day', 'visits.days[].pages', 'visits.days[].visitors',
+    'visits.before.visitors', 'visits.campaigns[].campaign', 'visits.campaigns[].joined', 'visits.campaigns[].medium', 'visits.campaigns[].source', 'visits.campaigns[].visitors',
+    'visits.countries[].country', 'visits.countries[].visitors', 'visits.days[].day', 'visits.days[].pages', 'visits.days[].visitors',
     'visits.devices[].device', 'visits.devices[].visitors', 'visits.pages[].page', 'visits.pages[].title', 'visits.pages[].views',
     'visits.sources[].joined', 'visits.sources[].name', 'visits.sources[].visitors',
     'visits.towns[].country', 'visits.towns[].region', 'visits.towns[].town', 'visits.towns[].visitors', 'visits.visitors'
@@ -277,7 +280,7 @@ test('only the columns the sums need are asked for, and they all exist', async (
     activityDay: ['appOnly', 'both', 'day', 'webOnly'],
     pageVisit: ['campaign', 'city', 'country', 'day', 'device', 'medium', 'page', 'referrer', 'region', 'source', 'visitor'],
     webJoin: ['campaign', 'day', 'medium', 'referrer', 'source'],
-    appInstall: ['builtIn', 'failedUpdateIds', 'firstSeenAt', 'id', 'lastSeenAt', 'onLatest', 'platform', 'runtimeVersion', 'updateId'],
+    appInstall: ['builtIn', 'failedUpdateIds', 'id', 'lastSeenAt', 'onLatest', 'platform', 'runtimeVersion', 'updateId'],
     appInstallUpdate: ['installId', 'updateId'],
     appUpdate: ['id', 'message', 'platform', 'publishedAt', 'runtimeVersion']
   });
@@ -298,12 +301,12 @@ test('with no rows at all, every number is nothing and every list empty', async 
     headline: { visitors: 0, joined: 0, activeMembers: 0, latestPercent: null },
     joining: { signedUp: 0, confirmed: 0, firstNight: 0, inApp: null },
     members: { active: 0, webOnly: 0, appOnly: 0, both: 0, list: [], versions: [], trend: [] },
-    updates: { latestPercent: null, latest: { on: 0, of: 0 }, needsStore: { ios: 0, android: 0 }, list: [] },
+    updates: { latestPercent: null, latest: { on: 0, of: 0 }, needsStore: { ios: 0, android: 0 }, list: [], cut: false },
     nights: [],
     reach: { push: 0, emailNews: 0, members: 0 }
   });
   assert.equal(visits.days.length, 7);
-  assert.ok(Object.entries(visits).every(([name, value]) => name === 'days' || value === 0 || value.length === 0));
+  assert.ok(Object.entries(visits).every(([name, value]) => name === 'days' || value === 0 || (name === 'before' ? value === null : value.length === 0)));
 });
 
 test('it says which copy of the site this is, and what is being counted', async () => {
@@ -340,6 +343,7 @@ test('test members, placeholders and ANALYTICS_SKIP are in no number or list', a
 test('a night counts its guests without an account, but they are not first-timers', async () => {
   await seed();
   const [summer, spring] = (await report()).nights;
+  assert.deepEqual([spring.slug, summer.slug], ['spring', 'summer']);
   assert.deepEqual([spring.places, spring.turnedUp, spring.noShows, spring.firstTimers], [2, 1, 1, 1]);
   assert.deepEqual([summer.waiting, summer.turnedUp, summer.firstTimers], [1, null, null]);
 });
@@ -439,20 +443,68 @@ test('joined in the app: sign-ups the website didn’t count, never below nothin
   assert.equal(await inApp(), 0);
 });
 
-test('joined in the app: counting began with the first visit or saved day ever, not the first in the period', async () => {
-  const inApp = async (query) => (await report(query)).joining.inApp;
+test('joined in the app: counting began with the first visit ever, not the first in the period', async () => {
+  const inApp = async () => (await report('?days=7')).joining.inApp;
   await member('quiet', { createdAt: ago(6) }); // the 25th, with no visits
+  // A day is saved with counting off too, so it says nothing about when that began.
+  await db.activityDay.create({ data: { day: day('2027-01-01'), webOnly: 0, appOnly: 0, both: 0 } });
+  assert.equal(await inApp(), null);
   await visit('2027-03-30', 'a');
-  assert.equal(await inApp('?days=7'), 0);
+  assert.equal(await inApp(), 0);
   await visit('2027-02-01', 'a');
-  assert.equal(await inApp('?days=7'), 1);
-  // Visits go after 13 months; the saved days stay.
-  db.pageVisit.rows.length = 0;
-  assert.equal(await inApp('?days=7'), null);
-  await db.activityDay.create({ data: { day: day('2027-03-25'), webOnly: 0, appOnly: 0, both: 0 } });
-  assert.equal(await inApp('?days=7'), 1);
-  db.activityDay.rows[0].day = day('2027-03-26');
-  assert.equal(await inApp('?days=7'), 0);
+  assert.equal(await inApp(), 1);
+});
+
+// ---- the days before ----
+
+test('visitors in as many days just before, counted as the headline counts them', async () => {
+  const before = async (query) => (await report(query)).visits.before;
+  await visit('2027-03-18', 'a'); // the first day of the seven before the 25th
+  assert.deepEqual(await before('?days=7'), { visitors: 1 });
+  await visit('2027-03-18', 'a', { page: '/privacy' });
+  await visit('2027-03-24', 'a');
+  await visit('2027-03-24', 'b');
+  await visit('2027-03-25', 'c'); // in the period
+  await visit('2027-03-17', 'd'); // too early
+  assert.deepEqual(await before('?days=7'), { visitors: 3 });
+  // The same days as a period of their own give the same number.
+  mock.timers.setTime(Date.parse('2027-03-24T12:00:00Z'));
+  assert.equal((await report('?days=7')).headline.visitors, 3);
+});
+
+test('no number for the days before when counting began during them', async (t) => {
+  const counted = t.mock.method(db, '$queryRaw');
+  assert.equal((await report('?days=7')).visits.before, null);
+  await visit('2027-03-19', 'a');
+  assert.equal((await report('?days=7')).visits.before, null);
+  assert.equal(counted.mock.callCount(), 0);
+});
+
+test('nor when they are older than visits are kept, as they always are for 365 days', async () => {
+  // Left behind by a clean-up that failed.
+  for (const date of ['2024-01-01', '2026-02-28', '2027-01-01']) await visit(date, 'a');
+  assert.equal((await report('?days=365')).visits.before, null);
+  assert.deepEqual((await report('?days=90')).visits.before, { visitors: 0 });
+});
+
+test('nor when a day was too big, so that one number is cut and the other isn’t', async () => {
+  await visit('2027-01-01', 'a');
+  addVisits(Array.from({ length: 20_001 }, (_, i) => busy('2027-03-20', i)));
+  assert.equal((await report('?days=7')).visits.before, null); // that day is in the days before
+  const { before, cutDays } = (await report('?days=30')).visits;
+  assert.deepEqual([before, cutDays], [null, ['2027-03-20']]); // and here in the period
+});
+
+test('if they can’t be counted there’s no number, and the rest still comes', async (t) => {
+  await seed();
+  await visit('2027-01-01', 'a');
+  const log = t.mock.method(console, 'error', () => {});
+  t.mock.method(db, '$queryRaw', async () => {
+    throw Object.assign(new Error('private detail'), { code: 'P2010' });
+  });
+  const { visits } = await report();
+  assert.deepEqual([visits.before, visits.visitors], [null, 2]);
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [['Analytics: counting the visitors before failed', 'P2010']]);
 });
 
 // ---- a lot of visits ----
@@ -493,6 +545,17 @@ test('a day over 20,000 is cut to its first ones, the same each time, and named'
   assert.deepEqual(visits.sources.map((line) => line.name), ['Direct or unknown']);
 });
 
+test('rows written while it reads can’t grow a batch without limit', async (t) => {
+  addVisits([busy('2027-03-30', 0)]);
+  const { groupBy } = db.pageVisit;
+  t.mock.method(db.pageVisit, 'groupBy', async (query) => {
+    const counts = await groupBy(query);
+    addVisits(Array.from({ length: 5000 }, (_, i) => busy('2027-03-30', i + 1)));
+    return counts;
+  });
+  assert.equal((await report()).visits.visitors, 1001);
+});
+
 test('over 300,000 visits: a 503 that says so, before reading any', async (t) => {
   t.mock.method(console, 'error', () => {});
   const find = t.mock.method(db.pageVisit, 'findMany', async () => []);
@@ -524,7 +587,8 @@ test('updates look at every install and its history, however long ago', async ()
   await install('a', { runtimeVersion: 'r1', updateId: 'u1', firstSeenAt: ago(310) });
   await install('b', { runtimeVersion: 'r1', updateId: null, builtIn: true, onLatest: false, firstSeenAt: ago(310) });
   await install('c', { runtimeVersion: 'r0', updateId: null, builtIn: true, firstSeenAt: ago(320) });
-  await db.appInstallUpdate.create({ data: { installId: 'b', updateId: 'u2' } });
+  await ran('b', 'u2');
+  await install('gone', { runtimeVersion: 'r0', updateId: null, firstSeenAt: ago(330), lastSeenAt: ago(200) });
   const { updates, headline } = await report('?days=7');
   assert.deepEqual(updates.latest, { on: 1, of: 2 });
   assert.equal(headline.latestPercent, 50);
@@ -537,4 +601,48 @@ test('the headline is the same numbers as below it', async () => {
   const { headline, visits, joining, members, updates } = await analyticsReport({ days: 30, stage: 'dev', now: NOW });
   assert.deepEqual(headline, { visitors: 2, joined: 2, activeMembers: 2, latestPercent: 100 });
   assert.deepEqual([visits.visitors, joining.signedUp, members.active, updates.latestPercent], [2, 2, 2, 100]);
+});
+
+// ---- a lot of installs ----
+
+const MANY = 5000;
+const phone = (i, rest = {}) => ({ id: `p${i}`, platform: 'ios', runtimeVersion: 'r1', updateId: null, builtIn: false, onLatest: false, failedUpdateIds: [], firstSeenAt: ago(5), lastSeenAt: new Date(ago(1) - i), ...rest });
+
+test('only installs seen in the last 30 days are read, and what they ran', async (t) => {
+  await db.appUpdate.create({ data: { id: 'u1', platform: 'ios', runtimeVersion: 'r1', publishedAt: ago(100), message: 'A fix' } });
+  await install('here', { runtimeVersion: 'r1' });
+  await install('gone', { runtimeVersion: 'r1', lastSeenAt: ago(31) });
+  for (const id of ['here', 'gone']) for (const updateId of ['u1', 'made-up']) await ran(id, updateId);
+  const read = {};
+  for (const name of ['appInstall', 'appInstallUpdate']) {
+    const find = db[name].findMany;
+    t.mock.method(db[name], 'findMany', async (query) => (read[name] = await find(query)));
+  }
+  const { updates } = await report();
+  assert.deepEqual([read.appInstall.map(({ id }) => id), read.appInstallUpdate], [['here'], [{ installId: 'here', updateId: 'u1' }]]);
+  assert.equal(updates.cut, false);
+});
+
+test('over 5,000 installs, the last seen are the ones counted, and it says so', async () => {
+  await db.appUpdate.create({ data: { id: 'u1', platform: 'ios', runtimeVersion: 'r1', publishedAt: ago(10), message: 'A fix' } });
+  const rows = Array.from({ length: MANY }, (_, i) => phone(i));
+  db.appInstall.rows.push(...rows.reverse());
+  assert.deepEqual([(await report()).updates.latest, (await report()).updates.cut], [{ on: 0, of: MANY }, false]);
+  await install('latest', { runtimeVersion: 'r1', lastSeenAt: NOW });
+  const { latest, cut } = (await report()).updates;
+  assert.deepEqual([latest, cut], [{ on: 1, of: MANY }, true]);
+});
+
+test('over 50,000 updates run, the latest are the ones counted, and it says so', async () => {
+  await db.appUpdate.create({ data: { id: 'u1', platform: 'ios', runtimeVersion: 'r1', publishedAt: ago(10), message: 'A fix' } });
+  await install('early', { runtimeVersion: 'r1', updateId: null });
+  await install('late', { runtimeVersion: 'r1', updateId: null });
+  await ran('early', 'u1', { firstSeenAt: ago(9) });
+  const late = { installId: 'late', updateId: 'u1', install: db.appInstall.rows[1], firstSeenAt: ago(1) };
+  for (let i = 1; i < 50_000; i += 1) db.appInstallUpdate.rows.push(late);
+  const both = (await report()).updates;
+  assert.deepEqual([both.latest, both.cut], [{ on: 2, of: 2 }, false]);
+  db.appInstallUpdate.rows.push(late);
+  const one = (await report()).updates;
+  assert.deepEqual([one.latest, one.cut], [{ on: 1, of: 2 }, true]);
 });

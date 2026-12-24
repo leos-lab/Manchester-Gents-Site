@@ -157,15 +157,19 @@ function table(defaults = () => ({}), ...keys) {
     findUnique: async ({ where }) => find(where),
     findMany: async ({ where, select, orderBy, take } = {}) =>
       sorted(rows.filter((row) => matches(row, where)), orderBy).slice(0, take).map((row) => (select ? pick(row, select) : row)),
-    // How many rows there are of each value of one column.
-    groupBy: async ({ by: [column], where }) => {
+    // Each set of values of these columns, with how many rows or the lowest of a column.
+    groupBy: async ({ by, where, _count, _min }) => {
       const groups = new Map();
       for (const row of rows.filter((each) => matches(each, where))) {
-        const key = row[column]?.getTime?.() ?? row[column];
-        if (!groups.has(key)) groups.set(key, { [column]: row[column], _count: { _all: 0 } });
-        groups.get(key)._count._all += 1;
+        const key = JSON.stringify(by.map((column) => row[column]));
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
       }
-      return [...groups.values()];
+      return [...groups.values()].map((group) => ({
+        ...Object.fromEntries(by.map((column) => [column, group[0][column]])),
+        ...(_count ? { _count: { _all: group.length } } : {}),
+        ...(_min ? { _min: Object.fromEntries(Object.keys(_min).map((column) => [column, sorted(group, { [column]: 'asc' })[0][column]])) } : {})
+      }));
     },
     count: async ({ where } = {}) => rows.filter((row) => matches(row, where)).length,
     findFirst: async ({ where, orderBy } = {}) => sorted(rows.filter((row) => matches(row, where)), orderBy)[0] || null,
@@ -242,9 +246,16 @@ export const db = {
   appInstallUpdate: table(() => ({ firstSeenAt: new Date() }), ['installId', 'updateId']),
   appUpdate: table(),
   $transaction: async (work) => (typeof work === 'function' ? work(db) : Promise.all(work)),
-  // Only getMemberSessionState (lib/sessionVersion.js) uses raw SQL here: its
-  // last value is the member's id.
+  // Two use raw SQL here: the report's count of earlier visitors, given two days
+  // (lib/analytics/report.js), and getMemberSessionState (lib/sessionVersion.js),
+  // whose last value is the member's id.
   $queryRaw: async (strings, ...values) => {
+    if (strings.join('').includes('"PageVisit"')) {
+      const [from, to] = values.map((day) => new Date(`${day}T00:00:00Z`));
+      const days = Map.groupBy(db.pageVisit.rows.filter(({ day }) => day >= from && day < to), ({ day }) => day.getTime());
+      const each = [...days.values()].map((rows) => ({ visitors: new Set(rows.map((row) => row.visitor)).size, visits: rows.length }));
+      return [{ visitors: each.reduce((sum, { visitors }) => sum + visitors, 0), busiest: Math.max(0, ...each.map(({ visits }) => visits)) }];
+    }
     const user = db.user.rows.find((row) => row.id === values.at(-1));
     return user ? [{ ...user, userVersion: user.sessionVersion, globalVersion: null }] : [];
   }
