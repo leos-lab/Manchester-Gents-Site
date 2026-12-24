@@ -33,6 +33,8 @@
       "localConnectionString": "postgresql://localhost:5432/manchester_gents_dev"
     }
   ],
+  // The random value visitor codes are made from, new each day (lib/analytics/visitorCode.js).
+  "kv_namespaces": [{ "binding": "VISIT_SALT", "id": "a5a4e99fc5474a4fa6daa0dc86a257a6" }],
   // Per-IP limits on the open routes (lib/rateLimit.js); per minute, per location.
   // RL_VISIT_ALL is for all visitors together.
   "ratelimits": [
@@ -52,7 +54,7 @@
     "SMTP_PORT": "465",
     "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
     "MAINTENANCE_MODE": "0",
-    "COUNT_APPS": "0",
+    "COUNT_APPS": "1",
     "STRIPE_PRODUCT_ID": "prod_VrFB6dZbn30SqL",
     "STRIPE_PUBLISHABLE_KEY": "pk_test_51UpWY3JSoLD7MrTeOkbZFgmXeJQKridmNN8zlkjTtUtKCQB1Z2JjZkqkwxpwPAmQWwsNaoAkLkjjxNUYZB95p5VX00xVtZnGyT"
   },
@@ -64,6 +66,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "8d77fe4456c14694b1436eadb1f89c8d", "localConnectionString": "postgresql://localhost:5432/manchester_gents_uat" }],
+      "kv_namespaces": [{ "binding": "VISIT_SALT", "id": "7a4f30c800da44b491c6ad33eabce233" }],
       "ratelimits": [
         { "name": "RL_UPLOAD", "namespace_id": "1201", "simple": { "limit": 5, "period": 60 } },
         { "name": "RL_SIGNUP", "namespace_id": "1202", "simple": { "limit": 3, "period": 60 } },
@@ -81,7 +84,7 @@
         "SMTP_PORT": "465",
         "PASSWORD_RESET_TOKEN_TTL_MINUTES": "60",
         "MAINTENANCE_MODE": "0",
-        "COUNT_APPS": "0",
+        "COUNT_APPS": "1",
         "STRIPE_PRODUCT_ID": "prod_VrFB6dZbn30SqL",
         "STRIPE_PUBLISHABLE_KEY": "pk_test_51UpWY3JSoLD7MrTeOkbZFgmXeJQKridmNN8zlkjTtUtKCQB1Z2JjZkqkwxpwPAmQWwsNaoAkLkjjxNUYZB95p5VX00xVtZnGyT"
       }
@@ -97,6 +100,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "daa188ad53b445f5a3bfa6a732d964c6", "localConnectionString": "postgresql://localhost:5432/manchester_gents_prod" }],
+      "kv_namespaces": [{ "binding": "VISIT_SALT", "id": "7251323457f24ba898f02f4e60b4f922" }],
       "ratelimits": [
         { "name": "RL_UPLOAD", "namespace_id": "1301", "simple": { "limit": 5, "period": 60 } },
         { "name": "RL_SIGNUP", "namespace_id": "1302", "simple": { "limit": 3, "period": 60 } },

@@ -21,3 +21,14 @@ test('every stage has the same rate limits, each with a counter of its own', () 
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(limits(stages.dev).slice(-2), [['RL_VISIT', 60, 60], ['RL_VISIT_ALL', 600, 60]]);
 });
+
+test('every stage keeps its daily value for visitor codes in a store of its own', () => {
+  const stores = Object.values(stages).map(({ kv_namespaces }) => kv_namespaces.find(({ binding }) => binding === 'VISIT_SALT')?.id);
+  assert.ok(stores.every(Boolean));
+  assert.equal(new Set(stores).size, stores.length);
+});
+
+// Until both stores' privacy answers and the live builds cover it (documentation/ENVIRONMENTS.md).
+test('the apps are counted on dev and UAT, not on live', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(stages).map(([stage, { vars }]) => [stage, vars.COUNT_APPS])), { dev: '1', uat: '1', prod: '0' });
+});
