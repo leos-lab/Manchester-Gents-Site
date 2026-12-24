@@ -17,6 +17,6 @@ test('signing up doesn’t promise news, on the website or in the app', () => {
 test('the privacy policy names both email services', async () => {
   const { privacyPolicyFor } = await load('lib/consentContent.js');
   const text = JSON.stringify(privacyPolicyFor({}));
-  assert.match(text, /MXroute \(email delivery; Finland\)/);
-  assert.match(text, /Amazon Web Services \(delivery of news emails; UK\)/);
+  assert.match(text, /MXroute \(our email inboxes, and email delivery when Amazon’s isn’t working; Finland\)/);
+  assert.match(text, /Amazon Web Services \(email delivery; UK\)/);
 });
