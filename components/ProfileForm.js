@@ -74,7 +74,7 @@ export default function ProfileForm({ user, onDone, only }) {
 
     const parsed = profileUpdateSchema.safeParse(payload);
     if (!parsed.success) {
-      setError(parsed.error.errors[0]?.message || 'Please review your details and try again.');
+      setError(parsed.error.issues[0]?.message || 'Please review your details and try again.');
       return;
     }
 

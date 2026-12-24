@@ -19,7 +19,7 @@ const schema = z.object({
         .max(30)
         .regex(/^[a-z0-9_.]+$/i, 'Instagram usernames only have letters, numbers, periods and underscores.')
     ),
-  platform: z.enum(['IOS', 'ANDROID'], { errorMap: () => ({ message: 'Choose iPhone or Android.' }) }),
+  platform: z.enum(['IOS', 'ANDROID'], { error: 'Choose iPhone or Android.' }),
   message: z.string().trim().max(1000, 'Keep your message under 1,000 characters.').optional().default(''),
   // Honeypot: people never see this field, bots fill it in.
   website: z.string().optional().default('')
