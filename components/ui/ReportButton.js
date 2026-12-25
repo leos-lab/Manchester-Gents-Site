@@ -146,7 +146,7 @@ export function ReportDialog({ what, send: sendReport, note: about = null, onClo
       ) : (
         <>
           <div className={styles.body}>
-            <p className={styles.intro}>Only the team sees reports. They look at every one within 24 hours.{about ? ` ${about}` : ''}</p>
+            <p className={styles.intro}>Only the team sees reports. We aim to look at every one within 24 hours, and always within 48.{about ? ` ${about}` : ''}</p>
             <Choices
               legend="What’s wrong?"
               column

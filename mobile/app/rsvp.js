@@ -12,6 +12,7 @@ import { notifyNightsChanged } from '../src/lib/nightEvents';
 import { nightDateLabel } from '../src/lib/tonight';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
+import { FullGuidelinesLink } from '../src/components/FullGuidelinesLink';
 import { Icon } from '../src/components/Icon';
 import { SheetCancel } from '../src/components/SheetCancel';
 import { SheetScrollView } from '../src/components/SheetScrollView';
@@ -146,9 +147,7 @@ export default function CountMeIn() {
               </View>
             </View>
           ))}
-          <ThemedText variant="subhead" tone="gold" style={styles.link} onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
-            Read the full community guidelines
-          </ThemedText>
+          <FullGuidelinesLink style={styles.link} />
         </>
       )}
       {needsNotice ? (
@@ -183,7 +182,7 @@ const styles = StyleSheet.create({
   icon: { marginTop: space.xxs },
   itemText: { flex: 1, gap: space.xs },
   notice: { gap: space.sm, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.md, boxShadow: shadows.goldEdge },
-  link: { textAlign: 'center', paddingVertical: space.sm },
+  link: { alignSelf: 'center' },
   done: { alignItems: 'center', gap: space.md, paddingVertical: space.xl },
   center: { textAlign: 'center' }
 });

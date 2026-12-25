@@ -1280,7 +1280,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
 
   // Group chats with many members: messages are reported one by one.
   const explainReporting = () =>
-    Alert.alert('Report a message', 'Press and hold the message, then choose Report this message. The team reads every report within 24 hours.');
+    Alert.alert('Report a message', 'Press and hold the message, then choose Report this message. We aim to look at every report within 24 hours, and always within 48.');
 
   // A reason first (app/report.js), then the chat server's report request.
   const report = (message) => router.push(reportHref({ kind: 'message', targetId: message.id, ...(message.imageUrl && { what: 'this photo', hides: true }) }));

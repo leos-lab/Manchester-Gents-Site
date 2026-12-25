@@ -82,21 +82,34 @@ export function LongformActions({ children }) {
   return <div className={styles.agree}>{children}</div>;
 }
 
+// Email addresses in a line of text, as links.
+const EMAIL = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/;
+const withEmailLinks = (text) =>
+  text.split(EMAIL).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={`mailto:${part}`}>
+        {part}
+      </a>
+    ) : (
+      part
+    )
+  );
+
 // Text blocks in the shape lib/consentContent.js uses: a string is a
 // paragraph, { list } a bulleted list (items are strings or { lead, text }),
 // { table: { columns, rows } } a two-column table.
 export function LongformBlocks({ blocks }) {
   return blocks.map((block, i) => {
-    if (typeof block === 'string') return <p key={i}>{block}</p>;
+    if (typeof block === 'string') return <p key={i}>{withEmailLinks(block)}</p>;
     if (block.list) {
       return (
         <ul key={i} className={styles.list}>
           {block.list.map((item, j) =>
             typeof item === 'string' ? (
-              <li key={j}>{item}</li>
+              <li key={j}>{withEmailLinks(item)}</li>
             ) : (
               <li key={j}>
-                <b>{item.lead}:</b> {item.text}
+                <b>{item.lead}:</b> {withEmailLinks(item.text)}
               </li>
             )
           )}

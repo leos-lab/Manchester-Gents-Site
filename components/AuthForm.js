@@ -519,6 +519,14 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           error={errorFor('password')}
           required
         />
+        {/* In a new tab: leaving would lose what they've typed. */}
+        <p className={styles.note}>
+          We use what you tell us to run your membership.{' '}
+          <TextLink tone="inline" href="/privacy" target="_blank">
+            Read the privacy policy
+          </TextLink>
+          .
+        </p>
       </div>
 
       <div className={styles.panel} hidden={step !== 1}>
@@ -596,7 +604,11 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
 
       <div className={styles.panel} hidden={step !== 2}>
         <p className={styles.copy}>
-          Every member agrees to these. Read each one and tick it to agree.
+          Every member agrees to these. Read each one and tick it to agree.{' '}
+          <TextLink tone="inline" href="/guidelines" target="_blank">
+            Read the full community guidelines
+          </TextLink>
+          .
         </p>
         <div className={styles.terms}>
           <button

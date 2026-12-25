@@ -15,6 +15,7 @@ import { useDiscardGuard } from '../src/lib/useDiscardGuard';
 import { Button } from '../src/components/Button';
 import { Content } from '../src/components/Content';
 import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
+import { FullGuidelinesLink } from '../src/components/FullGuidelinesLink';
 import { HeaderBack } from '../src/components/HeaderBack';
 import { SheetScrollView } from '../src/components/SheetScrollView';
 import { colors, radius, space, type, FORM_MAX_WIDTH } from '../src/theme';
@@ -438,6 +439,7 @@ export default function Register() {
             ) : (
               <>
                 <Text style={styles.text}>Please read and agree to each of these. They’re what keeps the nights and the chats safe and welcoming.</Text>
+                <FullGuidelinesLink />
                 {/* The guidelines come from the server: without them there's
                     nothing to agree to, so say so with a way to try again. */}
                 {!content ? (

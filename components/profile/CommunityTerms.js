@@ -72,6 +72,11 @@ export default function CommunityTerms({ user }) {
       title="Community guidelines"
       intro="Please read and tick each of these to keep saying you’re coming to nights. They keep every night relaxed and respectful."
     >
+      <p className={styles.agreed}>
+        <TextLink tone="gold" href="/guidelines">
+          Read the full community guidelines
+        </TextLink>
+      </p>
       <ul className={styles.terms}>
         {termsChecklist.map((term) => (
           <li key={term.key}>
