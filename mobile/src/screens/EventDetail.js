@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -21,6 +21,7 @@ import { coverActions, coverAside, lastTimeHere, nightWhen, rsvpStatus } from '.
 import { coverHeight } from '../lib/useNights';
 import { confirmGiveBack, galleryHref, openDirections, useNightActions, useTab } from '../lib/useNightActions';
 import { tabHref } from '../lib/tabRoutes';
+import { hiddenPhotos, onHiddenPhotos } from '../lib/hiddenPhotos';
 import { useNightsChanged } from '../lib/nightEvents';
 import { DISPLAY_MAX_SCALE, colors, radius, shadows, space, type } from '../theme';
 
@@ -93,8 +94,10 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
   useNightsChanged((eventId) => (!eventId || eventId === id || eventId === event?.id ? load() : null));
 
   // "Last time here" (the last earlier night at the same venue) and the
-  // night's cover, chosen as the website chooses it (src/lib/cover.js).
+  // night's cover, chosen as the website chooses it (src/lib/cover.js), and
+  // again if its own changes or a photo is hidden.
   const loaded = Boolean(event);
+  const gone = useSyncExternalStore(onHiddenPhotos, hiddenPhotos);
   useEffect(() => {
     if (!loaded) return undefined;
     let cancelled = false;
@@ -116,7 +119,7 @@ function EventDetailScreen({ id, embedded = false, tab: tabProp }) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, loaded]);
+  }, [id, loaded, event?.coverImageUrl, gone]);
 
   const status = rsvpStatus(event);
   const going = status === 'CONFIRMED';
