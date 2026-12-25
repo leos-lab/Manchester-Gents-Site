@@ -51,7 +51,7 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 - **Auth:** `Authorization: Bearer <LINK_PREVIEW_SECRET>`. Open while the site is "coming soon", as other bearer calls are.
 - **Payload:** None used.
 - **Behaviour:** Each reminder goes once, however many checks run at a time. Everything due shares one reminder, and a thing several members reported counts once, from the first report. After an outage only the latest one goes. Reports from test members or about test nights have none.
-- **Also:** each check finishes hiding any locked picture the photo service couldn't be told about earlier (`finishLockedPictures`, `lib/lockedPictures.js`).
+- **Also:** each check finishes hiding any reported picture the photo service couldn't be told about earlier (`finishHeldPictures`, `lib/heldPictures.js`).
 - **Responses:** `200 { ok: true, reminded }` (how many reported things), `401` wrong secret, `503` secret not set or maintenance, `500` on failure.
 
 ## App checks

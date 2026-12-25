@@ -50,6 +50,41 @@ test('who a locked photo is from: only a chat’s was "sent", and a gallery’s 
   assert.deepEqual(from('gallery', { name: 'Not known', email: null }), { label: 'Added by', text: 'Not known' });
 });
 
+test('a gallery photo is hidden whatever the reason; the others only if it’s about the picture', () => {
+  for (const { ABOUT_THE_PICTURE, REPORT_REASONS, UNDER_18, hidesPicture, hidingNote } of [site, app]) {
+    assert.deepEqual(ABOUT_THE_PICTURE.filter((reason) => !REPORT_REASONS.includes(reason)), []);
+    for (const reason of [...REPORT_REASONS, app.PHOTO_OF_ME, null]) {
+      const about = ABOUT_THE_PICTURE.includes(reason);
+      assert.equal(hidesPicture('photo', reason), true);
+      assert.equal(hidingNote('photo', reason), site.PHOTO_HIDDEN_NOTE);
+      for (const kind of ['member', 'room']) {
+        assert.equal(hidesPicture(kind, reason && `${reason}: a note`), about, `${kind}: ${reason}`);
+        assert.equal(Boolean(hidingNote(kind, reason, true)), about);
+        assert.equal(hidingNote(kind, reason, false), null, 'no picture, nothing to hide');
+        assert.equal(app.hidingNote(kind, reason, true), site.hidingNote(kind, reason, true));
+      }
+    }
+    assert.equal(hidingNote('member', 'Someone’s privacy', true), 'Their profile photo is hidden from everyone while the team looks into it, unless they’ve checked it before.');
+    assert.equal(hidingNote('room', UNDER_18, true), 'The picture is hidden from everyone while the team looks into it.', 'always, for this');
+  }
+});
+
+test('what an admin is asked about a hidden picture', () => {
+  for (const kind of ['photo', 'member', 'room']) {
+    for (const action of ['dismiss', 'remove', 'look']) {
+      const words = site.pictureWords(kind, action);
+      assert.ok(words.title && words.body && words.action, `${kind} ${action}`);
+      assert.deepEqual(app.pictureWords(kind, action), words);
+    }
+    assert.match(site.pictureWords(kind, 'look').body, /without seeing it.*note of who looked/);
+    for (const picture of [{ hidden: true, ready: true, canPutBack: true }, { hidden: true, ready: true, canPutBack: false }, { hidden: true, ready: false }, { hidden: false }, null]) {
+      assert.equal(app.pictureState(picture), site.pictureState(picture));
+    }
+  }
+  assert.equal(site.pictureState(null), null);
+  assert.match(site.pictureState({ hidden: true, ready: true, canPutBack: false }), /can’t be put back/);
+});
+
 test('under 18, with or without a note', () => {
   for (const { isUnder18 } of [site, chat]) {
     assert.ok(isUnder18(app.reportReason(app.UNDER_18)));

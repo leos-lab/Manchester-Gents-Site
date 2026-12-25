@@ -106,6 +106,7 @@ const FILTERS = {
   contains: (value, part) => value != null && String(value).includes(part),
   // A list of plain values.
   has: (value, wanted) => (value || []).includes(wanted),
+  hasSome: (value, wanted) => (value || []).some((each) => wanted.includes(each)),
   // A list of related rows, on the row itself.
   some: (value, wanted) => (value || []).some((row) => matchesOne(row, wanted)),
   mode: () => true
@@ -155,12 +156,14 @@ function table(defaults = () => ({}), ...keys) {
   const clashes = (row, others) =>
     [['id'], ...keys].some((key) => others.some((other) => key.every((column) => row[column] != null && same(row[column], other[column]))));
   const newRow = (data) => ({ id: `row${(n += 1)}`, createdAt: new Date(), ...defaults(), ...data });
+  // What's read is a copy, as from a real database: a later update doesn't change it.
+  const copy = (row) => row && { ...row };
   const duplicate = () => Object.assign(new Error('Unique constraint failed.'), { code: 'P2002' });
   return {
     rows,
-    findUnique: async ({ where }) => find(where),
+    findUnique: async ({ where }) => copy(find(where)),
     findMany: async ({ where, select, orderBy, take } = {}) =>
-      sorted(rows.filter((row) => matches(row, where)), orderBy).slice(0, take).map((row) => (select ? pick(row, select) : row)),
+      sorted(rows.filter((row) => matches(row, where)), orderBy).slice(0, take).map((row) => (select ? pick(row, select) : copy(row))),
     // Each set of values of these columns, with how many rows or the lowest of a column.
     groupBy: async ({ by, where, _count, _min }) => {
       const groups = new Map();
@@ -176,7 +179,7 @@ function table(defaults = () => ({}), ...keys) {
       }));
     },
     count: async ({ where } = {}) => rows.filter((row) => matches(row, where)).length,
-    findFirst: async ({ where, orderBy } = {}) => sorted(rows.filter((row) => matches(row, where)), orderBy)[0] || null,
+    findFirst: async ({ where, orderBy } = {}) => copy(sorted(rows.filter((row) => matches(row, where)), orderBy)[0] || null),
     create: async ({ data }) => {
       const row = newRow(data);
       if (clashes(row, rows)) throw duplicate();
@@ -238,7 +241,7 @@ export const db = {
   webPushSubscription: table(),
   globalSetting: table(),
   userBlock: table(),
-  heldPhoto: table(() => ({ kind: 'CHAT', releasedAt: null, lockedAt: null, hiddenAt: null, reportedAt: null, senderId: null, sentAt: null, keptRef: null, hiddenIds: [] }), ['imageUrl']),
+  heldPhoto: table(() => ({ kind: 'CHAT', releasedAt: null, lockedAt: null, hiddenAt: null, reportedAt: null, senderId: null, sentAt: null, keptRef: null, hiddenIds: [], pastRefs: [], wasAt: null, triedAt: new Date() }), ['imageUrl']),
   contentReport: table(() => ({ status: 'OPEN', heldPhotoId: null }), ['kind', 'targetId', 'reporterId']),
   chatRoom: table(() => ({ photoUrl: null, photoSetById: null, photoSetAt: null })),
   linkPreview: table(undefined, ['url']),

@@ -7,7 +7,7 @@ import { api } from '../src/lib/api';
 import { useChat } from '../src/context/ChatContext';
 import { hidePhoto } from '../src/lib/hiddenPhotos';
 import { useSheetPadding } from '../src/lib/layout';
-import { HIDDEN_NOW, PHOTO_HIDDEN_NOTE, UNDER_18, UNDER_18_NOTE, reasonsFor, reportReason } from '../src/lib/report';
+import { HIDDEN_NOW, PHOTO_HIDDEN_NOTE, UNDER_18, UNDER_18_NOTE, hidingNote, reasonsFor, reportReason } from '../src/lib/report';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
@@ -29,7 +29,7 @@ const WHAT = {
 // note, then send. Opened with ?kind=member|photo|room|message&targetId=…
 // (&eventId= for a photo, &name= to say who or what, &hides=1 for a chat
 // photo, which goes as soon as it's reported, &picture= for the profile photo
-// or group picture they were looking at). Members, photos and
+// or group picture they were looking at, which goes for some reasons). Members, photos and
 // groups go to POST /api/v1/reports; messages through the chat server, as
 // they always have.
 export default function Report() {
@@ -73,6 +73,9 @@ export default function Report() {
     }
   };
 
+  // About the reason they've chosen.
+  const said = [kind === 'photo' ? null : hidingNote(kind, reason, picture), reason === UNDER_18 && UNDER_18_NOTE].filter(Boolean).join(' ');
+
   const title = `Report ${name || what || 'this'}`;
 
   return (
@@ -86,7 +89,7 @@ export default function Report() {
       <Stack.Screen options={{ title }} />
       <SheetCancel />
       <ThemedText variant="callout" tone="muted">
-        What’s wrong with {what || 'it'}? We aim to look at every report within 24 hours, and always within 48.{hides ? ` ${PHOTO_HIDDEN_NOTE}` : ''}
+        What’s wrong with {what || 'it'}? We aim to look at every report within 24 hours, and always within 48.{hides || kind === 'photo' ? ` ${PHOTO_HIDDEN_NOTE}` : ''}
       </ThemedText>
       <View style={styles.reasons} accessibilityRole="radiogroup">
         {reasonsFor(kind).map((r) => {
@@ -107,9 +110,9 @@ export default function Report() {
           );
         })}
       </View>
-      {reason === UNDER_18 ? (
+      {said ? (
         <ThemedText variant="callout" accessibilityLiveRegion="polite">
-          {UNDER_18_NOTE}
+          {said}
         </ThemedText>
       ) : null}
       <Field label="Anything to add?" hint="Optional." value={note} onChangeText={setNote} multiline maxLength={500} />

@@ -449,8 +449,14 @@ model HeldPhoto {
   // profile or group picture is moved to private storage for that: keptRef is
   // where it is now, and fingerprint the original file's SHA-256.
   hiddenAt     DateTime?
+  triedAt      DateTime      @default(now()) // when that was last tried
   keptRef      String?
   fingerprint  String?
+  // For putting one back: the places that showed it (covers, featured photos,
+  // the home page, link cards), and its imageUrl before it was last put back,
+  // as it gets a new address then.
+  wasAt        Json?
+  pastRefs     String[]      @default([])
   reportedAt   DateTime? // to the authorities, with their reference
   reportedById String?
   reference    String?
@@ -483,7 +489,7 @@ model ContentReport {
   resolvedAt    DateTime?
   // The last reminder sent before its 24 hours are up (lib/reportReminders.js). 0: none to send.
   remindedHours Int?
-  // The picture it's about, once that's locked (HeldPhoto, not linked).
+  // The picture it's about, once that has been hidden (HeldPhoto, not linked).
   heldPhotoId   String?
 
   @@unique([kind, targetId, reporterId])

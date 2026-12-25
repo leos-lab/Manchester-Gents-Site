@@ -1,6 +1,6 @@
 // A gallery photo, profile photo or group picture reported as "Someone may be
 // under 18", through the real routes: hidden everywhere at once, kept, and never
-// open to anyone (lib/lockedPictures.js).
+// open to anyone (lib/heldPictures.js).
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { alerts, appToken, call, cookie, db, load, mail, notices, reset } from './helpers/site.mjs';
@@ -18,7 +18,7 @@ const setCover = (await load('app/api/events/[eventId]/cover/route.js')).PATCH;
 const setSharing = (await load('app/api/events/[eventId]/og/route.js')).PATCH;
 const adminMember = (await load('app/api/v1/admin/members/[userId]/route.js')).GET;
 const { getHomeContent, saveHomeContent } = await load('lib/homeContent.js');
-const { finishLockedPictures } = await load('lib/lockedPictures.js');
+const { finishHeldPictures } = await load('lib/heldPictures.js');
 const { keepHeldPhotos, openReports } = await load('lib/heldPhotos.js');
 const { cachedGalleryJson } = await load('lib/pinstripeFetch.js');
 const { deleteAllMemberPhotos } = await load('lib/pinstripeMedia.js');
@@ -136,7 +136,7 @@ test('report reminders don’t wait for the photo service', async (t) => {
   service.down = true;
   await quietly(t, () => send({ kind: 'member', targetId: 'sam' }));
   service.down = false;
-  held().lockedAt = new Date(Date.now() - 600_000);
+  held().triedAt = new Date(Date.now() - 600_000);
   const answer = slow();
   const res = await reminders(new Request('https://x/', { method: 'POST', headers: { Authorization: 'Bearer made-up' } }));
   assert.equal(res.status, 200);
@@ -195,13 +195,13 @@ test('the photo service is down: gone from our pages now, and from the gallery o
   assert.equal(held().sentAt, null);
   assert.equal((await lists()).locked[0].hidden, false, 'admins can see it isn’t finished');
   service.down = false;
-  assert.equal(await finishLockedPictures(new Date(Date.now() + 60_000)), 0, 'not while the report itself may still be doing it');
-  assert.equal(await finishLockedPictures(new Date(Date.now() + 600_000)), 1);
+  assert.equal(await finishHeldPictures(new Date(Date.now() + 60_000)), 0, 'not while the report itself may still be doing it');
+  assert.equal(await finishHeldPictures(new Date(Date.now() + 600_000)), 1);
   assert.equal(service.gallery.get(PHOTO).status, 'deleted');
   assert.ok(held().hiddenAt);
   assert.equal(held().senderName, 'Alfie at the bar');
   assert.equal((await lists()).locked[0].hidden, true);
-  assert.equal(await finishLockedPictures(new Date(Date.now() + 600_000)), 0, 'once');
+  assert.equal(await finishHeldPictures(new Date(Date.now() + 600_000)), 0, 'once');
 });
 
 // ---- a profile photo ----
@@ -264,7 +264,7 @@ test('a copy that isn’t the same: the original is left where it is', async (t)
   assert.equal(service.members.get('av1').memberRef, 'held-photos', 'and out of the member’s name');
   assert.equal(held().hiddenAt, null);
   service.spoil = false;
-  assert.equal(await finishLockedPictures(new Date(Date.now() + 600_000)), 1, 'copied again');
+  assert.equal(await finishHeldPictures(new Date(Date.now() + 600_000)), 1, 'copied again');
   assert.deepEqual([...service.members.values()].map((p) => [`pinstripe:${p.id}`, p.bytes]), [[held().keptRef, 'bytes of av1']]);
 });
 
@@ -276,7 +276,7 @@ test('deleting the member’s account keeps the photo, finished or not', async (
   await deleteAllMemberPhotos('sam');
   await db.user.delete({ where: { id: 'sam' } });
   assert.ok(service.members.has('av1'));
-  assert.equal(await finishLockedPictures(new Date(Date.now() + 600_000)), 1);
+  assert.equal(await finishHeldPictures(new Date(Date.now() + 600_000)), 1);
   const [kept] = service.members.values();
   assert.deepEqual([service.members.size, kept.kind, kept.bytes], [1, 'private', 'bytes of av1']);
   assert.equal((await lists()).locked[0].sender.email, 'sam@example.com');
@@ -351,8 +351,8 @@ test('finished twice at once: still one copy, and never none', async (t) => {
   await quietly(t, () => send({ kind: 'member', targetId: 'sam' }));
   service.down = false;
   const later = new Date(Date.now() + 600_000);
-  await quietly(t, () => Promise.all([finishLockedPictures(later), finishLockedPictures(later)]));
-  await quietly(t, () => finishLockedPictures(later));
+  await quietly(t, () => Promise.all([finishHeldPictures(later), finishHeldPictures(later)]));
+  await quietly(t, () => finishHeldPictures(later));
   assert.deepEqual([...service.members.values()].map((p) => [`pinstripe:${p.id}`, p.bytes]), [[held().keptRef, 'bytes of av1']]);
   assert.ok(held().hiddenAt);
 });
@@ -406,7 +406,6 @@ test('who set a group’s picture is kept from now on', async () => {
 test('reported after the picture was changed: the new one, and whoever set it, are left alone', async () => {
   service.addMember('pic2', 'room-g1');
   await group({ photoUrl: 'https://cdn.example/avatars/pic2.jpg', photoSetById: 'sam', photoSetAt: new Date() });
-  service.addMember('av0', 'sam');
   const seen = [
     { kind: 'room', targetId: 'g1', picture: 'https://photos.example/api/member-photos/pic1/avatar' },
     { kind: 'member', targetId: 'sam', picture: 'https://cdn.example/avatars/av0.jpg' }
@@ -444,17 +443,6 @@ test('an admin can’t lock a picture that came after the report', async (t) => 
 });
 
 // ---- the team ----
-
-test('other reasons hide nothing', async () => {
-  await group();
-  for (const [kind, targetId] of [['photo', PHOTO], ['member', 'sam'], ['room', 'g1']]) {
-    const res = await send({ kind, targetId, eventId: kind === 'photo' ? 'winter' : null, reason: 'Sexual or explicit content' });
-    assert.deepEqual([res.status, res.json.hidden], [200, false]);
-  }
-  assert.deepEqual([db.heldPhoto.rows.length, service.asked.length], [0, 0]);
-  assert.equal(row(db.user, 'sam').avatarUrl, FACE);
-  assert.match(alerts[0].body, /Sexual or explicit/);
-});
 
 test('the team is told as for a chat photo: urgent, not to look, and no note', async () => {
   await send({ kind: 'member', targetId: 'sam', reason: `${UNDER_18}: looks 15` });
@@ -556,10 +544,12 @@ test('nothing to lock: it says why, and the report stays', async () => {
   assert.equal((await asAdmin(act, { body: { action: 'lock' }, params: { reportId: 'none' } })).status, 404);
 });
 
-test('only admins can lock', async () => {
-  await send({ kind: 'photo', targetId: PHOTO, eventId: 'winter', reason: 'Spam or scam' });
-  assert.equal((await call(act, { body: { action: 'lock' }, token: await appToken(kit), params: { reportId: db.contentReport.rows[0].id } })).status, 403);
-  assert.equal(service.gallery.get(PHOTO).status, 'uploaded');
+test('only admins can deal with a report', async () => {
+  await send({ kind: 'member', targetId: 'sam', reason: 'Spam or scam' });
+  for (const action of ['lock', 'remove', 'dismiss']) {
+    assert.equal((await call(act, { body: { action }, token: await appToken(kit), params: { reportId: db.contentReport.rows[0].id } })).status, 403);
+  }
+  assert.equal(row(db.user, 'sam').avatarUrl, FACE);
 });
 
 test('reported again after the authorities were told: no new alert', async () => {

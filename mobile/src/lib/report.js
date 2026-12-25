@@ -13,9 +13,57 @@ export const REPORT_REASONS = [
 ];
 
 export const UNDER_18_NOTE = 'Please don’t save, share or screenshot it. If a child is in danger now, call 999.';
-export const PHOTO_HIDDEN_NOTE = 'The photo is hidden from the chat straight away, while the team looks into it.';
+// The same for a chat photo, a gallery photo, a profile photo and a group's picture.
+export const PHOTO_HIDDEN_NOTE = 'The photo is hidden from everyone while the team looks into it, unless they’ve checked it before.';
 // A picture hidden as soon as it was reported: the thank-you.
-export const HIDDEN_NOW = 'Thanks. The photo is hidden from everyone now, and the team will look at it.';
+export const HIDDEN_NOW = 'Thanks. We’ve hidden the photo, and the team will look at it.';
+
+// Is a picture hidden as soon as it's reported? A gallery photo is, whatever the
+// reason. A profile photo or a group's picture only for these: a report about
+// how someone behaves isn't about their photo, and hiding it would tell them.
+//   kind  'photo' | 'member' | 'room' (or as the database has it, 'PHOTO')
+export const ABOUT_THE_PICTURE = ['Sexual or explicit content', UNDER_18, 'Someone’s privacy'];
+export const hidesPicture = (kind, reason) => /^photo$/i.test(kind) || ABOUT_THE_PICTURE.some((each) => String(reason || '').startsWith(each));
+
+// Said before a report is sent, once it's clear the picture will be hidden.
+//   picture  whether the member or group has one
+export function hidingNote(kind, reason, picture) {
+  if (kind === 'photo') return PHOTO_HIDDEN_NOTE;
+  if (!picture || !hidesPicture(kind, reason)) return null;
+  const note = PHOTO_HIDDEN_NOTE.replace('The photo', kind === 'member' ? 'Their profile photo' : 'The picture');
+  // For this one it's hidden even if they have.
+  return reason.startsWith(UNDER_18) ? note.replace(/, unless .*/, '.') : note;
+}
+
+// For admins, about a picture that was hidden when it was reported (`picture`
+// in the reports list): how things are, or null.
+export function pictureState(picture) {
+  if (!picture) return null;
+  if (!picture.hidden) return 'An admin has checked this photo before and put it back, so it’s still showing.';
+  if (!picture.ready) return NOT_DOWN_YET;
+  return `Hidden from everyone since it was reported.${picture.canPutBack ? '' : ' There’s no copy of this one, so it can’t be put back from here.'}`;
+}
+
+// And what one is asked first.
+//   kind    'photo' | 'member' | 'room'
+//   action  'dismiss' (put it back) | 'remove' (for good) | 'look'
+export function pictureWords(kind, action) {
+  const what = { photo: 'this photo', member: 'their profile photo', room: 'this group’s picture' }[kind];
+  if (action === 'look') {
+    return {
+      title: `Look at ${what}?`,
+      body: 'You can decide without seeing it. If anything suggests someone in it may be under 18, don’t look: choose “May be under 18” instead. We keep a note of who looked, and when.',
+      action: 'Show the photo'
+    };
+  }
+  if (action === 'remove') return { title: `Remove ${what} for good?`, body: 'It stays hidden from everyone, and can’t be put back from here afterwards.', action: 'Remove for good' };
+  const where = {
+    photo: 'It goes to the front of its gallery, and back everywhere else it showed.',
+    member: 'Everyone can see it on their profile again, unless they’ve added a new one since.',
+    room: 'Everyone in the chat can see it again, unless it’s been changed since.'
+  }[kind];
+  return { title: `Put ${what} back?`, body: where, action: 'Put it back' };
+}
 
 // What an admin does about a photo locked for this reason (the same on the website).
 export const UNDER_18_STEPS = [

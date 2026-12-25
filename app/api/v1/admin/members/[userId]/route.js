@@ -35,7 +35,7 @@ export const GET = v1(
         bio: user.bio || null,
         termsAgreed: user.termsAgreed,
         photoNoticeAgreedAt: user.photoNoticeAgreedAt,
-        // Their profile photo was locked (lib/lockedPictures.js): a reference
+        // Their profile photo was locked (lib/heldPictures.js): a reference
         // photo from before then shows blank.
         photoLockedAt: await profileLockedAt(user.id)
       }),

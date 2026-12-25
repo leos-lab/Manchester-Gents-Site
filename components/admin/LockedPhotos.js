@@ -11,7 +11,7 @@ import a from './admin.module.css';
 import styles from './LockedPhotos.module.css';
 
 // Photos someone says may show a person under 18, from a chat, a gallery, a
-// profile or a group (lib/heldPhotos.js, lib/lockedPictures.js): what's known about each and what to do. There is deliberately no way to see
+// profile or a group (lib/heldPhotos.js, lib/heldPictures.js): what's known about each and what to do. There is deliberately no way to see
 // one from here. `when` and `reportedWhen` are ready to read.
 export default function LockedPhotos({ photos }) {
   const waiting = photos.filter((p) => !p.reportedAt);

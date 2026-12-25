@@ -8,7 +8,7 @@ import { api, privateImage, request } from '../../../../src/lib/api';
 import { useLoader } from '../../../../src/lib/useLoader';
 import { clockTime } from '../../../../src/lib/tonight';
 import { hidePhoto } from '../../../../src/lib/hiddenPhotos';
-import { lockWords, UNDER_18_STEPS } from '../../../../src/lib/report';
+import { lockWords, pictureState, pictureWords, UNDER_18_STEPS } from '../../../../src/lib/report';
 import { LockedPhoto } from '../../../../src/components/admin/LockedPhoto';
 import { Button } from '../../../../src/components/Button';
 import { Content } from '../../../../src/components/Content';
@@ -29,7 +29,7 @@ export default function AdminReports() {
   const router = useRouter();
   const { data, refreshing, refresh, reload } = useLoader(() => api.admin.reports());
   const [busy, setBusy] = useState(null);
-  const [shown, setShown] = useState(null); // the message whose photo an admin chose to look at
+  const [shown, setShown] = useState(null); // the message or report whose photo an admin chose to look at
 
   const act = (item, action) => {
     const { photo } = item.message;
@@ -79,12 +79,13 @@ export default function AdminReports() {
       ]
     );
 
-  // Member, photo and group reports: "Dealt with" or "Dismiss".
+  // Member, photo and group reports: "Dealt with" or "Dismiss". A picture that
+  // was hidden when it was reported is put back ("dismiss") or removed for good.
   const settle = async (report, action) => {
     setBusy(`${report.id}:${action}`);
     try {
       await request(`/api/v1/admin/content-reports/${encodeURIComponent(report.id)}`, { method: 'POST', body: { action } });
-      if (action === 'lock' && report.kind === 'photo') hidePhoto(report.targetId);
+      if (['lock', 'remove'].includes(action) && report.kind === 'photo') hidePhoto(report.targetId);
       await reload();
     } catch (e) {
       Alert.alert('Couldn’t update the report', e.message);
@@ -93,14 +94,16 @@ export default function AdminReports() {
     }
   };
 
-  // Someone in its picture may be under 18: it goes to the locked photos.
-  const lock = (report) => {
-    const { title, body, action } = lockWords(report.kind, report.target?.name);
+  const ask = ({ title, body, action }, onPress, style = 'destructive') =>
     Alert.alert(title, body, [
       { text: 'Cancel', style: 'cancel' },
-      { text: action, style: 'destructive', onPress: () => settle(report, 'lock') }
+      { text: action, style, onPress }
     ]);
-  };
+  // Someone in its picture may be under 18: it goes to the locked photos.
+  const lock = (report) => ask(lockWords(report.kind, report.target?.name), () => settle(report, 'lock'));
+  const remove = (report) => ask(pictureWords(report.kind, 'remove'), () => settle(report, 'remove'));
+  const putBack = (report) => ask(pictureWords(report.kind, 'dismiss'), () => settle(report, 'dismiss'), 'default');
+  const lookAt = (report) => ask(pictureWords(report.kind, 'look'), () => setShown(report.id));
 
   // Where a report leads: the member's admin page, or the night's photos.
   const openTarget = (report) => {
@@ -230,8 +233,9 @@ export default function AdminReports() {
                   “{r.reason}”
                 </Text>
               ) : null}
+              {r.picture ? <Text style={styles.report}>{pictureState(r.picture)}</Text> : null}
               {r.under18 ? <Steps steps={[...UNDER_18_STEPS.slice(0, 3), `Photo or member reference: ${r.targetId}`]} /> : null}
-              {open ? <Text style={styles.link}>{r.kind === 'member' ? 'See his details' : 'See the night’s photos'}</Text> : null}
+              {open ? <Text style={styles.link}>{r.kind === 'member' ? 'See their details' : 'See the night’s photos'}</Text> : null}
             </>
           );
           return (
@@ -243,24 +247,44 @@ export default function AdminReports() {
               ) : (
                 head
               )}
+              {shown === r.id ? (
+                <Image
+                  source={privateImage(`/api/v1/admin/content-reports/${encodeURIComponent(r.id)}/photo`)}
+                  style={styles.photo}
+                  contentFit="contain"
+                  cachePolicy="none"
+                  accessibilityLabel="The reported photo"
+                  onError={() => {
+                    setShown(null);
+                    Alert.alert('That photo can’t be shown.');
+                  }}
+                />
+              ) : null}
               <View style={styles.actions}>
-                <Button
-                  title="Dismiss"
-                  variant="secondary"
-                  style={styles.flex}
-                  onPress={() => settle(r, 'dismiss')}
-                  loading={busy === `${r.id}:dismiss`}
-                  disabled={Boolean(busy)}
-                />
-                <Button
-                  title="Dealt with"
-                  style={styles.flex}
-                  onPress={() => settle(r, 'resolve')}
-                  loading={busy === `${r.id}:resolve`}
-                  disabled={Boolean(busy)}
-                />
+                {r.picture?.hidden && !r.picture.canPutBack ? null : (
+                  <Button
+                    title={r.picture?.hidden ? 'Put it back' : 'Dismiss'}
+                    variant="secondary"
+                    style={styles.flex}
+                    onPress={() => (r.picture?.hidden ? putBack(r) : settle(r, 'dismiss'))}
+                    loading={busy === `${r.id}:dismiss`}
+                    disabled={Boolean(busy)}
+                  />
+                )}
+                {r.picture ? (
+                  <Button title="Remove" variant="danger" style={styles.flex} onPress={() => remove(r)} loading={busy === `${r.id}:remove`} disabled={Boolean(busy)} />
+                ) : (
+                  <Button
+                    title="Dealt with"
+                    style={styles.flex}
+                    onPress={() => settle(r, 'resolve')}
+                    loading={busy === `${r.id}:resolve`}
+                    disabled={Boolean(busy)}
+                  />
+                )}
               </View>
               {r.canLock ? <Button title="May be under 18" variant="danger" onPress={() => lock(r)} loading={busy === `${r.id}:lock`} disabled={Boolean(busy)} /> : null}
+              {r.picture?.canLook && !r.under18 && shown !== r.id ? <Button title="Look at the photo" variant="ghost" onPress={() => lookAt(r)} disabled={Boolean(busy)} /> : null}
             </View>
           );
         })}
@@ -268,7 +292,7 @@ export default function AdminReports() {
         {data?.banned.length ? (
           <ListGroup title="Banned from chat">
             {data.banned.map((m) => (
-              <ListRow key={m.id} title={m.name} subtitle="Tap to see his details and unban him." onPress={() => router.push(`/home/admin/member/${m.id}`)} />
+              <ListRow key={m.id} title={m.name} subtitle="Tap to see their details and unban them." onPress={() => router.push(`/home/admin/member/${m.id}`)} />
             ))}
           </ListGroup>
         ) : null}

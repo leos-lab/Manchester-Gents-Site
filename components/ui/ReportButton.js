@@ -9,7 +9,7 @@ import TextLink from './TextLink';
 import { ButtonRow, buttonClass } from './Button';
 import styles from './ReportButton.module.css';
 import { friendlyError } from '@/lib/friendlyError';
-import { HIDDEN_NOW, REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
+import { hidingNote, HIDDEN_NOW, REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
 
 // "Report" on a member's profile or a gallery photo: a small dialog with the
 // reason and an optional note, sent to POST /api/v1/reports.
@@ -20,8 +20,8 @@ import { HIDDEN_NOW, REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/repor
 //   what      the thing in words, for the dialog title ("Bertie", "this photo")
 //   className for the trigger (the photo viewer passes its own button style);
 //             without one it's a quiet text link
-//   onHidden  the picture has gone from everywhere (someone in it may be under
-//             18): called as the dialog closes. Without it the page is reloaded.
+//   onHidden  the picture has gone from everywhere: called as the dialog
+//             closes. Without it the page is reloaded.
 export default function ReportButton({ kind, targetId, eventId = null, picture = null, what, className, label = 'Report', onHidden }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
@@ -61,7 +61,16 @@ export default function ReportButton({ kind, targetId, eventId = null, picture =
   return (
     <>
       {trigger}
-      {open ? <ReportDialog what={what} send={send} onClose={close} /> : null}
+      {open ? (
+        <ReportDialog
+          what={what}
+          send={send}
+          // A gallery photo is hidden whatever they choose, a profile photo only for some.
+          note={kind === 'photo' ? hidingNote(kind) : null}
+          noteFor={kind === 'photo' ? undefined : (reason) => hidingNote(kind, reason, picture)}
+          onClose={close}
+        />
+      ) : null}
     </>
   );
 }
@@ -70,7 +79,8 @@ export default function ReportButton({ kind, targetId, eventId = null, picture =
 // uses it too).
 //   send(reason)  sends it; may resolve another thank-you
 //   note          a line under the first one ("The photo is hidden …")
-export function ReportDialog({ what, send: sendReport, note: about = null, onClose }) {
+//   noteFor(reason)  one under the reasons, once that one is chosen
+export function ReportDialog({ what, send: sendReport, note: about = null, noteFor = () => null, onClose }) {
   const ref = useRef(null);
   const titleId = useId();
   const [reason, setReason] = useState(null);
@@ -174,9 +184,9 @@ export function ReportDialog({ what, send: sendReport, note: about = null, onClo
               }}
               options={REPORT_REASONS.map((r) => ({ value: r, label: r }))}
             />
-            {reason === UNDER_18 ? (
+            {reason === UNDER_18 || noteFor(reason) ? (
               <p className={styles.intro} role="status">
-                {UNDER_18_NOTE}
+                {[noteFor(reason), reason === UNDER_18 && UNDER_18_NOTE].filter(Boolean).join(' ')}
               </p>
             ) : null}
             <Field

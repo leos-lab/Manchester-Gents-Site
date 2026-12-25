@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
-import { isLockedGalleryPhoto } from '@/lib/heldPhotos';
+import { isHeldGalleryPhoto } from '@/lib/heldPhotos';
 import { z } from 'zod';
 import { HEX_COLOUR } from '@/lib/shareCard';
 
@@ -45,7 +45,7 @@ export async function PATCH(request, props) {
   try {
     const parsed = ogSchema.parse(await request.json());
     const data = {};
-    if (await isLockedGalleryPhoto(parsed.coverImageUrl)) return Response.json({ error: 'That photo can’t be used. Choose another.' }, { status: 409 });
+    if (await isHeldGalleryPhoto(parsed.coverImageUrl)) return Response.json({ error: 'That photo can’t be used. Choose another.' }, { status: 409 });
 
     for (const key of ['coverImageUrl', 'photosOgTitle', 'photosOgSubtitle', 'photosOgDetail', 'backgroundColor']) {
       if (Object.prototype.hasOwnProperty.call(parsed, key)) {
