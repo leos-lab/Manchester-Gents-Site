@@ -2,18 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import Button from '@/components/ui/Button';
+import Button, { buttonClass } from '@/components/ui/Button';
 import { AVATAR_TYPES, copyReference, uploadAvatar } from '@/lib/avatarUpload';
 import { friendlyError } from '@/lib/friendlyError';
+import { signOutMember } from '@/lib/signOut';
 import Lights from './Lights';
-import { storySlides, storyWaits, unanswered } from './slides';
+import { ageAnswers, firstAt, storySlides, storyWaits, sure, unanswered } from './slides';
 import styles from './story.module.css';
 
 // A tap this short turns the page; longer is a hold, which pauses.
 const TAP_MS = 260;
+// Slides with the quiet answer under the button, not beside it.
+const STACKED = ['age', 'sure', 'adults', 'guidelines', 'news'];
 
-const save = (what) =>
-  fetch('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what), keepalive: true }).catch(() => {});
+const send = (what) => fetch('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what), keepalive: true });
+const save = (what) => send(what).catch(() => {});
 
 const Chevron = ({ d }) => (
   <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -24,9 +27,11 @@ const Chevron = ({ d }) => (
 // The "what's new" story (documentation/mockups/whats-new-story.html): full
 // screen, over the page they were going to, once for each member. Slides move
 // on by themselves; tap right or left (or the arrow keys) to turn, hold to
-// pause. Skip or Escape leaves, once the questions (news emails, their photo)
-// are answered. WhatsNew.js loads what it shows.
-export default function Story({ mine, newMember = false, news = false, needsPhoto, referencePhoto, support, stores }) {
+// pause. Skip or Escape leaves, once the questions (18 or over, new community
+// guidelines, news emails, their photo) are answered. Saying they're under 18 to
+// the first blocks their account (lib/adultsOnly.js). WhatsNew.js loads what it
+// shows, and app/adults-only shows the last word on that (step 'adults').
+export default function Story({ step = 'story', mine, newMember = false, age = false, guidelines = false, news = false, needsPhoto, referencePhoto, support, stores }) {
   const pathname = usePathname();
   const router = useRouter();
   const [done, setDone] = useState(false);
@@ -35,23 +40,30 @@ export default function Story({ mine, newMember = false, news = false, needsPhot
   // Seen, however it ends. If that can't be saved it still closes, and comes
   // back another day.
   const finish = useCallback(() => {
+    // That one is a page of its own.
+    if (step === 'adults') {
+      router.replace('/');
+      return;
+    }
     setDone(true);
-    save({ whatsNewSeen: true });
-  }, []);
+    if (step === 'story') save({ whatsNewSeen: true });
+  }, [router, step]);
 
   if (done || waiting) return null;
-  return <Slides mine={mine} newMember={newMember} news={news} needsPhoto={needsPhoto} referencePhoto={referencePhoto} support={support} stores={stores} onFinish={finish} onPhoto={() => router.refresh()} />;
+  return <Slides here={pathname} step={step} mine={mine} newMember={newMember} age={age} guidelines={guidelines} news={news} needsPhoto={needsPhoto} referencePhoto={referencePhoto} support={support} stores={stores} onFinish={finish} onPhoto={() => router.refresh()} />;
 }
 
-function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, stores, onFinish, onPhoto }) {
+function Slides({ here, step, mine, newMember, age, guidelines, news, needsPhoto, referencePhoto, support, stores, onFinish, onPhoto }) {
   // As it was when it opened: a new photo mustn't take its own slide away.
-  const [slides] = useState(() => storySlides({ firstName: mine.firstName, newMember, news, needsPhoto, reference: Boolean(referencePhoto), support, stores }));
+  const [story] = useState(() => storySlides({ step, age, guidelines, firstName: mine.firstName, newMember, news, needsPhoto, reference: Boolean(referencePhoto), support, stores }));
   const [at, setAt] = useState(0);
   const [answers, setAnswers] = useState([]); // the questions they've answered
   const [skipped, setSkipped] = useState(false);
   const [paused, setPaused] = useState(false);
   const [still, setStill] = useState(false); // "reduce motion": nothing moves by itself
-  const [busy, setBusy] = useState(null); // 'reference' | 'upload'
+  const [checking, setChecking] = useState(false); // they've said they're under 18: sure?
+  const slides = checking ? sure : story;
+  const [busy, setBusy] = useState(null); // 'reference' | 'upload' | 'under18'
   const [problem, setProblem] = useState(null);
   const dialog = useRef(null);
   const words = useRef(null);
@@ -66,6 +78,7 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
 
   const slide = slides[at];
   const last = at === slides.length - 1;
+  const first = firstAt(slides, answers);
   const waits = last || slide.secs === 0;
   const question = unanswered(slides, answers);
   const asking = question === at;
@@ -77,9 +90,9 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
       // What had the keyboard is about to go.
       if (words.current?.contains(document.activeElement)) dialog.current?.focus();
       setProblem(null);
-      setAt((now) => Math.max(0, Math.min(slides.length - 1, now + by)));
+      setAt((now) => Math.max(first, Math.min(slides.length - 1, now + by)));
     },
-    [asking, busy, slides.length]
+    [asking, busy, first, slides.length]
   );
 
   useEffect(() => {
@@ -172,6 +185,25 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
       setAt(next);
     }
   };
+  const check = (on) => {
+    dialog.current?.focus();
+    setProblem(null);
+    setChecking(on);
+  };
+  // Sure they're under 18: that's as far as they go. It has to be saved, so this
+  // waits for it. This browser is signed out with the rest.
+  const refuse = async () => {
+    setBusy('under18');
+    setProblem(null);
+    try {
+      const res = await send({ under18: true });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error);
+      await signOutMember({ callbackUrl: '/adults-only' }).catch(() => window.location.assign('/adults-only'));
+    } catch (error) {
+      setBusy(null);
+      setProblem(friendlyError(error));
+    }
+  };
   const setPhoto = async (how, work) => {
     setBusy(how);
     setProblem(null);
@@ -186,7 +218,36 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
     }
   };
 
+  const pick = { age: [() => answered({ ageConfirmed: true }), () => check(true)], sure: [refuse, () => check(false)] };
+  const buttons = (key) =>
+    ageAnswers[key].map(([title, variant], n) => (
+      <Button key={title} variant={variant} onClick={pick[key][n]} disabled={Boolean(busy)}>
+        {busy && variant === 'red' ? 'Saving…' : title}
+      </Button>
+    ));
   const act = {
+    age: buttons('age'),
+    sure: buttons('sure'),
+    adults: (
+      <>
+        <Button href="mailto:hello@manchestergents.com">Email the club</Button>
+        <button type="button" className={styles.quiet} onClick={onFinish}>
+          Close
+        </button>
+      </>
+    ),
+    guidelines: (
+      <>
+        {/* They agree at the end of that page, which comes back here (or
+            Back does). Loaded afresh, so what they've answered is known. */}
+        <a href={`/guidelines?next=${encodeURIComponent(here)}`} className={buttonClass()}>
+          Read the guidelines
+        </a>
+        <button type="button" className={styles.quiet} onClick={() => answered({ guidelinesLater: true })}>
+          Not now
+        </button>
+      </>
+    ),
     app: stores ? (
       <>
         {stores.ios ? <Button href={stores.ios}>Get it for iPhone</Button> : null}
@@ -258,7 +319,7 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
     <dialog
       ref={dialog}
       className={still ? `${styles.story} ${styles.byHand}` : styles.story}
-      aria-label={newMember ? 'Welcome to Manchester Gents' : 'What’s new at Manchester Gents'}
+      aria-label={step !== 'story' ? 'Manchester Gents' : newMember ? 'Welcome to Manchester Gents' : 'What’s new at Manchester Gents'}
       tabIndex={-1}
       onCancel={(event) => {
         event.preventDefault();
@@ -281,7 +342,7 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
     >
       <div className={styles.top}>
         <div className={styles.bars} aria-hidden="true">
-          {slides.map(({ key: name }, n) => (
+          {slides.length === 1 ? null : slides.map(({ key: name }, n) => (
             // A new element for the slide in progress, so the clock's fill goes with it.
             <i key={`${name}${n === at}`} ref={n === at ? bar : null} style={n === at ? undefined : { '--p': n < at ? 1 : 0 }} />
           ))}
@@ -315,9 +376,10 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
         {slides.map(({ key: name, title, text }, n) => (
           <div key={name} className={n === at ? `${styles.slide} ${styles.on}` : styles.slide} inert={n !== at}>
             <h2>{title}</h2>
-            <p>{text}</p>
+            {/* The address can be copied. */}
+            <p className={name === 'adults' ? styles.copies : undefined}>{text}</p>
             {act[name] || (n === slides.length - 1 && name === 'app') ? (
-              <div className={name === 'news' ? `${styles.act} ${styles.stacked}` : styles.act}>
+              <div className={STACKED.includes(name) ? `${styles.act} ${styles.stacked}` : styles.act}>
                 {act[name]}
                 {n === slides.length - 1 && name === 'app' ? (
                   <Button href="/dashboard" variant={stores ? 'line' : 'gold'} onClick={onFinish}>
@@ -326,7 +388,7 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
                 ) : null}
               </div>
             ) : null}
-            {name === 'photo' && problem ? (
+            {n === at && problem ? (
               <p className={styles.problem} role="alert">
                 {problem}
               </p>
@@ -335,7 +397,7 @@ function Slides({ mine, newMember, news, needsPhoto, referencePhoto, support, st
         ))}
       </div>
 
-      <button type="button" className={`${styles.turn} ${styles.back}`} aria-label="Back" onClick={() => turn(-1)} disabled={at === 0 || Boolean(busy)}>
+      <button type="button" className={`${styles.turn} ${styles.back}`} aria-label="Back" onClick={() => turn(-1)} disabled={at === first || Boolean(busy)}>
         <Chevron d="M11.5 3 5.5 9l6 6" />
       </button>
       <button type="button" className={`${styles.turn} ${styles.next}`} aria-label="Next" onClick={() => turn(1)} disabled={last || asking || Boolean(busy)}>

@@ -499,6 +499,19 @@ test('a reported photo goes for everyone at once, and can’t be sent again', as
   assert.equal(alex.last('error').code, 'photo_held');
 });
 
+test('nor can the copy that’s kept of a reported picture', async () => {
+  const { say, alex, roomId } = await photoInNightChat();
+  const send = async (clientId) => {
+    await say(alex, { type: 'send', roomId, clientId, imageUrl: 'pinstripe:copy1' });
+    return alex.last('error')?.code;
+  };
+  await sql(`INSERT INTO "HeldPhoto" ("id","kind","imageUrl","keptRef","place","senderName","reporterName") VALUES ('h2','GALLERY','gallery:g1','pinstripe:copy1','The photos','x','y')`);
+  assert.equal(await send('ph3'), 'photo_held');
+  await sql(`UPDATE "HeldPhoto" SET "releasedAt" = now() WHERE "id" = 'h2'`);
+  await send('ph4');
+  assert.equal(alex.last('sent').message.imageUrl, 'pinstripe:copy1');
+});
+
 test('under 18: the photo is locked, its sender can’t post, and admins are told not to look', async () => {
   const { say, pushes, alex, sam, roomId, messageId } = await photoInNightChat();
   await sql(`INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES ('p9','admin','ExponentPushToken[leo]','ios',now())`);

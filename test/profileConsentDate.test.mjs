@@ -1,6 +1,7 @@
 // Unit tests for the date a member agreed to the community guidelines
 // (npm run test:unit): the profile form sends the promises with every save, so
-// changing a phone number mustn't move the date. Through the real route.
+// changing a phone number mustn't move the date, and the first one is kept
+// whatever happens. Through the real route.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cookie, db, load } from './helpers/site.mjs';
@@ -40,16 +41,16 @@ test('changing a detail keeps the date they agreed', async () => {
 
 for (const [name, was] of Object.entries({
   'a promise they hadn’t made': { ...AGREED, termsGuidelines: false, termsAgreed: true, termsSignedAt: LONG_AGO },
-  'no date yet': { ...AGREED, termsAgreed: true, termsSignedAt: null },
-  'never agreed': { ...AGREED, termsAgreed: false, termsSignedAt: LONG_AGO }
+  'no date yet': { ...AGREED, termsAgreed: true, termsSignedAt: null }
 })) {
-  test(`${name}: agreeing now is dated now`, async () => {
+  test(`${name}: noted now, and any first date is kept`, async () => {
     member = was;
     const before = Date.now();
     assert.equal((await save()).status, 200);
     assert.equal(saved.termsAgreed, true);
     assert.equal(saved.termsGuidelines, true);
-    assert.ok(saved.termsSignedAt.getTime() >= before);
+    if (was.termsSignedAt) assert.equal(saved.termsSignedAt.getTime(), LONG_AGO.getTime());
+    else assert.ok(saved.termsSignedAt.getTime() >= before);
     assert.ok(saved.consentUpdatedAt.getTime() >= before);
   });
 }

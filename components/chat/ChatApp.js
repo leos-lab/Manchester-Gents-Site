@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatClient } from '@/lib/chatClient';
-import { lastSaidBy, listRefresher, withRead } from '@/lib/chatList';
+import { lastSaidBy, listRefresher, nightsKey, withRead } from '@/lib/chatList';
 import { awayTimer, canMarkRead } from '@/lib/chatPresence';
 import { focusStaysOnEscape } from '@/lib/chatFocus';
 import {
@@ -12,6 +12,7 @@ import {
   applyQuotedChange,
   applyReaction,
   applyReadState,
+  dropAvatar,
   dropReadState,
   optimisticReaction
 } from '@/lib/chatMerge';
@@ -32,7 +33,7 @@ import {
   requestBlock,
   tellOtherTabs
 } from '@/lib/chatBlocks';
-import { afterBlocking, isWith, withDetails } from '@/lib/chatDetails';
+import { afterBlocking, isWith, withDetails, withUpdate } from '@/lib/chatDetails';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
 import { isMac, isSearchKey } from '@/lib/chatSearchKeys';
@@ -626,6 +627,7 @@ export default function ChatApp({ me, initialOpen }) {
       // already merged it into its own user.
       client.on('me', () => setChatUser(client.user ? { ...client.user } : null));
       client.on('rooms_changed', () => refreshRooms());
+      client.on('avatar_gone', ({ userId }) => setRooms((list) => dropAvatar(list, userId)));
       // Muted or unmuted, here or on another device.
       client.on('muted', (event) => {
         setRooms((list) => applyMuted(list, event));
@@ -1000,11 +1002,11 @@ export default function ChatApp({ me, initialOpen }) {
       client.on('me', ({ user: settings }) => settings?.readReceipts === false && setReadStates([])),
       client.on('muted', ({ roomId: r, muted }) => r === roomId && setOpen((o) => (o && o.roomId === r ? { ...o, muted } : o))),
       // Renamed or new picture (groups, community).
-      client.on('room_updated', (update) => {
-        if (update.roomId !== roomId) return;
-        setOpen((o) =>
-          o ? { ...o, ...(update.title ? { title: update.title } : {}), ...('photoUrl' in update ? { photoUrl: update.photoUrl } : {}) } : o
-        );
+      client.on('room_updated', (update) => setOpen((o) => withUpdate(o, update))),
+      // A member's profile photo was taken down.
+      client.on('avatar_gone', ({ userId }) => {
+        setMessages((list) => dropAvatar(list, userId));
+        setReadStates((list) => dropAvatar(list, userId));
       }),
       client.on('typing', ({ roomId: r, user }) => {
         if (r !== roomId) return;
@@ -1442,20 +1444,21 @@ export default function ChatApp({ me, initialOpen }) {
   const folderCount = (key) => rooms.filter(FOLDERS.find((f) => f.key === key).match).length;
 
   // Night chats: covers, venue and how many are going (one request whenever
-  // the set of nights changes). Until it arrives, the room's own cover photo.
+  // the nights or their covers change). Until it arrives, the room's own cover photo.
   const [nights, setNights] = useState({});
-  const eventIdsKey = useMemo(() => [...new Set(rooms.map((r) => r.eventId).filter(Boolean))].sort().join(','), [rooms]);
+  const nightsNow = useMemo(() => nightsKey(rooms), [rooms]);
   useEffect(() => {
-    if (!eventIdsKey) return undefined;
+    const ids = JSON.parse(nightsNow).map(([eventId]) => eventId);
+    if (!ids.length) return undefined;
     let cancelled = false;
-    fetch(`/api/v1/me/chat-nights?ids=${encodeURIComponent(eventIdsKey)}`, { cache: 'no-store' })
+    fetch(`/api/v1/me/chat-nights?ids=${encodeURIComponent(ids.join(','))}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => !cancelled && json?.nights && setNights(json.nights))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [eventIdsKey]);
+  }, [nightsNow]);
   const coverFor = (room) =>
     (room?.eventId && nights[room.eventId]?.cover) ||
     (room?.coverImageUrl ? { url: room.coverImageUrl, focus: { x: 50, y: 50 }, mobileFocus: null } : null);

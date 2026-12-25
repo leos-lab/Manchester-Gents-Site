@@ -4,6 +4,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { api } from './api';
 import { filePart } from './filePart';
+import { onHiddenPhotos } from './hiddenPhotos';
 import { fileExtension, imageExtension, isTextReply } from './imageType';
 import { passFetch } from './passFetch';
 
@@ -85,24 +86,24 @@ export async function loadPhotos(gallery, page = 1, limit = PAGE_SIZE) {
 
 // A past night with photos but no cover or featured photo shows its first
 // photo on the shelf instead of the placeholder (L17). One small request per
-// night, kept for the session.
-const firstPhotos = new Map();
+// night, kept for a few minutes: the photo may be taken down.
+const firstPhotos = new Map(); // eventId → { cover (a promise), until }
+const FIRST_PHOTO_MS = 5 * 60_000;
+onHiddenPhotos(() => firstPhotos.clear());
 export function firstPhotoCover(eventId, getGallery) {
-  if (!firstPhotos.has(eventId)) {
-    firstPhotos.set(
-      eventId,
-      getGallery(eventId)
-        .then(({ gallery }) => loadPhotos(gallery, 1, 1))
-        .then(({ photos }) =>
-          photos[0] ? { url: photos[0].medium, focus: { x: 50, y: 50 }, mobileFocus: null, credit: null, source: 'featured', from: null } : null
-        )
-        .catch(() => {
-          firstPhotos.delete(eventId);
-          return null;
-        })
-    );
-  }
-  return firstPhotos.get(eventId);
+  const kept = firstPhotos.get(eventId);
+  if (kept && Date.now() < kept.until) return kept.cover;
+  const cover = getGallery(eventId)
+    .then(({ gallery }) => loadPhotos(gallery, 1, 1))
+    .then(({ photos }) =>
+      photos[0] ? { url: photos[0].medium, focus: { x: 50, y: 50 }, mobileFocus: null, credit: null, source: 'featured', from: null } : null
+    )
+    .catch(() => {
+      firstPhotos.delete(eventId);
+      return null;
+    });
+  firstPhotos.set(eventId, { cover, until: Date.now() + FIRST_PHOTO_MS });
+  return cover;
 }
 
 // Members can add photos, like on the website: a short-lived upload token

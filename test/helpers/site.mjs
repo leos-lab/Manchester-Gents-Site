@@ -102,6 +102,11 @@ const FILTERS = {
   notIn: (value, list, { mode }) => !list.some((each) => sameIn(mode)(value, each)),
   // Nor is it "not" something, only not null.
   not: (value, other) => value != null && !same(value, other),
+  startsWith: (value, start) => value != null && String(value).startsWith(start),
+  contains: (value, part) => value != null && String(value).includes(part),
+  // A list of plain values.
+  has: (value, wanted) => (value || []).includes(wanted),
+  hasSome: (value, wanted) => (value || []).some((each) => wanted.includes(each)),
   // A list of related rows, on the row itself.
   some: (value, wanted) => (value || []).some((row) => matchesOne(row, wanted)),
   mode: () => true
@@ -116,7 +121,9 @@ function matchesOne(value, wanted) {
     return FILTERS[op](value, arg, wanted);
   });
 }
-const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : matchesOne(row[k], v)));
+// Columns that are unique together, by their name in Prisma (`kind_targetId_reporterId: { … }`).
+const isPair = (row, k, v) => k.includes('_') && !(k in row) && isFilter(v);
+const matches = (row, where = {}) => Object.entries(where).every(([k, v]) => (k === 'OR' ? v.some((each) => matches(row, each)) : k === 'NOT' ? !matches(row, v) : isPair(row, k, v) ? matches(row, v) : matchesOne(row[k], v)));
 const countAll = (list, all) => {
   if (all !== true) throw new Error('The test database can only count all of a list.');
   return (list || []).length;
@@ -149,12 +156,14 @@ function table(defaults = () => ({}), ...keys) {
   const clashes = (row, others) =>
     [['id'], ...keys].some((key) => others.some((other) => key.every((column) => row[column] != null && same(row[column], other[column]))));
   const newRow = (data) => ({ id: `row${(n += 1)}`, createdAt: new Date(), ...defaults(), ...data });
+  // What's read is a copy, as from a real database: a later update doesn't change it.
+  const copy = (row) => row && { ...row };
   const duplicate = () => Object.assign(new Error('Unique constraint failed.'), { code: 'P2002' });
   return {
     rows,
-    findUnique: async ({ where }) => find(where),
+    findUnique: async ({ where }) => copy(find(where)),
     findMany: async ({ where, select, orderBy, take } = {}) =>
-      sorted(rows.filter((row) => matches(row, where)), orderBy).slice(0, take).map((row) => (select ? pick(row, select) : row)),
+      sorted(rows.filter((row) => matches(row, where)), orderBy).slice(0, take).map((row) => (select ? pick(row, select) : copy(row))),
     // Each set of values of these columns, with how many rows or the lowest of a column.
     groupBy: async ({ by, where, _count, _min }) => {
       const groups = new Map();
@@ -170,7 +179,7 @@ function table(defaults = () => ({}), ...keys) {
       }));
     },
     count: async ({ where } = {}) => rows.filter((row) => matches(row, where)).length,
-    findFirst: async ({ where, orderBy } = {}) => sorted(rows.filter((row) => matches(row, where)), orderBy)[0] || null,
+    findFirst: async ({ where, orderBy } = {}) => copy(sorted(rows.filter((row) => matches(row, where)), orderBy)[0] || null),
     create: async ({ data }) => {
       const row = newRow(data);
       if (clashes(row, rows)) throw duplicate();
@@ -194,7 +203,12 @@ function table(defaults = () => ({}), ...keys) {
       const plain = Object.entries(data).map(([k, v]) => [k, v?.increment ? row[k] + v.increment : v]);
       return Object.assign(row, Object.fromEntries(plain));
     },
+    // Prisma makes one statement of it only when there's something to update:
+    // otherwise another request can get in between.
     upsert: async function ({ where, create, update }) {
+      const nothing = !Object.keys(update).length && !find(where);
+      if (nothing) await new Promise((resolve) => setImmediate(resolve));
+      if (nothing) return this.create({ data: create });
       return find(where) ? this.update({ where, data: update }) : this.create({ data: create });
     },
     delete: async ({ where }) => {
@@ -227,7 +241,10 @@ export const db = {
   webPushSubscription: table(),
   globalSetting: table(),
   userBlock: table(),
-  heldPhoto: table(() => ({ releasedAt: null, lockedAt: null, reportedAt: null, hiddenIds: [] })),
+  heldPhoto: table(() => ({ kind: 'CHAT', releasedAt: null, lockedAt: null, hiddenAt: null, reportedAt: null, senderId: null, sentAt: null, keptRef: null, hiddenIds: [], pastRefs: [], wasAt: null, triedAt: new Date(), removedAt: null, returningAt: null, replacedAt: null }), ['imageUrl']),
+  contentReport: table(() => ({ status: 'OPEN', heldPhotoId: null, reporterId: null, againById: null }), ['kind', 'targetId', 'reporterId']),
+  chatRoom: table(() => ({ photoUrl: null, photoSetById: null, photoSetAt: null })),
+  linkPreview: table(undefined, ['url']),
   chatMessage: table(() => ({ deletedAt: null })),
   chatReport: table(() => ({ status: 'OPEN' })),
   supporter: table(() => ({ stripeCustomerId: null, subscriptionId: null, status: null, amountPence: null, since: null, paidUntil: null, endsAt: null, shown: true, checkoutAt: null })),
@@ -538,7 +555,7 @@ export let stripe = (site.stripe = fakeStripe()); // a new account after each re
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  const tables = [db.user, db.event, db.eventSignup, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
+  const tables = [db.user, db.event, db.eventSignup, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.contentReport, db.chatRoom, db.linkPreview, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
     db.signIn, db.signInOptOut, db.activityDay, db.pageVisit, db.webJoin, db.appInstall, db.appInstallUpdate, db.appUpdate, db.securityCount];
   // A test file may have put its own in place of one.
   for (const t of tables) if (t.rows) t.rows.length = 0;

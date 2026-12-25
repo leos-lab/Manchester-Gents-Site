@@ -13,9 +13,11 @@ import MemberDetailsForm from '@/components/admin/MemberDetailsForm';
 import AddToNight from '@/components/admin/AddToNight';
 import { coversForEvents } from '@/lib/covers';
 import { personFor, PERSON_SELECT, agreedToLatest } from '@/lib/adminData';
+import { agreedToGuidelines } from '@/lib/guidelinesVersion';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
+import { profileLockedAt } from '@/lib/heldPhotos';
 import { photoSrc } from '@/lib/memberPhotoRef';
-import { fullDate, londonDateLabel, countWords } from '@/lib/adminTime';
+import { fullDate, shortDate, londonDateLabel, countWords } from '@/lib/adminTime';
 import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
 import { requireAdminPage } from '@/lib/adminPage';
@@ -39,9 +41,13 @@ const SELECT = {
   isPlaceholder: true,
   createdAt: true,
   chatBannedAt: true,
+  under18At: true,
   betaApprovedAt: true,
   photoNoticeAgreedAt: true,
+  termsAgreed: true,
   termsSignedAt: true,
+  guidelinesVersion: true,
+  guidelinesAgreedAt: true,
   profilePhotoOriginalUrl: true,
   betaRequests: { where: { status: 'PENDING' }, orderBy: { createdAt: 'asc' }, take: 1, select: { id: true, platform: true, createdAt: true } },
   eventsSignedUp: {
@@ -72,7 +78,8 @@ export default async function MemberDetailPage(props) {
   const person = personFor(member);
   const n = person.firstName;
 
-  const [reportedThisWeek, upcomingNights] = await Promise.all([
+  const [photoLockedAt, reportedThisWeek, upcomingNights] = await Promise.all([
+    profileLockedAt(member.id),
     prisma.chatReport.count({ where: { createdAt: { gte: new Date(now - 7 * 86_400_000) }, message: { userId: member.id } } }),
     prisma.event.findMany({
       where: { startTime: { gte: now }, attendees: { none: { userId: member.id } } },
@@ -98,6 +105,9 @@ export default async function MemberDetailPage(props) {
     .join(' ');
 
   const agreed = agreedToLatest(member.photoNoticeAgreedAt, notice.updatedAt);
+  // The community guidelines: the first time, and to the latest version.
+  const firstAgreed = fullDate(member.termsSignedAt);
+  const latestAgreed = fullDate(member.guidelinesAgreedAt || member.termsSignedAt);
   const reference = photoSrc(member.profilePhotoUrl, 'medium');
   const referenceFull = photoSrc(member.profilePhotoOriginalUrl || member.profilePhotoUrl, 'original');
 
@@ -115,6 +125,11 @@ export default async function MemberDetailPage(props) {
         <p className={styles.refNote}>
           Private reference photo: a clear photo that shows {n}’s face, or something that makes him easy to recognise. Only the team and {n} see it. It helps us recognise him if there’s ever a problem with a photo, for example if he asks us to take one down.
         </p>
+        {photoLockedAt ? (
+          <p className={styles.refNote}>
+            {n}’s profile photo was locked on {shortDate(photoLockedAt, now)}, because someone in it may be under 18. A reference photo from before then may be the same picture, so it isn’t shown here.
+          </p>
+        ) : null}
         {reference ? (
           <TextLink href={referenceFull} target="_blank" rel="noreferrer">
             Open full size
@@ -137,7 +152,13 @@ export default async function MemberDetailPage(props) {
                     ? `Hasn’t agreed to the latest photography notice. ${n} agreed to an earlier one on ${fullDate(member.photoNoticeAgreedAt)}.`
                     : 'Hasn’t agreed to the latest photography notice.'}
               </li>
-              {member.termsSignedAt ? <li className={a.dimText}>Agreed to the community guidelines on {fullDate(member.termsSignedAt)}.</li> : null}
+              {member.termsSignedAt ? (
+                <li className={a.dimText}>
+                  {!agreedToGuidelines(member)
+                    ? `Hasn’t agreed to the latest community guidelines. ${n} agreed to earlier ones on ${firstAgreed}.`
+                    : `Agreed to the community guidelines on ${latestAgreed}${latestAgreed === firstAgreed ? '' : `, and first on ${firstAgreed}`}.`}
+                </li>
+              ) : null}
             </ul>
           </section>
         )}
@@ -189,6 +210,7 @@ export default async function MemberDetailPage(props) {
               isAdmin: member.role === 'ADMIN',
               isSelf: session?.user?.id === member.id,
               chatBannedAt: member.chatBannedAt?.toISOString() || null,
+              under18At: member.under18At?.toISOString() || null,
               betaApprovedAt: member.betaApprovedAt?.toISOString() || null,
               betaRequest: member.betaRequests[0] ? { ...member.betaRequests[0], createdAt: member.betaRequests[0].createdAt.toISOString() } : null,
               reportedThisWeek

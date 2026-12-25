@@ -43,8 +43,9 @@ export async function PATCH(request) {
         ...Object.fromEntries(PROMISES.map((key) => [key, true]))
       }
     });
-    // The form sends the promises with every save: the date they agreed only
-    // moves when they agree to something they hadn't.
+    // The form sends the promises with every save, so this isn't agreeing to a
+    // new version of the guidelines (PATCH /api/v1/me { acceptTerms: true } is).
+    // The first date they agreed is kept.
     const alreadyAgreed = Boolean(current?.termsAgreed && current.termsSignedAt && PROMISES.every((key) => current[key]));
     const previousPhotos = [current?.profilePhotoUrl, current?.profilePhotoOriginalUrl];
     const nextPhotos = [data.profilePhotoUrl ?? null, data.profilePhotoOriginalUrl ?? null];
@@ -69,7 +70,7 @@ export async function PATCH(request) {
         termsPrivacy: data.termsPrivacy,
         termsGuidelines: data.termsGuidelines,
         termsAgreed: true,
-        ...(alreadyAgreed ? {} : { termsSignedAt: consentTimestamp, consentUpdatedAt: consentTimestamp })
+        ...(alreadyAgreed ? {} : { termsSignedAt: current?.termsSignedAt || consentTimestamp, consentUpdatedAt: consentTimestamp })
       }
     });
 

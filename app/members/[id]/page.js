@@ -179,7 +179,7 @@ export default async function MemberPage(props) {
           <div role="status">{blocks.byMe ? <p className={styles.blocked}>You’ve blocked {member.name}.</p> : null}</div>
           {!isMe ? (
             <div className={styles.report}>
-              <ReportButton kind="member" targetId={member.id} what={member.name} />
+              <ReportButton kind="member" targetId={member.id} picture={member.avatarUrl} what={member.name} />
               <BlockMember me={me} userId={member.id} name={member.name} blocked={blocks.byMe} />
             </div>
           ) : null}

@@ -25,6 +25,7 @@ import TextLink from '@/components/ui/TextLink';
 import { safeNext } from '@/lib/safeNext';
 import { verifyEmailHref } from '@/lib/emailCheck';
 import { friendlyError } from '@/lib/friendlyError';
+import { ADULTS_ONLY } from '@/lib/adultsOnly';
 
 const goldButton = buttonClass({ variant: 'gold', block: true });
 const lineButton = buttonClass({ variant: 'line', block: true });
@@ -519,6 +520,14 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           error={errorFor('password')}
           required
         />
+        {/* In a new tab: leaving would lose what they've typed. */}
+        <p className={styles.note}>
+          We use what you tell us to run your membership.{' '}
+          <TextLink tone="inline" href="/privacy" target="_blank">
+            Read the privacy policy
+          </TextLink>
+          .
+        </p>
       </div>
 
       <div className={styles.panel} hidden={step !== 1}>
@@ -596,7 +605,11 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
 
       <div className={styles.panel} hidden={step !== 2}>
         <p className={styles.copy}>
-          Every member agrees to these. Read each one and tick it to agree.
+          Every member agrees to these. Read each one and tick it to agree.{' '}
+          <TextLink tone="inline" href="/guidelines" target="_blank">
+            Read the full community guidelines
+          </TextLink>
+          .
         </p>
         <div className={styles.terms}>
           <button
@@ -743,6 +756,10 @@ export function LoginForm({ redirectTo = '/', forgotLink = null, intro = null })
         identifier: parsed.data.identifier,
         password: parsed.data.password
       });
+      if (result?.error === ADULTS_ONLY) {
+        router.push('/adults-only');
+        return;
+      }
       if (!result || result.error) {
         setError(loginErrorMessage(result?.error));
         return;
@@ -1002,6 +1019,10 @@ export function ResetPasswordForm({ token = '' }) {
         : null;
       if (signedIn?.ok) {
         router.push('/profile?review=1');
+        return;
+      }
+      if (signedIn?.error === ADULTS_ONLY) {
+        router.push('/adults-only');
         return;
       }
       setSuccess('Password saved. You can sign in with it now.');

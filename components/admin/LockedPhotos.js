@@ -1,17 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
-import { UNDER_18_STEPS } from '@/lib/reportReasons';
+import { lockedFrom, NOT_DOWN_YET, NOT_KEPT, UNDER_18_STEPS } from '@/lib/reportReasons';
 import { friendlyError } from '@/lib/friendlyError';
 import { call } from './request';
 import a from './admin.module.css';
 import styles from './LockedPhotos.module.css';
 
-// Chat photos someone says may show a person under 18 (lib/heldPhotos.js):
-// what's known about each and what to do. There is deliberately no way to see
+// Photos someone says may show a person under 18, from a chat, a gallery, a
+// profile or a group (lib/heldPhotos.js, lib/heldPictures.js): what's known about each and what to do. There is deliberately no way to see
 // one from here. `when` and `reportedWhen` are ready to read.
 export default function LockedPhotos({ photos }) {
   const waiting = photos.filter((p) => !p.reportedAt);
@@ -41,7 +41,8 @@ export default function LockedPhotos({ photos }) {
         <ul className={styles.reported}>
           {reported.map((p) => (
             <li key={p.id}>
-              Sent by {p.sender.name}, {p.when}. Reported {p.reportedWhen}, reference {p.reference}. Still locked and kept.
+              {p.kind === 'chat' ? `Sent by ${p.sender.name}` : p.place}
+              {p.when ? `, ${p.when}` : ''}. Reported {p.reportedWhen}, reference {p.reference}. Still locked and kept.
             </li>
           ))}
         </ul>
@@ -51,6 +52,7 @@ export default function LockedPhotos({ photos }) {
 }
 
 function LockedPhoto({ photo }) {
+  const from = lockedFrom(photo);
   const router = useRouter();
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,23 +75,30 @@ function LockedPhoto({ photo }) {
   return (
     <div className={styles.photo}>
       <dl className={styles.facts}>
-        <dt>Sent by</dt>
-        <dd>
-          {photo.sender.name}
-          {photo.sender.email ? ` (${photo.sender.email})` : ''}
-        </dd>
+        <dt>{from.label}</dt>
+        <dd>{from.text}</dd>
         <dt>Where</dt>
         <dd>{photo.place}</dd>
         <dt>When</dt>
-        <dd>{photo.when}</dd>
+        <dd>{photo.when || 'Not known'}</dd>
         <dt>Reported by</dt>
         <dd>
           {photo.reporter}
           {photo.reason ? `: “${photo.reason}”` : ''}
         </dd>
+        {photo.others.map((o) => (
+          <Fragment key={`${o.reporter} ${o.reason}`}>
+            <dt>Also reported by</dt>
+            <dd>
+              {o.reporter}: “{o.reason}”
+            </dd>
+          </Fragment>
+        ))}
         <dt>Photo reference</dt>
         <dd>{photo.photoId}</dd>
       </dl>
+      {photo.hidden ? null : <p className={styles.lead}>{NOT_DOWN_YET}</p>}
+      {photo.kept ? null : <p className={styles.lead}>{NOT_KEPT}</p>}
       <form className={styles.form} onSubmit={save}>
         <Field className={styles.reference} label="Reference they gave you" maxLength={200} value={reference} onChange={(e) => setReference(e.target.value)} />
         <Button type="submit" size="sm" disabled={busy}>

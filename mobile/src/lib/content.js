@@ -1,30 +1,23 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { hiddenPhotos } from './hiddenPhotos';
+import { kept } from './kept';
 
 // Community guidelines, privacy policy, photography notice and welcome-screen
-// covers from /api/v1/content. Fetched once per launch and shared.
-let cached = null;
-let pending = null;
+// covers from /api/v1/content. Shared, ten minutes at a time: a cover can be
+// taken down. One hidden on this phone, it's asked for again at once.
+const content = kept({ load: () => api.content(), keepMs: 10 * 60_000, about: hiddenPhotos });
 
-export function loadContent() {
-  if (cached) return Promise.resolve(cached);
-  pending ??= api
-    .content()
-    .then((content) => (cached = content))
-    .finally(() => {
-      pending = null;
-    });
-  return pending;
-}
+export const loadContent = content.get;
 
 export function useContent() {
-  const [content, setContent] = useState(cached);
+  const [shown, setShown] = useState(content.now);
   const [error, setError] = useState(null);
   useEffect(() => {
-    if (content) return;
+    if (shown) return;
     loadContent()
-      .then(setContent)
+      .then(setShown)
       .catch((e) => setError(e.message));
-  }, [content]);
-  return { content, error, retry: () => loadContent().then(setContent).catch((e) => setError(e.message)) };
+  }, [shown]);
+  return { content: shown, error, retry: () => loadContent().then(setShown).catch((e) => setError(e.message)) };
 }

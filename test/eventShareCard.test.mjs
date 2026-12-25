@@ -90,6 +90,16 @@ test('the card never uses a photo from the members’ gallery', async () => {
   assert.deepEqual(fetched, []);
 });
 
+test('a cover from the photo service is kept for minutes, and one that’s been hidden isn’t drawn', async () => {
+  night.coverImageUrl = 'https://cdn.invalid/photos/p1/display.webp';
+  globalThis.fetch = async (url) => { fetched.push(String(url)); return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]), { headers: { 'Content-Type': 'image/jpeg' } }); };
+  assert.equal((await card()).cache, 'public, max-age=300, s-maxage=300');
+  assert.equal(fetched.length, 1);
+  await db.heldPhoto.create({ data: { imageUrl: 'gallery:p1', kind: 'GALLERY' } });
+  await card();
+  assert.equal(fetched.length, 1);
+});
+
 test('no cover: a plain background, never another night’s photo', async () => {
   let looked = 0;
   db.event.findMany = async () => { looked += 1; return [{ ...winter, id: 'old', title: 'Last one', startTime: new Date('2026-10-24T19:00:00Z'), coverImageUrl: 'https://photos.invalid/old.jpg' }]; };
