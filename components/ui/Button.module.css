@@ -1,5 +1,5 @@
 /* Pill buttons: gold (the one thing to do), ghost (on a cover), line (on
-   navy), danger (soft coral). */
+   navy), danger (soft coral), red and redLine (the app's red, for "under 18"). */
 .btn {
   composes: tokens from '../night/night.module.css';
   display: inline-flex;
@@ -71,6 +71,25 @@
 
 .danger:hover:not(:disabled) {
   background: rgba(240, 144, 126, 0.1);
+}
+
+.red {
+  background: #ff6b6b;
+  color: var(--night-navy);
+}
+
+.red:hover:not(:disabled) {
+  background: #ff8585;
+}
+
+.redLine {
+  background: transparent;
+  color: #ff6b6b;
+  box-shadow: inset 0 0 0 1.5px #ff6b6b;
+}
+
+.redLine:hover:not(:disabled) {
+  background: rgba(255, 107, 107, 0.1);
 }
 
 .sm {

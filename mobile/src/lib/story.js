@@ -48,6 +48,32 @@ export const unanswered = (slides, answered) => slides.findIndex(({ key }) => QU
 const BEHIND = ['age', 'guidelines'];
 export const firstAt = (slides, answered) => Math.max(0, slides.findIndex(({ key }) => !(BEHIND.includes(key) && answered.includes(key))));
 
+// The slides with two answers, and each one's button (components/Button.js);
+// with none it's plain words. Under 18 is always red; once they've said it, it's
+// the main button, so nothing nudges them to change their answer.
+export const ANSWERS = {
+  age: [
+    ['I’m 18 or over', 'primary'],
+    ['I’m under 18', 'dangerOutline']
+  ],
+  sure: [
+    ['Yes, I’m under 18', 'dangerPrimary'],
+    ['Go back', 'outline']
+  ],
+  adults: [
+    ['Email the club', 'primary'],
+    ['Close', null]
+  ],
+  guidelines: [
+    ['Read the guidelines', 'primary'],
+    ['Not now', null]
+  ],
+  news: [
+    ['Yes, email me', 'primary'],
+    ['No thanks', null]
+  ]
+};
+
 // "I'm under 18": asked once if they're sure, as it blocks their account.
 export const sure = [
   {

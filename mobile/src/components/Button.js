@@ -6,7 +6,8 @@ const ANDROID = process.env.EXPO_OS === 'android';
 // The app's button. No haptic of its own: the screen fires one when the
 // press commits something (an RSVP, a send), not on every tap.
 //   variant  primary (gold) | secondary | outline (the second button on a
-//            cover) | ghost (gold text) | danger
+//            cover) | ghost (gold text) | danger | dangerOutline (danger on a
+//            cover) | dangerPrimary (danger, when it's the answer they've given)
 //   size     md | sm (a row of smaller buttons)
 export function Button({ title, onPress, variant = 'primary', size = 'md', loading = false, disabled = false, style, accessibilityHint }) {
   const v = VARIANTS[variant] || VARIANTS.primary;
@@ -51,6 +52,8 @@ const VARIANTS = {
     text: { color: colors.text }
   },
   danger: { container: { backgroundColor: colors.dangerFill }, text: { color: colors.danger } },
+  dangerOutline: { container: { backgroundColor: 'transparent', boxShadow: shadows.dangerEdge }, text: { color: colors.danger } },
+  dangerPrimary: { container: { backgroundColor: colors.danger }, text: { color: colors.navy } },
   ghost: { container: { backgroundColor: 'transparent' }, text: { color: colors.gold } },
   outline: { container: { backgroundColor: 'transparent', boxShadow: shadows.outline }, text: { color: colors.text } }
 };

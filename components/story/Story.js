@@ -7,7 +7,7 @@ import { AVATAR_TYPES, copyReference, uploadAvatar } from '@/lib/avatarUpload';
 import { friendlyError } from '@/lib/friendlyError';
 import { signOutMember } from '@/lib/signOut';
 import Lights from './Lights';
-import { firstAt, storySlides, storyWaits, sure, unanswered } from './slides';
+import { ageAnswers, firstAt, storySlides, storyWaits, sure, unanswered } from './slides';
 import styles from './story.module.css';
 
 // A tap this short turns the page; longer is a hold, which pauses.
@@ -28,9 +28,9 @@ const Chevron = ({ d }) => (
 // screen, over the page they were going to, once for each member. Slides move
 // on by themselves; tap right or left (or the arrow keys) to turn, hold to
 // pause. Skip or Escape leaves, once the questions (18 or over, new community
-// guidelines, news emails, their photo) are answered. Saying they're under 18 to the first blocks their
-// account (lib/adultsOnly.js). WhatsNew.js loads what it shows, and
-// app/adults-only shows the last word on that (step 'adults').
+// guidelines, news emails, their photo) are answered. Saying they're under 18 to
+// the first blocks their account (lib/adultsOnly.js). WhatsNew.js loads what it
+// shows, and app/adults-only shows the last word on that (step 'adults').
 export default function Story({ step = 'story', mine, newMember = false, age = false, guidelines = false, news = false, needsPhoto, referencePhoto, support, stores }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -218,25 +218,16 @@ function Slides({ here, step, mine, newMember, age, guidelines, news, needsPhoto
     }
   };
 
+  const pick = { age: [() => answered({ ageConfirmed: true }), () => check(true)], sure: [refuse, () => check(false)] };
+  const buttons = (key) =>
+    ageAnswers[key].map(([title, variant], n) => (
+      <Button key={title} variant={variant} onClick={pick[key][n]} disabled={Boolean(busy)}>
+        {busy && variant === 'red' ? 'Saving…' : title}
+      </Button>
+    ));
   const act = {
-    age: (
-      <>
-        <Button onClick={() => answered({ ageConfirmed: true })}>I’m 18 or over</Button>
-        <button type="button" className={styles.quiet} onClick={() => check(true)}>
-          I’m under 18
-        </button>
-      </>
-    ),
-    sure: (
-      <>
-        <Button onClick={() => check(false)} disabled={Boolean(busy)}>
-          Go back
-        </Button>
-        <button type="button" className={styles.quiet} onClick={refuse} disabled={Boolean(busy)}>
-          {busy ? 'Saving…' : 'Yes, I’m under 18'}
-        </button>
-      </>
-    ),
+    age: buttons('age'),
+    sure: buttons('sure'),
     adults: (
       <>
         <Button href="mailto:hello@manchestergents.com">Email the club</Button>

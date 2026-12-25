@@ -5,7 +5,7 @@ import Animated, { Easing, FadeIn, cancelAnimation, useAnimatedStyle, useReduced
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useGutter } from '../../lib/layout';
-import { firstAt, sure, unanswered } from '../../lib/story';
+import { ANSWERS, firstAt, sure, unanswered } from '../../lib/story';
 import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../../theme';
 import { Letter } from '../Avatar';
 import { Button } from '../Button';
@@ -19,14 +19,6 @@ const STAGE_MAX = 620;
 // Above this (the phone's accessibility sizes) a slide can need scrolling, so it
 // mustn't move on by itself.
 const LARGE_TEXT = 1.5;
-// The slides with two answers: the button, and the quiet one under it.
-const ANSWERS = {
-  age: ['I’m 18 or over', 'I’m under 18'],
-  sure: ['Go back', 'Yes, I’m under 18'],
-  adults: ['Email the club', 'Close'],
-  guidelines: ['Read the guidelines', 'Not now'],
-  news: ['Yes, email me', 'No thanks']
-};
 const NIGHT = 'radial-gradient(90% 60% at 70% 38%, rgba(62,88,123,0.62), transparent 70%), linear-gradient(180deg, #141d29, #1a2636 46%, #1c2837)';
 
 function useScreenReader() {
@@ -183,7 +175,7 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
   // What each of ANSWERS does.
   const pick = {
     age: [answer(onAdult), () => setChecking(true)],
-    sure: [() => setChecking(false), onUnder18],
+    sure: [onUnder18, () => setChecking(false)],
     adults: [onEmail, onClose],
     guidelines: [onGuidelines, answer(onNotNow)],
     news: [answer(() => onNews(true)), answer(() => onNews(false))]
@@ -276,16 +268,22 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
                 </View>
               ) : ANSWERS[slide.key] ? (
                 <View style={[styles.act, styles.answers, { marginTop: short ? space.xs : space.sm }]}>
-                  <Button title={ANSWERS[slide.key][0]} size="sm" onPress={pick[slide.key][0]} disabled={Boolean(busy)} />
-                  <Pressable
-                    onPress={pick[slide.key][1]}
-                    disabled={Boolean(busy)}
-                    style={({ pressed }) => [styles.quiet, (pressed || busy) && styles.dimmed]}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: Boolean(busy) }}
-                  >
-                    <Text style={styles.quietText}>{busy === 'under18' ? 'Saving…' : ANSWERS[slide.key][1]}</Text>
-                  </Pressable>
+                  {ANSWERS[slide.key].map(([title, variant], n) =>
+                    variant ? (
+                      <Button key={title} title={title} variant={variant} size="sm" onPress={pick[slide.key][n]} loading={busy === 'under18' && variant === 'dangerPrimary'} disabled={Boolean(busy)} />
+                    ) : (
+                      <Pressable
+                        key={title}
+                        onPress={pick[slide.key][n]}
+                        disabled={Boolean(busy)}
+                        style={({ pressed }) => [styles.quiet, (pressed || busy) && styles.dimmed]}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: Boolean(busy) }}
+                      >
+                        <Text style={styles.quietText}>{title}</Text>
+                      </Pressable>
+                    )
+                  )}
                 </View>
               ) : last ? (
                 <View style={styles.act}>

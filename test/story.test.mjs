@@ -11,7 +11,7 @@ const empty = { findUnique: async () => null, findFirst: async () => null, findM
 db.event ??= { ...empty };
 db.eventSignup ??= { ...empty };
 
-const { adultsOnly, storySlides, storyWaits, sure, unanswered } = await load('components/story/slides.js');
+const { adultsOnly, ageAnswers, storySlides, storyWaits, sure, unanswered } = await load('components/story/slides.js');
 const { default: Story } = await load('components/story/Story.js');
 const { default: WhatsNew } = await load('components/story/WhatsNew.js');
 const { isNewMember, whatsNewStory } = await load('lib/whatsNew.js');
@@ -238,14 +238,26 @@ test('18 or over: Skip can’t pass it; “under 18” is checked once, and says
   assert.equal(storyWaits('/adults-only'), false);
 });
 
-test('18 or over: both answers, the second as plain text, and no Skip or Back', () => {
+test('18 or over: both answers are buttons, “under 18” outlined in red, and no Skip or Back', () => {
   const markup = render({ step: 'age', mine: { ...options.mine, firstName: null, initial: null } });
   assert.ok(words(markup).includes('I’m 18 or over'));
   const classOf = (label) => markup.match(new RegExp(`<button[^>]*class="([^"]*)"[^>]*>${label}`))?.[1];
-  assert.equal(classOf('I’m under 18'), 'quiet');
+  assert.equal(classOf('I’m 18 or over'), 'btn gold');
+  assert.equal(classOf('I’m under 18'), 'btn redLine');
   assert.doesNotMatch(markup, />Skip</);
   assert.doesNotMatch(words(markup), /Get it for|No thanks|See your evenings/);
   assert.ok(words(render({ age: true })).includes('First, are you 18 or over?'));
+});
+
+test('are they sure: “Yes, I’m under 18” is the main button, so nothing nudges them to change their answer', () => {
+  assert.deepEqual(ageAnswers.sure, [
+    ['Yes, I’m under 18', 'red'],
+    ['Go back', 'ghost'] // never turns gold under the pointer, as 'line' does
+  ]);
+  assert.deepEqual(ageAnswers.age, [
+    ['I’m 18 or over', 'gold'],
+    ['I’m under 18', 'redLine']
+  ]);
 });
 
 test('new or from the old site: by when they said so, not whether', async () => {
@@ -349,5 +361,7 @@ test('18 or over: the app asks in the same way', () => {
   assert.deepEqual([theirs.key, theirs.scene, theirs.secs, theirs.title.replace('\u00a0', ' ')], [web.key, web.scene, web.secs, web.title]);
   assert.match(theirs.text, /for adults only\. We ask every member once\.$/);
   assert.deepEqual(app.sure, sure);
+  const said = (answers) => answers.map(([title]) => title);
+  for (const key of ['age', 'sure']) assert.deepEqual(said(app.ANSWERS[key]), said(ageAnswers[key]), 'the same answers, in the same order');
   assert.deepEqual(app.adultsOnly, adultsOnly);
 });

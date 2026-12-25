@@ -1,7 +1,7 @@
 // The "what's new" story (src/lib/story.js): who sees it, and its slides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adultsOnly, asksAgain, firstAt, isBlocked, needsAge, needsGuidelines, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
+import { ANSWERS, adultsOnly, asksAgain, firstAt, isBlocked, needsAge, needsGuidelines, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
 import { SCENES } from '../src/lib/storyScenes.js';
 
 const SEEN = '2027-01-01T10:00:00Z';
@@ -151,4 +151,18 @@ test('new community guidelines: Skip and Android’s Back stop there, and nothin
   assert.equal(slides[unanswered(slides, ['age', 'guidelines'])].key, 'news');
   assert.deepEqual([[], ['age'], ['age', 'guidelines'], ['age', 'guidelines', 'news']].map((answered) => firstAt(slides, answered)), [0, 1, 2, 2]);
   assert.equal(firstAt(sure, []), 0);
+  assert.deepEqual(ANSWERS.guidelines, [['Read the guidelines', 'primary'], ['Not now', null]], 'they agree at the end of the page, not here');
+});
+
+test('under 18: outlined in red, then the main button once they’re asked if they’re sure', () => {
+  assert.deepEqual(ANSWERS.age, [
+    ['I’m 18 or over', 'primary'],
+    ['I’m under 18', 'dangerOutline']
+  ]);
+  assert.deepEqual(ANSWERS.sure, [
+    ['Yes, I’m under 18', 'dangerPrimary'],
+    ['Go back', 'outline']
+  ]);
+  // The quiet answers stay plain words.
+  assert.deepEqual([ANSWERS.adults[1], ANSWERS.news[1]], [['Close', null], ['No thanks', null]]);
 });

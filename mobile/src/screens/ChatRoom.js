@@ -49,7 +49,7 @@ import { lookBelow } from '../lib/chatLook';
 import { findLocation } from '../lib/findLocation';
 import { canSendPhotos, PHOTOS_OFF_TEXT, PHOTOS_OFF_TITLE } from '../lib/chatPhotos';
 import { plainError } from '../lib/plainError';
-import { afterBlocking, isWith, withDetails } from '../lib/chatDetails';
+import { afterBlocking, isWith, withDetails, withUpdate } from '../lib/chatDetails';
 import { dropPlace, gapFor, holdPlace, placeNow, placing as placingStep, takePlace, whereTo, windowAt } from '../lib/chatPlace';
 import { createHold, footGap } from '../lib/chatHold';
 import { AT_END, createFollow, grewBelow, keepPlace, newestKey } from '../lib/chatFollow';
@@ -489,14 +489,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
       // Muted or unmuted, here, in the Chats list or on another device.
       client.on('muted', ({ roomId: r, muted }) => r === roomId && setRoom((now) => (now ? { ...now, muted } : now))),
       // Renamed or new picture (groups, community).
-      client.on('room_updated', (update) => {
-        if (update.roomId !== roomId) return;
-        setRoom((r) => ({
-          ...r,
-          ...(update.title ? { title: update.title } : {}),
-          ...('photoUrl' in update ? { photoUrl: update.photoUrl } : {})
-        }));
-      }),
+      client.on('room_updated', (update) => setRoom((r) => withUpdate(r, update))),
       // A member's profile photo was taken down.
       client.on('avatar_gone', ({ userId }) => {
         setMessages((list) => dropAvatar(list, userId));

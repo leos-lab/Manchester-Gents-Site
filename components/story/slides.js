@@ -124,6 +124,20 @@ export function storySlides({ step = 'story', age = false, guidelines = false, f
 // `mine` (Story.js) with nothing of theirs: for a question on its own.
 export const NOBODY = { firstName: null, initial: null, night: null, met: [], photos: [] };
 
+// The answers to "are you 18 or over?" and "are you sure?", and each one's
+// button (components/ui/Button.js). Under 18 is always red; once they've said
+// it, it's the main button, so nothing nudges them to change their answer.
+export const ageAnswers = {
+  age: [
+    ['I’m 18 or over', 'gold'],
+    ['I’m under 18', 'redLine']
+  ],
+  sure: [
+    ['Yes, I’m under 18', 'red'],
+    ['Go back', 'ghost']
+  ]
+};
+
 // "I'm under 18": asked once if they're sure, as it blocks their account.
 export const sure = [
   {

@@ -33,7 +33,7 @@ import {
   requestBlock,
   tellOtherTabs
 } from '@/lib/chatBlocks';
-import { afterBlocking, isWith, withDetails } from '@/lib/chatDetails';
+import { afterBlocking, isWith, withDetails, withUpdate } from '@/lib/chatDetails';
 import { latestOwnMessage, receiptLine, receiptsApply } from '@/lib/chatReceipts';
 import { nextReaction, reactionError } from '@/lib/chatReactions';
 import { isMac, isSearchKey } from '@/lib/chatSearchKeys';
@@ -1002,12 +1002,7 @@ export default function ChatApp({ me, initialOpen }) {
       client.on('me', ({ user: settings }) => settings?.readReceipts === false && setReadStates([])),
       client.on('muted', ({ roomId: r, muted }) => r === roomId && setOpen((o) => (o && o.roomId === r ? { ...o, muted } : o))),
       // Renamed or new picture (groups, community).
-      client.on('room_updated', (update) => {
-        if (update.roomId !== roomId) return;
-        setOpen((o) =>
-          o ? { ...o, ...(update.title ? { title: update.title } : {}), ...('photoUrl' in update ? { photoUrl: update.photoUrl } : {}) } : o
-        );
-      }),
+      client.on('room_updated', (update) => setOpen((o) => withUpdate(o, update))),
       // A member's profile photo was taken down.
       client.on('avatar_gone', ({ userId }) => {
         setMessages((list) => dropAvatar(list, userId));
