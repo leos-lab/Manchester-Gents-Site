@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { ActivityIndicator, FlatList, PixelRatio, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../../src/lib/alert';
@@ -8,6 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../src/lib/api';
+import { hiddenPhotos, onHiddenPhotos } from '../../src/lib/hiddenPhotos';
 import { loadPhotos, openViewerSession, savePhotoToLibrary, uploadPhotos } from '../../src/lib/gallery';
 import { explainSaveBlocked, isSaveBlocked } from '../../src/lib/saveBlocked';
 import { askUploaderName } from '../../src/lib/uploadCredit';
@@ -31,10 +32,14 @@ export default function Gallery() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [gallery, setGallery] = useState(null);
-  const [photos, setPhotos] = useState([]);
+  const [loaded, setPhotos] = useState([]);
+  // One reported and hidden since it was loaded goes too.
+  const gone = useSyncExternalStore(onHiddenPhotos, hiddenPhotos);
+  const photos = useMemo(() => loaded.filter((p) => !gone.has(p.id)), [loaded, gone]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-  const [total, setTotal] = useState(0);
+  const [loadedTotal, setTotal] = useState(0);
+  const total = Math.max(0, loadedTotal - (loaded.length - photos.length));
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

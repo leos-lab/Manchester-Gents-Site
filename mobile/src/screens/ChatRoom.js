@@ -501,6 +501,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
       client.on('avatar_gone', ({ userId }) => {
         setMessages((list) => dropAvatar(list, userId));
         setReadStates((list) => dropAvatar(list, userId));
+        setOther((o) => (o?.id === userId ? { ...o, avatarUrl: null } : o));
       }),
       // Removed from this chat: an RSVP cancelled (eventId), a group admin
       // removed you, or you left the group yourself (reason 'left', from chat

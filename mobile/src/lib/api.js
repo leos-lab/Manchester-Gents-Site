@@ -172,6 +172,7 @@ export const api = {
   // Reporting a member, a gallery photo or a group chat to the team (chat
   // messages are reported through the chat server). 409 if already reported.
   //   kind: 'member' | 'photo' | 'room'
+  // → { reported, hidden }: hidden when the picture has gone from everywhere.
   report: ({ kind, targetId, eventId, reason }) =>
     request('/api/v1/reports', { method: 'POST', body: { kind, targetId, ...(eventId ? { eventId } : {}), reason } }),
 

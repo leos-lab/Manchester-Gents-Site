@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Choices from './Choices';
 import Field from './Field';
 import FormMessage from './FormMessage';
@@ -8,7 +9,7 @@ import TextLink from './TextLink';
 import { ButtonRow, buttonClass } from './Button';
 import styles from './ReportButton.module.css';
 import { friendlyError } from '@/lib/friendlyError';
-import { REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
+import { HIDDEN_NOW, REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
 
 // "Report" on a member's profile or a gallery photo: a small dialog with the
 // reason and an optional note, sent to POST /api/v1/reports.
@@ -17,8 +18,12 @@ import { REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
 //   what      the thing in words, for the dialog title ("Bertie", "this photo")
 //   className for the trigger (the photo viewer passes its own button style);
 //             without one it's a quiet text link
-export default function ReportButton({ kind, targetId, eventId = null, what, className, label = 'Report' }) {
+//   onHidden  the picture has gone from everywhere (someone in it may be under
+//             18): called as the dialog closes. Without it the page is reloaded.
+export default function ReportButton({ kind, targetId, eventId = null, what, className, label = 'Report', onHidden }) {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const hidden = useRef(false);
   const start = () => setOpen(true);
   // Resolves the thank-you, or throws what to say.
   const send = async (reason) => {
@@ -30,7 +35,15 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
     const data = await res.json().catch(() => null);
     if (res.status === 409) return data?.error || 'You’ve already reported this. The team will look at it.';
     if (!res.ok) throw new Error(data?.error || 'We couldn’t send your report. Please try again.');
-    return null;
+    hidden.current = Boolean(data?.hidden);
+    return hidden.current ? HIDDEN_NOW : null;
+  };
+  const close = () => {
+    setOpen(false);
+    if (!hidden.current) return;
+    hidden.current = false;
+    if (onHidden) onHidden();
+    else router.refresh();
   };
 
   const trigger = className ? (
@@ -46,7 +59,7 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
   return (
     <>
       {trigger}
-      {open ? <ReportDialog what={what} send={send} onClose={() => setOpen(false)} /> : null}
+      {open ? <ReportDialog what={what} send={send} onClose={close} /> : null}
     </>
   );
 }

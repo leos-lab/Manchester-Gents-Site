@@ -5,8 +5,9 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { api } from '../src/lib/api';
 import { useChat } from '../src/context/ChatContext';
+import { hidePhoto } from '../src/lib/hiddenPhotos';
 import { useSheetPadding } from '../src/lib/layout';
-import { PHOTO_HIDDEN_NOTE, UNDER_18, UNDER_18_NOTE, reasonsFor, reportReason } from '../src/lib/report';
+import { HIDDEN_NOW, PHOTO_HIDDEN_NOTE, UNDER_18, UNDER_18_NOTE, reasonsFor, reportReason } from '../src/lib/report';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { Icon } from '../src/components/Icon';
@@ -49,15 +50,18 @@ export default function Report() {
     if (!reason || !targetId) return;
     setBusy(true);
     const text = reportReason(reason, note);
+    let gone = false; // the picture it's about
     try {
       if (kind === 'message') {
         if (!client) throw Object.assign(new Error('Not connected.'), { code: 'disconnected' });
         await client.request('report', { messageId: targetId, reason: text });
       } else {
-        await api.report({ kind, targetId, eventId, reason: text });
+        const { hidden } = await api.report({ kind, targetId, eventId, reason: text });
+        if (hidden && kind === 'photo') hidePhoto(targetId);
+        gone = hidden;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      thanks();
+      thanks(gone ? HIDDEN_NOW : undefined);
     } catch (e) {
       if (e.status === 409) thanks('You’ve already reported this. The team will look at it.');
       else Alert.alert('Couldn’t send the report', plainError(e));

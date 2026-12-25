@@ -16,6 +16,7 @@ const fromReference = (await load('app/api/v1/me/avatar/from-reference/route.js'
 const roomPicture = (await load('app/api/v1/chat/rooms/[roomId]/photo/route.js')).POST;
 const setCover = (await load('app/api/events/[eventId]/cover/route.js')).PATCH;
 const setSharing = (await load('app/api/events/[eventId]/og/route.js')).PATCH;
+const adminMember = (await load('app/api/v1/admin/members/[userId]/route.js')).GET;
 const { getHomeContent, saveHomeContent } = await load('lib/homeContent.js');
 const { finishLockedPictures } = await load('lib/lockedPictures.js');
 const { keepHeldPhotos, openReports } = await load('lib/heldPhotos.js');
@@ -240,6 +241,9 @@ test('admins don’t see the reference photo a profile photo may be a copy of', 
   await send({ kind: 'member', targetId: 'sam' });
   assert.notEqual(await open(boss), 'the reference photo');
   assert.equal(await open(sam), 'the reference photo', 'it’s their own');
+  row(db.user, 'sam').eventsSignedUp = [];
+  const { member } = (await asAdmin(adminMember, { method: 'GET', params: { userId: 'sam' } })).json;
+  assert.equal(member.photoLockedAt, held().lockedAt.toISOString(), 'and the app can say why');
   service.addMember('ref2', 'sam', { kind: 'private', bytes: 'a new one', createdAt: new Date(Date.now() + 60_000).toISOString() });
   assert.equal(await open(boss, 'ref2'), 'a new one', 'one added since is fine');
 });
