@@ -212,6 +212,9 @@ test('a copy that isn’t the same: the original is left where it is', async (t)
   assert.equal(service.members.get('av1').bytes, 'bytes of av1');
   assert.equal(service.members.get('av1').memberRef, 'held-photos', 'and out of the member’s name');
   assert.equal(held().hiddenAt, null);
+  service.spoil = false;
+  assert.equal(await finishLockedPictures(new Date(Date.now() + 600_000)), 1, 'copied again');
+  assert.deepEqual([...service.members.values()].map((p) => [`pinstripe:${p.id}`, p.bytes]), [[held().keptRef, 'bytes of av1']]);
 });
 
 test('deleting the member’s account keeps the photo, finished or not', async (t) => {
@@ -267,6 +270,25 @@ test('another member reports the same photo after it’s gone: it’s about the 
   assert.deepEqual([res.status, res.json.hidden], [200, true]);
   assert.equal(db.heldPhoto.rows.length, 1);
   assert.deepEqual(db.contentReport.rows.map((r) => r.heldPhotoId), [held().id, held().id]);
+});
+
+test('two members report it at the same moment: one copy is kept, and one record', async () => {
+  const answers = await Promise.all([send({ kind: 'member', targetId: 'sam' }), send({ kind: 'member', targetId: 'sam' }, boss)]);
+  assert.deepEqual(answers.map((res) => [res.status, res.json.hidden]), [[200, true], [200, true]]);
+  assert.equal(db.heldPhoto.rows.length, 1);
+  assert.deepEqual([...service.members.keys()].map((id) => `pinstripe:${id}`), [held().keptRef], 'no spare copy that nobody knows of');
+  assert.ok(held().hiddenAt);
+});
+
+test('finished twice at once: still one copy, and never none', async (t) => {
+  service.down = true;
+  await quietly(t, () => send({ kind: 'member', targetId: 'sam' }));
+  service.down = false;
+  const later = new Date(Date.now() + 600_000);
+  await quietly(t, () => Promise.all([finishLockedPictures(later), finishLockedPictures(later)]));
+  await quietly(t, () => finishLockedPictures(later));
+  assert.deepEqual([...service.members.values()].map((p) => [`pinstripe:${p.id}`, p.bytes]), [[held().keptRef, 'bytes of av1']]);
+  assert.ok(held().hiddenAt);
 });
 
 test('a member with no photo: the report is as before, and nobody is banned', async () => {
