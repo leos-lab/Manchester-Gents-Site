@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Stack, ThemeProvider, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -16,7 +16,7 @@ import { registerForPush, notificationPath } from '../src/lib/push';
 import { loadAppStats } from '../src/lib/appStats';
 import { needsEmailCheck } from '../src/lib/emailCheck';
 import { LINK_SCREENS, membersOpen } from '../src/lib/emailLinks';
-import { whatsNewStep } from '../src/lib/story';
+import { asksAgain, whatsNewStep } from '../src/lib/story';
 import { colors } from '../src/theme';
 import { MaintenanceOverlay } from '../src/components/MaintenanceScreen';
 import { UpdateGate } from '../src/components/UpdateGate';
@@ -31,11 +31,12 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 loadAppStats();
 
 function Navigator() {
-  const { loading, signedIn, emailPending, refreshMe } = useAuth();
+  const { loading, signedIn, emailPending, user, refreshMe } = useAuth();
   // Signed in with a confirmed email: everything's open.
   const ready = signedIn && !emailPending;
   const router = useRouter();
   const offeredWhatsNew = useRef(false);
+  const [offered, setOffered] = useState(false); // and it's had its turn to open
   // A link from an email that has its own screen goes first, then the story.
   const pathname = usePathname();
   const answeringLink = LINK_SCREENS.includes(pathname);
@@ -84,16 +85,29 @@ function Navigator() {
   useEffect(() => {
     if (!ready) {
       offeredWhatsNew.current = false;
+      setOffered(false);
       return;
     }
     if (answeringLink || offeredWhatsNew.current) return;
     offeredWhatsNew.current = true;
     refreshMe()
+      .catch(() => null)
       .then((me) => {
-        if (!needsEmailCheck(me) && whatsNewStep(me)) setTimeout(() => router.push('/whats-new'), 600);
-      })
-      .catch(() => {});
+        setTimeout(() => {
+          if (me && !needsEmailCheck(me) && whatsNewStep(me)) router.push('/whats-new');
+          setOffered(true);
+        }, 600);
+      });
   }, [ready, answeringLink, refreshMe, router]);
+
+  // Its first question isn't left behind like the rest: whatever a link or a
+  // notification opened instead, it comes back over that.
+  const again = ready && offered && asksAgain(user, pathname);
+  useEffect(() => {
+    if (!again) return undefined;
+    const timer = setTimeout(() => router.push('/whats-new'), 600);
+    return () => clearTimeout(timer);
+  }, [again, router]);
 
   if (loading) return null;
 

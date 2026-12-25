@@ -139,10 +139,14 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
   const wide = width > height && width >= 600;
   // Upright, the words are under the picture: a question's answers must fit too.
   const short = height < (wide ? 640 : 720);
+  // Of the height, in per cent: the longest slide's, so the picture never changes
+  // size. "Adults only" is longer, and always on its own.
+  const wordsRoom = short ? 58 : slide.key === 'adults' ? 52 : 47;
   const big = wide && !short;
   const titleSize = big ? type.displayL : short ? type.displayS : DISPLAY_M;
-  // Titles keep to about 17 letters a line, so no word is left on its own.
-  const titleRoom = titleSize.fontSize * 5.7 * Math.min(fontScale, DISPLAY_MAX_SCALE);
+  // Titles keep to about 17 letters a line, so no word is left on its own; these
+  // two need 19 for that.
+  const titleRoom = titleSize.fontSize * (['sure', 'adults'].includes(slide.key) ? 6.3 : 5.7) * Math.min(fontScale, DISPLAY_MAX_SCALE);
   const size = view ? Math.floor(Math.min(view.width, view.height, STAGE_MAX)) : 0;
 
   const tap = {
@@ -215,8 +219,8 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
           </View>
         </Pressable>
         <ScrollView
-          // Room for the longest slide, so the picture never changes size; more for large text.
-          style={wide ? styles.wordsBeside : { flexGrow: 0, height: `${Math.min(74, (short ? 58 : 47) * Math.max(1, fontScale * 0.9))}%` }}
+          // More for large text.
+          style={wide ? styles.wordsBeside : { flexGrow: 0, height: `${Math.min(74, wordsRoom * Math.max(1, fontScale * 0.9))}%` }}
           contentContainerStyle={styles.wordsRoom}
           alwaysBounceVertical={false}
           key={slide.key}

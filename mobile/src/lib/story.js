@@ -2,6 +2,9 @@
 // React (test/story.test.mjs). The website's are in components/story/slides.js.
 // The app never mentions supporting the club here (App Store rules).
 
+import { needsEmailCheck } from './emailCheck.js';
+import { LINK_SCREENS } from './emailLinks.js';
+
 // Members from the old site are asked once, on the website or here, whether
 // they're 18 or over (people who join now say so as they sign up). Only an
 // explicit `false`: a website from before this says nothing about it.
@@ -20,6 +23,12 @@ export function whatsNewStep(me) {
   if (needsAge(me)) return 'age';
   return !me.avatarUrl && !me.avatarPromptDoneAt ? 'photo' : null;
 }
+
+// Is the app open somewhere else with that first question unanswered? A link or
+// a notification can open its screen in place of it, so it comes back over that
+// (app/_layout.js). The rest of the story can wait for another day.
+const NOT_OVER = ['/whats-new', '/adults-only', ...LINK_SCREENS];
+export const asksAgain = (me, pathname) => needsAge(me) && !needsEmailCheck(me) && !NOT_OVER.includes(pathname);
 
 // Has the photo question still to be asked? People who've just joined answered
 // it while signing up.

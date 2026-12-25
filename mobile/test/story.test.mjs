@@ -1,7 +1,7 @@
 // The "what's new" story (src/lib/story.js): who sees it, and its slides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adultsOnly, isBlocked, needsAge, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
+import { adultsOnly, asksAgain, isBlocked, needsAge, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
 import { SCENES } from '../src/lib/storyScenes.js';
 
 const SEEN = '2027-01-01T10:00:00Z';
@@ -106,4 +106,20 @@ test('under 18: signing in says their account is blocked, on a screen that asks 
   assert.match(`${adultsOnly[0].title} ${adultsOnly[0].text}`, /adults only.*under 18.*blocked.*hello@manchestergents\.com/);
   assert.equal(isBlocked({ status: 403, code: 'adults_only' }), true);
   for (const error of [null, { status: 401 }, { status: 403 }, { status: 403, code: 'email_unverified' }]) assert.equal(isBlocked(error), false);
+});
+
+// A link or a notification opens its screen over the question, or in its place.
+test('the 18-or-over question can’t be left behind', () => {
+  const old = { emailVerified: true, ageConfirmed: false, whatsNewSeenAt: null };
+  for (const path of ['/home', '/events', '/events/event/spring-social', '/chats', '/chat/12', '/notifications', '/']) assert.equal(asksAgain(old, path), true, path);
+  // Seen the story, or not, it's the same question.
+  assert.equal(asksAgain({ ...old, whatsNewSeenAt: '2026-12-20T10:00:00Z' }, '/home'), true);
+  // It's up already, they've just been told, or they're finishing something from an email.
+  for (const path of ['/whats-new', '/adults-only', '/verify-email', '/reset-password', '/unsubscribe']) assert.equal(asksAgain(old, path), false, path);
+});
+
+test('nobody else is asked again', () => {
+  for (const me of [null, undefined, { emailVerified: true, ageConfirmed: true, whatsNewSeenAt: null }, { emailVerified: true, whatsNewSeenAt: null }, { emailVerified: false, ageConfirmed: false, whatsNewSeenAt: null }]) {
+    assert.equal(asksAgain(me, '/home'), false, JSON.stringify(me));
+  }
 });

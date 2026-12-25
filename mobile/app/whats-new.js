@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { ScreenInsets } from '../src/components/ScreenInsets';
 import { Story } from '../src/components/story/Story';
 import { useAuth } from '../src/context/AuthContext';
@@ -10,6 +11,7 @@ import { api, privateImage, request, uploadToPinstripe } from '../src/lib/api';
 import { initial } from '../src/lib/format';
 import { pickImage } from '../src/lib/pickImage';
 import { needsAge, needsPhoto, storySlides, whatsNewStep } from '../src/lib/story';
+import { colors } from '../src/theme';
 
 // Once per member, over the first screen after signing in (app/_layout.js):
 // the "what's new" story (a welcome, for someone who's just joined), or, for
@@ -18,7 +20,7 @@ import { needsAge, needsPhoto, storySlides, whatsNewStep } from '../src/lib/stor
 export default function WhatsNew() {
   const router = useRouter();
   const navigation = useNavigation();
-  const { user, refreshMe, signOut } = useAuth();
+  const { user, refreshMe, updateUser, signOut } = useAuth();
   // As it was when it opened: saving mustn't take slides away.
   const [step] = useState(() => whatsNewStep(user) || 'story');
   const [reference] = useState(() => privateImage(user?.referencePhotoUrl));
@@ -65,6 +67,19 @@ export default function WhatsNew() {
     [navigation, refreshMe, router, step]
   );
 
+  // A notification can open over the question, and the question over that
+  // (app/_layout.js): once they've answered there, this one has nothing to ask.
+  const [asks] = useState(() => needsAge(user));
+  const [said, setSaid] = useState(false);
+  const answeredThere = asks && !said && user?.ageConfirmed === true;
+  useFocusEffect(
+    useCallback(() => {
+      if (!answeredThere || closed.current) return;
+      closed.current = true;
+      router.back();
+    }, [answeredThere, router])
+  );
+
   // Android's Back button goes through these too (Story.js).
   const leave = useCallback(() => close(false), [close]);
 
@@ -74,6 +89,15 @@ export default function WhatsNew() {
       .updateMe(what)
       .then(refreshMe)
       .catch(() => {});
+  };
+
+  // Taken as said straight away, or the app would ask again (app/_layout.js)
+  // while it's being saved. If it can't be, the next look at their profile says
+  // so, and it's asked again then.
+  const adult = () => {
+    setSaid(true);
+    updateUser({ ...user, ageConfirmed: true });
+    save({ ageConfirmed: true });
   };
 
   // Sure they're under 18: their account is blocked and signed out everywhere,
@@ -120,6 +144,7 @@ export default function WhatsNew() {
     });
   };
 
+  if (answeredThere) return <View style={{ flex: 1, backgroundColor: colors.navyDeep }} />;
   return (
     <ScreenInsets>
       <Story
@@ -128,7 +153,7 @@ export default function WhatsNew() {
         referencePhoto={reference}
         busy={busy}
         onClose={leave}
-        onAdult={() => save({ ageConfirmed: true })}
+        onAdult={adult}
         onUnder18={refuse}
         onNews={(emailNews) => save({ emailNews })}
         onUseReference={() => answer('reference', () => request('/api/v1/me/avatar/from-reference', { method: 'POST' }))}
