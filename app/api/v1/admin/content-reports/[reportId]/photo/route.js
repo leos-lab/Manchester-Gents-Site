@@ -19,7 +19,7 @@ export async function GET(request, props) {
   const report = await prisma.contentReport.findUnique({ where: { id: params.reportId }, select: { kind: true, targetId: true, status: true, heldPhotoId: true } });
   const held = report?.status === 'OPEN' && report.heldPhotoId ? await prisma.heldPhoto.findUnique({ where: { id: report.heldPhotoId } }) : null;
   if (!held || held.releasedAt) return new Response('Not found', { status: 404 });
-  const reports = await prisma.contentReport.findMany({ where: { OR: [{ heldPhotoId: held.id }, { kind: report.kind, targetId: report.targetId }] }, select: { reason: true } });
+  const reports = await prisma.contentReport.findMany({ where: { OR: [{ heldPhotoId: held.id }, { kind: report.kind, targetId: report.targetId, heldPhotoId: null }] }, select: { reason: true } });
   if (held.lockedAt || reports.some((r) => isUnder18(r.reason))) return new Response('Locked', { status: 403 });
   const photoId = pinstripeRefId(held.keptRef);
   if (!photoId) return new Response('Not found', { status: 404 });

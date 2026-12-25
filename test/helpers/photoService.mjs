@@ -11,6 +11,7 @@ export function photoService({ site = 'manchestergents' } = {}) {
     slow: null, // a promise: nothing is answered before it's done
     spoil: false, // true: a new photo isn't stored as it was sent
     full: false, // true: it takes no more members' photos
+    unheard: 0, // so many photos are added to a gallery, but the reply is lost
     lost: new Set(), // the ids of members' photos whose files aren't there
     addGallery: (id, more = {}) => service.gallery.set(id, { id, status: 'uploaded', uploaderName: 'Kit', createdAt: '2026-12-01T20:00:00.000Z', takenAt: null, originalFilename: `${id}.jpg`, bytes: `bytes of ${id}`, type: 'image/jpeg', site: { slug: site }, event: { slug: 'winter', title: 'Winter Social' }, ...more }),
     addMember: (id, memberRef, more = {}) => service.members.set(id, { id, memberRef, kind: 'avatar', bytes: `bytes of ${id}`, type: 'image/jpeg', createdAt: '2026-11-02T10:00:00.000Z', site, ...more })
@@ -59,11 +60,21 @@ export function photoService({ site = 'manchestergents' } = {}) {
         originalFilename: file.name,
         uploaderName: init.body.get('uploaderName'),
         takenAt: init.body.get('takenAt'),
+        source: init.body.get('source'),
         createdAt: new Date().toISOString(),
         site: { slug: id },
         event: { slug: ref, title }
       });
+      if (service.unheard > 0) {
+        service.unheard -= 1;
+        throw new TypeError('terminated');
+      }
       return ok(galleryShape(service.gallery.get(newId)));
+    }
+    if (what === 'sites' && part === 'events' && last === 'photos' && method === 'GET') {
+      const status = url.searchParams.get('status');
+      const photos = [...service.gallery.values()].filter((photo) => photo.event.slug === ref && (!status || photo.status === status));
+      return ok({ photos: photos.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, Number(url.searchParams.get('limit') || 50)).map(galleryShape), total: photos.length });
     }
     if (what === 'member-photos') {
       const photo = service.members.get(id);

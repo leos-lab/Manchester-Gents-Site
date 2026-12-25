@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
-import { deleteUnlessHeld, heldPhotoFor, stoppedFromPictures, STOPPED_WORDS } from '@/lib/heldPhotos';
+import { choseAnother, deleteUnlessHeld, heldPhotoFor, stoppedFromPictures, STOPPED_WORDS } from '@/lib/heldPhotos';
 import { toPinstripeRef } from '@/lib/memberPhotoRef';
 import { memberUploadTarget, getMemberPhoto } from '@/lib/pinstripeMedia';
 
@@ -28,6 +28,7 @@ export const PUT = v1(async ({ request, user }) => {
   }
   const previous = await prisma.user.findUnique({ where: { id: user.id }, select: { avatarPhotoId: true } });
   await prisma.user.update({ where: { id: user.id }, data: { avatarUrl: photo.url, avatarPhotoId: photo.id } });
+  await choseAnother('PROFILE', user.id);
   if (previous?.avatarPhotoId !== photo.id) await deleteUnlessHeld(previous?.avatarPhotoId);
   return { avatarUrl: photo.url };
 }, { emailCheck: true });
@@ -35,6 +36,7 @@ export const PUT = v1(async ({ request, user }) => {
 export const DELETE = v1(async ({ user }) => {
   const previous = await prisma.user.findUnique({ where: { id: user.id }, select: { avatarPhotoId: true } });
   await prisma.user.update({ where: { id: user.id }, data: { avatarUrl: null, avatarPhotoId: null } });
+  await choseAnother('PROFILE', user.id);
   await deleteUnlessHeld(previous?.avatarPhotoId);
   return { avatarUrl: null };
 });

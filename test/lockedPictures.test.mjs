@@ -530,7 +530,7 @@ test('reported for something else first: saying under 18 now still hides it', as
 test('the same, about a member with nothing to lock: the team hears of it', async () => {
   await send({ kind: 'member', targetId: 'boss', reason: 'Spam or scam' });
   assert.equal((await send({ kind: 'member', targetId: 'boss' })).status, 200);
-  assert.equal((await lists()).contentReports[0].under18, true);
+  assert.deepEqual((await lists()).contentReports.map((r) => r.under18).sort(), [false, true]);
   assert.equal((await send({ kind: 'member', targetId: 'boss' })).status, 409);
 });
 

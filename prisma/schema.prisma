@@ -137,6 +137,7 @@ model User {
   // admins, and a guest list of only test members doesn't warn about real ones.
   isTest                  Boolean                  @default(false)
   contentReportsFiled     ContentReport[]          @relation("ContentReportReporter")
+  contentReportsAgain     ContentReport[]          @relation("ContentReportAgainBy")
   supporter               Supporter?
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
@@ -460,7 +461,8 @@ model HeldPhoto {
   // profile or group picture is moved to private storage for that: keptRef is
   // where it is now, and fingerprint the original file's SHA-256.
   hiddenAt     DateTime?
-  triedAt      DateTime      @default(now()) // when that was last tried
+  triedAt      DateTime      @default(now()) // when that, or putting it back, was last tried
+  removedAt    DateTime? // an admin has decided it stays hidden for good
   keptRef      String?
   fingerprint  String?
   // For putting one back: the places that showed it (covers, featured photos,
@@ -468,6 +470,8 @@ model HeldPhoto {
   // as it gets a new address then.
   wasAt        Json?
   pastRefs     String[]      @default([])
+  returningAt  DateTime? // since when it's been being put back, until that's all done
+  replacedAt   DateTime? // the member or group chose another picture meanwhile, or none
   reportedAt   DateTime? // to the authorities, with their reference
   reportedById String?
   reference    String?
@@ -494,6 +498,10 @@ model ContentReport {
   // Null once the member who made it has left: the report stays.
   reporter      User?             @relation("ContentReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
   reporterId    String?
+  // Who made it, if it's their second or later about this member or group (each
+  // picture of theirs has its own reports): reporterId is then null.
+  againBy       User?             @relation("ContentReportAgainBy", fields: [againById], references: [id], onDelete: SetNull)
+  againById     String?
   reason        String?
   status        ChatReportStatus  @default(OPEN)
   createdAt     DateTime          @default(now())

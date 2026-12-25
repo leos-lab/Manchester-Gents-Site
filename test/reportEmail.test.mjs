@@ -19,7 +19,7 @@ beforeEach(async () => {
   Object.assign(process.env, { MCR_BASE_URL: 'https://www.manchestergents.com', LINK_PREVIEW_SECRET: SECRET });
   delete process.env.REPORTS_EMAIL;
   const rows = [];
-  db.contentReport = { findUnique: async () => null, upsert: async ({ create }) => rows.push(create) };
+  db.contentReport = { findMany: async () => [], upsert: async ({ create }) => (rows.push(create), create) };
   kit = await db.user.create({ data: { id: 'kit', firstName: 'Kit', lastName: 'Marlow', email: 'kit@example.com', emailVerifiedAt: new Date(), betaApprovedAt: new Date() } });
   await db.user.create({ data: { id: 'sam', firstName: 'Sam', lastName: 'Pike', email: 'sam@example.com', emailVerifiedAt: new Date() } });
 });

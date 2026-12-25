@@ -135,7 +135,9 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   message was removed.) Admins see them in
   `GET /api/v1/admin/reports` → `contentReports`, and act with
   `POST /api/v1/admin/content-reports/:id { action }`: `resolve`, `dismiss`, `remove` when there's a
-  `picture`, `lock` when `canLock`. Every open report about the same picture closes together.
+  `picture`, `lock` when `canLock`. Every open report about the same picture closes together. A
+  member has one report per member, photo or group (`reporterId`), and another (`againById`) for
+  each further picture, or if it isn't about a picture.
 - **Reported chat photos** (`HeldPhoto`, `lib/heldPhotos.js`). A report hides the photo from
   everyone at once: its messages get a `deletedAt`, and it can't be sent again (`photo_held`).
   `POST /api/admin/chat-reports/:id { action }`: `dismiss` puts it back, `remove` and
@@ -155,8 +157,13 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
     a gallery photo is first in its gallery. Covers, featured photos, the home page and link cards
     show it again where nothing else has been chosen since (`wasAt`), and so does a member's
     profile or a chat, unless there's a new picture. `pastRefs` has its earlier ids.
-  - `remove` (or `resolve`) leaves it hidden. Once put back, it stays when it's reported again, until an
-    admin chooses `remove`, or someone says a person in it may be under 18.
+    A hidden profile photo or group picture isn't shown again if they've set or removed one since
+    (`replacedAt`).
+  - `remove` (or `resolve`) leaves it hidden for good (`removedAt`). Once put back, it stays when it's
+    reported again, until an admin chooses `remove`, or someone says a person in it may be under 18.
+  - The row says what should be true, and it's written first. `finishHeldPictures` runs with the report
+    reminders every few minutes, and finishes whatever was last tried (`triedAt`) over two minutes ago:
+    hiding (`hiddenAt` null) or putting back (`returningAt` set).
   - `GET /api/v1/admin/content-reports/:id/photo` shows it to an admin who chose to look (noted).
     403 once anyone has said someone in it may be under 18.
   - Reported with the reason "Someone may be under 18", or with `lock`, it's **locked**: it joins the

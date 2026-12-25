@@ -29,7 +29,7 @@ async function loadContentReports() {
     where: { status: 'OPEN', OR: [{ heldPhotoId: null }, { heldPhotoId: { notIn: locked.map((h) => h.id) } }] },
     orderBy: { createdAt: 'desc' },
     take: 100,
-    select: { id: true, kind: true, targetId: true, eventId: true, reason: true, status: true, createdAt: true, heldPhotoId: true, reporter: { select: PERSON } }
+    select: { id: true, kind: true, targetId: true, eventId: true, reason: true, status: true, createdAt: true, heldPhotoId: true, reporter: { select: PERSON }, againBy: { select: PERSON } }
   });
   const ids = (kind) => [...new Set(reports.filter((r) => r.kind === kind).map((r) => r.targetId))];
   const eventIds = [...new Set(reports.map((r) => r.eventId).filter(Boolean))];
@@ -38,7 +38,7 @@ async function loadContentReports() {
     ids('MEMBER').length ? prisma.user.findMany({ where: { id: { in: ids('MEMBER') } }, select: { ...PERSON, avatarUrl: true } }) : [],
     ids('ROOM').length ? prisma.chatRoom.findMany({ where: { id: { in: ids('ROOM') } }, select: { id: true, title: true, photoUrl: true } }) : [],
     eventIds.length ? prisma.event.findMany({ where: { id: { in: eventIds } }, select: { id: true, title: true } }) : [],
-    heldIds.length ? prisma.heldPhoto.findMany({ where: { id: { in: heldIds } }, select: { id: true, kind: true, hiddenAt: true, releasedAt: true, keptRef: true } }) : []
+    heldIds.length ? prisma.heldPhoto.findMany({ where: { id: { in: heldIds } }, select: { id: true, kind: true, hiddenAt: true, releasedAt: true, removedAt: true, keptRef: true } }) : []
   ]);
   const byId = (rows) => new Map(rows.map((r) => [r.id, r]));
   const memberById = byId(members);
@@ -60,6 +60,7 @@ async function loadContentReports() {
   return reports.map((r) => {
     const picture = aboutPicture(pictureById.get(r.heldPhotoId));
     const quiet = isUnder18(r.reason) || Boolean(picture?.hidden);
+    const reporter = r.reporter || r.againBy;
     return {
       id: r.id,
       kind: r.kind.toLowerCase(),
@@ -71,7 +72,7 @@ async function loadContentReports() {
       picture,
       // Whether there's a picture to lock (POST …/content-reports/:id { action: 'lock' }).
       canLock: r.kind === 'PHOTO' || Boolean(picture?.hidden) || Boolean(r.kind === 'MEMBER' ? memberById.get(r.targetId)?.avatarUrl : roomById.get(r.targetId)?.photoUrl),
-      reporter: r.reporter ? { id: r.reporter.id, name: getDisplayName(r.reporter), handle: r.reporter.instagramHandle } : null,
+      reporter: reporter ? { id: reporter.id, name: getDisplayName(reporter), handle: reporter.instagramHandle } : null,
       reason: r.reason,
       status: r.status,
       createdAt: r.createdAt
@@ -88,7 +89,7 @@ function aboutPicture(held) {
   const ready = Boolean(held.hiddenAt);
   const canLook = hidden && ready && Boolean(held.keptRef);
   // A gallery photo comes back only from its copy.
-  return { hidden, ready, canPutBack: hidden && ready && (held.kind !== 'GALLERY' || canLook), canLook };
+  return { hidden, ready, canPutBack: hidden && ready && !held.removedAt && (held.kind !== 'GALLERY' || canLook), canLook };
 }
 
 const hidePicture = (t, kind) => t && { ...t, imageUrl: null, href: kind === 'PHOTO' ? null : t.href };

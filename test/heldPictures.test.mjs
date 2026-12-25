@@ -12,7 +12,8 @@ const act = (await load('app/api/v1/admin/content-reports/[reportId]/route.js'))
 const look = (await load('app/api/v1/admin/content-reports/[reportId]/photo/route.js')).GET;
 const reportsPage = (await load('app/api/v1/admin/reports/route.js')).GET;
 const avatar = await load('app/api/v1/me/avatar/route.js');
-const roomPicture = (await load('app/api/v1/chat/rooms/[roomId]/photo/route.js')).POST;
+const { POST: roomPicture, DELETE: noRoomPicture } = await load('app/api/v1/chat/rooms/[roomId]/photo/route.js');
+const chatAct = (await load('app/api/admin/chat-reports/[reportId]/route.js')).POST;
 const chatImage = (await load('app/api/v1/chat/messages/[messageId]/image/route.js')).GET;
 const cardImage = (await load('app/api/v1/link-preview/[id]/image/route.js')).GET;
 const setCover = (await load('app/api/events/[eventId]/cover/route.js')).PATCH;
@@ -22,6 +23,7 @@ const { keepHeldPhotos, openReports } = await load('lib/heldPhotos.js');
 const { cachedGalleryJson } = await load('lib/pinstripeFetch.js');
 const { deleteAllMemberPhotos } = await load('lib/pinstripeMedia.js');
 const { remindAboutReports } = await load('lib/reportReminders.js');
+const { settled } = await load('lib/analytics/afterReply.js');
 const { UNDER_18 } = await load('lib/reportReasons.js');
 
 Object.assign(process.env, { PINSTRIPE_MANAGEMENT_TOKEN: 'made-up', PINSTRIPE_API_URL: 'https://photos.example' });
@@ -65,7 +67,7 @@ beforeEach(async () => {
   cookie.admin = { user: { id: 'boss', name: 'Graham Marlow', role: 'ADMIN' } };
   service.addMember('av1', 'sam');
   service.addMember('pic1', 'room-g1');
-  service.addGallery(PHOTO, { uploaderName: 'Alfie at the bar' });
+  service.addGallery(PHOTO, { uploaderName: 'Alfie at the bar', source: 'app' });
   await db.chatRoom.create({ data: { id: 'g1', kind: 'GROUP', title: 'Lads', photoUrl: PICTURE, photoSetById: 'sam', photoSetAt: new Date('2026-12-20T09:00:00Z') } });
   await db.event.create({ data: { id: 'winter', slug: 'winter', title: 'Winter Social', coverImageUrl: DIRECT, coverFocus: { x: 1, y: 2 }, featuredPhotoIds: ['cmgalleryphoto2', PHOTO, 'cmgalleryphoto3'] } });
 });
@@ -141,15 +143,27 @@ test('they can add another profile photo meanwhile', async () => {
   assert.equal((await call(avatar.PUT, { method: 'PUT', body: { photoId: 'av2' }, token: await appToken(sam) })).status, 200);
 });
 
-test('reported for how they behave, then for the picture: the picture is hidden, and the first report’s deadline stays', async () => {
-  await send({ kind: 'member', targetId: 'sam', reason: 'Harassment or bullying: at the bar' });
-  const { createdAt } = db.contentReport.rows[0];
-  const res = await send({ kind: 'member', targetId: 'sam', reason: EXPLICIT });
-  assert.deepEqual([res.status, res.json.hidden], [200, true]);
-  assert.equal(db.contentReport.rows.length, 1);
-  assert.match(db.contentReport.rows[0].reason, /^Sexual or explicit content.*Harassment or bullying: at the bar/);
-  assert.equal(db.contentReport.rows[0].createdAt, createdAt);
-  assert.equal((await send({ kind: 'member', targetId: 'sam', reason: PRIVACY })).status, 409, 'once');
+test('reported for how they behave, then for the picture: two reports, and putting the picture back leaves the first open', async () => {
+  for (const [kind, targetId, picture] of [['member', 'sam', () => row(db.user, 'sam').avatarUrl], ['room', 'g1', () => row(db.chatRoom, 'g1').photoUrl]]) {
+    db.contentReport.rows.length = 0;
+    await send({ kind, targetId, reason: 'Harassment or bullying: at the bar' });
+    const before = { ...db.contentReport.rows[0] };
+    const res = await send({ kind, targetId, reason: EXPLICIT });
+    assert.deepEqual([res.status, res.json.hidden], [200, true], kind);
+    const [first, second] = db.contentReport.rows;
+    assert.deepEqual(first, before, 'as it was, with its own deadline');
+    assert.deepEqual([second.reason, second.againById, second.heldPhotoId], [EXPLICIT, 'kit', db.heldPhoto.rows.at(-1).id]);
+    assert.equal((await send({ kind, targetId, reason: PRIVACY })).status, 409, 'once');
+    assert.equal(db.contentReport.rows.length, 2);
+    assert.equal((await deal('dismiss', second.id)).status, 200);
+    assert.ok(picture());
+    assert.deepEqual([first.status, second.status], ['OPEN', 'DISMISSED']);
+  }
+});
+
+test('about the picture when there was none, and then how they behave: two reports', async () => {
+  for (const reason of [`${PRIVACY}: my address is in the bio`, 'Harassment or bullying']) assert.equal((await send({ kind: 'member', targetId: 'boss', reason })).status, 200);
+  assert.equal((await lists()).contentReports.length, 2);
 });
 
 test('the picture they saw has been changed since: the new one stays', async () => {
@@ -216,7 +230,8 @@ test('a gallery photo put back: the same picture, in the same places', async () 
   const [[id, bytes], ...more] = shown();
   assert.deepEqual([bytes, more], [`bytes of ${PHOTO}`, []]);
   const back = service.gallery.get(id);
-  assert.deepEqual([back.uploaderName, back.originalFilename, back.takenAt], ['Alfie at the bar', `${PHOTO}.jpg`, '2026-12-01T20:00:00.000Z'], 'as it was, with the day it was from');
+  assert.deepEqual([back.uploaderName, back.originalFilename, back.takenAt, back.source], ['Alfie at the bar', `${PHOTO}.jpg`, '2026-12-01T20:00:00.000Z', 'app'], 'as it was, with the day it was from');
+  assert.ok(!JSON.stringify(back).includes(held().id), 'and nothing on it says it was hidden');
   const night = row(db.event, 'winter');
   assert.deepEqual([night.coverImageUrl, night.coverFocus], [DIRECT.replace(PHOTO, id), { x: 1, y: 2 }]);
   assert.deepEqual(night.featuredPhotoIds, ['cmgalleryphoto2', id, 'cmgalleryphoto3']);
@@ -390,6 +405,7 @@ test('kept hidden: every report about it is dealt with, and it stays where nobod
   await sendPhoto('Spam or scam', sam);
   assert.equal((await deal('resolve')).status, 200);
   assert.ok(db.contentReport.rows.every((r) => r.status === 'ACTIONED'));
+  assert.equal((await deal('dismiss', db.contentReport.rows[0].id)).status, 409, 'a page left open can’t undo it');
   assert.deepEqual([shown(), Boolean(held().keptRef), held().releasedAt], [[], true, null]);
   const res = await sendPhoto('Something else', boss);
   assert.equal(res.json.hidden, true, 'a page still open since before');
@@ -615,4 +631,442 @@ test('a link’s card with one of our photos is kept for minutes, and never show
   await db.heldPhoto.create({ data: { imageUrl: `gallery:${PHOTO}`, kind: 'GALLERY' } });
   await db.heldPhoto.create({ data: { imageUrl: 'pinstripe:av1', kind: 'PROFILE' } });
   for (const id of ['ours', 'face']) assert.deepEqual(await image(id), [404, 'no-store'], id);
+});
+
+// ---- two things at once, or cut off half way ----
+
+const later = (minutes = 10) => new Date(Date.now() + minutes * 60_000);
+// Runs `then` once the photo service has answered the first request like this.
+const after = (match, then) => {
+  const { fetch } = service;
+  let waiting = true;
+  globalThis.fetch = async (url, init) => {
+    const res = await fetch(url, init);
+    if (waiting && match(String(url), init?.method || 'GET')) {
+      waiting = false;
+      await then();
+    }
+    return res;
+  };
+};
+
+test('put back while someone else is saying under 18: it’s hidden again, not only marked as locked', async () => {
+  await sendPhoto();
+  const [{ id }] = db.contentReport.rows;
+  after((url, method) => method === 'GET' && url.endsWith(`/photos/${PHOTO}`), () => deal('dismiss', id));
+  assert.equal((await sendPhoto(UNDER_18, sam)).json.hidden, true);
+  assert.ok(held().lockedAt && !held().releasedAt);
+  assert.deepEqual([shown(), row(db.event, 'winter').coverImageUrl, row(db.event, 'winter').featuredPhotoIds.length], [[], null, 2]);
+});
+
+test('locked just as it goes back on the pages: it leaves them again', async () => {
+  await sendPhoto();
+  const { update } = db.event;
+  db.event.update = async (query) => {
+    db.event.update = update;
+    await sendPhoto(UNDER_18, sam);
+    return update(query);
+  };
+  await deal('dismiss');
+  assert.ok(held().lockedAt && !held().releasedAt);
+  assert.deepEqual([shown(), row(db.event, 'winter').coverImageUrl, row(db.event, 'winter').featuredPhotoIds], [[], null, ['cmgalleryphoto2', 'cmgalleryphoto3']]);
+});
+
+test('a photo is copied before the photo service hides it', async () => {
+  await sendPhoto();
+  const checked = service.asked.findIndex((asked) => /^GET .*member-photos\/kept\d+\/file$/.test(asked));
+  assert.ok(checked >= 0 && checked < service.asked.indexOf(`DELETE /api/photos/${PHOTO}`), 'and checked');
+});
+
+test('each picture has its own report: the one it’s about is locked, and whoever set that one is stopped', async () => {
+  await send({ kind: 'room', targetId: 'g1', reason: `${PRIVACY}: he’s 15` });
+  const first = db.contentReport.rows[0];
+  service.addMember('pic2', 'room-g1');
+  Object.assign(row(db.chatRoom, 'g1'), { photoUrl: 'https://cdn.example/avatars/pic2.jpg', photoSetById: 'boss', photoSetAt: new Date() });
+  await send({ kind: 'room', targetId: 'g1' }, sam);
+  assert.equal(db.heldPhoto.rows.length, 2);
+  assert.equal((await deal('lock', first.id)).status, 200);
+  const [one, two] = db.heldPhoto.rows;
+  assert.deepEqual([one.imageUrl, Boolean(one.lockedAt), two.imageUrl, Boolean(two.lockedAt)], ['pinstripe:pic1', true, 'pinstripe:pic2', false]);
+  assert.deepEqual([Boolean(row(db.user, 'sam').chatBannedAt), row(db.user, 'boss').chatBannedAt], [true, null]);
+  await deal('dismiss', db.contentReport.rows[1].id);
+  assert.deepEqual(db.contentReport.rows.map((r) => r.status), ['OPEN', 'DISMISSED'], 'the locked one still waits for a reference');
+});
+
+test('the same member reports one picture and then another: both are kept, and both can be dealt with', async () => {
+  await send({ kind: 'member', targetId: 'sam', reason: UNDER_18 });
+  service.addMember('av2', 'sam');
+  Object.assign(row(db.user, 'sam'), { avatarUrl: 'https://cdn.example/avatars/av2.jpg', avatarPhotoId: 'av2' });
+  assert.equal((await send({ kind: 'member', targetId: 'sam', reason: EXPLICIT })).json.hidden, true);
+  for (const r of db.contentReport.rows) Object.assign(r, { reporter: r.reporterId ? row(db.user, r.reporterId) : null, againBy: r.againById ? row(db.user, r.againById) : null });
+  const data = await lists();
+  assert.deepEqual([data.locked.map((p) => p.photoId.slice(0, 4)), data.contentReports.length], [['kept'], 1]);
+  const [listed] = data.contentReports;
+  assert.deepEqual([listed.reason, listed.reporter.id, listed.picture.canPutBack], [EXPLICIT, 'kit', true]);
+  assert.equal((await send({ kind: 'member', targetId: 'sam', reason: EXPLICIT })).status, 409, 'once each');
+  assert.equal((await deal('dismiss', listed.id)).status, 200);
+  assert.equal(db.contentReport.rows.find((r) => r.reason === UNDER_18).status, 'OPEN');
+  assert.ok(row(db.user, 'sam').avatarUrl);
+});
+
+test('how they behave and what their picture shows are two reports', async () => {
+  await send({ kind: 'member', targetId: 'sam' });
+  assert.equal((await send({ kind: 'member', targetId: 'sam', reason: 'Harassment or bullying' })).status, 200);
+  assert.equal((await send({ kind: 'member', targetId: 'sam', reason: 'Hate or abuse' })).status, 409);
+  const picture = (await lists()).contentReports.find((r) => r.picture);
+  await deal('dismiss', picture.id);
+  assert.deepEqual((await lists()).contentReports.map((r) => r.reason), ['Harassment or bullying']);
+});
+
+test('a page still showing a picture the authorities have been told about: a report from there closes nothing else', async () => {
+  await send({ kind: 'member', targetId: 'sam', reason: UNDER_18 });
+  Object.assign(held(), { reportedAt: new Date(), reference: 'x' });
+  db.contentReport.rows[0].status = 'ACTIONED';
+  service.addMember('av2', 'sam');
+  Object.assign(row(db.user, 'sam'), { avatarUrl: 'https://cdn.example/avatars/av2.jpg', avatarPhotoId: 'av2' });
+  await send({ kind: 'member', targetId: 'sam' }, boss);
+  alerts.length = 0;
+  await send({ kind: 'member', targetId: 'sam', picture: FACE }, await db.user.create({ data: { id: 'bo', firstName: 'Bo', email: 'bo@example.com', emailVerifiedAt: new Date(), betaApprovedAt: new Date() } }));
+  assert.deepEqual([alerts.length, (await lists()).contentReports.length], [0, 1]);
+});
+
+test('hidden already, and the page has stopped showing it: someone who says under 18 still locks it', async () => {
+  for (const [kind, targetId] of [['member', 'sam'], ['room', 'g1']]) {
+    await send({ kind, targetId });
+    assert.equal((await send({ kind, targetId, reason: UNDER_18 }, boss)).json.hidden, true, kind);
+  }
+  assert.ok(db.heldPhoto.rows.every((h) => h.lockedAt));
+  assert.ok(row(db.user, 'sam').chatBannedAt);
+});
+
+test('no picture there, and the last one was removed for good: a new report isn’t taken for one about that', async () => {
+  await send({ kind: 'member', targetId: 'sam' });
+  await deal('remove');
+  alerts.length = 0;
+  const res = await send({ kind: 'member', targetId: 'sam', reason: `${PRIVACY}: my address is in the bio` }, boss);
+  assert.deepEqual([res.json.hidden, alerts.length, (await lists()).contentReports.length], [false, 1, 1]);
+});
+
+test('nor is one that says under 18: it’s about something new, and whoever set the old one isn’t stopped', async () => {
+  await send({ kind: 'room', targetId: 'g1' });
+  await deal('remove');
+  alerts.length = 0;
+  assert.equal((await send({ kind: 'room', targetId: 'g1', reason: UNDER_18 }, boss)).json.hidden, false);
+  assert.deepEqual([held().lockedAt, row(db.user, 'sam').chatBannedAt, alerts.length, (await lists()).contentReports[0].under18], [null, null, 1, true]);
+  assert.equal((await send({ kind: 'room', targetId: 'g1', reason: UNDER_18, picture: PICTURE }, kit)).json.hidden, true);
+  assert.ok(held().lockedAt, 'unless they were looking at that very picture');
+});
+
+test('the picture they saw has gone: an older one that’s hidden isn’t taken for it', async () => {
+  await send({ kind: 'room', targetId: 'g1' });
+  Object.assign(row(db.chatRoom, 'g1'), { photoUrl: null });
+  const res = await send({ kind: 'room', targetId: 'g1', reason: UNDER_18, picture: 'https://cdn.example/avatars/pic7.jpg' }, boss);
+  assert.equal(res.json.hidden, false);
+  assert.deepEqual([held().lockedAt, row(db.user, 'sam').chatBannedAt], [null, null]);
+  assert.match(db.contentReport.rows.at(-1).reason, /had been changed by the time/);
+});
+
+test('put back but not shown again yet, then said to be under 18: it’s locked, and never shows', async (t) => {
+  for (const [kind, targetId, table, picture] of [['member', 'sam', db.user, () => row(db.user, 'sam').avatarUrl], ['room', 'g1', db.chatRoom, () => row(db.chatRoom, 'g1').photoUrl]]) {
+    for (const seen of [null, kind === 'member' ? FACE : PICTURE]) {
+      db.heldPhoto.rows.length = 0;
+      db.contentReport.rows.length = 0;
+      service.addMember('av1', 'sam');
+      service.addMember('pic1', 'room-g1');
+      Object.assign(row(db.user, 'sam'), { avatarUrl: FACE, avatarPhotoId: 'av1' });
+      Object.assign(row(db.chatRoom, 'g1'), { photoUrl: PICTURE, photoSetById: 'sam' });
+      await send({ kind, targetId });
+      const { updateMany } = table;
+      table.updateMany = async () => {
+        table.updateMany = updateMany;
+        throw new Error('The database went away.');
+      };
+      await quietly(t, () => deal('dismiss'));
+      assert.ok(held().releasedAt && !picture());
+      assert.equal((await send({ kind, targetId, reason: UNDER_18, picture: seen }, boss)).json.hidden, true, `${kind} ${seen}`);
+      await finishHeldPictures(later());
+      assert.deepEqual([Boolean(held().lockedAt), held().releasedAt, picture()], [true, null, null]);
+    }
+  }
+});
+
+test('it turns up at the photo service late, after nothing was found: the next check takes it down', async (t) => {
+  await sendPhoto();
+  const { fetch } = service;
+  let arrives;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).endsWith('/upload')) return fetch(url, init);
+    arrives = () => fetch(url, init);
+    throw new DOMException('Timed out', 'TimeoutError');
+  };
+  assert.equal((await quietly(t, () => deal('dismiss'))).status, 502);
+  globalThis.fetch = fetch;
+  await arrives();
+  assert.equal(shown().length, 1);
+  await finishHeldPictures(later());
+  assert.deepEqual(shown(), []);
+});
+
+test('the check can’t reach the photo service, more than once: it still remembers what to look for', async (t) => {
+  await sendPhoto();
+  service.unheard = 1;
+  const { fetch } = service;
+  const cut = () => (globalThis.fetch = async (url, init) => (String(url).includes('/photos?') ? Promise.reject(new TypeError('fetch failed')) : fetch(url, init)));
+  cut();
+  await quietly(t, () => deal('dismiss'));
+  const hour = 60;
+  assert.equal(await finishHeldPictures(later(hour)), 0);
+  // Nor does an admin’s own second try, twenty minutes on, forget it.
+  const began = new Date(Date.now() - 20 * 60_000);
+  Object.assign(held(), { triedAt: began, returningAt: began });
+  service.gallery.get(shown()[0][0]).createdAt = began.toISOString();
+  assert.equal((await quietly(t, () => deal('dismiss'))).status, 502);
+  assert.equal(shown().length, 1);
+  globalThis.fetch = fetch;
+  await finishHeldPictures(later(2 * hour));
+  assert.deepEqual(shown(), []);
+});
+
+test('an admin tries again just as the check begins: only one of them goes on', async (t) => {
+  await sendPhoto();
+  service.unheard = 1;
+  const { fetch } = service;
+  globalThis.fetch = async (url, init) => (String(url).includes('/photos?') ? Promise.reject(new TypeError('fetch failed')) : fetch(url, init));
+  await quietly(t, () => deal('dismiss'));
+  globalThis.fetch = fetch;
+  held().triedAt = new Date(Date.now() - 3 * 60_000);
+  const { findMany } = db.heldPhoto;
+  // The check has read what's waiting, and the admin's request goes first.
+  let put;
+  db.heldPhoto.findMany = async (query) => {
+    const rows = await findMany(query);
+    if (query.take === 5) put = await deal('dismiss', db.contentReport.rows[0].id);
+    return rows;
+  };
+  await finishHeldPictures();
+  db.heldPhoto.findMany = findMany;
+  assert.equal(put.status, 200);
+  assert.deepEqual([shown().length, Boolean(held().releasedAt)], [1, true]);
+});
+
+test('and if the check goes first, the admin is asked to wait', async () => {
+  await sendPhoto();
+  Object.assign(held(), { triedAt: new Date(0), returningAt: new Date(0) });
+  const { findUnique } = db.heldPhoto;
+  db.heldPhoto.findUnique = async (query) => {
+    db.heldPhoto.findUnique = findUnique;
+    const was = await findUnique(query);
+    held().triedAt = new Date();
+    return was;
+  };
+  const res = await deal('dismiss', db.contentReport.rows[0].id);
+  assert.deepEqual([res.status, shown()], [409, []]);
+  assert.match(res.json.error, /being put back already/);
+});
+
+test('said to be under 18 as it goes back: that report isn’t dismissed with the others', async () => {
+  await sendPhoto();
+  const { update } = db.event;
+  db.event.update = async (query) => {
+    db.event.update = update;
+    await sendPhoto(UNDER_18, sam);
+    return update(query);
+  };
+  assert.equal((await deal('dismiss')).status, 409);
+  assert.deepEqual(db.contentReport.rows.map((r) => r.status), ['OPEN', 'OPEN']);
+});
+
+test('the same as an admin removes it, or says it’s dealt with', async () => {
+  for (const action of ['remove', 'resolve']) {
+    db.heldPhoto.rows.length = 0;
+    db.contentReport.rows.length = 0;
+    service.addGallery(PHOTO);
+    await sendPhoto();
+    const { findUnique } = db.heldPhoto;
+    db.heldPhoto.findUnique = async (query) => {
+      db.heldPhoto.findUnique = findUnique;
+      const was = await findUnique(query);
+      await sendPhoto(UNDER_18, sam);
+      return was;
+    };
+    assert.equal((await deal(action, db.contentReport.rows[0].id)).status, 409, action);
+    assert.deepEqual([Boolean(held().lockedAt), db.contentReport.rows.map((r) => r.status)], [true, ['OPEN', 'OPEN']]);
+  }
+});
+
+test('the reply to putting it back is lost: it’s taken down again, and can be tried again', async (t) => {
+  await sendPhoto();
+  service.unheard = 1;
+  assert.equal((await quietly(t, () => deal('dismiss'))).status, 502);
+  assert.deepEqual(shown(), [], 'as the admin is told');
+  assert.equal((await deal('dismiss')).status, 200);
+  assert.equal(shown().length, 1);
+});
+
+test('and if it can’t be taken down then, the next check does', async (t) => {
+  await sendPhoto();
+  service.unheard = 1;
+  const { fetch } = service;
+  let cut = false;
+  globalThis.fetch = async (url, init) => {
+    if (cut) throw new TypeError('fetch failed');
+    if (String(url).endsWith('/upload')) cut = true;
+    return fetch(url, init);
+  };
+  assert.equal((await quietly(t, () => deal('dismiss'))).status, 502);
+  globalThis.fetch = fetch;
+  assert.equal(shown().length, 1, 'nobody knows its new id yet');
+  // Added at that very moment by the same person, and the same photo from long before.
+  service.addGallery('cmother', { uploaderName: 'Alfie at the bar', originalFilename: `${PHOTO}.jpg`, createdAt: new Date().toISOString() });
+  service.addGallery('cmolder', { uploaderName: 'Alfie at the bar', originalFilename: `${PHOTO}.jpg`, bytes: `bytes of ${PHOTO}` });
+  await finishHeldPictures(later());
+  assert.deepEqual([shown().map(([id]) => id), held().releasedAt, held().returningAt], [['cmother', 'cmolder'], null, null], 'and nobody else’s');
+  for (const id of ['cmother', 'cmolder']) service.gallery.delete(id);
+  assert.equal((await deal('dismiss')).status, 200);
+  assert.equal(shown().length, 1);
+});
+
+test('locked after that: the stray one goes too', async (t) => {
+  await sendPhoto();
+  service.unheard = 1;
+  const { fetch } = service;
+  globalThis.fetch = async (url, init) => (String(url).includes('/photos?') ? Promise.reject(new TypeError('fetch failed')) : fetch(url, init));
+  await quietly(t, () => deal('dismiss'));
+  globalThis.fetch = fetch;
+  await deal('lock');
+  await finishHeldPictures(later());
+  assert.deepEqual([shown(), Boolean(held().lockedAt)], [[], true]);
+});
+
+test('cut off after it’s back but before it’s on the pages: the next check finishes it', async (t) => {
+  await send({ kind: 'member', targetId: 'sam' });
+  await sendPhoto();
+  for (const [name, fail] of [['user', 'updateMany'], ['event', 'updateMany']]) {
+    const real = db[name][fail];
+    db[name][fail] = async () => {
+      db[name][fail] = real;
+      throw new Error('The database went away.');
+    };
+  }
+  for (const { id } of [...db.contentReport.rows]) assert.equal((await quietly(t, () => deal('dismiss', id))).status, 200);
+  assert.deepEqual([row(db.user, 'sam').avatarUrl, row(db.event, 'winter').coverImageUrl], [null, null]);
+  assert.ok(db.heldPhoto.rows.every((h) => h.releasedAt && h.keptRef), 'nothing is thrown away until it’s done');
+  await finishHeldPictures(later());
+  assert.ok(row(db.user, 'sam').avatarUrl && row(db.event, 'winter').coverImageUrl);
+  assert.deepEqual(row(db.event, 'winter').featuredPhotoIds.length, 3);
+  assert.ok(db.heldPhoto.rows.every((h) => !h.keptRef && !h.returningAt));
+  assert.equal(await finishHeldPictures(later(20)), 0);
+});
+
+test('removed for good: a page left open can’t put it back, nor can one that had started', async () => {
+  await sendPhoto();
+  const [{ id }] = db.contentReport.rows;
+  after((url) => url.endsWith('/upload'), () => deal('remove', id));
+  const res = await deal('dismiss', id);
+  assert.equal(res.status, 409);
+  assert.match(res.json.error, /removed/);
+  assert.deepEqual(shown(), []);
+  assert.equal((await deal('dismiss', id)).status, 409);
+  assert.deepEqual([shown(), held().releasedAt], [[], null]);
+  alerts.length = 0;
+  assert.equal((await sendPhoto(PRIVACY, sam)).json.hidden, true, 'a page still open since before');
+  assert.deepEqual([alerts.length, (await lists()).contentReports.length], [0, 0], 'there’s nothing left to decide');
+});
+
+test('they close the app before the reply: it’s hidden and the team is told', async () => {
+  let answer;
+  service.slow = new Promise((resolve) => (answer = resolve));
+  sendPhoto();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  answer();
+  await settled();
+  assert.deepEqual([shown(), alerts.length], [[], 1]);
+});
+
+test('they’ve chosen to have no picture since: it isn’t put back on their profile', async () => {
+  const as = async (who, method, body) => assert.equal((await call(avatar[method], { method, body, token: await appToken(who) })).status, 200);
+  await send({ kind: 'member', targetId: 'sam' });
+  service.addMember('av2', 'sam');
+  await as(sam, 'PUT', { photoId: 'av2' });
+  await as(sam, 'DELETE');
+  assert.equal((await deal('dismiss')).status, 200);
+  assert.deepEqual([row(db.user, 'sam').avatarUrl, service.members.size], [null, 1]);
+});
+
+test('its address was sent in a chat, and hidden there: reported on their profile, it goes from there as well', async () => {
+  await db.heldPhoto.create({ data: { id: 'c1', kind: 'CHAT', imageUrl: 'pinstripe:av1', place: 'A chat', senderId: 'sam', senderName: 'Sam', reporterName: 'Kit' } });
+  assert.equal((await send({ kind: 'member', targetId: 'sam', reason: UNDER_18 })).json.hidden, true);
+  assert.deepEqual([row(db.user, 'sam').avatarUrl, service.members.has('av1'), db.heldPhoto.rows.length], [null, false, 1]);
+  assert.ok(held().lockedAt && held().keptRef);
+});
+
+test('the same for a group’s picture', async () => {
+  await db.chatRoom.create({ data: { id: 'c1', kind: 'COMMUNITY', title: null, photoUrl: 'https://cdn.example/avatars/pic5.jpg', photoSetById: 'boss', photoSetAt: new Date() } });
+  service.addMember('pic5', 'room-c1');
+  await send({ kind: 'room', targetId: 'c1' });
+  assert.equal((await asAdmin(noRoomPicture, { method: 'DELETE', params: { roomId: 'c1' } })).status, 200);
+  assert.equal((await deal('dismiss')).status, 200);
+  assert.equal(row(db.chatRoom, 'c1').photoUrl, null);
+});
+
+test('one of their pictures is locked: an admin can still look at another', async () => {
+  await send({ kind: 'member', targetId: 'sam', reason: UNDER_18 });
+  service.addMember('av2', 'sam');
+  Object.assign(row(db.user, 'sam'), { avatarUrl: 'https://cdn.example/avatars/av2.jpg', avatarPhotoId: 'av2' });
+  await send({ kind: 'member', targetId: 'sam' }, boss);
+  assert.equal((await open()).status, 200);
+});
+
+test('two pictures of one member are two reminders; a second report by a test member is none', async () => {
+  await send({ kind: 'member', targetId: 'sam' });
+  service.addMember('av2', 'sam');
+  Object.assign(row(db.user, 'sam'), { avatarUrl: 'https://cdn.example/avatars/av2.jpg', avatarPhotoId: 'av2' });
+  await send({ kind: 'member', targetId: 'sam', reason: EXPLICIT });
+  const [first, second] = db.contentReport.rows;
+  assert.deepEqual([first.againById, second.reporterId, second.againById], [null, null, 'kit']);
+  const createdAt = new Date(Date.now() - 13 * 3600_000);
+  const nobody = {}; // no such member
+  Object.assign(first, { createdAt, reporter: { isTest: false }, againBy: nobody });
+  Object.assign(second, { createdAt, reporter: nobody, againBy: { isTest: false } });
+  assert.equal(await remindAboutReports(), 2);
+  Object.assign(second, { remindedHours: null, againBy: { isTest: true } });
+  assert.equal(await remindAboutReports(), 0);
+});
+
+test('shown again twice, after being cut off: it’s on the home page once', async (t) => {
+  await saveHomeContent({ headline: 'Hello', heroPhoto: null, showcase: [{ id: PHOTO, src: CDN, srcSet: '', width: 4 }], eveningPhoto: null });
+  await sendPhoto();
+  const { updateMany } = db.heldPhoto;
+  db.heldPhoto.updateMany = async (query) => {
+    if (query.data.returningAt === null && query.where.releasedAt) {
+      db.heldPhoto.updateMany = updateMany;
+      throw new Error('The database went away.');
+    }
+    return updateMany(query);
+  };
+  assert.equal((await quietly(t, () => deal('dismiss'))).status, 200);
+  assert.equal((await getHomeContent()).showcase.length, 1);
+  assert.equal(await finishHeldPictures(later()), 1);
+  assert.equal((await getHomeContent()).showcase.length, 1);
+});
+
+test('put back and then swapped for another: acting on the old report leaves the new one alone', async () => {
+  await send({ kind: 'member', targetId: 'sam' });
+  await deal('dismiss');
+  await send({ kind: 'member', targetId: 'sam' }, boss);
+  // Added before that report, and chosen since.
+  service.addMember('av2', 'sam');
+  service.members.get('av2').createdAt = '2026-01-01T00:00:00.000Z';
+  Object.assign(row(db.user, 'sam'), { avatarUrl: 'https://cdn.example/avatars/av2.jpg', avatarPhotoId: 'av2' });
+  for (const action of ['remove', 'lock']) assert.equal((await deal(action)).status, 409, action);
+  assert.deepEqual([row(db.user, 'sam').avatarPhotoId, row(db.user, 'sam').chatBannedAt], ['av2', null]);
+});
+
+test('a chat report never puts back a profile photo that was sent there too', async () => {
+  await send({ kind: 'member', targetId: 'sam' });
+  const message = { id: 'm1', roomId: 'g1', userId: 'sam', imageUrl: 'pinstripe:av1', body: null, createdAt: new Date(), room: { kind: 'GROUP', title: 'Lads' } };
+  await db.chatMessage.create({ data: message });
+  await db.chatReport.create({ data: { id: 'c1', messageId: 'm1', message } });
+  assert.equal((await call(chatAct, { body: { action: 'dismiss' }, params: { reportId: 'c1' } })).status, 200);
+  assert.equal(held().releasedAt, null);
 });

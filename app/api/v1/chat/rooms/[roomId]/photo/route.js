@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
-import { deleteUnlessHeld, stoppedFromPictures, STOPPED_WORDS } from '@/lib/heldPhotos';
+import { choseAnother, deleteUnlessHeld, stoppedFromPictures, STOPPED_WORDS } from '@/lib/heldPhotos';
 import { avatarIdOf } from '@/lib/memberPhotoRef';
 import { uploadMemberPhoto } from '@/lib/pinstripeMedia';
 import { notifyChat } from '@/lib/chatNotify';
@@ -43,6 +43,7 @@ export const POST = v1(async ({ request, params, user }) => {
     mimeType: file.type
   });
   await prisma.chatRoom.update({ where: { id: params.roomId }, data: { photoUrl: photo.url, photoSetById: user.id, photoSetAt: new Date() } });
+  await choseAnother('GROUP', params.roomId);
   await deleteUnlessHeld(avatarIdOf(room.photoUrl));
   await notifyChat({ type: 'room_changed', roomId: params.roomId, photoUrl: photo.url }).catch(() => {});
   return { photoUrl: photo.url };
@@ -51,6 +52,7 @@ export const POST = v1(async ({ request, params, user }) => {
 export const DELETE = v1(async ({ params, user }) => {
   const room = await assertCanManage(user, params.roomId);
   await prisma.chatRoom.update({ where: { id: params.roomId }, data: { photoUrl: null, photoSetById: null, photoSetAt: null } });
+  await choseAnother('GROUP', params.roomId);
   await deleteUnlessHeld(avatarIdOf(room.photoUrl));
   await notifyChat({ type: 'room_changed', roomId: params.roomId, photoUrl: null }).catch(() => {});
   return { photoUrl: null };

@@ -45,7 +45,8 @@ export async function POST(request, props) {
 
   const now = new Date();
   if (action === 'dismiss') {
-    if (held && !(await releasePhoto(held))) return isLocked();
+    // (One that's also a profile photo or a chat's picture comes back from its own report.)
+    if (held?.kind === 'CHAT' && !(await releasePhoto(held))) return isLocked();
     // Every open report on the same message is dealt with together.
     await prisma.chatReport.updateMany({
       where: { messageId: report.messageId, status: 'OPEN' },
@@ -57,7 +58,7 @@ export async function POST(request, props) {
   await prisma.$transaction([
     prisma.chatMessage.update({ where: { id: report.messageId }, data: { deletedAt: now } }),
     // One put back after an earlier report: it can't be sent again now.
-    ...(message.imageUrl ? [prisma.heldPhoto.updateMany({ where: { imageUrl: message.imageUrl }, data: { releasedAt: null } })] : []),
+    ...(message.imageUrl ? [prisma.heldPhoto.updateMany({ where: { imageUrl: message.imageUrl, kind: 'CHAT' }, data: { releasedAt: null } })] : []),
     prisma.chatReport.updateMany({
       where: { messageId: report.messageId, status: 'OPEN' },
       data: { status: 'ACTIONED', resolvedAt: now }
