@@ -30,7 +30,7 @@ import { ComposerStrip } from '../components/chat/ComposerStrip';
 import { HIGHLIGHT_MS } from '../components/chat/SwipeReply';
 import { ReceiptLine } from '../components/chat/ReceiptLine';
 import { noteDue, ReadReceiptsNote } from '../components/chat/ReadReceiptsNote';
-import { applyEdit, applyPreview, applyQuotedChange, applyReaction, applyReadState, dropReadState, optimisticReaction } from '../lib/chatMerge';
+import { applyEdit, applyPreview, applyQuotedChange, applyReaction, applyReadState, dropAvatar, dropReadState, optimisticReaction } from '../lib/chatMerge';
 import {
   addNewer,
   addOlder,
@@ -496,6 +496,11 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
           ...(update.title ? { title: update.title } : {}),
           ...('photoUrl' in update ? { photoUrl: update.photoUrl } : {})
         }));
+      }),
+      // A member's profile photo was taken down.
+      client.on('avatar_gone', ({ userId }) => {
+        setMessages((list) => dropAvatar(list, userId));
+        setReadStates((list) => dropAvatar(list, userId));
       }),
       // Removed from this chat: an RSVP cancelled (eventId), a group admin
       // removed you, or you left the group yourself (reason 'left', from chat

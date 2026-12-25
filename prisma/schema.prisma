@@ -98,6 +98,7 @@ model User {
   announcementsMade       Announcement[]
   notifications           Notification[]
   groupChatsCreated       ChatRoom[]               @relation("ChatRoomCreatedBy")
+  chatPicturesSet         ChatRoom[]               @relation("ChatRoomPhotoSetBy")
   chatReportsFiled        ChatReport[]             @relation("ChatReportReporter")
   blocking                UserBlock[]              @relation("UserBlockBlocker")
   blockedBy               UserBlock[]              @relation("UserBlockBlocked")
@@ -265,8 +266,12 @@ model ChatRoom {
   regardingEventId String?
   createdBy        User?            @relation("ChatRoomCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdById      String?
-  // Group and community chat picture (set by group admins / site admins).
+  // Group and community chat picture (set by group admins / site admins), and
+  // who set it and when (null: before that was kept).
   photoUrl         String?
+  photoSetBy       User?            @relation("ChatRoomPhotoSetBy", fields: [photoSetById], references: [id], onDelete: SetNull)
+  photoSetById     String?
+  photoSetAt       DateTime?
   directKey        String?          @unique
   createdAt        DateTime         @default(now())
   lastMessageAt    DateTime?
@@ -408,38 +413,58 @@ model ChatReport {
   @@index([status])
 }
 
-// A chat photo that was reported: hidden from everyone at once (its messages,
-// hiddenIds, get a deletedAt), then put back (releasedAt), left removed, or
-// locked for good because someone in it may be under 18 (lockedAt). Locked,
-// nobody can open it, admins included. Names are copied and nothing is
-// linked, so it outlasts the message, the chat and both members' accounts.
-// lib/heldPhotos.js; written by chat-server/src/store.js holdPhoto.
+// A reported photo. One from a chat is hidden from everyone at once (its
+// messages, hiddenIds, get a deletedAt), then put back (releasedAt), left
+// removed, or locked for good because someone in it may be under 18
+// (lockedAt). A gallery photo, profile photo or group picture is only here once
+// it's locked. Locked, nobody can open it, admins included. Names are copied and
+// nothing is linked, so it outlasts the message, the chat, the night and both
+// members' accounts. lib/heldPhotos.js, lib/lockedPictures.js; chat photos are
+// written by chat-server/src/store.js holdPhoto.
 model HeldPhoto {
-  id           String    @id @default(cuid())
-  imageUrl     String    @unique
-  messageId    String
-  hiddenIds    String[]  @default([])
-  roomId       String
+  id           String        @id @default(cuid())
+  kind         HeldPhotoKind @default(CHAT)
+  // "pinstripe:<id>" for a member or chat photo, "gallery:<id>" for a gallery one.
+  imageUrl     String        @unique
+  // The gallery photo, member or chat it was reported on (not for a chat photo).
+  targetId     String?
+  messageId    String? // chat photos only
+  hiddenIds    String[]      @default([])
+  roomId       String?
   place        String
   senderId     String?
   senderName   String
   senderEmail  String? // only once it's locked
-  sentAt       DateTime
+  sentAt       DateTime? // null: not known (yet)
   caption      String?
   reporterId   String?
   reporterName String
   reason       String?
-  heldAt       DateTime  @default(now())
+  heldAt       DateTime      @default(now())
   releasedAt   DateTime?
   viewedAt     DateTime? // when an admin last chose to look, and who
   viewedById   String?
   lockedAt     DateTime?
+  // Not for chat photos. hiddenAt: the photo service has stopped showing it. A
+  // profile or group picture is moved to private storage for that: keptRef is
+  // where it is now, and fingerprint the original file's SHA-256.
+  hiddenAt     DateTime?
+  keptRef      String?
+  fingerprint  String?
   reportedAt   DateTime? // to the authorities, with their reference
   reportedById String?
   reference    String?
 
   @@index([senderId])
   @@index([lockedAt])
+  @@index([kind, targetId])
+}
+
+enum HeldPhotoKind {
+  CHAT
+  GALLERY
+  PROFILE
+  GROUP
 }
 
 // Reports about a member, a gallery photo or a group chat (chat messages use
@@ -458,6 +483,8 @@ model ContentReport {
   resolvedAt    DateTime?
   // The last reminder sent before its 24 hours are up (lib/reportReminders.js). 0: none to send.
   remindedHours Int?
+  // The picture it's about, once that's locked (HeldPhoto, not linked).
+  heldPhotoId   String?
 
   @@unique([kind, targetId, reporterId])
   @@index([status])

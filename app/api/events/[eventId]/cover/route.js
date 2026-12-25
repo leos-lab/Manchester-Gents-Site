@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { isLockedGalleryPhoto } from '@/lib/heldPhotos';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,7 @@ export async function PATCH(request, props) {
   try {
     const body = await request.json();
     const { coverImageUrl, coverFocus } = coverSchema.parse(body);
+    if (await isLockedGalleryPhoto(coverImageUrl)) return Response.json({ error: 'That photo can’t be used. Choose another.' }, { status: 409 });
     const event = await prisma.event.update({
       where: { id: params.eventId },
       // A new cover without a focus point is centred.

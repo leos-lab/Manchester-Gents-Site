@@ -12,6 +12,7 @@ import {
   applyQuotedChange,
   applyReaction,
   applyReadState,
+  dropAvatar,
   dropReadState,
   optimisticReaction
 } from '@/lib/chatMerge';
@@ -626,6 +627,7 @@ export default function ChatApp({ me, initialOpen }) {
       // already merged it into its own user.
       client.on('me', () => setChatUser(client.user ? { ...client.user } : null));
       client.on('rooms_changed', () => refreshRooms());
+      client.on('avatar_gone', ({ userId }) => setRooms((list) => dropAvatar(list, userId)));
       // Muted or unmuted, here or on another device.
       client.on('muted', (event) => {
         setRooms((list) => applyMuted(list, event));
@@ -1005,6 +1007,11 @@ export default function ChatApp({ me, initialOpen }) {
         setOpen((o) =>
           o ? { ...o, ...(update.title ? { title: update.title } : {}), ...('photoUrl' in update ? { photoUrl: update.photoUrl } : {}) } : o
         );
+      }),
+      // A member's profile photo was taken down.
+      client.on('avatar_gone', ({ userId }) => {
+        setMessages((list) => dropAvatar(list, userId));
+        setReadStates((list) => dropAvatar(list, userId));
       }),
       client.on('typing', ({ roomId: r, user }) => {
         if (r !== roomId) return;

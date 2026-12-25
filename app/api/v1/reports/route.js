@@ -3,7 +3,8 @@ import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { notifyAdmins } from '@/lib/adminAlerts';
 import { emailReport } from '@/lib/reportEmail';
-import { REPORTED } from '@/lib/reportReasons';
+import { lockPicture, takeReports } from '@/lib/lockedPictures';
+import { REPORTED, UNDER_18_ALERT, isUnder18 } from '@/lib/reportReasons';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,8 @@ const schema = z.object({
 // Report a member, a gallery photo or a group chat (chat messages are reported
 // through the chat server). The team gets a push and an email straight away, and
 // sees it on the chat reports page. One report per member per thing.
+// "Someone may be under 18" also locks the photo, profile photo or group picture
+// it's about (lib/lockedPictures.js): `hidden` in the reply is then true.
 export const POST = v1(async ({ request, user }) => {
   if (await isRateLimited(request, 'RL_UPLOAD', `report:${user.id}`)) return tooManyRequests();
   const body = schema.parse(await request.json().catch(() => ({})));
@@ -39,8 +42,11 @@ export const POST = v1(async ({ request, user }) => {
   // One report per member per thing: still open → "already reported"; dealt
   // with or dismissed earlier → reopened, as it's happened again.
   const key = { kind_targetId_reporterId: { kind, targetId: body.targetId, reporterId: user.id } };
-  const earlier = await prisma.contentReport.findUnique({ where: key, select: { status: true } });
-  if (earlier?.status === 'OPEN') throw new ApiError('You’ve already reported this. The team will look at it.', 409);
+  const earlier = await prisma.contentReport.findUnique({ where: key, select: { status: true, reason: true, heldPhotoId: true } });
+  const open = earlier?.status === 'OPEN' ? earlier : null;
+  const under18 = isUnder18(body.reason);
+  const already = () => new ApiError('You’ve already reported this. The team will look at it.', 409);
+  if (open && !under18) throw already();
   // About a test night (its photos, chat or guests), or from a test member
   // (User.isTest, the e2e accounts): it's on the reports page, but no push or
   // email (notifyAdmins and emailReport skip test members), nor reminders.
@@ -51,22 +57,39 @@ export const POST = v1(async ({ request, user }) => {
         () => false
       )
     : false;
-  const data = { eventId: body.eventId || null, reason: body.reason || null, status: 'OPEN', resolvedAt: null, createdAt: new Date(), remindedHours: testNight ? 0 : null };
+  const held = under18 ? await lock({ kind, targetId: body.targetId, eventId, by: user.id, reason: body.reason }) : null;
+  // An open report can still become "under 18", or be about a new picture.
+  if (open && isUnder18(open.reason) && (!held || held.id === open.heldPhotoId)) throw already();
+  const about = { eventId: body.eventId || null, status: 'OPEN', resolvedAt: null, heldPhotoId: null };
+  const fresh = { ...about, reason: body.reason || null, createdAt: new Date(), remindedHours: testNight ? 0 : null };
   await prisma.contentReport.upsert({
     where: key,
-    update: data,
-    create: { ...data, kind, targetId: body.targetId, reporterId: user.id }
+    // Still open: its deadline and what was said first stay.
+    update: open ? { ...about, reason: [body.reason, open.reason && `Reported before that: ${open.reason}`].filter(Boolean).join('. ') } : fresh,
+    create: { ...fresh, kind, targetId: body.targetId, reporterId: user.id }
   });
-  if (testNight) return { reported: true };
+  if (held) await takeReports(held, { kind, targetId: body.targetId });
+  const reply = { reported: true, hidden: Boolean(held) };
+  // Once the authorities have been told, there's nothing left to do about it.
+  if (testNight || held?.reportedAt) return reply;
   await notifyAdmins({
-    title: 'New report',
-    body: `Someone reported ${REPORTED[kind]}${body.reason ? `: ${body.reason.slice(0, 120)}` : '.'}`,
+    ...(held ? UNDER_18_ALERT : { title: 'New report', body: `Someone reported ${REPORTED[kind]}${body.reason ? `: ${body.reason.slice(0, 120)}` : '.'}` }),
     // The app's reports screen; the website's notifications page opens
     // /admin/chat-reports for it (app/notifications/page.js webHref).
     path: '/admin/reports',
     urgent: true,
     from: user.id
   });
-  await emailReport({ what: REPORTED[kind], reason: body.reason, from: user.id });
-  return { reported: true };
+  await emailReport({ what: REPORTED[kind], reason: body.reason, locked: Boolean(held), from: user.id });
+  return reply;
 });
+
+// The report counts whatever happens here: without a lock the team is told as usual.
+async function lock(what) {
+  try {
+    return (await lockPicture(what)).held;
+  } catch (error) {
+    console.error('Locking a reported picture failed', error?.code || error?.name, error?.message);
+    return null;
+  }
+}
