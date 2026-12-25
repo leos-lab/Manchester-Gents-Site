@@ -59,6 +59,8 @@ export default function Report() {
       } else {
         const { hidden } = await api.report({ kind, targetId, eventId, picture, reason: text });
         if (hidden && kind === 'photo') hidePhoto(targetId);
+        // What the chat server says too, but only for a chat that's open.
+        if (hidden && kind === 'room') client?.emit('room_updated', { roomId: targetId, photoUrl: null });
         gone = hidden;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});

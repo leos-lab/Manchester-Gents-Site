@@ -17,6 +17,8 @@ import { Icon } from '../src/components/Icon';
 import { ListGroup, ListRow } from '../src/components/ListGroup';
 import { showActions } from '../src/lib/actionSheet';
 import { roomTitle } from '../src/lib/chatNames';
+import { withUpdate } from '../src/lib/chatDetails';
+import { dropAvatar } from '../src/lib/chatMerge';
 import { reportHref } from '../src/lib/report';
 import { colors, DISPLAY_MAX_SCALE, space, type, radius } from '../src/theme';
 import { plainError } from '../src/lib/plainError';
@@ -55,6 +57,16 @@ export default function ChatInfo() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The picture changed, or a member's was taken down, while this is open.
+  useEffect(() => {
+    if (!client) return undefined;
+    const stops = [
+      client.on('room_updated', (update) => setRoom((r) => withUpdate(r, update))),
+      client.on('avatar_gone', ({ userId }) => setMembers((list) => dropAvatar(list, userId)))
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [client]);
 
   const act = async (label, fn) => {
     setBusy(label);
