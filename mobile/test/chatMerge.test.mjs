@@ -229,6 +229,7 @@ test('dropAvatar: a member’s photo goes from their messages, reads and chats, 
   assert.equal(messages[0].sender.photoUrl, sam.photoUrl, 'the one given isn’t changed');
   assert.deepEqual(dropAvatar([{ roomId: 'r1', other: sam }], 'sam'), [{ roomId: 'r1', other: { ...sam, photoUrl: null } }]);
   assert.deepEqual(dropAvatar([{ userId: 'sam', at: 'x', photoUrl: 'https://x/a.jpg' }], 'sam'), [{ userId: 'sam', at: 'x', photoUrl: null }]);
+  assert.deepEqual(dropAvatar([{ id: 'sam', photoUrl: 'https://x/a.jpg' }, { id: 'kit' }], 'sam'), [{ id: 'sam', photoUrl: null }, { id: 'kit' }], 'who’s in a group');
   assert.equal(dropAvatar(left, 'sam'), left);
   assert.deepEqual(dropAvatar(undefined, 'sam'), []);
 });
