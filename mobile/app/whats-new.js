@@ -10,13 +10,13 @@ import { Alert } from '../src/lib/alert';
 import { api, privateImage, request, uploadToPinstripe } from '../src/lib/api';
 import { initial } from '../src/lib/format';
 import { pickImage } from '../src/lib/pickImage';
-import { needsAge, needsPhoto, storySlides, whatsNewStep } from '../src/lib/story';
+import { needsAge, needsGuidelines, needsPhoto, storySlides, whatsNewStep } from '../src/lib/story';
 import { colors } from '../src/theme';
 
 // Once per member, over the first screen after signing in (app/_layout.js):
 // the "what's new" story (a welcome, for someone who's just joined), or, for
 // someone who's seen that, just a question they haven't answered: 18 or over,
-// or their photo (src/lib/story.js).
+// new community guidelines, or their photo (src/lib/story.js).
 export default function WhatsNew() {
   const router = useRouter();
   const navigation = useNavigation();
@@ -25,7 +25,7 @@ export default function WhatsNew() {
   const [step] = useState(() => whatsNewStep(user) || 'story');
   const [reference] = useState(() => privateImage(user?.referencePhotoUrl));
   const firstName = user?.preferredName || user?.firstName || null;
-  const [slides] = useState(() => storySlides({ step, age: needsAge(user), firstName, newMember: Boolean(user?.newMember), news: user?.emailNews === false, needsPhoto: needsPhoto(user), reference: Boolean(reference) }));
+  const [slides] = useState(() => storySlides({ step, age: needsAge(user), guidelines: needsGuidelines(user), firstName, newMember: Boolean(user?.newMember), news: user?.emailNews === false, needsPhoto: needsPhoto(user), reference: Boolean(reference) }));
   const [mine, setMine] = useState({ firstName, initial: initial(user?.name), night: null, met: [], photos: [] });
   const [busy, setBusy] = useState(null); // 'reference' | 'upload' | 'under18'
 
@@ -155,6 +155,7 @@ export default function WhatsNew() {
         onClose={leave}
         onAdult={adult}
         onUnder18={refuse}
+        onGuidelines={(agreed) => save(agreed ? { acceptTerms: true } : { guidelinesLater: true })}
         onNews={(emailNews) => save({ emailNews })}
         onUseReference={() => answer('reference', () => request('/api/v1/me/avatar/from-reference', { method: 'POST' }))}
         onChoose={chooseAnother}

@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { ADMIN_MEMBER_SELECT, toAdminMember } from '@/lib/adminMembers';
 import { profileLockedAt } from '@/lib/heldPhotos';
+import { agreedToGuidelines } from '@/lib/guidelinesVersion';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -18,6 +19,9 @@ export const GET = v1(
         ...ADMIN_MEMBER_SELECT,
         bio: true,
         termsAgreed: true,
+        termsSignedAt: true,
+        guidelinesVersion: true,
+        guidelinesAgreedAt: true,
         photoNoticeAgreedAt: true,
         eventsSignedUp: {
           orderBy: { event: { startTime: 'desc' } },
@@ -33,7 +37,11 @@ export const GET = v1(
     return {
       member: toAdminMember(user, {
         bio: user.bio || null,
-        termsAgreed: user.termsAgreed,
+        // To the community guidelines as they are now; then the first time they
+        // ever agreed, and when they agreed to the latest version.
+        termsAgreed: agreedToGuidelines(user),
+        termsSignedAt: user.termsSignedAt,
+        guidelinesAgreedAt: user.guidelinesAgreedAt,
         photoNoticeAgreedAt: user.photoNoticeAgreedAt,
         // Their profile photo was locked (lib/lockedPictures.js): a reference
         // photo from before then shows blank.

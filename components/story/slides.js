@@ -1,19 +1,22 @@
 import { isOpenBeforeEmailCheck } from '@/lib/emailCheck';
+import { GUIDELINES_NEWS } from '@/lib/guidelinesVersion';
 
 // The "what's new" story's slides, in order, for one member. Plain functions,
 // no React (test/story.test.mjs). The app's are in mobile/src/lib/story.js.
 //   scene   which picture (lib/storyScenes.js)
 //   secs    how long it stays before moving on; 0 waits for an answer
-//   step         'story'; or 'age' for that question alone, or 'adults' for
-//                someone who's told us they're under 18
+//   step         'story'; or 'age' or 'guidelines' for those questions alone, or
+//                'adults' for someone who's told us they're under 18
 //   age          they've still to say they're 18 or over, so that comes first
+//   guidelines   the community guidelines have changed since they agreed to
+//                them (lib/guidelinesVersion.js), so that's next
 //   newMember    they joined on this site, so nothing has changed for them
 //   news         they haven't said yes to news emails, so the story asks
 //   needsPhoto   no public photo yet, so the story asks for one
 //   reference    the reference photo we hold can be shown to them
 //   support      supporting is open, and they don't already
 //   stores       { ios, android } links once the app is out, else null
-export function storySlides({ step = 'story', age = false, firstName, newMember = false, news = false, needsPhoto, reference, support, stores }) {
+export function storySlides({ step = 'story', age = false, guidelines = false, firstName, newMember = false, news = false, needsPhoto, reference, support, stores }) {
   if (step === 'adults') return adultsOnly;
   const adult = {
     key: 'age',
@@ -22,9 +25,18 @@ export function storySlides({ step = 'story', age = false, firstName, newMember 
     title: step === 'age' ? 'Are you 18 or over?' : 'First, are you 18 or over?',
     text: 'Manchester Gents nights, this website and the app are for adults only. We ask every member once.'
   };
-  if (step === 'age') return [adult];
+  const guide = {
+    key: 'guidelines',
+    scene: 'guidelines',
+    secs: 0,
+    title: 'We’ve updated our community guidelines.',
+    text: GUIDELINES_NEWS
+  };
+  if (step === 'guidelines') return [guide];
+  if (step === 'age') return guidelines ? [adult, guide] : [adult];
   const slides = [
     ...(age ? [adult] : []),
+    ...(guidelines ? [guide] : []),
     {
       key: 'hello',
       scene: 'hello',
@@ -136,8 +148,12 @@ export const adultsOnly = [
 
 // Questions that need an answer, even if it's no: Skip stops at each one, and
 // nothing turns past it. The slide's place, or -1 once they're all answered.
-const QUESTIONS = ['age', 'sure', 'news', 'photo'];
+const QUESTIONS = ['age', 'sure', 'guidelines', 'news', 'photo'];
 export const unanswered = (slides, answered) => slides.findIndex(({ key }) => QUESTIONS.includes(key) && !answered.includes(key));
+
+// Answered, these are behind them: Back stops at the slide after.
+const BEHIND = ['age', 'guidelines'];
+export const firstAt = (slides, answered) => Math.max(0, slides.findIndex(({ key }) => !(BEHIND.includes(key) && answered.includes(key))));
 
 // Pages the story waits behind: signing in and confirming, the notices, admin.
 // It opens on the next page after them.

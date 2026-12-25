@@ -21,6 +21,8 @@ const RING = [11, 8, 12, 7, 10, 13, 8, 11, 9];
 export const SCENES = {
   // At the door: "18+", with the evening's lights round it.
   age: [face(20, 16, 60, 'gold'), soft(74, 66, 20, 'amber', 0.6), soft(4, 6, 19, 'amber', 0.65), soft(78, 4, 15, 'blue', 0.6), soft(-3, 50, 14, 'blue', 0.55), soft(88, 36, 11, 'gold', 0.6), soft(12, 80, 17, 'gold', 0.6), soft(50, 86, 13, 'amber', 0.6), soft(44, 1, 8, 'amber', 0.6)],
+  // A page of them, one under another.
+  guidelines: [box(20, 6, 60, 86, 3, FULL.cream), face(28, 19, 11, 'gold'), box(44, 22, 28, 5, 2.5, FULL.steel), face(28, 43, 11, 'gold'), box(44, 46, 24, 5, 2.5, FULL.steel), face(28, 67, 11, 'gold'), box(44, 70, 28, 5, 2.5, FULL.steel), soft(2, 24, 14, 'amber', 0.6), soft(86, 54, 13, 'blue', 0.6)],
   hello: [soft(8, 16, 30, 'amber', 0.75), soft(58, 6, 24, 'blue', 0.8), soft(38, 34, 34, 'gold', 0.62), soft(76, 40, 20, 'amber', 0.8), soft(4, 58, 20, 'blue', 0.75), soft(30, 74, 17, 'gold', 0.8), soft(62, 68, 27, 'amber', 0.6), soft(40, 8, 11, 'gold', 0.9), soft(86, 72, 12, 'blue', 0.8)],
   // A night, with who's going under it.
   night: [box(8, 3, 84, 70, 4, NIGHT), face(8, 79, 13, 'amber'), face(18, 79, 13, 'blue'), face(28, 79, 13, 'gold'), face(38, 79, 13, 'steel'), face(48, 79, 13, 'cream'), box(65, 80, 27, 11, 5.5, FULL.gold), soft(-4, 30, 9, 'amber'), soft(95, 56, 8, 'blue')],

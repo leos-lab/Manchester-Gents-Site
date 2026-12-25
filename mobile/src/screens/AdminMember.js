@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { api, privateImage } from '../lib/api';
 import { useLoader } from '../lib/useLoader';
 import { useSelection } from '../lib/duo';
-import { firstName, memberSince } from '../lib/format';
+import { firstName, guidelinesAccepted, memberSince } from '../lib/format';
 import { dayLabel, lines, nightWhenLine } from '../components/admin/overview';
 import { SwitchRow } from '../components/admin/AdminUI';
 import { useAuth } from '../context/AuthContext';
@@ -318,7 +318,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
               <ListRow
                 symbol={member.termsAgreed === false ? 'exclamationmark.triangle' : 'checkmark.circle'}
                 title="Community guidelines"
-                subtitle={member.termsAgreed === false ? 'Not accepted yet' : 'Accepted'}
+                subtitle={guidelinesAccepted(member)}
               />
             </ListGroup>
           ) : null}

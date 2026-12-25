@@ -7,13 +7,13 @@ import { AVATAR_TYPES, copyReference, uploadAvatar } from '@/lib/avatarUpload';
 import { friendlyError } from '@/lib/friendlyError';
 import { signOutMember } from '@/lib/signOut';
 import Lights from './Lights';
-import { storySlides, storyWaits, sure, unanswered } from './slides';
+import { firstAt, storySlides, storyWaits, sure, unanswered } from './slides';
 import styles from './story.module.css';
 
 // A tap this short turns the page; longer is a hold, which pauses.
 const TAP_MS = 260;
 // Slides with the quiet answer under the button, not beside it.
-const STACKED = ['age', 'sure', 'adults', 'news'];
+const STACKED = ['age', 'sure', 'adults', 'guidelines', 'news'];
 
 const send = (what) => fetch('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what), keepalive: true });
 const save = (what) => send(what).catch(() => {});
@@ -27,11 +27,11 @@ const Chevron = ({ d }) => (
 // The "what's new" story (documentation/mockups/whats-new-story.html): full
 // screen, over the page they were going to, once for each member. Slides move
 // on by themselves; tap right or left (or the arrow keys) to turn, hold to
-// pause. Skip or Escape leaves, once the questions (18 or over, news emails,
-// their photo) are answered. Saying they're under 18 to the first blocks their
+// pause. Skip or Escape leaves, once the questions (18 or over, new community
+// guidelines, news emails, their photo) are answered. Saying they're under 18 to the first blocks their
 // account (lib/adultsOnly.js). WhatsNew.js loads what it shows, and
 // app/adults-only shows the last word on that (step 'adults').
-export default function Story({ step = 'story', mine, newMember = false, age = false, news = false, needsPhoto, referencePhoto, support, stores }) {
+export default function Story({ step = 'story', mine, newMember = false, age = false, guidelines = false, news = false, needsPhoto, referencePhoto, support, stores }) {
   const pathname = usePathname();
   const router = useRouter();
   const [done, setDone] = useState(false);
@@ -50,12 +50,12 @@ export default function Story({ step = 'story', mine, newMember = false, age = f
   }, [router, step]);
 
   if (done || waiting) return null;
-  return <Slides step={step} mine={mine} newMember={newMember} age={age} news={news} needsPhoto={needsPhoto} referencePhoto={referencePhoto} support={support} stores={stores} onFinish={finish} onPhoto={() => router.refresh()} />;
+  return <Slides step={step} mine={mine} newMember={newMember} age={age} guidelines={guidelines} news={news} needsPhoto={needsPhoto} referencePhoto={referencePhoto} support={support} stores={stores} onFinish={finish} onPhoto={() => router.refresh()} />;
 }
 
-function Slides({ step, mine, newMember, age, news, needsPhoto, referencePhoto, support, stores, onFinish, onPhoto }) {
+function Slides({ step, mine, newMember, age, guidelines, news, needsPhoto, referencePhoto, support, stores, onFinish, onPhoto }) {
   // As it was when it opened: a new photo mustn't take its own slide away.
-  const [story] = useState(() => storySlides({ step, age, firstName: mine.firstName, newMember, news, needsPhoto, reference: Boolean(referencePhoto), support, stores }));
+  const [story] = useState(() => storySlides({ step, age, guidelines, firstName: mine.firstName, newMember, news, needsPhoto, reference: Boolean(referencePhoto), support, stores }));
   const [at, setAt] = useState(0);
   const [answers, setAnswers] = useState([]); // the questions they've answered
   const [skipped, setSkipped] = useState(false);
@@ -78,8 +78,7 @@ function Slides({ step, mine, newMember, age, news, needsPhoto, referencePhoto, 
 
   const slide = slides[at];
   const last = at === slides.length - 1;
-  // Once they've said they're 18 or over, that question is behind them.
-  const first = answers.includes('age') ? 1 : 0;
+  const first = firstAt(slides, answers);
   const waits = last || slide.secs === 0;
   const question = unanswered(slides, answers);
   const asking = question === at;
@@ -243,6 +242,17 @@ function Slides({ step, mine, newMember, age, news, needsPhoto, referencePhoto, 
         <Button href="mailto:hello@manchestergents.com">Email the club</Button>
         <button type="button" className={styles.quiet} onClick={onFinish}>
           Close
+        </button>
+      </>
+    ),
+    guidelines: (
+      <>
+        <a href="/guidelines" target="_blank" className={`${styles.quiet} ${styles.read}`}>
+          Read the full guidelines
+        </a>
+        <Button onClick={() => answered({ acceptTerms: true })}>I agree</Button>
+        <button type="button" className={styles.quiet} onClick={() => answered({ guidelinesLater: true })}>
+          Not now
         </button>
       </>
     ),

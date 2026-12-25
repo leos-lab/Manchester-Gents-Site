@@ -95,7 +95,7 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 ### `PATCH /api/profile`
 - **Auth:** Requires logged-in member.
 - **Payload:** Matches `profileUpdateSchema`.
-- **Behaviour:** Updates user record consents, `termsAgreed`, and timestamp fields.
+- **Behaviour:** Updates user record consents and `termsAgreed`. Saving never agrees to a new version of the community guidelines, and the first date they agreed stays.
 - **Responses:**
   - `200` `{ success: true }`
   - `400` validation error.
@@ -219,8 +219,8 @@ Full shapes in `documentation/app-api.md`. All need a signed-in member (app toke
 - **Auth:** Logged-in members only.
 - **Payload:** `{ specialRequests?: string }` (optional).
 - **Guards:**
-  - Validates `termsAgreed` on user.
   - Checks deadline, capacity, duplicate RSVPs.
+  - They've agreed to the community guidelines as they are now (`agreedToGuidelines`).
 - **Responses:**
   - `201 { signup }` on success.
   - `400` with message when terms not accepted or deadline/capacity violated.

@@ -483,6 +483,17 @@
   color: var(--night-gold);
 }
 
+/* A page to read first, in a new tab. */
+.read {
+  color: var(--night-gold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.read:hover {
+  color: var(--night-cream);
+}
+
 /* Thelorin's letters are slim: at this size the letter fills more of its
    circle than on a portrait. */
 .initial {

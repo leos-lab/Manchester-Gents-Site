@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { photographyNotice, termsChecklist } from '@/lib/consentContent';
+import { GUIDELINES_NEWS } from '@/lib/guidelinesVersion';
+import AgreeToGuidelines from '@/components/AgreeToGuidelines';
 import { NightPanel } from '@/components/night';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import Field from '@/components/ui/Field';
@@ -29,7 +31,8 @@ import { flushSync } from 'react-dom';
 //   waiting list        leave the waiting list
 //   full / closed       says so
 // existingSignup: { status: 'CONFIRMED' | 'WAITLISTED', specialRequests } or null.
-// consentSnapshot: the five promises (true when agreed), consentUpdatedAt and
+// consentSnapshot: the five promises (true when agreed), guidelinesAgreed
+// (agreed to the community guidelines as they are now), guidelinesAgreedAt and
 // photoNoticeAgreed (agreed to the current photography notice).
 export default function EventSignupButton({
   eventId,
@@ -166,15 +169,25 @@ export default function EventSignupButton({
     return termsChecklist.some((term) => consentSnapshot[term.key] !== true);
   }, [consentSnapshot]);
 
+  // The guidelines have changed since they agreed to them. A place they already
+  // have never gets this far.
+  const guidelinesChanged = Boolean(consentSnapshot) && !consentNeedsAttention && !consentSnapshot.guidelinesAgreed;
+  const wasAsked = useRef(guidelinesChanged);
+  useEffect(() => {
+    // The button they pressed has gone.
+    if (wasAsked.current && !guidelinesChanged) focusPanelHeading();
+    wasAsked.current = guidelinesChanged;
+  }, [guidelinesChanged]);
+
   // The photography notice still to agree to (this version of it): shown in
   // full, and agreed to by saying you're coming, as in the app.
   const noticeNeeded = photoNoticeEnabled && consentSnapshot?.photoNoticeAgreed !== true;
 
-  const consentUpdatedAtText = useMemo(() => {
-    if (!consentSnapshot?.consentUpdatedAt) return null;
+  const agreedOn = useMemo(() => {
+    if (!consentSnapshot?.guidelinesAgreedAt) return null;
     try {
       return new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Europe/London' }).format(
-        new Date(consentSnapshot.consentUpdatedAt)
+        new Date(consentSnapshot.guidelinesAgreedAt)
       );
     } catch {
       return null;
@@ -436,7 +449,7 @@ export default function EventSignupButton({
   );
 
   // Everything already agreed: one line, with the full text a tap away.
-  const allAgreed = !consentNeedsAttention && !noticeNeeded;
+  const allAgreed = !consentNeedsAttention && !guidelinesChanged && !noticeNeeded;
 
   return (
     <NightPanel as="div" className={styles.panel}>
@@ -456,7 +469,7 @@ export default function EventSignupButton({
             <>
               {termsList}
               {photoNoticeEnabled ? noticeBlock : null}
-              {consentUpdatedAtText ? <p className={styles.hint}>You agreed on {consentUpdatedAtText}.</p> : null}
+              {agreedOn ? <p className={styles.hint}>You agreed on {agreedOn}.</p> : null}
               <p className={styles.hint}>
                 <Link href="/guidelines">Read the full community guidelines</Link>
               </p>
@@ -478,6 +491,16 @@ export default function EventSignupButton({
                 </p>
               </Note>
             </>
+          ) : guidelinesChanged ? (
+            <Note tone="gold" title="We’ve updated our community guidelines" className={styles.block}>
+              <p>
+                {GUIDELINES_NEWS} Please agree to them before you say you’re coming.{' '}
+                <a href="/guidelines" target="_blank">
+                  Read the full guidelines
+                </a>
+              </p>
+              <AgreeToGuidelines />
+            </Note>
           ) : (
             <p className={styles.copy}>
               You’ve agreed to the community guidelines.{' '}
@@ -514,7 +537,7 @@ export default function EventSignupButton({
           type="button"
           className={`${buttonClass({ variant: 'gold' })} ${styles.submit}`}
           onClick={handleReserve}
-          disabled={isSubmitting || consentNeedsAttention}
+          disabled={isSubmitting || consentNeedsAttention || guidelinesChanged}
         >
           {isSubmitting ? (
             <>

@@ -13,6 +13,7 @@ import MemberDetailsForm from '@/components/admin/MemberDetailsForm';
 import AddToNight from '@/components/admin/AddToNight';
 import { coversForEvents } from '@/lib/covers';
 import { personFor, PERSON_SELECT, agreedToLatest } from '@/lib/adminData';
+import { agreedToGuidelines } from '@/lib/guidelinesVersion';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { profileLockedAt } from '@/lib/heldPhotos';
 import { photoSrc } from '@/lib/memberPhotoRef';
@@ -43,7 +44,10 @@ const SELECT = {
   under18At: true,
   betaApprovedAt: true,
   photoNoticeAgreedAt: true,
+  termsAgreed: true,
   termsSignedAt: true,
+  guidelinesVersion: true,
+  guidelinesAgreedAt: true,
   profilePhotoOriginalUrl: true,
   betaRequests: { where: { status: 'PENDING' }, orderBy: { createdAt: 'asc' }, take: 1, select: { id: true, platform: true, createdAt: true } },
   eventsSignedUp: {
@@ -101,6 +105,9 @@ export default async function MemberDetailPage(props) {
     .join(' ');
 
   const agreed = agreedToLatest(member.photoNoticeAgreedAt, notice.updatedAt);
+  // The community guidelines: the first time, and to the latest version.
+  const firstAgreed = fullDate(member.termsSignedAt);
+  const latestAgreed = fullDate(member.guidelinesAgreedAt || member.termsSignedAt);
   const reference = photoSrc(member.profilePhotoUrl, 'medium');
   const referenceFull = photoSrc(member.profilePhotoOriginalUrl || member.profilePhotoUrl, 'original');
 
@@ -145,7 +152,13 @@ export default async function MemberDetailPage(props) {
                     ? `Hasn’t agreed to the latest photography notice. ${n} agreed to an earlier one on ${fullDate(member.photoNoticeAgreedAt)}.`
                     : 'Hasn’t agreed to the latest photography notice.'}
               </li>
-              {member.termsSignedAt ? <li className={a.dimText}>Agreed to the community guidelines on {fullDate(member.termsSignedAt)}.</li> : null}
+              {member.termsSignedAt ? (
+                <li className={a.dimText}>
+                  {!agreedToGuidelines(member)
+                    ? `Hasn’t agreed to the latest community guidelines. ${n} agreed to earlier ones on ${firstAgreed}.`
+                    : `Agreed to the community guidelines on ${latestAgreed}${latestAgreed === firstAgreed ? '' : `, and first on ${firstAgreed}`}.`}
+                </li>
+              ) : null}
             </ul>
           </section>
         )}

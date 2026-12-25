@@ -14,6 +14,7 @@ import { requestHost, stageFromHost } from '@/lib/stage';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { generateFallbackHandle } from '@/lib/instagramHandle';
 import { registerValidationError } from '@/lib/registerErrors';
+import { GUIDELINES_VERSION } from '@/lib/guidelinesVersion';
 import { signOutForGood } from '@/lib/sessionVersion';
 import { dropCustomer } from '@/lib/support/service';
 import { claimInvitation } from '@/lib/testers';
@@ -95,6 +96,9 @@ export async function POST(request) {
       termsGuidelines: data.termsGuidelines,
       termsAgreed: true,
       termsSignedAt: consentTimestamp,
+      guidelinesVersion: GUIDELINES_VERSION,
+      guidelinesAgreedAt: consentTimestamp,
+      guidelinesLaterAt: null,
       consentUpdatedAt: consentTimestamp,
       photoNoticeAgreedAt: consentTimestamp,
       ageConfirmedAt: consentTimestamp,

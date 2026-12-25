@@ -10,17 +10,22 @@ import { LINK_SCREENS } from './emailLinks.js';
 // explicit `false`: a website from before this says nothing about it.
 export const needsAge = (me) => me?.ageConfirmed === false;
 
+// The community guidelines have changed since they agreed to them, and they
+// haven't just said "Not now". A website from before this says nothing about it.
+export const needsGuidelines = (me) => me?.guidelinesDue === true;
+
 // Signing in, someone who's told us they're under 18 is refused: app/adults-only.js.
 export const isBlocked = (error) => error?.status === 403 && error?.code === 'adults_only';
 
 // What to open after signing in: the story once each, on the website or here,
-// then the questions still unanswered, one at a time: 18 or over, then their
-// photo. A website from before the story sends no `whatsNewSeenAt` at all: no
-// story, then.
+// then the questions still unanswered, one at a time: 18 or over (with the next
+// one, if that's due too), the new community guidelines, then their photo. A
+// website from before the story sends no `whatsNewSeenAt` at all: no story, then.
 export function whatsNewStep(me) {
   if (!me) return null;
   if (me.whatsNewSeenAt === null) return 'story';
   if (needsAge(me)) return 'age';
+  if (needsGuidelines(me)) return 'guidelines';
   return !me.avatarUrl && !me.avatarPromptDoneAt ? 'photo' : null;
 }
 
@@ -36,8 +41,12 @@ export const needsPhoto = (me) => !me?.avatarUrl && !(me?.newMember && me?.avata
 
 // Questions that need an answer, even if it's no: Skip stops at each one, and
 // nothing turns past it. The slide's place, or -1 once they're all answered.
-const QUESTIONS = ['age', 'sure', 'news', 'photo'];
+const QUESTIONS = ['age', 'sure', 'guidelines', 'news', 'photo'];
 export const unanswered = (slides, answered) => slides.findIndex(({ key }) => QUESTIONS.includes(key) && !answered.includes(key));
+
+// Answered, these are behind them: Back stops at the slide after.
+const BEHIND = ['age', 'guidelines'];
+export const firstAt = (slides, answered) => Math.max(0, slides.findIndex(({ key }) => !(BEHIND.includes(key) && answered.includes(key))));
 
 // "I'm under 18": asked once if they're sure, as it blocks their account.
 export const sure = [
@@ -67,14 +76,16 @@ const EARLY_UNTIL = Date.parse('2027-02-01T00:00:00Z');
 // In order, for one member.
 //   scene   which picture (storyScenes.js)
 //   secs    how long it stays before moving on; 0 waits for an answer
-//   step         'story'; or 'age' or 'photo' for that question alone, or
-//                'adults' for someone who's told us they're under 18
+//   step         'story'; or 'age', 'guidelines' or 'photo' for those questions
+//                alone, or 'adults' for someone who's told us they're under 18
 //   age          they've still to say they're 18 or over, so that comes first
+//   guidelines   the community guidelines have changed since they agreed to
+//                them, so that's next
 //   newMember    they joined on the new site, so nothing has changed for them
 //   news         they haven't said yes to news emails, so the story asks
 //   needsPhoto   no public photo yet
 //   reference    we hold a reference photo to offer them
-export function storySlides({ step = 'story', age = false, firstName, newMember = false, news = false, needsPhoto, reference, now = new Date() }) {
+export function storySlides({ step = 'story', age = false, guidelines = false, firstName, newMember = false, news = false, needsPhoto, reference, now = new Date() }) {
   if (step === 'adults') return adultsOnly;
   const photo = {
     key: 'photo',
@@ -93,10 +104,19 @@ export function storySlides({ step = 'story', age = false, firstName, newMember 
     title: step === 'age' ? 'Are you 18 or over?' : 'First, are you 18 or over?',
     text: 'Manchester Gents nights, the website and this app are for adults only. We ask every member once.'
   };
-  if (step === 'age') return [adult];
+  const guide = {
+    key: 'guidelines',
+    scene: 'guidelines',
+    secs: 0,
+    title: 'We’ve updated our community guidelines.',
+    text: 'There’s more on reports, private photos and complaints.'
+  };
+  if (step === 'guidelines') return [guide];
+  if (step === 'age') return guidelines ? [adult, guide] : [adult];
   const early = !newMember && now.getTime() < EARLY_UNTIL;
   return [
     ...(age ? [adult] : []),
+    ...(guidelines ? [guide] : []),
     {
       key: 'hello',
       scene: 'hello',

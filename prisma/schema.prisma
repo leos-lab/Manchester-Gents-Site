@@ -61,7 +61,14 @@ model User {
   termsPrivacy            Boolean                  @default(false)
   termsGuidelines         Boolean                  @default(false)
   termsAgreed             Boolean                  @default(false)
+  // The first time they agreed to the community guidelines. Never changed once
+  // it's there; the latest is below.
   termsSignedAt           DateTime?
+  // The version they last agreed to (lib/guidelinesVersion.js) and when, and
+  // when they last said "Not now" to being asked about a new one.
+  guidelinesVersion       String?
+  guidelinesAgreedAt      DateTime?
+  guidelinesLaterAt       DateTime?
   consentUpdatedAt        DateTime?
   photoNoticeAgreedAt     DateTime?
   bio                     String?

@@ -28,8 +28,10 @@ Stores member identity, authentication, and consent preferences.
 | `isPlaceholder` | `Boolean` | Marks lightweight records created for historical attendees. |
 | `isTest` | `Boolean` | An automated test account (the e2e members, set by `e2e/setup.mjs`). Their RSVPs, reports and beta requests don't push to admins, and a guest list holding only test members shows no test-site warning. Returned by admin APIs only. |
 | `termsConsentCulture`, `termsSafeSpace`, `termsNoHate`, `termsPrivacy`, `termsGuidelines` | `Boolean` | Individual agreements to key guidelines. |
-| `termsAgreed` | `Boolean` | Derived flag indicating all terms are acknowledged. |
-| `termsSignedAt` | `DateTime?` | Timestamp of the latest consent agreement. |
+| `termsAgreed` | `Boolean` | They've agreed to the community guidelines, in some version. |
+| `termsSignedAt` | `DateTime?` | The first time they agreed. Never changed once it's there. |
+| `guidelinesVersion`, `guidelinesAgreedAt` | `String?`, `DateTime?` | The version they last agreed to (`lib/guidelinesVersion.js`) and when. Empty for members who agreed before versions were kept. |
+| `guidelinesLaterAt` | `DateTime?` | When they last said "Not now" to being asked about a new version. Cleared when they agree. |
 | `consentUpdatedAt` | `DateTime?` | Timestamp of last overall consent/profile update. |
 | `role` | `Role` enum (`MEMBER`/`ADMIN`) | Access control. |
 | `eventsSignedUp` | `EventSignup[]` | RSVPs. |
@@ -122,9 +124,10 @@ DELETE FROM "SignIn" WHERE "userId" = '<member id>';
 ## Consent Strategy
 - All long-lived consents sit on `User`. RSVP records only capture per-event requests.
 - `termsAgreed` is set when all boolean guidelines are `true`.
-- `termsSignedAt` and `consentUpdatedAt` update on registration and profile edits.
+- `termsSignedAt` is set once, the first time they agree. `guidelinesVersion` and `guidelinesAgreedAt` say which version they agreed to last, and when.
+- `agreedToGuidelines(user)` (`lib/guidelinesVersion.js`) is the question to ask: agreed, and to the version as it is now. `termsAgreed` alone includes earlier ones.
 - Registration requires agreeing to all terms and selecting each photo preference upfront.
-- API guards (`/api/events/[eventId]/signup`) validate `termsAgreed` before creating RSVPs.
+- API guards (`/api/events/[eventId]/signup`) check `agreedToGuidelines` before creating RSVPs. A place a member already has is never touched.
 - Private reference photos are stored via `profilePhotoUrl` and never shown in member-facing UI.
 
 ## Common Queries

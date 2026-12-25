@@ -93,6 +93,13 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   `PATCH /api/v1/me { ageConfirmed: true }` keeps the date: the server's, once, never
   changed. `me.newMember` goes by when they said it (as they signed up, or later), so
   answering never turns a member from the old site into a new one.
+- **New community guidelines.** `me.termsAgreed` is whether they've agreed to them as
+  they are now, `me.termsSignedAt` the first time they ever agreed (it never moves), and
+  `me.guidelinesAgreedAt` when they agreed to the latest version. `me.guidelinesDue` is
+  true when it's time to ask (missing on an older server: don't).
+  `PATCH /api/v1/me { acceptTerms: true }` agrees; `{ guidelinesLater: true }` is
+  "Not now", which rests it for 12 hours, on the website too. Booking a night needs
+  `termsAgreed`, so older app builds ask there and on the profile.
 - **Under 18.** `PATCH /api/v1/me { under18: true }` (asked once if they're sure) keeps
   `under18At` and signs them out everywhere, chats included. From then on
   `POST /api/v1/auth/login` answers `403 { error, code: 'adults_only' }` to the right

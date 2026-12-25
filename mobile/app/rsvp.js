@@ -132,7 +132,7 @@ export default function CountMeIn() {
       ) : (
         <>
           <ThemedText variant="callout" tone="muted">
-            What every gent agrees to. Saying you’re coming means you agree to them for this night.
+            {user?.termsSignedAt ? 'We’ve updated our community guidelines. Saying you’re coming means you agree to them.' : 'What every gent agrees to. Saying you’re coming means you agree to them for this night.'}
           </ThemedText>
           {guidelines.map((g) => (
             <View key={g.key} style={styles.item}>

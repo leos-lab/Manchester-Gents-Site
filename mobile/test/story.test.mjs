@@ -1,7 +1,7 @@
 // The "what's new" story (src/lib/story.js): who sees it, and its slides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adultsOnly, asksAgain, isBlocked, needsAge, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
+import { adultsOnly, asksAgain, firstAt, isBlocked, needsAge, needsGuidelines, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
 import { SCENES } from '../src/lib/storyScenes.js';
 
 const SEEN = '2027-01-01T10:00:00Z';
@@ -122,4 +122,32 @@ test('nobody else is asked again', () => {
   for (const me of [null, undefined, { emailVerified: true, ageConfirmed: true, whatsNewSeenAt: null }, { emailVerified: true, whatsNewSeenAt: null }, { emailVerified: false, ageConfirmed: false, whatsNewSeenAt: null }]) {
     assert.equal(asksAgain(me, '/home'), false, JSON.stringify(me));
   }
+});
+
+// ---------- New community guidelines ----------
+
+test('new community guidelines: after 18 or over, before the photo, and with that first question if both are due', () => {
+  const seen = { whatsNewSeenAt: SEEN, ageConfirmed: true, avatarUrl: 'x', guidelinesDue: true };
+  assert.equal(whatsNewStep(seen), 'guidelines');
+  assert.equal(whatsNewStep({ ...seen, avatarUrl: null, avatarPromptDoneAt: null }), 'guidelines');
+  assert.equal(whatsNewStep({ ...seen, ageConfirmed: false }), 'age');
+  assert.equal(whatsNewStep({ ...seen, whatsNewSeenAt: null }), 'story');
+  assert.equal(whatsNewStep({ ...seen, guidelinesDue: false }), null, 'agreed, or just said not now');
+  assert.deepEqual(keys({ age: true, guidelines: true }).slice(0, 3), ['age', 'guidelines', 'hello']);
+  assert.deepEqual(keys({ step: 'age', guidelines: true }), ['age', 'guidelines']);
+  assert.deepEqual(keys({ step: 'guidelines' }), ['guidelines']);
+  assert.equal(SCENES.guidelines.length, 9);
+});
+
+test('new community guidelines: a website from before them says nothing, so they aren’t asked', () => {
+  assert.equal(needsGuidelines({ whatsNewSeenAt: SEEN }), false);
+  assert.equal(needsGuidelines(null), false);
+});
+
+test('new community guidelines: Skip and Android’s Back stop there, and nothing goes back past an answer', () => {
+  const slides = storySlides({ ...all, news: true, age: true, guidelines: true });
+  assert.equal(slides[unanswered(slides, ['age'])].key, 'guidelines');
+  assert.equal(slides[unanswered(slides, ['age', 'guidelines'])].key, 'news');
+  assert.deepEqual([[], ['age'], ['age', 'guidelines'], ['age', 'guidelines', 'news']].map((answered) => firstAt(slides, answered)), [0, 1, 2, 2]);
+  assert.equal(firstAt(sure, []), 0);
 });

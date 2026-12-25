@@ -10,6 +10,7 @@ import { requestHost, stageFromHost } from '@/lib/stage';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { noteSecurity } from '@/lib/securityCounts';
 import { ADULTS_ONLY, ADULTS_ONLY_MESSAGE } from '@/lib/adultsOnly';
+import { agreedToGuidelines } from '@/lib/guidelinesVersion';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -65,7 +66,7 @@ export async function POST(request) {
       instagramHandle: user.instagramHandle,
       profilePhotoUrl: user.profilePhotoUrl || null,
       isAdmin: user.role === 'ADMIN',
-      termsAgreed: user.termsAgreed,
+      termsAgreed: agreedToGuidelines(user),
       // False: the app shows "Check your email" until they've confirmed it.
       email: user.email,
       emailVerified: Boolean(user.emailVerifiedAt),

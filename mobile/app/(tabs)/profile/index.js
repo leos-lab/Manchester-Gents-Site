@@ -13,7 +13,7 @@ import { useAuth } from '../../../src/context/AuthContext';
 import { useChat } from '../../../src/context/ChatContext';
 import { api, uploadToPinstripe } from '../../../src/lib/api';
 import { showActions } from '../../../src/lib/actionSheet';
-import { longDate, memberSince } from '../../../src/lib/format';
+import { guidelinesAgreed, longDate, memberSince } from '../../../src/lib/format';
 import { Avatar } from '../../../src/components/Avatar';
 import { Button } from '../../../src/components/Button';
 import { Icon } from '../../../src/components/Icon';
@@ -482,7 +482,7 @@ function ProfileScreen() {
               </>
             ) : (
               <ThemedText variant="callout">
-                {user.termsSignedAt ? `You agreed to them on ${longDate(user.termsSignedAt)}. ` : 'You’ve agreed to them. '}
+                {guidelinesAgreed(user)}{' '}
                 <ThemedText variant="callout" tone="gold" weight="600" onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
                   Read them again
                 </ThemedText>

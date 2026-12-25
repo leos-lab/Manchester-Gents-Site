@@ -5,11 +5,12 @@ import Animated, { Easing, FadeIn, cancelAnimation, useAnimatedStyle, useReduced
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useGutter } from '../../lib/layout';
-import { sure, unanswered } from '../../lib/story';
+import { firstAt, sure, unanswered } from '../../lib/story';
 import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../../theme';
 import { Letter } from '../Avatar';
 import { Button } from '../Button';
 import { ClubMark } from '../ClubMark';
+import { FullGuidelinesLink } from '../FullGuidelinesLink';
 import { Icon } from '../Icon';
 import { Lights } from './Lights';
 
@@ -24,6 +25,7 @@ const ANSWERS = {
   age: ['I’m 18 or over', 'I’m under 18'],
   sure: ['Go back', 'Yes, I’m under 18'],
   adults: ['Email the club', 'Close'],
+  guidelines: ['I agree', 'Not now'],
   news: ['Yes, email me', 'No thanks']
 };
 const NIGHT = 'radial-gradient(90% 60% at 70% 38%, rgba(62,88,123,0.62), transparent 70%), linear-gradient(180deg, #141d29, #1a2636 46%, #1c2837)';
@@ -51,15 +53,16 @@ function useInFront() {
 // move on by themselves; tap right or left to turn, hold to pause. With Reduce
 // Motion, a screen reader or very large text, it waits, with Back and Next
 // buttons instead. Skip, and Android's Back button, stop at each question (18 or
-// over, news emails, their photo) until it's answered.
+// over, new community guidelines, news emails, their photo) until it's answered.
 //   slides   src/lib/story.js; the photo question, if it's there, is the last
 //   mine, referencePhoto   what the pictures show (Lights.js)
 //   onAdult, onUnder18   their answer about being 18 or over, the second once
 //            they've said they're sure
 //   onEmail  on app/adults-only.js, where the second leads
+//   onGuidelines   with true (they agree) or false (not now), about new ones
 //   onNews   with true or false, their answer about news emails
 //   busy     which answer is being saved ('under18', or a photo's), or null
-export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAdult, onUnder18, onEmail, onNews, onUseReference, onChoose, onNoPhoto }) {
+export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAdult, onUnder18, onEmail, onGuidelines, onNews, onUseReference, onChoose, onNoPhoto }) {
   const [checking, setChecking] = useState(false); // they've said they're under 18: sure?
   const slides = checking ? sure : story;
   const [at, setAt] = useState(0);
@@ -76,8 +79,7 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
 
   const slide = slides[at];
   const last = at === slides.length - 1;
-  // Once they've said they're 18 or over, that question is behind them.
-  const first = answers.includes('age') ? 1 : 0;
+  const first = firstAt(slides, answers);
   const byHand = reduced || reader || fontScale > LARGE_TEXT;
   const waits = last || slide.secs === 0;
   const question = unanswered(slides, answers);
@@ -177,6 +179,7 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
     age: [answer(onAdult), () => setChecking(true)],
     sure: [() => setChecking(false), onUnder18],
     adults: [onEmail, onClose],
+    guidelines: [answer(() => onGuidelines(true)), answer(() => onGuidelines(false))],
     news: [answer(() => onNews(true)), answer(() => onNews(false))]
   };
 
@@ -267,6 +270,7 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
                 </View>
               ) : ANSWERS[slide.key] ? (
                 <View style={[styles.act, styles.answers, { marginTop: short ? space.xs : space.sm }]}>
+                  {slide.key === 'guidelines' ? <FullGuidelinesLink /> : null}
                   <Button title={ANSWERS[slide.key][0]} size="sm" onPress={pick[slide.key][0]} disabled={Boolean(busy)} />
                   <Pressable
                     onPress={pick[slide.key][1]}

@@ -1,15 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 
+import AgreeToGuidelines from '@/components/AgreeToGuidelines';
 import Section from '@/components/ui/Section';
-import FormMessage from '@/components/ui/FormMessage';
 import { termsChecklist } from '@/lib/consentContent';
+import { GUIDELINES_NEWS } from '@/lib/guidelinesVersion';
 import styles from './profile.module.css';
-import { buttonClass } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
-import { friendlyError } from '@/lib/friendlyError';
 
 function formatDate(value) {
   if (!value) return null;
@@ -20,48 +18,47 @@ function formatDate(value) {
   }
 }
 
-// Agreed: the date, and a link to read them again. Review needed: each term in
-// full, ticked one by one, then agreed together (PATCH /api/v1/me { acceptTerms: true }).
+// Agreed: the date (and the first one, if that was another day), and a link to
+// read them again. Agreed to earlier ones: what's new, and a button. Never
+// agreed: each term in full, ticked one by one, then agreed together.
+//   user.termsAgreed   to the guidelines as they are now (lib/guidelinesVersion.js)
 export default function CommunityTerms({ user }) {
-  const router = useRouter();
-  const agreed = Boolean(user.termsAgreed) && termsChecklist.every((term) => user[term.key]);
+  const allFive = termsChecklist.every((term) => user[term.key]);
+  const agreed = Boolean(user.termsAgreed) && allFive;
   const [ticked, setTicked] = useState(() => Object.fromEntries(termsChecklist.map((term) => [term.key, Boolean(user[term.key])])));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
-  const signedOn = formatDate(user.termsSignedAt || user.consentUpdatedAt);
+  const firstOn = formatDate(user.termsSignedAt);
+  const signedOn = formatDate(user.guidelinesAgreedAt) || firstOn;
   const allTicked = termsChecklist.every((term) => ticked[term.key]);
   const names = termsChecklist.map((term) => term.title.toLowerCase());
   // No count: sign-up shows one more tick (18 or over), so a number would disagree.
   const intro = `What every member agrees to: ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}.`;
 
-  const agree = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch('/api/v1/me', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acceptTerms: true })
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || 'Couldn’t save that. Please try again.');
-      router.refresh();
-    } catch (err) {
-      setError(friendlyError(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   if (agreed) {
     return (
       <Section id="community-terms" title="Community guidelines" intro={intro}>
         <p className={styles.agreed}>
-          <span>{signedOn ? `You agreed to them on ${signedOn}.` : 'You’ve agreed to them.'}</span>
+          <span>
+            {signedOn ? `You agreed to them on ${signedOn}${firstOn && firstOn !== signedOn ? `, and first on ${firstOn}` : ''}.` : 'You’ve agreed to them.'}
+          </span>
           <TextLink tone="gold" href="/guidelines">
             Read them again
           </TextLink>
         </p>
+      </Section>
+    );
+  }
+
+  if (allFive && firstOn) {
+    return (
+      <Section id="community-terms" title="Community guidelines" intro={`We’ve updated these since you agreed to them on ${firstOn}. ${GUIDELINES_NEWS}`}>
+        <p className={styles.agreed}>
+          <TextLink tone="gold" href="/guidelines">
+            Read the full community guidelines
+          </TextLink>
+        </p>
+        <div className={styles.buttons}>
+          <AgreeToGuidelines />
+        </div>
       </Section>
     );
   }
@@ -94,11 +91,8 @@ export default function CommunityTerms({ user }) {
           </li>
         ))}
       </ul>
-      <FormMessage tone="error">{error}</FormMessage>
       <div className={styles.buttons}>
-        <button type="button" className={buttonClass({ size: 'sm' })} onClick={agree} disabled={!allTicked || saving}>
-          {saving ? 'Saving…' : 'Agree to the terms'}
-        </button>
+        <AgreeToGuidelines disabled={!allTicked}>Agree to the terms</AgreeToGuidelines>
       </div>
     </Section>
   );
