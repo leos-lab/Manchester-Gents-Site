@@ -14,8 +14,9 @@ import AddToNight from '@/components/admin/AddToNight';
 import { coversForEvents } from '@/lib/covers';
 import { personFor, PERSON_SELECT, agreedToLatest } from '@/lib/adminData';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
+import { profileLockedAt } from '@/lib/heldPhotos';
 import { photoSrc } from '@/lib/memberPhotoRef';
-import { fullDate, londonDateLabel, countWords } from '@/lib/adminTime';
+import { fullDate, shortDate, londonDateLabel, countWords } from '@/lib/adminTime';
 import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
 import { requireAdminPage } from '@/lib/adminPage';
@@ -73,7 +74,8 @@ export default async function MemberDetailPage(props) {
   const person = personFor(member);
   const n = person.firstName;
 
-  const [reportedThisWeek, upcomingNights] = await Promise.all([
+  const [photoLockedAt, reportedThisWeek, upcomingNights] = await Promise.all([
+    profileLockedAt(member.id),
     prisma.chatReport.count({ where: { createdAt: { gte: new Date(now - 7 * 86_400_000) }, message: { userId: member.id } } }),
     prisma.event.findMany({
       where: { startTime: { gte: now }, attendees: { none: { userId: member.id } } },
@@ -116,6 +118,11 @@ export default async function MemberDetailPage(props) {
         <p className={styles.refNote}>
           Private reference photo: a clear photo that shows {n}’s face, or something that makes him easy to recognise. Only the team and {n} see it. It helps us recognise him if there’s ever a problem with a photo, for example if he asks us to take one down.
         </p>
+        {photoLockedAt ? (
+          <p className={styles.refNote}>
+            {n}’s profile photo was locked on {shortDate(photoLockedAt, now)}, because someone in it may be under 18. A reference photo from before then may be the same picture, so it isn’t shown here.
+          </p>
+        ) : null}
         {reference ? (
           <TextLink href={referenceFull} target="_blank" rel="noreferrer">
             Open full size

@@ -383,6 +383,13 @@ export class ChatHub {
     if (room) await this.listsChanged(room);
   }
 
+  // From the website: a member's profile photo was taken down (it's locked, see
+  // lib/lockedPictures.js there). Open chats and lists stop showing it at once.
+  // They're told whose, and never the photo's address.
+  onAvatarGone({ userId }) {
+    for (const c of this.conns) if (c.state.user) c.send({ type: 'avatar_gone', userId });
+  }
+
   // A line in the chat about what happened (created, added, left).
   async systemMessage(roomId, actor, body) {
     const { message } = await this.store.insertMessage({ roomId, userId: actor.id, kind: 'SYSTEM', body });

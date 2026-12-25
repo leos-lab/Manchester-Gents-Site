@@ -115,14 +115,17 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   iPhone, which opened Chrome), phones see an "Open the app" bar on the home page, What's on and a
   night (`components/OpenInApp.js`). It uses the app's own scheme. Password
   resets don't get one, so their one-time code never goes through a scheme.
-- `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, reason? }`
-  → `{ reported: true }`; 409 if this member already reported it. Pushes the admins, except
+- `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, picture?, reason? }`
+  → `{ reported: true, hidden }`; 409 if this member already reported it. `hidden` is true when
+  the picture it's about has been locked (below). `picture` is the address of the profile photo or
+  group picture on screen: if it has been changed since, the new one isn't locked. Pushes the admins, except
   for reports about a test night or from a test member (`User.isTest`).
   (Chat messages are reported through the chat server's `report`. Reported again by the same
   member after it was closed, a message's report opens again with a new 24 hours, unless the
   message was removed.) Admins see them in
   `GET /api/v1/admin/reports` → `contentReports`, and act with
-  `POST /api/v1/admin/content-reports/:id { action: 'resolve'|'dismiss' }`.
+  `POST /api/v1/admin/content-reports/:id { action: 'resolve'|'dismiss'|'lock' }` (`lock` when
+  `canLock`).
 - **Reported chat photos** (`HeldPhoto`, `lib/heldPhotos.js`). A report hides the photo from
   everyone at once: its messages get a `deletedAt`, and it can't be sent again (`photo_held`).
   `POST /api/admin/chat-reports/:id { action }`: `dismiss` puts it back, `remove` and
@@ -133,6 +136,24 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   `locked`. `POST /api/admin/held-photos/:id { action: 'reported', reference }` records that
   it's been reported to the authorities; it stays locked.
   Run the `held_photos` migration before deploying the chat server or the website.
+- **Gallery photos, profile photos and group pictures are held the same way**
+  (`lib/lockedPictures.js`, `HeldPhoto.kind`). Reported with the reason "Someone may be under
+  18", or locked by an admin from the report, the picture leaves every page, cover, share card,
+  chat and list at once and is kept with what's known about it. It joins the locked photos, and
+  its reports close when the authorities' reference is saved. It can't be undone.
+  - A gallery photo is hidden at the photo service, which keeps the files. Lists of photos kept
+    for a few minutes leave it out (`withoutLocked`), and it can't be set as a cover again.
+  - A profile photo or group picture is copied to private storage under `held-photos`, checked
+    byte for byte (`keptRef`, `fingerprint`), and only then is the public one deleted.
+  - The report is saved and the team told first. If the photo service is slow or can't be reached,
+    `hiddenAt` stays empty and the report reminders check (every 5 minutes) tries again.
+  - An admin can't lock a picture that was added after the report.
+  - In `locked`, `kept: false` means there was no file left to copy, and `others` has what anyone
+    else who reported it said.
+  - Whoever added it can't post in chats, or add a profile photo or group picture, but only when
+    we know who that was: a profile photo's member, or `ChatRoom.photoSetById`. A gallery photo
+    has only a typed name, so nobody is stopped.
+  - Run the `locked_pictures` migration before deploying the website.
 - `PATCH /api/v1/me` `{ bio?, preferredName?, shareFirstName?, instagramHandle?, acceptTerms?, generalPhotoConsent?, groupFaceConsent?, otherFaceConsent?, taggingConsent? }` (the four photo preferences are booleans and set `consentUpdatedAt`; `GET` returns them as `photoConsents`, `null` = not answered).
   `instagramHandle: ''` or `null` clears it (stored as a `noinsta_…` stand-in, never shown: `instagram` is then `null` in every public member shape). `preferredContactMethod`: 3–200 characters, the website's limit (2026-12-21).
 - `POST /api/profile/password` `{ currentPassword, newPassword, pushToken? }` → `{ changed, token }`: other sign-ins end, use the new token (see api-reference.md). The member's other push tokens are removed; send this phone's Expo `pushToken` to keep it (2026-12-21).
@@ -330,6 +351,9 @@ apply to open chats immediately:
 - `{ type: "user_changed", userId }` — chat ban/unban, read receipts, or a changed email
   address (the server reloads the member, and closes their connections if the
   address has to be confirmed)
+- `{ type: "room_changed", roomId, photoUrl }` — a chat's picture changed, or a night's cover
+- `{ type: "avatar_gone", userId }` — a member's profile photo was taken down: open chats and
+  lists show their initial (sent to clients as `avatar_gone`, without the photo's address)
 
 ## Push from the website
 

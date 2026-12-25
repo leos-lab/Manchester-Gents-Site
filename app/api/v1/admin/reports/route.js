@@ -20,10 +20,11 @@ const PERSON = {
 };
 // Member, photo and group reports (POST /api/v1/reports), open ones first,
 // with what they're about. Gallery photos are on Pinstripe, so a photo
-// report links to that night's photos in the admin area.
+// report links to that night's photos in the admin area. One whose picture is
+// locked is with the locked photos instead.
 async function loadContentReports() {
   const reports = await prisma.contentReport.findMany({
-    where: { status: 'OPEN' },
+    where: { status: 'OPEN', heldPhotoId: null },
     orderBy: { createdAt: 'desc' },
     take: 100,
     select: { id: true, kind: true, targetId: true, eventId: true, reason: true, status: true, createdAt: true, reporter: { select: PERSON } }
@@ -32,7 +33,7 @@ async function loadContentReports() {
   const eventIds = [...new Set(reports.map((r) => r.eventId).filter(Boolean))];
   const [members, rooms, events] = await Promise.all([
     ids('MEMBER').length ? prisma.user.findMany({ where: { id: { in: ids('MEMBER') } }, select: { ...PERSON, avatarUrl: true } }) : [],
-    ids('ROOM').length ? prisma.chatRoom.findMany({ where: { id: { in: ids('ROOM') } }, select: { id: true, title: true } }) : [],
+    ids('ROOM').length ? prisma.chatRoom.findMany({ where: { id: { in: ids('ROOM') } }, select: { id: true, title: true, photoUrl: true } }) : [],
     eventIds.length ? prisma.event.findMany({ where: { id: { in: eventIds } }, select: { id: true, title: true } }) : []
   ]);
   const byId = (rows) => new Map(rows.map((r) => [r.id, r]));
@@ -59,6 +60,8 @@ async function loadContentReports() {
     under18: isUnder18(r.reason),
     eventId: isUnder18(r.reason) ? null : r.eventId,
     target: isUnder18(r.reason) ? hidePicture(target(r), r.kind) : target(r),
+    // Whether there's a picture to lock (POST …/content-reports/:id { action: 'lock' }).
+    canLock: r.kind === 'PHOTO' || Boolean(r.kind === 'MEMBER' ? memberById.get(r.targetId)?.avatarUrl : roomById.get(r.targetId)?.photoUrl),
     reporter: r.reporter ? { id: r.reporter.id, name: getDisplayName(r.reporter), handle: r.reporter.instagramHandle } : null,
     reason: r.reason,
     status: r.status,

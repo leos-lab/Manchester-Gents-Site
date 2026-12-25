@@ -20,7 +20,8 @@ export async function resolve(specifier, context, next) {
 }`;
 register(`data:text/javascript,${encodeURIComponent(hooks)}`, import.meta.url);
 
-const { loadPhotos, uploadPhotos } = await import('../src/lib/gallery.js');
+const { firstPhotoCover, loadPhotos, uploadPhotos } = await import('../src/lib/gallery.js');
+const { hidePhoto } = await import('../src/lib/hiddenPhotos.js');
 const { loadCoverPhotos } = await import('../src/components/admin/coverPhotos.js');
 
 const PHOTO = { id: 'p1', assets: [{ provider: 'local', url: '/o', thumbUrl: '/t', mediumUrl: '/m', displayUrl: '/d' }] };
@@ -80,4 +81,21 @@ test('the cover picker: each gallery with its own pass, and the promo gallery’
   good.add('b2');
   await uploadPhotos(promoGallery, [{ uri: 'file://x.jpg' }]);
   assert.deepEqual(log, ['/api/public/upload-token b', '/api/v1/admin/events/n1/gallery-pass?assets=1', '/api/public/upload-token b2', '/api/sites/mg/events/night-assets/photos/bulk-upload upload']);
+});
+
+test('a night’s first photo is asked for again after a few minutes, or once a photo is hidden', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const log = servers(t, null);
+  let asked = 0;
+  const night = async () => ((asked += 1), { gallery: gallery() });
+  await firstPhotoCover('n1', night);
+  await firstPhotoCover('n1', night);
+  assert.equal(asked, 1);
+  t.mock.timers.tick(5 * 60_000);
+  await firstPhotoCover('n1', night);
+  assert.equal(asked, 2);
+  hidePhoto('p1');
+  await firstPhotoCover('n1', night);
+  assert.equal(asked, 3);
+  assert.equal(log.length, 3);
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList as RNFlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Alert } from '../src/lib/alert';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlatList, GestureDetector, GestureHandlerRootView, ScrollView, usePanGesture } from 'react-native-gesture-handler';
@@ -9,6 +9,7 @@ import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue,
 import { scheduleOnRN } from 'react-native-worklets';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
+import { hiddenPhotos } from '../src/lib/hiddenPhotos';
 import { getViewerSession, photoToShare, savePhotoToLibrary } from '../src/lib/gallery';
 import { sharePhoto } from '../src/lib/sharePhoto';
 import { reportHref } from '../src/lib/report';
@@ -71,6 +72,14 @@ export default function PhotoViewer() {
   };
 
   const report = () => photo && router.push(reportHref({ kind: 'photo', targetId: photo.id, eventId: session.eventId }));
+
+  // Back from reporting it, and it's hidden from everyone now: so is this.
+  const photoId = photo?.id;
+  useFocusEffect(
+    useCallback(() => {
+      if (hiddenPhotos().has(photoId)) router.back();
+    }, [photoId, router])
+  );
 
   const save = async () => {
     if (!photo || saving) return;

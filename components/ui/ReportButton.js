@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Choices from './Choices';
 import Field from './Field';
 import FormMessage from './FormMessage';
@@ -8,29 +9,43 @@ import TextLink from './TextLink';
 import { ButtonRow, buttonClass } from './Button';
 import styles from './ReportButton.module.css';
 import { friendlyError } from '@/lib/friendlyError';
-import { REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
+import { HIDDEN_NOW, REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
 
 // "Report" on a member's profile or a gallery photo: a small dialog with the
 // reason and an optional note, sent to POST /api/v1/reports.
 //   kind      'member' | 'photo'
 //   targetId  the member's or photo's id; eventId for a photo
+//   picture   the address of the profile photo on the page, so a report is never
+//             taken to be about one that's put there after it
 //   what      the thing in words, for the dialog title ("Bertie", "this photo")
 //   className for the trigger (the photo viewer passes its own button style);
 //             without one it's a quiet text link
-export default function ReportButton({ kind, targetId, eventId = null, what, className, label = 'Report' }) {
+//   onHidden  the picture has gone from everywhere (someone in it may be under
+//             18): called as the dialog closes. Without it the page is reloaded.
+export default function ReportButton({ kind, targetId, eventId = null, picture = null, what, className, label = 'Report', onHidden }) {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const hidden = useRef(false);
   const start = () => setOpen(true);
   // Resolves the thank-you, or throws what to say.
   const send = async (reason) => {
     const res = await fetch('/api/v1/reports', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, targetId, eventId: eventId || undefined, reason })
+      body: JSON.stringify({ kind, targetId, eventId: eventId || undefined, picture: picture || undefined, reason })
     });
     const data = await res.json().catch(() => null);
     if (res.status === 409) return data?.error || 'You’ve already reported this. The team will look at it.';
     if (!res.ok) throw new Error(data?.error || 'We couldn’t send your report. Please try again.');
-    return null;
+    hidden.current = Boolean(data?.hidden);
+    return hidden.current ? HIDDEN_NOW : null;
+  };
+  const close = () => {
+    setOpen(false);
+    if (!hidden.current) return;
+    hidden.current = false;
+    if (onHidden) onHidden();
+    else router.refresh();
   };
 
   const trigger = className ? (
@@ -46,7 +61,7 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
   return (
     <>
       {trigger}
-      {open ? <ReportDialog what={what} send={send} onClose={() => setOpen(false)} /> : null}
+      {open ? <ReportDialog what={what} send={send} onClose={close} /> : null}
     </>
   );
 }
@@ -146,7 +161,7 @@ export function ReportDialog({ what, send: sendReport, note: about = null, onClo
       ) : (
         <>
           <div className={styles.body}>
-            <p className={styles.intro}>Only the team sees reports. They look at every one within 24 hours.{about ? ` ${about}` : ''}</p>
+            <p className={styles.intro}>Only the team sees reports. We aim to look at every one within 24 hours, and always within 48.{about ? ` ${about}` : ''}</p>
             <Choices
               legend="What’s wrong?"
               column

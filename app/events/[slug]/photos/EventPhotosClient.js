@@ -146,7 +146,8 @@ function PhotoModal({
   busy,
   onSetCover,
   onUnsetCover,
-  onDelete
+  onDelete,
+  onHidden
 }) {
   const contentRef = useRef(null);
   const closeRef = useRef(null);
@@ -331,7 +332,7 @@ function PhotoModal({
             <FaDownload aria-hidden="true" className={styles.buttonIcon} />
             Save photo
           </button>
-          <ReportButton kind="photo" targetId={String(photo.id)} eventId={eventId} what="this photo" className={styles.modalPill} />
+          <ReportButton kind="photo" targetId={String(photo.id)} eventId={eventId} what="this photo" className={styles.modalPill} onHidden={() => onHidden(photo)} />
           {showAdminActions && (
             <div className={styles.modalAdminActions}>
               <button type="button" onClick={() => onSetCover(photo)} disabled={busy}>
@@ -722,6 +723,20 @@ export default function EventPhotosClient({
     }
   }
 
+  // It has gone from the gallery: deleted, or reported and hidden.
+  function dropPhoto(photo) {
+    setPhotos((current) => current.filter((item) => item.id !== photo.id));
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      next.delete(photo.id);
+      return next;
+    });
+    if (selectedPhoto?.id === photo.id) {
+      setSelectedPhoto(null);
+    }
+    setTotal((current) => Math.max(0, current - 1));
+  }
+
   async function handleDeletePhoto(photo) {
     if (!eventId) return;
     const ok = await confirm({ title: 'Delete this photo from the gallery?', body: 'It can’t be put back.', action: 'Delete it', danger: true });
@@ -741,16 +756,7 @@ export default function EventPhotosClient({
             : null;
         throw new Error(authMessage || json?.error || 'Could not delete photo.');
       }
-      setPhotos((current) => current.filter((item) => item.id !== photo.id));
-      setSelectedIds((current) => {
-        const next = new Set(current);
-        next.delete(photo.id);
-        return next;
-      });
-      if (selectedPhoto?.id === photo.id) {
-        setSelectedPhoto(null);
-      }
-      setTotal((current) => Math.max(0, current - 1));
+      dropPhoto(photo);
       showFeedback('success', 'Photo deleted.');
     } catch (err) {
       showFeedback('error', friendlyError(err, 'Could not delete photo.'));
@@ -1128,6 +1134,7 @@ export default function EventPhotosClient({
           onSetCover={handleSetCover}
           onUnsetCover={handleUnsetCover}
           onDelete={handleDeletePhoto}
+          onHidden={dropPhoto}
         />
       )}
     </>

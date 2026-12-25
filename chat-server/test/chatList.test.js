@@ -170,3 +170,10 @@ test('a failed lookup never fails the send', async () => {
   assert.ok(alex.last('sent'));
   assert.equal(alex.last('error'), undefined);
 });
+
+test('a member’s profile photo goes: everyone connected hears whose, never its address', async () => {
+  const { hub, alex, sam, olly } = await dm();
+  hush(alex, sam, olly);
+  hub.onAvatarGone({ userId: 'sam', photoUrl: 'https://example.com/a.jpg' });
+  for (const c of [alex, sam, olly]) assert.deepEqual(c.inbox, [{ type: 'avatar_gone', userId: 'sam' }]);
+});

@@ -7,7 +7,7 @@ import { firstName } from '../../../../src/lib/format';
 import { api, privateImage, request } from '../../../../src/lib/api';
 import { useLoader } from '../../../../src/lib/useLoader';
 import { clockTime } from '../../../../src/lib/tonight';
-import { UNDER_18_STEPS } from '../../../../src/lib/report';
+import { lockWords, UNDER_18_STEPS } from '../../../../src/lib/report';
 import { LockedPhoto } from '../../../../src/components/admin/LockedPhoto';
 import { Button } from '../../../../src/components/Button';
 import { Content } from '../../../../src/components/Content';
@@ -89,6 +89,15 @@ export default function AdminReports() {
     } finally {
       setBusy(null);
     }
+  };
+
+  // Someone in its picture may be under 18: it goes to the locked photos.
+  const lock = (report) => {
+    const { title, body, action } = lockWords(report.kind, report.target?.name);
+    Alert.alert(title, body, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: action, style: 'destructive', onPress: () => settle(report, 'lock') }
+    ]);
   };
 
   // Where a report leads: the member's admin page, or the night's photos.
@@ -249,6 +258,7 @@ export default function AdminReports() {
                   disabled={Boolean(busy)}
                 />
               </View>
+              {r.canLock ? <Button title="May be under 18" variant="danger" onPress={() => lock(r)} loading={busy === `${r.id}:lock`} disabled={Boolean(busy)} /> : null}
             </View>
           );
         })}

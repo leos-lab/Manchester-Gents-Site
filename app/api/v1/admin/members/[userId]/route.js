@@ -2,6 +2,7 @@ import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
 import { ADMIN_MEMBER_SELECT, toAdminMember } from '@/lib/adminMembers';
+import { profileLockedAt } from '@/lib/heldPhotos';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -33,7 +34,10 @@ export const GET = v1(
       member: toAdminMember(user, {
         bio: user.bio || null,
         termsAgreed: user.termsAgreed,
-        photoNoticeAgreedAt: user.photoNoticeAgreedAt
+        photoNoticeAgreedAt: user.photoNoticeAgreedAt,
+        // Their profile photo was locked (lib/lockedPictures.js): a reference
+        // photo from before then shows blank.
+        photoLockedAt: await profileLockedAt(user.id)
       }),
       events: user.eventsSignedUp.map((s) => ({ ...s.event, status: s.status, specialRequests: s.specialRequests }))
     };

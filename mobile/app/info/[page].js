@@ -9,10 +9,12 @@ import { useContent } from '../../src/lib/content';
 import { useSheetPadding } from '../../src/lib/layout';
 import { Button } from '../../src/components/Button';
 import { EmptyState } from '../../src/components/EmptyState';
+import { FullGuidelinesLink } from '../../src/components/FullGuidelinesLink';
 import { colors, radius, space, type } from '../../src/theme';
 
 // Community guidelines, privacy policy and photography notice, from the same
-// copy the website uses (lib/consentContent.js via /api/v1/content).
+// copy the website uses (lib/consentContent.js via /api/v1/content). The
+// guidelines here are the five promises, with a link to the full page.
 export default function InfoPage() {
   const { page, accept } = useLocalSearchParams();
   const router = useRouter();
@@ -57,6 +59,7 @@ export default function InfoPage() {
       <SheetCancel label="Done" />
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
         {intro ? <Text style={styles.intro}>{intro}</Text> : null}
+        {page === 'guidelines' ? <FullGuidelinesLink style={styles.full} /> : null}
         {items?.map((item) => (
           <View key={item.key} style={styles.item}>
             <Text style={styles.itemTitle}>{item.title}</Text>
@@ -190,6 +193,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.navy },
   center: { alignItems: 'center', justifyContent: 'center' },
   content: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl },
+  // Close under the line it follows, with room to tap.
+  full: { marginTop: -space.md },
   intro: { ...type.callout, color: colors.textMuted, lineHeight: 23 },
   item: { backgroundColor: colors.card, borderRadius: radius.md, borderCurve: 'continuous', padding: space.lg, gap: space.xs },
   itemTitle: { ...type.lede, color: colors.text, fontWeight: '600' },

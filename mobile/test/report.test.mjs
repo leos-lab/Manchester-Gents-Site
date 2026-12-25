@@ -25,4 +25,7 @@ test('report sheet links', () => {
     params: { kind: 'photo', targetId: '12', eventId: 'e1' }
   });
   assert.deepEqual(reportHref({ kind: 'member', targetId: 'm1', name: 'Bertie' }).params, { kind: 'member', targetId: 'm1', name: 'Bertie' });
+  const picture = 'https://cdn.example/avatars/av1.jpg';
+  assert.equal(reportHref({ kind: 'member', targetId: 'm1', picture }).params.picture, picture, 'so a newer one isn’t taken for it');
+  assert.ok(!('picture' in reportHref({ kind: 'member', targetId: 'm1', picture: null }).params));
 });
