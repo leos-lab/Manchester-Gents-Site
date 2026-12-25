@@ -1,7 +1,7 @@
 // The "what's new" story (src/lib/story.js): who sees it, and its slides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adultsOnly, asksAgain, isBlocked, needsAge, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
+import { ANSWERS, adultsOnly, asksAgain, isBlocked, needsAge, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
 import { SCENES } from '../src/lib/storyScenes.js';
 
 const SEEN = '2027-01-01T10:00:00Z';
@@ -123,4 +123,17 @@ test('nobody else is asked again', () => {
   for (const me of [null, undefined, { emailVerified: true, ageConfirmed: true, whatsNewSeenAt: null }, { emailVerified: true, whatsNewSeenAt: null }, { emailVerified: false, ageConfirmed: false, whatsNewSeenAt: null }]) {
     assert.equal(asksAgain(me, '/home'), false, JSON.stringify(me));
   }
+});
+
+test('under 18: outlined in red, then the main button once they’re asked if they’re sure', () => {
+  assert.deepEqual(ANSWERS.age, [
+    ['I’m 18 or over', 'primary'],
+    ['I’m under 18', 'dangerOutline']
+  ]);
+  assert.deepEqual(ANSWERS.sure, [
+    ['Yes, I’m under 18', 'dangerPrimary'],
+    ['Go back', 'outline']
+  ]);
+  // The quiet answers stay plain words.
+  assert.deepEqual([ANSWERS.adults[1], ANSWERS.news[1]], [['Close', null], ['No thanks', null]]);
 });

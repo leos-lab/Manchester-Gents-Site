@@ -7,7 +7,7 @@ import { AVATAR_TYPES, copyReference, uploadAvatar } from '@/lib/avatarUpload';
 import { friendlyError } from '@/lib/friendlyError';
 import { signOutMember } from '@/lib/signOut';
 import Lights from './Lights';
-import { storySlides, storyWaits, sure, unanswered } from './slides';
+import { ageAnswers, storySlides, storyWaits, sure, unanswered } from './slides';
 import styles from './story.module.css';
 
 // A tap this short turns the page; longer is a hold, which pauses.
@@ -219,25 +219,16 @@ function Slides({ step, mine, newMember, age, news, needsPhoto, referencePhoto, 
     }
   };
 
+  const pick = { age: [() => answered({ ageConfirmed: true }), () => check(true)], sure: [refuse, () => check(false)] };
+  const buttons = (key) =>
+    ageAnswers[key].map(([title, variant], n) => (
+      <Button key={title} variant={variant} onClick={pick[key][n]} disabled={Boolean(busy)}>
+        {busy && variant === 'red' ? 'Saving…' : title}
+      </Button>
+    ));
   const act = {
-    age: (
-      <>
-        <Button onClick={() => answered({ ageConfirmed: true })}>I’m 18 or over</Button>
-        <button type="button" className={styles.quiet} onClick={() => check(true)}>
-          I’m under 18
-        </button>
-      </>
-    ),
-    sure: (
-      <>
-        <Button onClick={() => check(false)} disabled={Boolean(busy)}>
-          Go back
-        </Button>
-        <button type="button" className={styles.quiet} onClick={refuse} disabled={Boolean(busy)}>
-          {busy ? 'Saving…' : 'Yes, I’m under 18'}
-        </button>
-      </>
-    ),
+    age: buttons('age'),
+    sure: buttons('sure'),
     adults: (
       <>
         <Button href="mailto:hello@manchestergents.com">Email the club</Button>
