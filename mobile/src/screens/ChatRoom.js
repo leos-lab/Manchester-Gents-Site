@@ -1678,7 +1678,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
               key: 'report',
               label: `Report ${other.name}`,
               icon: 'flag',
-              onPress: () => router.push(reportHref({ kind: 'member', targetId: other.id, name: other.name }))
+              onPress: () => router.push(reportHref({ kind: 'member', targetId: other.id, name: other.name, picture: other.avatarUrl }))
             }
           : null,
         isDm && other
@@ -1691,7 +1691,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
               key: 'report',
               label: 'Report this group',
               icon: 'flag',
-              onPress: () => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title }))
+              onPress: () => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title, picture: room.photoUrl }))
             }
           : null,
         // A visible way to report a message (not only press and hold): the

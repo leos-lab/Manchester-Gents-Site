@@ -200,7 +200,12 @@ function table(defaults = () => ({}), ...keys) {
       const plain = Object.entries(data).map(([k, v]) => [k, v?.increment ? row[k] + v.increment : v]);
       return Object.assign(row, Object.fromEntries(plain));
     },
+    // Prisma makes one statement of it only when there's something to update:
+    // otherwise another request can get in between.
     upsert: async function ({ where, create, update }) {
+      const nothing = !Object.keys(update).length && !find(where);
+      if (nothing) await new Promise((resolve) => setImmediate(resolve));
+      if (nothing) return this.create({ data: create });
       return find(where) ? this.update({ where, data: update }) : this.create({ data: create });
     },
     delete: async ({ where }) => {

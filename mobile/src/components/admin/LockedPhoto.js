@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../../lib/alert';
 import { api } from '../../lib/api';
 import { plainError } from '../../lib/plainError';
-import { lockedFrom, NOT_DOWN_YET } from '../../lib/report';
+import { lockedFrom, NOT_DOWN_YET, NOT_KEPT } from '../../lib/report';
 import { clockTime } from '../../lib/tonight';
 import { Button } from '../Button';
 import { Field } from '../Form';
@@ -35,12 +35,13 @@ export function LockedPhoto({ photo, onSaved }) {
     ['Where', photo.place],
     ['When', photo.sentAt ? `${dayLabel(photo.sentAt)} at ${clockTime(photo.sentAt)}` : 'Not known'],
     ['Reported by', photo.reason ? `${photo.reporter}: “${photo.reason}”` : photo.reporter],
+    ...(photo.others || []).map((o) => ['Also reported by', `${o.reporter}: “${o.reason}”`]),
     ['Photo reference', photo.photoId]
   ];
   return (
     <View style={styles.card}>
       {facts.map(([label, value]) => (
-        <View key={label}>
+        <View key={`${label} ${value}`}>
           <Text style={styles.label}>{label}</Text>
           <Text style={styles.value} selectable>
             {value}
@@ -48,6 +49,7 @@ export function LockedPhoto({ photo, onSaved }) {
         </View>
       ))}
       {photo.hidden === false ? <Text style={styles.value}>{NOT_DOWN_YET}</Text> : null}
+      {photo.kept === false ? <Text style={styles.value}>{NOT_KEPT}</Text> : null}
       {photo.reportedAt ? (
         <Text style={styles.label} selectable>
           Reported {dayLabel(photo.reportedAt)}, reference {photo.reference}. Still locked and kept.

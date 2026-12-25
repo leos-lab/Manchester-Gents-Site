@@ -16,6 +16,8 @@ const schema = z.object({
   kind: z.enum(['member', 'photo', 'room']),
   targetId: z.string().trim().min(1).max(200),
   eventId: z.string().trim().max(200).nullable().optional(),
+  // The address of the profile photo or group picture they were looking at.
+  picture: z.string().trim().max(2000).nullable().optional(),
   reason: z.string().trim().max(600).nullable().optional()
 });
 
@@ -57,21 +59,31 @@ export const POST = v1(async ({ request, user }) => {
         () => false
       )
     : false;
-  const held = under18 ? await lock({ kind, targetId: body.targetId, eventId, by: user.id, reason: body.reason }) : null;
-  // An open report can still become "under 18", or be about a new picture.
-  if (open && isUnder18(open.reason) && (!held || held.id === open.heldPhotoId)) throw already();
   const about = { eventId: body.eventId || null, status: 'OPEN', resolvedAt: null, heldPhotoId: null };
   const fresh = { ...about, reason: body.reason || null, createdAt: new Date(), remindedHours: testNight ? 0 : null };
-  await prisma.contentReport.upsert({
-    where: key,
-    // Still open: its deadline and what was said first stay.
-    update: open ? { ...about, reason: [body.reason, open.reason && `Reported before that: ${open.reason}`].filter(Boolean).join('. ') } : fresh,
-    create: { ...fresh, kind, targetId: body.targetId, reporterId: user.id }
-  });
+  const save = (reason = body.reason || null) =>
+    prisma.contentReport.upsert({
+      where: key,
+      // Still open: its deadline and what was said first stay.
+      update: open ? { ...about, reason: [reason, open.reason && `Reported before that: ${open.reason}`].filter(Boolean).join('. ') } : { ...fresh, reason },
+      create: { ...fresh, reason, kind, targetId: body.targetId, reporterId: user.id }
+    });
+  // Saved before the photo service is asked anything, which can take a while:
+  // a report is never lost because someone closed the app. One that said
+  // "under 18" already is only saved again if it's about a new picture.
+  const said = Boolean(open && isUnder18(open.reason));
+  if (!said) await save();
+  const { held = null, changed = false, finished } = under18 ? await lock({ kind, targetId: body.targetId, eventId, by: user.id, reason: body.reason, seen: body.picture }) : {};
+  if (said && (!held || held.id === open.heldPhotoId)) throw already();
+  if (said) await save();
+  if (changed) await save(`${body.reason}. The photo they saw had been changed by the time they reported it`);
   if (held) await takeReports(held, { kind, targetId: body.targetId });
   const reply = { reported: true, hidden: Boolean(held) };
   // Once the authorities have been told, there's nothing left to do about it.
-  if (testNight || held?.reportedAt) return reply;
+  if (testNight || held?.reportedAt) {
+    await finished;
+    return reply;
+  }
   await notifyAdmins({
     ...(held ? UNDER_18_ALERT : { title: 'New report', body: `Someone reported ${REPORTED[kind]}${body.reason ? `: ${body.reason.slice(0, 120)}` : '.'}` }),
     // The app's reports screen; the website's notifications page opens
@@ -81,15 +93,16 @@ export const POST = v1(async ({ request, user }) => {
     from: user.id
   });
   await emailReport({ what: REPORTED[kind], reason: body.reason, locked: Boolean(held), from: user.id });
+  await finished;
   return reply;
 });
 
 // The report counts whatever happens here: without a lock the team is told as usual.
 async function lock(what) {
   try {
-    return (await lockPicture(what)).held;
+    return await lockPicture(what);
   } catch (error) {
     console.error('Locking a reported picture failed', error?.code || error?.name, error?.message);
-    return null;
+    return {};
   }
 }

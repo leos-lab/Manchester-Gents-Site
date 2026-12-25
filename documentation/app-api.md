@@ -103,9 +103,10 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   iPhone, which opened Chrome), phones see an "Open the app" bar on the home page, What's on and a
   night (`components/OpenInApp.js`). It uses the app's own scheme. Password
   resets don't get one, so their one-time code never goes through a scheme.
-- `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, reason? }`
+- `POST /api/v1/reports` `{ kind: 'member'|'photo'|'room', targetId, eventId?, picture?, reason? }`
   → `{ reported: true, hidden }`; 409 if this member already reported it. `hidden` is true when
-  the picture it's about has been locked (below). Pushes the admins, except
+  the picture it's about has been locked (below). `picture` is the address of the profile photo or
+  group picture on screen: if it has been changed since, the new one isn't locked. Pushes the admins, except
   for reports about a test night or from a test member (`User.isTest`).
   (Chat messages are reported through the chat server's `report`. Reported again by the same
   member after it was closed, a message's report opens again with a new 24 hours, unless the
@@ -132,8 +133,11 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
     for a few minutes leave it out (`withoutLocked`), and it can't be set as a cover again.
   - A profile photo or group picture is copied to private storage under `held-photos`, checked
     byte for byte (`keptRef`, `fingerprint`), and only then is the public one deleted.
-  - If the photo service can't be reached, `hiddenAt` stays empty and the report reminders check
-    (every 5 minutes) tries again.
+  - The report is saved and the team told first. If the photo service is slow or can't be reached,
+    `hiddenAt` stays empty and the report reminders check (every 5 minutes) tries again.
+  - An admin can't lock a picture that was added after the report.
+  - In `locked`, `kept: false` means there was no file left to copy, and `others` has what anyone
+    else who reported it said.
   - Whoever added it can't post in chats, or add a profile photo or group picture, but only when
     we know who that was: a profile photo's member, or `ChatRoom.photoSetById`. A gallery photo
     has only a typed name, so nobody is stopped.

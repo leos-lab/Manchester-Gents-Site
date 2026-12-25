@@ -28,11 +28,12 @@ const WHAT = {
 // Reporting something to the team: why (one of the listed reasons), an optional
 // note, then send. Opened with ?kind=member|photo|room|message&targetId=…
 // (&eventId= for a photo, &name= to say who or what, &hides=1 for a chat
-// photo, which goes as soon as it's reported). Members, photos and
+// photo, which goes as soon as it's reported, &picture= for the profile photo
+// or group picture they were looking at). Members, photos and
 // groups go to POST /api/v1/reports; messages through the chat server, as
 // they always have.
 export default function Report() {
-  const { kind = 'member', targetId, eventId, name, what: whatParam, hides } = useLocalSearchParams();
+  const { kind = 'member', targetId, eventId, name, what: whatParam, hides, picture } = useLocalSearchParams();
   // A night's chat is "this chat", not "this group" (N7).
   const what = whatParam || WHAT[kind];
   const router = useRouter();
@@ -56,7 +57,7 @@ export default function Report() {
         if (!client) throw Object.assign(new Error('Not connected.'), { code: 'disconnected' });
         await client.request('report', { messageId: targetId, reason: text });
       } else {
-        const { hidden } = await api.report({ kind, targetId, eventId, reason: text });
+        const { hidden } = await api.report({ kind, targetId, eventId, picture, reason: text });
         if (hidden && kind === 'photo') hidePhoto(targetId);
         gone = hidden;
       }

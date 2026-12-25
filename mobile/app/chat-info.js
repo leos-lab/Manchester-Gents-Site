@@ -104,7 +104,7 @@ export default function ChatInfo() {
     const actions = [{ label: 'View profile', icon: 'person.crop.circle', run: () => router.push(`/member/${m.id}`) }];
     if (m.id !== user?.id) {
       actions.push(
-        { label: `Report ${m.name}`, icon: 'flag', run: () => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name })) },
+        { label: `Report ${m.name}`, icon: 'flag', run: () => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name, picture: m.photoUrl })) },
         { label: `Block ${m.name}`, icon: 'nosign', run: () => block(m) }
       );
     }
@@ -248,13 +248,13 @@ export default function ChatInfo() {
             symbol="flag"
             title={isGroup ? 'Report this group' : 'Report something in this chat'}
             subtitle={isGroup ? undefined : 'For one message, press and hold it in the chat instead.'}
-            onPress={() => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title, what: isGroup ? 'this group' : 'this chat' }))}
+            onPress={() => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title, what: isGroup ? 'this group' : 'this chat', picture: room.photoUrl }))}
           />
           {others.length ? (
             <ListRow
               symbol="flag"
               title="Report someone"
-              onPress={() => chooseSomeone('Report', (m) => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name })))}
+              onPress={() => chooseSomeone('Report', (m) => router.push(reportHref({ kind: 'member', targetId: m.id, name: m.name, picture: m.photoUrl })))}
             />
           ) : null}
           {others.length ? <ListRow symbol="nosign" title="Block someone" destructive onPress={() => chooseSomeone('Block', block)} /> : null}

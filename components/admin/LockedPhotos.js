@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
-import { lockedFrom, NOT_DOWN_YET, UNDER_18_STEPS } from '@/lib/reportReasons';
+import { lockedFrom, NOT_DOWN_YET, NOT_KEPT, UNDER_18_STEPS } from '@/lib/reportReasons';
 import { friendlyError } from '@/lib/friendlyError';
 import { call } from './request';
 import a from './admin.module.css';
@@ -86,10 +86,19 @@ function LockedPhoto({ photo }) {
           {photo.reporter}
           {photo.reason ? `: “${photo.reason}”` : ''}
         </dd>
+        {photo.others.map((o) => (
+          <Fragment key={`${o.reporter} ${o.reason}`}>
+            <dt>Also reported by</dt>
+            <dd>
+              {o.reporter}: “{o.reason}”
+            </dd>
+          </Fragment>
+        ))}
         <dt>Photo reference</dt>
         <dd>{photo.photoId}</dd>
       </dl>
       {photo.hidden ? null : <p className={styles.lead}>{NOT_DOWN_YET}</p>}
+      {photo.kept ? null : <p className={styles.lead}>{NOT_KEPT}</p>}
       <form className={styles.form} onSubmit={save}>
         <Field className={styles.reference} label="Reference they gave you" maxLength={200} value={reference} onChange={(e) => setReference(e.target.value)} />
         <Button type="submit" size="sm" disabled={busy}>

@@ -22,6 +22,8 @@ const { finishLockedPictures } = await load('lib/lockedPictures.js');
 const { keepHeldPhotos, openReports } = await load('lib/heldPhotos.js');
 const { cachedGalleryJson } = await load('lib/pinstripeFetch.js');
 const { deleteAllMemberPhotos } = await load('lib/pinstripeMedia.js');
+const reminders = (await load('app/api/internal/report-reminders/route.js')).POST;
+const { settled } = await load('lib/analytics/afterReply.js');
 const { UNDER_18 } = await load('lib/reportReasons.js');
 
 Object.assign(process.env, { PINSTRIPE_MANAGEMENT_TOKEN: 'made-up', PINSTRIPE_API_URL: 'https://photos.example' });
@@ -41,6 +43,16 @@ const asAdmin = async (handler, options) => call(handler, { token: await appToke
 const lists = async () => (await asAdmin(reportsPage, { method: 'GET' })).json;
 const held = () => db.heldPhoto.rows[0];
 const row = (table, id) => table.rows.find((each) => each.id === id);
+// The photo service answers nothing until the function this returns is called.
+const slow = () => {
+  let answer;
+  service.slow = new Promise((resolve) => (answer = resolve));
+  return answer;
+};
+const until = async (done) => {
+  for (let i = 0; i < 200 && !done(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(done(), 'it never happened');
+};
 const quietly = async (t, work) => {
   t.mock.method(console, 'error', () => {});
   return work();
@@ -93,6 +105,45 @@ test('a gallery photo: gone from covers, featured photos, the home page and link
   assert.deepEqual([home.heroPhoto, home.eveningPhoto, home.showcase.map((p) => p.id)], [null, null, ['cmgalleryphoto2']]);
   assert.equal(home.headline, 'Hello');
   assert.deepEqual(db.linkPreview.rows.map((l) => l.imageUrl), [null, OTHER]);
+});
+
+test('a link card for another photo stays, however alike their ids', async () => {
+  const alike = CDN.replace(PHOTO, `${PHOTO}0`);
+  await db.linkPreview.create({ data: { id: 'l1', url: 'https://x/events/spring', kind: 'night', title: 'Spring', imageUrl: alike } });
+  await send({ kind: 'photo', targetId: PHOTO, eventId: 'winter' });
+  assert.equal(db.linkPreview.rows[0].imageUrl, alike);
+});
+
+test('the photo service is slow: the report is in and the team told without waiting for it', async () => {
+  for (const what of [{ kind: 'photo', targetId: PHOTO, eventId: 'winter' }, { kind: 'member', targetId: 'sam' }]) {
+    alerts.length = 0;
+    const answer = slow();
+    const sent = send(what);
+    await until(() => db.contentReport.rows.some((r) => r.targetId === what.targetId));
+    if (what.kind === 'member') {
+      await until(() => alerts.length && row(db.user, 'sam').avatarUrl === null);
+      assert.equal(db.heldPhoto.rows.find((h) => h.targetId === 'sam').hiddenAt ?? null, null);
+    }
+    answer();
+    assert.equal((await sent).json.hidden, true);
+  }
+  await settled();
+  assert.ok(db.heldPhoto.rows.every((h) => h.hiddenAt));
+});
+
+test('report reminders don’t wait for the photo service', async (t) => {
+  process.env.LINK_PREVIEW_SECRET = 'made-up';
+  service.down = true;
+  await quietly(t, () => send({ kind: 'member', targetId: 'sam' }));
+  service.down = false;
+  held().lockedAt = new Date(Date.now() - 600_000);
+  const answer = slow();
+  const res = await reminders(new Request('https://x/', { method: 'POST', headers: { Authorization: 'Bearer made-up' } }));
+  assert.equal(res.status, 200);
+  assert.equal(held().hiddenAt, null);
+  answer();
+  await settled();
+  assert.ok(held().hiddenAt, 'and it’s still finished');
 });
 
 test('a night’s chat that showed the photo as its picture is told', async () => {
@@ -231,6 +282,21 @@ test('deleting the member’s account keeps the photo, finished or not', async (
   assert.equal((await lists()).locked[0].sender.email, 'sam@example.com');
 });
 
+test('an account being deleted: its photo stops showing first, so a report can’t get in between', async () => {
+  await keepHeldPhotos('sam');
+  assert.deepEqual([row(db.user, 'sam').avatarUrl, row(db.user, 'sam').avatarPhotoId], [null, null]);
+  assert.equal((await send({ kind: 'member', targetId: 'sam' })).json.hidden, false);
+  assert.equal(db.heldPhoto.rows.length, 0);
+});
+
+test('the file had gone by the time it was locked: admins are told there’s no copy', async () => {
+  await send({ kind: 'photo', targetId: PHOTO, eventId: 'winter' });
+  service.members.delete('av1');
+  await send({ kind: 'member', targetId: 'sam' });
+  const { locked } = await lists();
+  assert.deepEqual(locked.map((p) => [p.kind, p.hidden, p.kept]).sort(), [['gallery', true, true], ['profile', true, false]]);
+});
+
 test('nobody can open a kept picture, admins included', async () => {
   await send({ kind: 'member', targetId: 'sam' });
   const photoId = held().keptRef.replace('pinstripe:', '');
@@ -337,6 +403,46 @@ test('who set a group’s picture is kept from now on', async () => {
   assert.ok(row(db.chatRoom, 'g1').photoSetAt);
 });
 
+test('reported after the picture was changed: the new one, and whoever set it, are left alone', async () => {
+  service.addMember('pic2', 'room-g1');
+  await group({ photoUrl: 'https://cdn.example/avatars/pic2.jpg', photoSetById: 'sam', photoSetAt: new Date() });
+  service.addMember('av0', 'sam');
+  const seen = [
+    { kind: 'room', targetId: 'g1', picture: 'https://photos.example/api/member-photos/pic1/avatar' },
+    { kind: 'member', targetId: 'sam', picture: 'https://cdn.example/avatars/av0.jpg' }
+  ];
+  for (const what of seen) assert.deepEqual([(await send(what)).json.hidden, db.heldPhoto.rows.length], [false, 0], what.kind);
+  assert.equal(row(db.user, 'sam').chatBannedAt, null);
+  assert.equal(row(db.user, 'sam').avatarUrl, FACE);
+  for (const r of (await lists()).contentReports) assert.match(r.reason, /had been changed/, 'admins can see that');
+  // The picture they saw is the one that's there, whichever address it came by.
+  assert.equal((await send({ kind: 'member', targetId: 'sam', picture: 'https://photos.example/api/member-photos/av1/avatar' }, boss)).json.hidden, true);
+  assert.equal((await send({ kind: 'member', targetId: 'sam', picture: FACE }, await db.user.create({ data: { id: 'bertie', firstName: 'Bertie', email: 'b@example.com', emailVerifiedAt: new Date(), betaApprovedAt: new Date() } }))).json.hidden, true, 'the locked one');
+});
+
+test('an admin can’t lock a picture that came after the report', async (t) => {
+  service.addMember('pic1', 'room-g1');
+  await group({ photoSetById: 'sam', photoSetAt: new Date(Date.now() - 60_000) });
+  await send({ kind: 'room', targetId: 'g1', reason: 'Spam or scam' });
+  await send({ kind: 'member', targetId: 'sam', reason: 'Spam or scam' });
+  const [about, them] = db.contentReport.rows;
+  const lock = (r) => asAdmin(act, { body: { action: 'lock' }, params: { reportId: r.id } });
+  const soon = new Date(Date.now() + 60_000);
+  Object.assign(row(db.chatRoom, 'g1'), { photoSetAt: soon });
+  service.members.get('av1').createdAt = soon.toISOString();
+  for (const r of [about, them]) {
+    const res = await lock(r);
+    assert.equal(res.status, 409);
+    assert.match(res.json.error, /changed since/);
+  }
+  assert.deepEqual([db.heldPhoto.rows.length, row(db.user, 'sam').chatBannedAt], [0, null]);
+  service.down = true;
+  assert.match((await quietly(t, () => lock(them))).json.error, /Try again/, 'never a guess: it can’t be undone');
+  service.down = false;
+  service.members.get('av1').createdAt = '2026-11-02T10:00:00.000Z';
+  assert.equal((await lock(them)).status, 200);
+});
+
 // ---- the team ----
 
 test('other reasons hide nothing', async () => {
@@ -389,6 +495,16 @@ test('an admin locks one from the report, whatever its reason', async () => {
   assert.deepEqual((await lists()).contentReports, [], 'every report about it');
   assert.ok(db.contentReport.rows.every((r) => r.status === 'OPEN'), 'still to be reported to the authorities');
   for (const action of ['resolve', 'dismiss']) assert.equal((await asAdmin(act, { body: { action }, params: { reportId: first.id } })).status, 409, action);
+});
+
+test('what others said about it shows with it', async () => {
+  await send({ kind: 'photo', targetId: PHOTO, eventId: 'winter' });
+  await send({ kind: 'photo', targetId: PHOTO, eventId: 'winter', reason: `${UNDER_18}: they told me they’re 15` }, sam);
+  await send({ kind: 'photo', targetId: PHOTO, eventId: 'winter' }, boss);
+  for (const r of db.contentReport.rows) r.reporter = row(db.user, r.reporterId);
+  const [photo] = (await lists()).locked;
+  assert.equal(photo.reporter, 'Kit Marlow');
+  assert.deepEqual(photo.others, [{ reporter: 'Sam Marlow', reason: `${UNDER_18}: they told me they’re 15` }]);
 });
 
 test('a member’s other reports stay: they aren’t about the photo', async () => {

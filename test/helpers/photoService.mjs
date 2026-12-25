@@ -7,6 +7,7 @@ export function photoService({ site = 'manchestergents' } = {}) {
     members: new Map(), // id → { id, memberRef, kind, bytes, type, createdAt, site }
     asked: [], // "GET /api/photos/p1", in order
     down: false,
+    slow: null, // a promise: nothing is answered before it's done
     spoil: false, // true: a new photo isn't stored as it was sent
     addGallery: (id, more = {}) => service.gallery.set(id, { id, status: 'uploaded', uploaderName: 'Kit', createdAt: '2026-12-01T20:00:00.000Z', site: { slug: site }, event: { title: 'Winter Social' }, ...more }),
     addMember: (id, memberRef, more = {}) => service.members.set(id, { id, memberRef, kind: 'avatar', bytes: `bytes of ${id}`, type: 'image/jpeg', createdAt: '2026-11-02T10:00:00.000Z', site, ...more })
@@ -21,6 +22,7 @@ export function photoService({ site = 'manchestergents' } = {}) {
     const method = init.method || 'GET';
     service.asked.push(`${method} ${url.pathname}`);
     if (service.down) throw new TypeError('fetch failed');
+    await service.slow;
     const [, api, what, id, part, ref, last] = url.pathname.split('/');
     if (api !== 'api') throw new Error(`Unexpected request to ${url}`);
     if (what === 'photos') {

@@ -6,7 +6,7 @@ import * as chat from '../chat-server/src/reports.js';
 
 test('the website, the app and the chat server agree on the reasons and the words', () => {
   assert.deepEqual(app.REPORT_REASONS, site.REPORT_REASONS);
-  for (const name of ['UNDER_18', 'UNDER_18_NOTE', 'UNDER_18_STEPS', 'PHOTO_HIDDEN_NOTE', 'HIDDEN_NOW', 'NOT_DOWN_YET']) {
+  for (const name of ['UNDER_18', 'UNDER_18_NOTE', 'UNDER_18_STEPS', 'PHOTO_HIDDEN_NOTE', 'HIDDEN_NOW', 'NOT_DOWN_YET', 'NOT_KEPT']) {
     assert.ok(site[name], name);
     assert.deepEqual(app[name], site[name], name);
   }

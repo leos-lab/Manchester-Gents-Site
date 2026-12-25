@@ -27,6 +27,8 @@ export const UNDER_18_STEPS = [
 
 // A locked photo the photo service hasn't been able to take down yet.
 export const NOT_DOWN_YET = 'We’re still taking this one down. The site tries again every few minutes.';
+// Its file couldn't be copied: it had gone, or wasn't on our own storage.
+export const NOT_KEPT = 'There’s no copy of this one: the file couldn’t be kept. Say so when you report it.';
 
 // What an admin is asked before locking the picture a report is about.
 //   kind  'photo' | 'member' | 'room'
@@ -64,11 +66,14 @@ export function reportReason(reason, note = '') {
 //   kind  'member' | 'photo' | 'room' | 'message'
 //   what  how the sheet refers to it ("this chat" for a night's chat)
 //   hides a chat photo: it's hidden as soon as it's reported
-export function reportHref({ kind, targetId, eventId, name, what, hides }) {
+//   picture the profile photo or group picture on screen, so a report is never
+//         taken to be about one that's put there after it
+export function reportHref({ kind, targetId, eventId, name, what, hides, picture }) {
   const params = { kind, targetId: String(targetId) };
   if (what) params.what = what;
   if (eventId) params.eventId = String(eventId);
   if (name) params.name = name;
   if (hides) params.hides = '1';
+  if (picture) params.picture = picture;
   return { pathname: '/report', params };
 }

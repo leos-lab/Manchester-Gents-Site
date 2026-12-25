@@ -15,12 +15,14 @@ import { HIDDEN_NOW, REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/repor
 // reason and an optional note, sent to POST /api/v1/reports.
 //   kind      'member' | 'photo'
 //   targetId  the member's or photo's id; eventId for a photo
+//   picture   the address of the profile photo on the page, so a report is never
+//             taken to be about one that's put there after it
 //   what      the thing in words, for the dialog title ("Bertie", "this photo")
 //   className for the trigger (the photo viewer passes its own button style);
 //             without one it's a quiet text link
 //   onHidden  the picture has gone from everywhere (someone in it may be under
 //             18): called as the dialog closes. Without it the page is reloaded.
-export default function ReportButton({ kind, targetId, eventId = null, what, className, label = 'Report', onHidden }) {
+export default function ReportButton({ kind, targetId, eventId = null, picture = null, what, className, label = 'Report', onHidden }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const hidden = useRef(false);
@@ -30,7 +32,7 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
     const res = await fetch('/api/v1/reports', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, targetId, eventId: eventId || undefined, reason })
+      body: JSON.stringify({ kind, targetId, eventId: eventId || undefined, picture: picture || undefined, reason })
     });
     const data = await res.json().catch(() => null);
     if (res.status === 409) return data?.error || 'You’ve already reported this. The team will look at it.';
