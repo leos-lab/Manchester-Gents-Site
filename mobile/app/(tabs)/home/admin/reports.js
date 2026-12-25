@@ -84,7 +84,7 @@ export default function AdminReports() {
     setBusy(`${report.id}:${action}`);
     try {
       await request(`/api/v1/admin/content-reports/${encodeURIComponent(report.id)}`, { method: 'POST', body: { action } });
-      if (action === 'lock' && report.kind === 'PHOTO') hidePhoto(report.targetId);
+      if (action === 'lock' && report.kind === 'photo') hidePhoto(report.targetId);
       await reload();
     } catch (e) {
       Alert.alert('Couldn’t update the report', e.message);
