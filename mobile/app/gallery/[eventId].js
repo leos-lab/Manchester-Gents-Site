@@ -12,6 +12,7 @@ import { hiddenPhotos, onHiddenPhotos } from '../../src/lib/hiddenPhotos';
 import { loadPhotos, openViewerSession, savePhotoToLibrary, uploadPhotos } from '../../src/lib/gallery';
 import { explainSaveBlocked, isSaveBlocked } from '../../src/lib/saveBlocked';
 import { askUploaderName } from '../../src/lib/uploadCredit';
+import { useNightsChanged } from '../../src/lib/nightEvents';
 import { nightHref, useTab } from '../../src/lib/useNightActions';
 import { EmptyState } from '../../src/components/EmptyState';
 import { Button } from '../../src/components/Button';
@@ -53,13 +54,17 @@ export default function Gallery() {
   const headerHeight = useHeaderHeight();
   // The night itself, for the cover band at the top (members' galleries only).
   const [night, setNight] = useState(null);
-  useEffect(() => {
+  const loadNight = useCallback(() => {
     if (assets) return;
     api
       .event(eventId)
       .then(({ event }) => setNight(event))
       .catch(() => {});
   }, [eventId, assets]);
+  useEffect(() => {
+    loadNight();
+  }, [loadNight]);
+  useNightsChanged(loadNight);
 
   const columns = width >= WIDE_BREAKPOINT ? 5 : 3;
   // Leave room for the Duo's folded-state rail (see src/lib/layout.js).

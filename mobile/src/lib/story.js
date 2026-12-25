@@ -101,7 +101,8 @@ export function storySlides({ step = 'story', age = false, guidelines = false, f
     key: 'age',
     scene: 'age',
     secs: 0,
-    title: step === 'age' ? 'Are you 18 or over?' : 'First, are you 18 or over?',
+    // The space in "or over" doesn't break, so "over?" is never left on a line of its own.
+    title: step === 'age' ? 'Are you 18 or\u00a0over?' : 'First, are you 18 or\u00a0over?',
     text: 'Manchester Gents nights, the website and this app are for adults only. We ask every member once.'
   };
   const guide = {

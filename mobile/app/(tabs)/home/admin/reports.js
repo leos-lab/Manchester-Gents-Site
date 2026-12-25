@@ -7,6 +7,7 @@ import { firstName } from '../../../../src/lib/format';
 import { api, privateImage, request } from '../../../../src/lib/api';
 import { useLoader } from '../../../../src/lib/useLoader';
 import { clockTime } from '../../../../src/lib/tonight';
+import { hidePhoto } from '../../../../src/lib/hiddenPhotos';
 import { lockWords, UNDER_18_STEPS } from '../../../../src/lib/report';
 import { LockedPhoto } from '../../../../src/components/admin/LockedPhoto';
 import { Button } from '../../../../src/components/Button';
@@ -83,6 +84,7 @@ export default function AdminReports() {
     setBusy(`${report.id}:${action}`);
     try {
       await request(`/api/v1/admin/content-reports/${encodeURIComponent(report.id)}`, { method: 'POST', body: { action } });
+      if (action === 'lock' && report.kind === 'PHOTO') hidePhoto(report.targetId);
       await reload();
     } catch (e) {
       Alert.alert('Couldn’t update the report', e.message);

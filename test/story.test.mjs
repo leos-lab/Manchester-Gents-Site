@@ -345,7 +345,8 @@ test('the date is ours, and the first one stays', async () => {
 test('18 or over: the app asks in the same way', () => {
   const [web] = storySlides({ step: 'age' });
   const [theirs] = app.storySlides({ step: 'age' });
-  assert.deepEqual([theirs.key, theirs.scene, theirs.secs, theirs.title], [web.key, web.scene, web.secs, web.title]);
+  // The same words: the app only keeps "or over?" together, with a space that doesn't break.
+  assert.deepEqual([theirs.key, theirs.scene, theirs.secs, theirs.title.replace('\u00a0', ' ')], [web.key, web.scene, web.secs, web.title]);
   assert.match(theirs.text, /for adults only\. We ask every member once\.$/);
   assert.deepEqual(app.sure, sure);
   assert.deepEqual(app.adultsOnly, adultsOnly);
