@@ -79,8 +79,9 @@ test('18 or over: first in the story, alone for someone who’s seen it, and not
   assert.equal(whatsNewStep({ whatsNewSeenAt: SEEN, ageConfirmed: true, avatarUrl: 'x' }), null);
   assert.deepEqual(keys({ age: true }), ['age', ...keys()]);
   assert.deepEqual(keys({ step: 'age' }), ['age']);
-  assert.equal(storySlides({ ...all, age: true })[0].title, 'First, are you 18 or over?');
-  assert.equal(storySlides({ step: 'age' })[0].title, 'Are you 18 or over?');
+  // The space in "or over" doesn't break, so "over?" is never left on a line of its own.
+  assert.equal(storySlides({ ...all, age: true })[0].title, 'First, are you 18 or\u00a0over?');
+  assert.equal(storySlides({ step: 'age' })[0].title, 'Are you 18 or\u00a0over?');
   assert.equal(storySlides({ step: 'age' })[0].secs, 0);
 });
 
