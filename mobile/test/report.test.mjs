@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { REPORT_REASONS, reportHref, reportReason } from '../src/lib/report.js';
 
 test('seven reasons, in the agreed words', () => {
@@ -28,4 +29,11 @@ test('report sheet links', () => {
   const picture = 'https://cdn.example/avatars/av1.jpg';
   assert.equal(reportHref({ kind: 'member', targetId: 'm1', picture }).params.picture, picture, 'so a newer one isn’t taken for it');
   assert.ok(!('picture' in reportHref({ kind: 'member', targetId: 'm1', picture: null }).params));
+});
+
+test('the admin reports screen knows a report’s kind as the website sends it: in lower case', () => {
+  const screen = readFileSync(new URL('../app/(tabs)/home/admin/reports.js', import.meta.url), 'utf8');
+  const kinds = [...screen.matchAll(/\b(?:r|report)\.kind === '(\w+)'/g)].map(([, kind]) => kind);
+  assert.ok(kinds.length > 2);
+  assert.deepEqual([...new Set(kinds)].filter((kind) => !['member', 'photo', 'room'].includes(kind)), []);
 });
