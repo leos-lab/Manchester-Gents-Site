@@ -97,7 +97,9 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   they are now, `me.termsSignedAt` the first time they ever agreed (it never moves), and
   `me.guidelinesAgreedAt` when they agreed to the latest version. `me.guidelinesDue` is
   true when it's time to ask (missing on an older server: don't).
-  `PATCH /api/v1/me { acceptTerms: true }` agrees; `{ guidelinesLater: true }` is
+  `GET /api/v1/content` has them in full (`guidelinesSections`, the same blocks as the
+  privacy policy; missing on an older server), with "I agree" after the last:
+  `PATCH /api/v1/me { acceptTerms: true }`. `{ guidelinesLater: true }` is
   "Not now", which rests it for 12 hours, on the website too. Booking a night needs
   `termsAgreed`, so older app builds ask there and on the profile.
 - **Under 18.** `PATCH /api/v1/me { under18: true }` (asked once if they're sure) keeps

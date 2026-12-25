@@ -4,6 +4,8 @@
 // in the app.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { cookie, db, load, reset } from './helpers/site.mjs';
@@ -13,12 +15,15 @@ const { SCENES } = await load('lib/storyScenes.js');
 const { firstAt, storySlides, storyWaits, unanswered } = await load('components/story/slides.js');
 const { default: Story } = await load('components/story/Story.js');
 const { default: WhatsNew } = await load('components/story/WhatsNew.js');
+const { default: Guidelines } = await load('app/guidelines/page.js');
+const { guidelinesSections } = await load('lib/guidelinesContent.js');
 const { default: CommunityTerms } = await load('components/profile/CommunityTerms.js');
 const { getMemberSessionState, storyDue } = await load('lib/sessionVersion.js');
 const { GET, PATCH } = await load('app/api/v1/me/route.js');
 const { PATCH: saveProfile } = await load('app/api/profile/route.js');
 const { POST: register } = await load('app/api/register/route.js');
 const { createRsvp } = await load('lib/rsvp.js');
+const { GET: content } = await load('app/api/v1/content/route.js');
 const app = await load('mobile/src/lib/story.js');
 
 const PROMISES = ['termsConsentCulture', 'termsSafeSpace', 'termsNoHate', 'termsPrivacy', 'termsGuidelines'];
@@ -168,16 +173,16 @@ test('what the page is given', async (t) => {
   assert.deepEqual([(await props('age')).step, (await props('age')).guidelines], ['age', false]);
 });
 
-test('the slide: what’s new, the full page in a new tab, and both answers; Skip stops at it', () => {
+test('the slide: what’s new, and the way to the full page, but no “I agree” there; Skip stops at it', () => {
   const mine = { firstName: null, initial: null, night: null, met: [], photos: [] };
   const markup = renderToStaticMarkup(createElement(Story, { step: 'guidelines', mine }));
   const [slide] = storySlides({ step: 'guidelines' });
   assert.equal(slide.title, 'We’ve updated our community guidelines.');
-  assert.equal(slide.text, 'There’s more on reports, private photos and complaints.');
+  assert.equal(slide.text, 'There’s more on reports, private photos and complaints. Please read them, then agree at the end.');
   assert.equal(slide.secs, 0, 'waits for an answer');
   assert.equal(SCENES[slide.scene].length, 9);
-  assert.match(markup, /<a[^>]*href="\/guidelines"[^>]*target="_blank"[^>]*>Read the full guidelines<\/a>/);
-  for (const answer of ['I agree', 'Not now']) assert.ok(words(markup).includes(answer), answer);
+  assert.match(markup, /<a[^>]*href="\/guidelines\?next=%2F"[^>]*>Read the guidelines<\/a>/, 'and back to the page they were on');
+  assert.doesNotMatch(markup, /I agree/);
   assert.equal(markup.match(/<button[^>]*class="([^"]*)"[^>]*>Not now/)?.[1], 'quiet');
   assert.doesNotMatch(markup, />Skip</);
 
@@ -213,22 +218,60 @@ test('a place they’ve already booked stays theirs, agreed or not', async () =>
   await assert.rejects(book([{ userId: 'me' }]), /already going/, 'not told to agree to something');
 });
 
+// ---------- “I agree” is at the end of the full guidelines, and nowhere else ----------
+
+test('the page asks a member who hasn’t agreed to these, after the last section', async () => {
+  const page = async (next) => renderToStaticMarkup(await Guidelines({ searchParams: Promise.resolve({ next }) }));
+  const asked = await page('/events/x');
+  assert.match(words(asked), /We’ve updated these since you agreed to them on 1 November 2025\. Please read them, then agree at the end\./);
+  assert.equal(asked.split('I agree').length, 2);
+  assert.ok(asked.indexOf('I agree') > asked.indexOf(`id="${guidelinesSections.at(-1).id}"`), 'below all of it');
+
+  await patch({ acceptTerms: true });
+  const agreed = await page();
+  assert.doesNotMatch(agreed, /I agree/);
+  assert.match(words(agreed), /You agreed to these on /);
+});
+
+test('the page doesn’t ask a visitor, or someone who hasn’t confirmed their email', async () => {
+  for (const session of [null, { user: { id: 'me', role: 'MEMBER', emailVerified: false } }]) {
+    cookie.session = session;
+    const markup = renderToStaticMarkup(await Guidelines({}));
+    assert.doesNotMatch(markup, /I agree|updated these/);
+    assert.match(markup, /id="protecting-children"/);
+  }
+});
+
+test('nothing else on the website or in the app can agree to new ones', () => {
+  const root = new URL('../', import.meta.url);
+  const saying = ['app', 'components', 'mobile/app', 'mobile/src']
+    .flatMap((folder) => readdirSync(fileURLToPath(new URL(folder, root)), { recursive: true }).map((file) => `${folder}/${file}`))
+    .filter((path) => path.endsWith('.js') && !path.startsWith('app/api/') && /acceptTerms/.test(readFileSync(new URL(path, root), 'utf8')));
+  assert.deepEqual(saying, ['app/guidelines/AgreeButton.js', 'mobile/app/info/[page].js']);
+});
+
+test('the app gets them in full, to show with the same button at the end', async () => {
+  db.event = { ...db.event, findMany: async () => [] };
+  const { guidelines, guidelinesSections: sent } = await (await content(new Request('https://x/api/v1/content'))).json();
+  assert.deepEqual(sent, guidelinesSections);
+  assert.equal(guidelines.length, 5, 'and the short list, for sign-up and older copies of the app');
+});
+
 // ---------- Their profile ----------
 
 const terms = (user) => renderToStaticMarkup(createElement(CommunityTerms, { user: { ...promised, ...user } }));
 
-test('the profile: one button to agree again, not the five ticks; then both dates', () => {
+test('the profile: the way to read and agree; then both dates', () => {
   const again = terms({ termsAgreed: false, termsSignedAt: FIRST.toISOString() });
-  assert.match(words(again), /We’ve updated these since you agreed/);
-  assert.match(again, /href="\/guidelines"/);
-  assert.match(words(again), /I agree/);
-  assert.doesNotMatch(again, /type="checkbox"/);
+  assert.match(words(again), /We’ve updated these since you agreed to them on 1 November 2025\./);
+  assert.match(again, /<a[^>]*href="\/guidelines\?next=\/profile%23community-terms"[^>]*>Read and agree<\/a>/);
 
   const both = words(terms({ termsAgreed: true, termsSignedAt: FIRST.toISOString(), guidelinesAgreedAt: '2027-01-02T10:00:00Z' }));
   assert.match(both, /You agreed to them on 2 January 2027, and first on 1 November 2025\./);
   const once = words(terms({ termsAgreed: true, termsSignedAt: '2027-01-02T10:00:00Z', guidelinesAgreedAt: '2027-01-02T10:00:00Z' }));
   assert.match(once, /You agreed to them on 2 January 2027\./);
 
-  const never = terms({ termsAgreed: false, termsSignedAt: null, termsNoHate: false });
-  assert.equal(never.match(/type="checkbox"/g).length, 5);
+  const never = terms({ termsAgreed: false, termsSignedAt: null });
+  assert.doesNotMatch(never, /updated/);
+  assert.match(never, /Read and agree/);
 });

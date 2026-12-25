@@ -1,15 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { buttonClass } from '@/components/ui/Button';
 import FormMessage from '@/components/ui/FormMessage';
 import { friendlyError } from '@/lib/friendlyError';
 
-// The button that agrees to the community guidelines as they are now, on their
-// profile and in the booking form. The page it's on then shows that they have.
-export default function AgreeToGuidelines({ disabled = false, children = 'I agree' }) {
-  const router = useRouter();
+// "I agree", at the end of the community guidelines: saves it, then goes back to
+// where they were, loaded afresh, so the story (components/story) that sent them
+// here carries on from the next slide.
+export default function AgreeButton({ next }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -24,20 +23,19 @@ export default function AgreeToGuidelines({ disabled = false, children = 'I agre
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || 'Couldn’t save that. Please try again.');
-      router.refresh();
+      window.location.assign(next);
     } catch (err) {
       setError(friendlyError(err));
-    } finally {
       setSaving(false);
     }
   };
 
   return (
     <>
-      <FormMessage tone="error">{error}</FormMessage>
-      <button type="button" className={buttonClass({ size: 'sm' })} onClick={agree} disabled={disabled || saving}>
-        {saving ? 'Saving…' : children}
+      <button type="button" className={buttonClass()} onClick={agree} disabled={saving}>
+        {saving ? 'Saving…' : 'I agree'}
       </button>
+      <FormMessage tone="error">{error}</FormMessage>
     </>
   );
 }

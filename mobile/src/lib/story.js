@@ -110,7 +110,7 @@ export function storySlides({ step = 'story', age = false, guidelines = false, f
     scene: 'guidelines',
     secs: 0,
     title: 'We’ve updated our community guidelines.',
-    text: 'There’s more on reports, private photos and complaints.'
+    text: 'There’s more on reports, private photos and complaints. Please read them, then agree at the end.'
   };
   if (step === 'guidelines') return [guide];
   if (step === 'age') return guidelines ? [adult, guide] : [adult];

@@ -155,7 +155,9 @@ export default function WhatsNew() {
         onClose={leave}
         onAdult={adult}
         onUnder18={refuse}
-        onGuidelines={(agreed) => save(agreed ? { acceptTerms: true } : { guidelinesLater: true })}
+        onGuidelines={() => router.push('/info/guidelines')}
+        onNotNow={() => save({ guidelinesLater: true })}
+        agreed={user?.termsAgreed === true}
         onNews={(emailNews) => save({ emailNews })}
         onUseReference={() => answer('reference', () => request('/api/v1/me/avatar/from-reference', { method: 'POST' }))}
         onChoose={chooseAnother}

@@ -10,7 +10,6 @@ import { colors, radius, space, type, DISPLAY_MAX_SCALE } from '../../theme';
 import { Letter } from '../Avatar';
 import { Button } from '../Button';
 import { ClubMark } from '../ClubMark';
-import { FullGuidelinesLink } from '../FullGuidelinesLink';
 import { Icon } from '../Icon';
 import { Lights } from './Lights';
 
@@ -25,7 +24,7 @@ const ANSWERS = {
   age: ['I’m 18 or over', 'I’m under 18'],
   sure: ['Go back', 'Yes, I’m under 18'],
   adults: ['Email the club', 'Close'],
-  guidelines: ['I agree', 'Not now'],
+  guidelines: ['Read the guidelines', 'Not now'],
   news: ['Yes, email me', 'No thanks']
 };
 const NIGHT = 'radial-gradient(90% 60% at 70% 38%, rgba(62,88,123,0.62), transparent 70%), linear-gradient(180deg, #141d29, #1a2636 46%, #1c2837)';
@@ -59,10 +58,12 @@ function useInFront() {
 //   onAdult, onUnder18   their answer about being 18 or over, the second once
 //            they've said they're sure
 //   onEmail  on app/adults-only.js, where the second leads
-//   onGuidelines   with true (they agree) or false (not now), about new ones
+//   onGuidelines   opens the new ones (app/info/[page].js), where they agree at
+//            the end; onNotNow, if they'd rather leave it
+//   agreed   they have, so that slide is done as this comes back into view
 //   onNews   with true or false, their answer about news emails
 //   busy     which answer is being saved ('under18', or a photo's), or null
-export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAdult, onUnder18, onEmail, onGuidelines, onNews, onUseReference, onChoose, onNoPhoto }) {
+export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAdult, onUnder18, onEmail, onGuidelines, onNotNow, agreed = false, onNews, onUseReference, onChoose, onNoPhoto }) {
   const [checking, setChecking] = useState(false); // they've said they're under 18: sure?
   const slides = checking ? sure : story;
   const [at, setAt] = useState(0);
@@ -163,13 +164,18 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
   };
 
   // They've answered: on to the next slide, or out after the last.
-  const answered = () => {
+  const answered = useCallback(() => {
     if (last) onClose();
     else {
-      setAnswers([...answers, slide.key]);
+      setAnswers((now) => [...now, slide.key]);
       setAt(at + 1);
     }
-  };
+  }, [at, last, onClose, slide.key]);
+  useFocusEffect(
+    useCallback(() => {
+      if (agreed && slide.key === 'guidelines') answered();
+    }, [agreed, answered, slide.key])
+  );
   const answer = (tell) => () => {
     tell();
     answered();
@@ -179,7 +185,7 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
     age: [answer(onAdult), () => setChecking(true)],
     sure: [() => setChecking(false), onUnder18],
     adults: [onEmail, onClose],
-    guidelines: [answer(() => onGuidelines(true)), answer(() => onGuidelines(false))],
+    guidelines: [onGuidelines, answer(onNotNow)],
     news: [answer(() => onNews(true)), answer(() => onNews(false))]
   };
 
@@ -270,7 +276,6 @@ export function Story({ slides: story, mine, referencePhoto, busy, onClose, onAd
                 </View>
               ) : ANSWERS[slide.key] ? (
                 <View style={[styles.act, styles.answers, { marginTop: short ? space.xs : space.sm }]}>
-                  {slide.key === 'guidelines' ? <FullGuidelinesLink /> : null}
                   <Button title={ANSWERS[slide.key][0]} size="sm" onPress={pick[slide.key][0]} disabled={Boolean(busy)} />
                   <Pressable
                     onPress={pick[slide.key][1]}

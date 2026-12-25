@@ -30,9 +30,9 @@
 
 ### When the community guidelines change
 1. Change `GUIDELINES_VERSION` in `lib/guidelinesVersion.js`, and the line saying what's new: `GUIDELINES_NEWS` there and the same words in `mobile/src/lib/story.js`. Only for a change worth asking everyone about.
-2. Every member who agreed to an earlier version is then asked once, on the website or in the app: on a slide of the "what's new" story straight after 18 or over, or that slide alone if they've seen the story (`storyDue`, `whatsNewStep`). It links to the full page.
-3. "I agree" (`PATCH /api/v1/me { acceptTerms: true }`) saves the version and date. "Not now" (`{ guidelinesLater: true }`) closes it, and it's asked again on a visit 12 hours or more later.
-4. Nights they've booked stay booked. A new booking needs them to agree first: the booking form on the website has the button, and "Count me in" in the app says it agrees.
+2. Every member who agreed to an earlier version is then asked once, on the website or in the app: on a slide of the "what's new" story straight after 18 or over, or that slide alone if they've seen the story (`storyDue`, `whatsNewStep`). It leads to the full guidelines, and has no "I agree" of its own.
+3. "I agree" is at the end of the full guidelines and nowhere else, so nobody can agree without opening them: `/guidelines` on the website (`app/guidelines/AgreeButton.js`, back to `?next=` afterwards) and `mobile/app/info/[page].js` in the app, both from `lib/guidelinesContent.js`. It (`PATCH /api/v1/me { acceptTerms: true }`) saves the version and date. "Not now" on the slide (`{ guidelinesLater: true }`) closes it, and it's asked again on a visit 12 hours or more later.
+4. Nights they've booked stay booked. A new booking needs them to agree first: the booking form, on the website and in the app, leads to the guidelines and back.
 5. New members agree as they join, so they're never asked. Nobody is emailed or sent a notification.
 
 ### Updating Consents

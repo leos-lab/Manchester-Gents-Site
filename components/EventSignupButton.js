@@ -6,7 +6,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { photographyNotice, termsChecklist } from '@/lib/consentContent';
 import { GUIDELINES_NEWS } from '@/lib/guidelinesVersion';
-import AgreeToGuidelines from '@/components/AgreeToGuidelines';
 import { NightPanel } from '@/components/night';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import Field from '@/components/ui/Field';
@@ -25,15 +24,15 @@ import { flushSync } from 'react-dom';
 //   open                hidden until the cover's "Count me in" (#rsvp) opens
 //                       it, so the button isn't on the page twice; then one
 //                       step, as in the app (mobile/app/rsvp.js): the club's
-//                       promises and the photography notice (one line when
+//                       guidelines and the photography notice (one line when
 //                       already agreed), a note for the team, "Count me in"
 //   going               "You're going", the chat, give your place back
 //   waiting list        leave the waiting list
 //   full / closed       says so
 // existingSignup: { status: 'CONFIRMED' | 'WAITLISTED', specialRequests } or null.
-// consentSnapshot: the five promises (true when agreed), guidelinesAgreed
-// (agreed to the community guidelines as they are now), guidelinesAgreedAt and
-// photoNoticeAgreed (agreed to the current photography notice).
+// consentSnapshot: guidelinesAgreed (to the community guidelines as they are
+// now), agreedBefore (to earlier ones), guidelinesAgreedAt and photoNoticeAgreed
+// (to the current photography notice).
 export default function EventSignupButton({
   eventId,
   deadline,
@@ -164,20 +163,9 @@ export default function EventSignupButton({
     return new Date(deadline) < new Date();
   }, [closed, deadline]);
 
-  const consentNeedsAttention = useMemo(() => {
-    if (!consentSnapshot) return false;
-    return termsChecklist.some((term) => consentSnapshot[term.key] !== true);
-  }, [consentSnapshot]);
-
-  // The guidelines have changed since they agreed to them. A place they already
-  // have never gets this far.
-  const guidelinesChanged = Boolean(consentSnapshot) && !consentNeedsAttention && !consentSnapshot.guidelinesAgreed;
-  const wasAsked = useRef(guidelinesChanged);
-  useEffect(() => {
-    // The button they pressed has gone.
-    if (wasAsked.current && !guidelinesChanged) focusPanelHeading();
-    wasAsked.current = guidelinesChanged;
-  }, [guidelinesChanged]);
+  // They agree at the end of the full guidelines (app/guidelines), and come back.
+  // A place they already have never gets this far.
+  const guidelinesNeeded = Boolean(consentSnapshot) && !consentSnapshot.guidelinesAgreed;
 
   // The photography notice still to agree to (this version of it): shown in
   // full, and agreed to by saying you're coming, as in the app.
@@ -194,7 +182,7 @@ export default function EventSignupButton({
     }
   }, [consentSnapshot]);
 
-  // Back to this panel after signing in.
+  // Back to this panel after signing in, or agreeing to the guidelines.
   const redirectTarget = useMemo(() => {
     const query = new URLSearchParams();
     searchParams?.forEach((value, key) => query.append(key, value));
@@ -416,25 +404,20 @@ export default function EventSignupButton({
 
   const termsList = (
     <ul className={styles.terms}>
-      {termsChecklist.map((term) => {
-        const accepted = consentSnapshot?.[term.key] === true;
-        return (
-          <li key={term.key} className={accepted ? styles.agreed : styles.missing}>
-            <span className={styles.tick} aria-hidden="true">
-              {accepted ? (
-                <svg viewBox="0 0 16 16" width="14" height="14" focusable="false">
-                  <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : null}
-            </span>
-            <span>
-              <b>{term.title}</b>
-              {accepted ? <span className={styles.srOnly}> (agreed)</span> : <span className={styles.termState}>Not agreed yet</span>}
-              <span className={styles.termText}>{term.description}</span>
-            </span>
-          </li>
-        );
-      })}
+      {termsChecklist.map((term) => (
+        <li key={term.key}>
+          <span className={styles.tick} aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="14" height="14" focusable="false">
+              <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span>
+            <b>{term.title}</b>
+            <span className={styles.srOnly}> (agreed)</span>
+            <span className={styles.termText}>{term.description}</span>
+          </span>
+        </li>
+      ))}
     </ul>
   );
 
@@ -449,7 +432,7 @@ export default function EventSignupButton({
   );
 
   // Everything already agreed: one line, with the full text a tap away.
-  const allAgreed = !consentNeedsAttention && !guidelinesChanged && !noticeNeeded;
+  const allAgreed = !guidelinesNeeded && !noticeNeeded;
 
   return (
     <NightPanel as="div" className={styles.panel}>
@@ -478,28 +461,20 @@ export default function EventSignupButton({
         </>
       ) : (
         <>
-          {consentNeedsAttention ? (
-            <>
-              <p className={styles.copy}>
-                What every member agrees to, from the <Link href="/guidelines">community guidelines</Link>.
-              </p>
-              {termsList}
-              <Note tone="gold" className={styles.block}>
-                <p>A few of these still need your agreement. Agree to them on your profile, then come back here.</p>
-                <p>
-                  <Link href="/profile">Review them on your profile</Link>
-                </p>
-              </Note>
-            </>
-          ) : guidelinesChanged ? (
-            <Note tone="gold" title="We’ve updated our community guidelines" className={styles.block}>
+          {guidelinesNeeded ? (
+            <Note
+              tone="gold"
+              title={consentSnapshot.agreedBefore ? 'We’ve updated our community guidelines' : 'Our community guidelines'}
+              className={styles.block}
+            >
               <p>
-                {GUIDELINES_NEWS} Please agree to them before you say you’re coming.{' '}
-                <a href="/guidelines" target="_blank">
-                  Read the full guidelines
-                </a>
+                {consentSnapshot.agreedBefore ? `${GUIDELINES_NEWS} ` : ''}Please read them and agree at the end, and you’ll come straight back here.
               </p>
-              <AgreeToGuidelines />
+              <p>
+                <Link href={`/guidelines?next=${encodeURIComponent(redirectTarget)}`} className={buttonClass({ size: 'sm' })}>
+                  Read and agree
+                </Link>
+              </p>
             </Note>
           ) : (
             <p className={styles.copy}>
@@ -537,7 +512,7 @@ export default function EventSignupButton({
           type="button"
           className={`${buttonClass({ variant: 'gold' })} ${styles.submit}`}
           onClick={handleReserve}
-          disabled={isSubmitting || consentNeedsAttention || guidelinesChanged}
+          disabled={isSubmitting || guidelinesNeeded}
         >
           {isSubmitting ? (
             <>

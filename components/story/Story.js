@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import Button from '@/components/ui/Button';
+import Button, { buttonClass } from '@/components/ui/Button';
 import { AVATAR_TYPES, copyReference, uploadAvatar } from '@/lib/avatarUpload';
 import { friendlyError } from '@/lib/friendlyError';
 import { signOutMember } from '@/lib/signOut';
@@ -50,10 +50,10 @@ export default function Story({ step = 'story', mine, newMember = false, age = f
   }, [router, step]);
 
   if (done || waiting) return null;
-  return <Slides step={step} mine={mine} newMember={newMember} age={age} guidelines={guidelines} news={news} needsPhoto={needsPhoto} referencePhoto={referencePhoto} support={support} stores={stores} onFinish={finish} onPhoto={() => router.refresh()} />;
+  return <Slides here={pathname} step={step} mine={mine} newMember={newMember} age={age} guidelines={guidelines} news={news} needsPhoto={needsPhoto} referencePhoto={referencePhoto} support={support} stores={stores} onFinish={finish} onPhoto={() => router.refresh()} />;
 }
 
-function Slides({ step, mine, newMember, age, guidelines, news, needsPhoto, referencePhoto, support, stores, onFinish, onPhoto }) {
+function Slides({ here, step, mine, newMember, age, guidelines, news, needsPhoto, referencePhoto, support, stores, onFinish, onPhoto }) {
   // As it was when it opened: a new photo mustn't take its own slide away.
   const [story] = useState(() => storySlides({ step, age, guidelines, firstName: mine.firstName, newMember, news, needsPhoto, reference: Boolean(referencePhoto), support, stores }));
   const [at, setAt] = useState(0);
@@ -247,10 +247,11 @@ function Slides({ step, mine, newMember, age, guidelines, news, needsPhoto, refe
     ),
     guidelines: (
       <>
-        <a href="/guidelines" target="_blank" className={`${styles.quiet} ${styles.read}`}>
-          Read the full guidelines
+        {/* They agree at the end of that page, which comes back here (or
+            Back does). Loaded afresh, so what they've answered is known. */}
+        <a href={`/guidelines?next=${encodeURIComponent(here)}`} className={buttonClass()}>
+          Read the guidelines
         </a>
-        <Button onClick={() => answered({ acceptTerms: true })}>I agree</Button>
         <button type="button" className={styles.quiet} onClick={() => answered({ guidelinesLater: true })}>
           Not now
         </button>

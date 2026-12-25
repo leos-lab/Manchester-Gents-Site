@@ -113,13 +113,9 @@ export default async function EventDetailPage(props) {
           where: { id: user.id },
           select: {
             termsAgreed: true,
+            termsSignedAt: true,
             guidelinesVersion: true,
             guidelinesAgreedAt: true,
-            termsConsentCulture: true,
-            termsSafeSpace: true,
-            termsNoHate: true,
-            termsPrivacy: true,
-            termsGuidelines: true,
             photoNoticeAgreedAt: true
           }
         })
@@ -210,11 +206,12 @@ export default async function EventDetailPage(props) {
 
   let consentSnapshot = null;
   if (consentRecord) {
-    const { photoNoticeAgreedAt, termsAgreed, guidelinesVersion, guidelinesAgreedAt, ...terms } = consentRecord;
+    const { photoNoticeAgreedAt, termsSignedAt, guidelinesAgreedAt } = consentRecord;
     consentSnapshot = {
-      ...terms,
-      // Agreed to the community guidelines as they are now, and when.
-      guidelinesAgreed: agreedToGuidelines({ termsAgreed, guidelinesVersion }),
+      // Agreed to the community guidelines as they are now, and when; or to
+      // earlier ones.
+      guidelinesAgreed: agreedToGuidelines(consentRecord),
+      agreedBefore: Boolean(termsSignedAt),
       guidelinesAgreedAt: guidelinesAgreedAt ? guidelinesAgreedAt.toISOString() : null,
       // Agreed to the current photography notice (not an older version).
       photoNoticeAgreed: agreedToLatest(photoNoticeAgreedAt, photoNoticeConfig.updatedAt)
