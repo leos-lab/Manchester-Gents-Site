@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../src/context/AuthContext';
 import { useContent } from '../src/lib/content';
 import { clubCoverFromHero } from '../src/lib/cover';
+import { isBlocked } from '../src/lib/story';
 import { Button } from '../src/components/Button';
 import { Field } from '../src/components/Form';
 import { HeaderBack } from '../src/components/HeaderBack';
@@ -43,7 +44,8 @@ export default function SignIn() {
     try {
       await signIn(identifier, password);
     } catch (e) {
-      setError(e.message);
+      if (isBlocked(e)) router.push('/adults-only');
+      else setError(e.message);
     } finally {
       setBusy(false);
     }

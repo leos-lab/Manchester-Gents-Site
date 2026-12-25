@@ -14,6 +14,7 @@ import { requestHost, stageFromHost } from '@/lib/stage';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { generateFallbackHandle } from '@/lib/instagramHandle';
 import { registerValidationError } from '@/lib/registerErrors';
+import { GUIDELINES_VERSION } from '@/lib/guidelinesVersion';
 import { signOutForGood } from '@/lib/sessionVersion';
 import { dropCustomer } from '@/lib/support/service';
 import { claimInvitation } from '@/lib/testers';
@@ -95,9 +96,17 @@ export async function POST(request) {
       termsGuidelines: data.termsGuidelines,
       termsAgreed: true,
       termsSignedAt: consentTimestamp,
+      guidelinesVersion: GUIDELINES_VERSION,
+      guidelinesAgreedAt: consentTimestamp,
+      guidelinesLaterAt: null,
       consentUpdatedAt: consentTimestamp,
       photoNoticeAgreedAt: consentTimestamp,
       ageConfirmedAt: consentTimestamp,
+      // The same moment, which is how a new member is told from one from the old
+      // site (isNewMember in lib/whatsNew.js). In place of a placeholder too,
+      // where it's also how the earlier person's Stripe customers are told from
+      // theirs (lib/support/messages.js).
+      createdAt: consentTimestamp,
       // Until they open the link emailed below (also when claiming a placeholder).
       emailVerifiedAt: null,
       welcomeEmailSentAt: null,
@@ -105,8 +114,10 @@ export async function POST(request) {
       // They chose a profile photo (or none) while signing up: the app
       // doesn't ask again.
       avatarPromptDoneAt: data.avatarChoice ? consentTimestamp : null,
-      // Theirs is a welcome (lib/whatsNew.js isNewMember), also when claiming a placeholder.
+      // Theirs is a welcome, also when claiming a placeholder.
       whatsNewSeenAt: null,
+      // Nor is what whoever had a placeholder told us theirs.
+      under18At: null,
       // On dev and UAT, joining from the test app itself counts as being in
       // the beta (they already have the app), so they're signed straight in.
       // Website sign-ups request access on /get-the-app, unless they were
@@ -127,12 +138,7 @@ export async function POST(request) {
         prisma.supporter.findUnique({ where: { userId: existingHandleUser.id } }),
         prisma.user.update({
           where: { id: existingHandleUser.id },
-          data: {
-            ...baseUserData,
-            // Also how the earlier person's Stripe customers are told from
-            // theirs (lib/support/messages.js).
-            createdAt: consentTimestamp
-          },
+          data: baseUserData,
           select: {
             id: true,
             email: true,

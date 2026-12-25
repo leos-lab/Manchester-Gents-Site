@@ -178,7 +178,8 @@ export const shadows = {
   goldRing: `0 0 0 1px ${colors.goldRing}`,
   hairline: `inset 0 0 0 1px ${colors.hairline}`,
   hairlineFaint: `inset 0 0 0 1px ${colors.hairlineFaint}`,
-  outline: `inset 0 0 0 1.5px ${colors.outline}`
+  outline: `inset 0 0 0 1.5px ${colors.outline}`,
+  dangerEdge: `inset 0 0 0 1.5px ${colors.danger}`
 };
 
 // Durations (ms) and the strong ease-out curve's control points

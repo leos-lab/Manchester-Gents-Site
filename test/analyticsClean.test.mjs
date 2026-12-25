@@ -21,7 +21,7 @@ test('pages are saved as patterns, never a handle, room or token', () => {
   assert.equal(pagePattern('/reset-password?token=abc'), '/reset-password');
   assert.equal(pagePattern('/privacy#cookies'), '/privacy');
   assert.equal(pagePattern('/anything-else/abc'), 'other');
-  for (const p of ['/admin', '/admin/members', '/events/spring-social/admin', '/events/spring-social/admin/door', '/api/visit', null, undefined, 5, '', 'events']) {
+  for (const p of ['/admin', '/admin/members', '/events/spring-social/admin', '/events/spring-social/admin/door', '/api/visit', '/adults-only', null, undefined, 5, '', 'events']) {
     assert.equal(pagePattern(p), null, String(p));
   }
 });
@@ -34,7 +34,7 @@ const routes = (dir = new URL('../app/', import.meta.url), path = '') =>
   });
 
 test('every page on the site is listed, so a new one can’t be forgotten', () => {
-  const counted = routes().filter((route) => !/^\/admin(\/|$)|^\/events\/\[slug\]\/admin(\/|$)/.test(route));
+  const counted = routes().filter((route) => !/^\/(admin|adults-only)(\/|$)|^\/events\/\[slug\]\/admin(\/|$)/.test(route));
   assert.deepEqual([...PAGES].sort(), counted.filter((route) => !route.includes('[')).sort());
   for (const route of counted.filter((r) => r.includes('['))) {
     const address = route.replace('[slug]', 'spring-social').replace('[id]', 'alfie_1');

@@ -13,17 +13,18 @@ import { FullGuidelinesLink } from '../../src/components/FullGuidelinesLink';
 import { colors, radius, space, type } from '../../src/theme';
 
 // Community guidelines, privacy policy and photography notice, from the same
-// copy the website uses (lib/consentContent.js via /api/v1/content). The
-// guidelines here are the five promises, with a link to the full page.
+// copy the website uses (/api/v1/content). A member who hasn't agreed to the
+// guidelines as they are now can agree at the end of them, which is the only
+// place in the app that asks: the story, their profile and saying they're coming
+// to a night all lead here.
 export default function InfoPage() {
-  const { page, accept } = useLocalSearchParams();
+  const { page } = useLocalSearchParams();
   const router = useRouter();
-  const { signedIn, updateUser } = useAuth();
+  const { user, signedIn, updateUser } = useAuth();
   const gutter = useSheetPadding(space.xl);
   const { content, error, retry } = useContent();
   const [saving, setSaving] = useState(false);
 
-  // ?accept=1 (from Profile): members re-accept updated guidelines here.
   const agree = async () => {
     if (saving) return;
     setSaving(true);
@@ -52,6 +53,7 @@ export default function InfoPage() {
   }
 
   const { title, intro, items, sections, paragraphs, footer } = describe(page, content);
+  const asks = page === 'guidelines' && signedIn && user?.termsAgreed === false && Boolean(sections || items);
   return (
     <>
       <Stack.Screen options={{ title }} />
@@ -59,7 +61,7 @@ export default function InfoPage() {
       <SheetCancel label="Done" />
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
         {intro ? <Text style={styles.intro}>{intro}</Text> : null}
-        {page === 'guidelines' ? <FullGuidelinesLink style={styles.full} /> : null}
+        {items ? <FullGuidelinesLink style={styles.full} /> : null}
         {items?.map((item) => (
           <View key={item.key} style={styles.item}>
             <Text style={styles.itemTitle}>{item.title}</Text>
@@ -75,7 +77,7 @@ export default function InfoPage() {
           </Text>
         ))}
         {footer}
-        {accept && signedIn && page === 'guidelines' && items?.length ? <Button title="I agree to all five" onPress={agree} loading={saving} /> : null}
+        {asks ? <Button title="I agree" onPress={agree} loading={saving} /> : null}
       </ScrollView>
     </>
   );
@@ -109,14 +111,27 @@ function describe(page, content) {
       )
     };
   }
-  const items = Array.isArray(content.guidelines) ? content.guidelines : [];
-  return {
-    title: 'Community guidelines',
-    intro: 'Every member agrees to these when they join. They keep Manchester Gents a safe, welcoming space.',
-    items,
-    paragraphs: items.length ? null : MISSING
-  };
+  const title = 'Community guidelines';
+  if (content.guidelinesSections?.length) {
+    return { title, intro: 'How we look after each other, at the nights and in the chats. Every member agrees to these when they join.', sections: content.guidelinesSections };
+  }
+  // A website from before it sent them in full: the short list, and a link.
+  const items = content.guidelines?.length ? content.guidelines : null;
+  return { title, intro: 'Every member agrees to these when they join. They keep Manchester Gents a safe, welcoming space.', items, paragraphs: items ? null : MISSING };
 }
+
+// Email addresses in a line of text, as links.
+const EMAIL = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/;
+const withEmailLinks = (text) =>
+  text.split(EMAIL).map((part, i) =>
+    i % 2 ? (
+      <Text key={i} style={styles.link} onPress={() => Linking.openURL(`mailto:${part}`).catch(() => {})} accessibilityRole="link">
+        {part}
+      </Text>
+    ) : (
+      part
+    )
+  );
 
 // One section: a heading, then paragraphs, bulleted lists ({ list: [{ lead,
 // text } | string] }) and two-column tables ({ table: { columns, rows } }).
@@ -130,7 +145,7 @@ function PolicySection({ section }) {
         if (typeof block === 'string') {
           return (
             <Text key={i} style={styles.text}>
-              {block}
+              {withEmailLinks(block)}
             </Text>
           );
         }
@@ -144,11 +159,11 @@ function PolicySection({ section }) {
                   </Text>
                   <Text style={[styles.text, styles.flex]}>
                     {typeof item === 'string' ? (
-                      item
+                      withEmailLinks(item)
                     ) : (
                       <>
                         <Text style={styles.lead}>{item.lead}</Text>
-                        {item.text ? `: ${item.text}` : null}
+                        {item.text ? withEmailLinks(`: ${item.text}`) : null}
                       </>
                     )}
                   </Text>

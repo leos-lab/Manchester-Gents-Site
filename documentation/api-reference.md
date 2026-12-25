@@ -95,7 +95,7 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 ### `PATCH /api/profile`
 - **Auth:** Requires logged-in member.
 - **Payload:** Matches `profileUpdateSchema`.
-- **Behaviour:** Updates user record consents, `termsAgreed`, and timestamp fields.
+- **Behaviour:** Updates user record consents and `termsAgreed`. Saving never agrees to a new version of the community guidelines, and the first date they agreed stays.
 - **Responses:**
   - `200` `{ success: true }`
   - `400` validation error.
@@ -191,7 +191,7 @@ All endpoints live under `app/api`. Requests/Responses use JSON. Errors return `
 
 ### Other admin additions (2026-12-01)
 - `PATCH /api/events/{eventId}/cover`: `coverFocus` may carry `mobile: { x, y }` for tall (phone) crops.
-- `POST /api/admin/members/{userId}/chat-ban` bans from chat (DELETE lifts it). `DELETE /api/admin/members/{userId}` refuses your own account.
+- `POST /api/admin/members/{userId}/chat-ban` bans from chat (DELETE lifts it). `DELETE /api/admin/members/{userId}/under-18` unblocks someone who said they're under 18. `DELETE /api/admin/members/{userId}` refuses your own account.
 - `POST /api/admin/rsvp-reminders/send` takes `kind: 'going'` to remind someone already going.
 - `POST /api/v1/admin/announcements` takes `email: true` to also email audience members without the app (50 per request, one at a time, the rest after the reply; `EMAIL_REDIRECT_TO` applies). Reply adds `email: { sent, failed, queued }`.
 - `POST /api/v1/admin/announcements` (2026-12-21): the Announcement record and the chat post are written first, then the push goes out. A push or email failure after that still replies `200` with `note` ("Posted, but the phone notifications didn't go out."), so a retry never pushes everyone twice.
@@ -219,8 +219,8 @@ Full shapes in `documentation/app-api.md`. All need a signed-in member (app toke
 - **Auth:** Logged-in members only.
 - **Payload:** `{ specialRequests?: string }` (optional).
 - **Guards:**
-  - Validates `termsAgreed` on user.
   - Checks deadline, capacity, duplicate RSVPs.
+  - They've agreed to the community guidelines as they are now (`agreedToGuidelines`).
 - **Responses:**
   - `201 { signup }` on success.
   - `400` with message when terms not accepted or deadline/capacity violated.

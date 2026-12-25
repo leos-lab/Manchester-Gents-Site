@@ -14,9 +14,10 @@ import { friendlyError } from '@/lib/friendlyError';
 
 const PLATFORM = { IOS: 'iPhone', ANDROID: 'Android' };
 
-// The admin actions on one member, each a sentence with one button: reset
-// link, app access, chat ban, admin role, placeholder, remove.
-// member { id, name, firstName, isPlaceholder, isAdmin, chatBannedAt,
+// The admin actions on one member, each a sentence with one button: unblock
+// (only someone who's said they're under 18), reset link, app access, chat ban,
+// admin role, placeholder, remove.
+// member { id, name, firstName, isPlaceholder, isAdmin, chatBannedAt, under18At,
 //          betaApprovedAt, betaRequest { id, platform, createdAt } | null,
 //          reportedThisWeek, isSelf }
 export default function MemberActions({ member }) {
@@ -53,6 +54,34 @@ export default function MemberActions({ member }) {
     });
 
   const rows = [];
+
+  // First: until then they can't sign in at all (lib/adultsOnly.js).
+  if (member.under18At) {
+    rows.push(
+      <SettingRow
+        key="under18"
+        stack
+        control={
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={Boolean(busy)}
+            onClick={() =>
+              run('under18', () => call(`/api/admin/members/${member.id}/under-18`, { method: 'DELETE' }), {
+                title: `Unblock ${n}?`,
+                body: `Only if you’re sure ${n} is 18 or over. ${n} can sign in again, and is asked again when they do.`,
+                action: `Unblock ${n}`
+              })
+            }
+          >
+            Unblock {n}
+          </Button>
+        }
+      >
+        {n} told us they’re under 18 on {fullDate(member.under18At)}, so their account is blocked and they can’t sign in. If that was a mistake, you can unblock it.
+      </SettingRow>
+    );
+  }
 
   if (!member.isPlaceholder) {
     rows.push(

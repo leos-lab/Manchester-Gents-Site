@@ -61,7 +61,14 @@ model User {
   termsPrivacy            Boolean                  @default(false)
   termsGuidelines         Boolean                  @default(false)
   termsAgreed             Boolean                  @default(false)
+  // The first time they agreed to the community guidelines. Never changed once
+  // it's there; the latest is below.
   termsSignedAt           DateTime?
+  // The version they last agreed to (lib/guidelinesVersion.js) and when, and
+  // when they last said "Not now" to being asked about a new one.
+  guidelinesVersion       String?
+  guidelinesAgreedAt      DateTime?
+  guidelinesLaterAt       DateTime?
   consentUpdatedAt        DateTime?
   photoNoticeAgreedAt     DateTime?
   bio                     String?
@@ -114,9 +121,13 @@ model User {
   betaTester              BetaTester?
   betaTicks               BetaTesterTick[]
   betaFeedback            BetaFeedback[]
-  // Confirmed "I'm 18 or over" at sign-up (required from 2026-12). Also how a
-  // new member is told from one from the old site (lib/whatsNew.js).
+  // When they said "I'm 18 or over": as they signed up (required from 2026-12),
+  // or, for a member from the old site, the first time they came in to the new
+  // website or app (the "what's new" story). Never changed once it's there.
   ageConfirmedAt          DateTime?
+  // When they said "I'm under 18" there instead: their account is blocked
+  // (lib/adultsOnly.js) until an admin unblocks them, which clears this.
+  under18At               DateTime?
   // Emails about nights and club news (announcements, reminders). Account
   // emails (password reset) are always sent.
   // Emails about nights and club news: off until they say yes (the welcome

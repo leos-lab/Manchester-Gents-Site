@@ -25,6 +25,7 @@ import TextLink from '@/components/ui/TextLink';
 import { safeNext } from '@/lib/safeNext';
 import { verifyEmailHref } from '@/lib/emailCheck';
 import { friendlyError } from '@/lib/friendlyError';
+import { ADULTS_ONLY } from '@/lib/adultsOnly';
 
 const goldButton = buttonClass({ variant: 'gold', block: true });
 const lineButton = buttonClass({ variant: 'line', block: true });
@@ -755,6 +756,10 @@ export function LoginForm({ redirectTo = '/', forgotLink = null, intro = null })
         identifier: parsed.data.identifier,
         password: parsed.data.password
       });
+      if (result?.error === ADULTS_ONLY) {
+        router.push('/adults-only');
+        return;
+      }
       if (!result || result.error) {
         setError(loginErrorMessage(result?.error));
         return;
@@ -1014,6 +1019,10 @@ export function ResetPasswordForm({ token = '' }) {
         : null;
       if (signedIn?.ok) {
         router.push('/profile?review=1');
+        return;
+      }
+      if (signedIn?.error === ADULTS_ONLY) {
+        router.push('/adults-only');
         return;
       }
       setSuccess('Password saved. You can sign in with it now.');

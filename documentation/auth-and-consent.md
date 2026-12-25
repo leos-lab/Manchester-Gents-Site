@@ -24,9 +24,16 @@
 ### Storage
 - All consent booleans live on the `User` record.
 - `termsAgreed` signals that all guideline flags are `true`.
-- `termsSignedAt` captures the latest acknowledgement timestamp.
+- `termsSignedAt` is the first time they agreed, and stays. `guidelinesVersion` and `guidelinesAgreedAt` are the version they agreed to last, and when.
 - `consentUpdatedAt` tracks the most recent profile update.
 - `profilePhotoOriginalUrl` stores the full-resolution upload; `profilePhotoUrl` stores the cropped, low-resolution version used for previews (never shared with other members). Both are `pinstripe:<photoId>` references to private photos on the home server.
+
+### When the community guidelines change
+1. Change `GUIDELINES_VERSION` in `lib/guidelinesVersion.js`, and the line saying what's new: `GUIDELINES_NEWS` there and the same words in `mobile/src/lib/story.js`. Only for a change worth asking everyone about.
+2. Every member who agreed to an earlier version is then asked once, on the website or in the app: on a slide of the "what's new" story straight after 18 or over, or that slide alone if they've seen the story (`storyDue`, `whatsNewStep`). It leads to the full guidelines, and has no "I agree" of its own.
+3. "I agree" is at the end of the full guidelines and nowhere else, so nobody can agree without opening them: `/guidelines` on the website (`app/guidelines/AgreeButton.js`, back to `?next=` afterwards) and `mobile/app/info/[page].js` in the app, both from `lib/guidelinesContent.js`. It (`PATCH /api/v1/me { acceptTerms: true }`) saves the version and date. "Not now" on the slide (`{ guidelinesLater: true }`) closes it, and it's asked again on a visit 12 hours or more later.
+4. Nights they've booked stay booked. A new booking needs them to agree first: the booking form, on the website and in the app, leads to the guidelines and back.
+5. New members agree as they join, so they're never asked. Nobody is emailed or sent a notification.
 
 ### Updating Consents
 - **Profile Page:** `/profile` surfaces `ProfileOverview` for read-only context and an edit CTA. Selecting edit reveals `ProfileForm`, prefilled from Prisma, allowing updates to names, phone, private photo, and consent toggles.
@@ -37,9 +44,9 @@
 ### RSVP Requirements
 - `POST /api/events/{eventId}/signup` checks:
   1. User is authenticated.
-  2. `termsAgreed` is `true` (rejects with guidance to update profile if not).
-  3. Signup deadline and capacity constraints.
-  4. Whether an RSVP already exists.
+  2. Signup deadline and capacity constraints.
+  3. Whether an RSVP already exists.
+  4. They've agreed to the community guidelines as they are now (rejects with guidance to agree on their profile if not).
 - If valid, creates an `EventSignup` record, optionally storing `specialRequests`.
 - `DELETE /api/events/{eventId}/signup` removes the RSVP, surfacing user-friendly messages when nothing is found.
 

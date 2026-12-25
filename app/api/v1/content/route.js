@@ -1,6 +1,7 @@
 import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
 import { termsChecklist, photographyNotice, privacyPolicyFor } from '@/lib/consentContent';
+import { guidelinesSections } from '@/lib/guidelinesContent';
 import { appCountingOn } from '@/lib/analytics/settings';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { getHomeContent } from '@/lib/homeContent';
@@ -10,9 +11,10 @@ import { REAL_NIGHT } from '@/lib/testNights';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-// Public copy the app shows natively: community guidelines (the terms members
-// agree to), privacy policy and photography notice, plus cover photos for the
-// signed-out welcome screen (the same ones the website's home page shows).
+// Public copy the app shows natively: community guidelines (`guidelines` is the
+// short list people tick as they join), privacy policy and photography notice,
+// plus cover photos for the signed-out welcome screen (the same ones the
+// website's home page shows).
 // `hero` is the website's hero photo (chosen in admin mode, with its focus
 // point and caption), else the latest event cover.
 export const GET = v1(
@@ -37,6 +39,7 @@ export const GET = v1(
         : null;
     return {
       guidelines: termsChecklist,
+      guidelinesSections,
       privacy: privacyPolicyFor({ apps: appCountingOn() }),
       photographyNotice: {
         ...photographyNotice,
