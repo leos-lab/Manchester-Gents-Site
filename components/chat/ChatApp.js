@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChatClient } from '@/lib/chatClient';
-import { lastSaidBy, listRefresher, withRead } from '@/lib/chatList';
+import { lastSaidBy, listRefresher, nightsKey, withRead } from '@/lib/chatList';
 import { awayTimer, canMarkRead } from '@/lib/chatPresence';
 import { focusStaysOnEscape } from '@/lib/chatFocus';
 import {
@@ -1449,20 +1449,21 @@ export default function ChatApp({ me, initialOpen }) {
   const folderCount = (key) => rooms.filter(FOLDERS.find((f) => f.key === key).match).length;
 
   // Night chats: covers, venue and how many are going (one request whenever
-  // the set of nights changes). Until it arrives, the room's own cover photo.
+  // the nights or their covers change). Until it arrives, the room's own cover photo.
   const [nights, setNights] = useState({});
-  const eventIdsKey = useMemo(() => [...new Set(rooms.map((r) => r.eventId).filter(Boolean))].sort().join(','), [rooms]);
+  const nightsNow = useMemo(() => nightsKey(rooms), [rooms]);
   useEffect(() => {
-    if (!eventIdsKey) return undefined;
+    const ids = JSON.parse(nightsNow).map(([eventId]) => eventId);
+    if (!ids.length) return undefined;
     let cancelled = false;
-    fetch(`/api/v1/me/chat-nights?ids=${encodeURIComponent(eventIdsKey)}`, { cache: 'no-store' })
+    fetch(`/api/v1/me/chat-nights?ids=${encodeURIComponent(ids.join(','))}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => !cancelled && json?.nights && setNights(json.nights))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [eventIdsKey]);
+  }, [nightsNow]);
   const coverFor = (room) =>
     (room?.eventId && nights[room.eventId]?.cover) ||
     (room?.coverImageUrl ? { url: room.coverImageUrl, focus: { x: 50, y: 50 }, mobileFocus: null } : null);

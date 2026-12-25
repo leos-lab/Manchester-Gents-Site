@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { FaDownload, FaSyncAlt, FaTimes, FaUpload } from 'react-icons/fa';
 import ReportButton from '@/components/ui/ReportButton';
@@ -373,6 +374,7 @@ export default function EventPhotosClient({
   const { adminMode } = useAdminMode();
   const [confirmDialog, confirm] = useConfirm();
   const { data: session, status: sessionStatus } = useSession();
+  const router = useRouter();
   const [photos, setPhotos] = useState([]);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [columnCount, setColumnCount] = useState(3);
@@ -1134,7 +1136,10 @@ export default function EventPhotosClient({
           onSetCover={handleSetCover}
           onUnsetCover={handleUnsetCover}
           onDelete={handleDeletePhoto}
-          onHidden={dropPhoto}
+          onHidden={(photo) => {
+            dropPhoto(photo);
+            router.refresh(); // it may have been the cover up there
+          }}
         />
       )}
     </>
