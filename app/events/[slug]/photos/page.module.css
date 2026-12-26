@@ -332,6 +332,12 @@
   box-shadow: inset 0 0 0 1px rgba(255, 212, 96, 0.35), 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
+/* Longer than a phone on its side: it scrolls, so the buttons can be reached. */
+.uploaderModal {
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+}
+
 .uploadProgressBox {
   display: flex;
   flex-direction: column;
@@ -362,6 +368,13 @@
   font-size: 15px;
   line-height: 1.55;
   color: rgba(247, 244, 237, 0.7);
+}
+
+/* What they let the club do with them, between the name and the buttons. */
+.uploaderModal .photoUse {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(247, 244, 237, 0.14);
 }
 
 .uploaderActions {
