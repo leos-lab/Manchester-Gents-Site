@@ -42,7 +42,7 @@ for (const apps of [false, true]) {
   test(`apps ${apps}: the plain paragraphs have every section and the date`, () => {
     const { sections, paragraphs, updated } = privacyPolicyFor({ apps });
     for (const { title } of sections) assert.ok(paragraphs.includes(title), title);
-    assert.equal(updated, '25 December 2026');
+    assert.equal(updated, '29 December 2026');
     assert.equal(paragraphs.at(-1), `Last updated ${updated}.`);
   });
 }
