@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
 import { termsChecklist, photographyNotice, privacyPolicyFor } from '@/lib/consentContent';
 import { guidelinesSections } from '@/lib/guidelinesContent';
+import { guidelinesShort } from '@/lib/guidelinesShort';
 import { appCountingOn } from '@/lib/analytics/settings';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { getHomeContent } from '@/lib/homeContent';
@@ -39,6 +40,7 @@ export const GET = v1(
         : null;
     return {
       guidelines: termsChecklist,
+      guidelinesShort,
       guidelinesSections,
       privacy: privacyPolicyFor({ apps: appCountingOn() }),
       photographyNotice: {

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { REFERENCE_PHOTO_TEXT } from '../src/lib/copy';
-import { ActivityIndicator, BackHandler, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, BackHandler, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../src/lib/alert';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -14,13 +14,16 @@ import { fieldAfter, firstProblem, joinFields, joinProblems } from '../src/lib/j
 import { useDiscardGuard } from '../src/lib/useDiscardGuard';
 import { Button } from '../src/components/Button';
 import { Content } from '../src/components/Content';
-import { Field, SectionTitle, ToggleRow } from '../src/components/Form';
-import { FullGuidelinesLink } from '../src/components/FullGuidelinesLink';
+import { Field, ToggleRow } from '../src/components/Form';
 import { HeaderBack } from '../src/components/HeaderBack';
 import { SheetScrollView } from '../src/components/SheetScrollView';
+import { ShortGuidelines } from '../src/components/ShortGuidelines';
+import { shortGuidelines } from '../src/lib/shortGuidelines';
 import { colors, radius, space, type, FORM_MAX_WIDTH } from '../src/theme';
 
-const STEPS = ['About you', 'Staying in touch', 'Reference photo', 'Profile photo', 'Guidelines'];
+const STEPS = ['About you', 'Staying in touch', 'Reference photo', 'Profile photo', 'Community guidelines', 'Photography notice'];
+// Its button says "I agree", which is the only way on from it.
+const GUIDELINES = 4;
 // Field lengths, in step with the server (lib/validators.js; the other way to
 // reach you is capped at the profile's 120 so it can still be edited later).
 const MAX = { name: 60, email: 254, password: 200, handle: 31, contact: 120, phone: 30 };
@@ -50,7 +53,6 @@ export default function Register() {
   // Public profile photo: 'reference', 'upload' (avatar) or 'none'.
   const [avatarChoice, setAvatarChoice] = useState(null);
   const [avatar, setAvatar] = useState(null); // { uri, ref }
-  const [agreed, setAgreed] = useState({});
   const [noticeAgreed, setNoticeAgreed] = useState(false);
   const [adult, setAdult] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -131,6 +133,8 @@ export default function Register() {
     // keyboard up for one that's out of sight.
     Keyboard.dismiss();
     setStep(at);
+    // The guidelines are longer than a screen, and their button's at the end.
+    page.current?.scrollTo({ y: 0, animated: false });
   }, []);
 
   // Android's Back goes back a step, as the Back button at the foot of the
@@ -152,9 +156,14 @@ export default function Register() {
     const e = joinProblems(step, form);
     if (step === 2 && !photo?.ref) e.photo = 'Please add a reference photo.';
     if (step === 3 && !avatarChoice) e.avatar = 'Choose a profile photo, or tap Not now.';
+    if (step === GUIDELINES && !adult) e.adult = 'Please confirm you’re 18 or over. Manchester Gents is for adults only.';
     if (step === 3 && avatarChoice === 'upload' && !avatar?.ref) e.avatar = 'Add your profile photo, or choose another option.';
     setErrors(e);
     showProblem(e);
+    if (e.adult) {
+      page.current?.scrollTo({ y: 0, animated: true });
+      AccessibilityInfo.announceForAccessibility(e.adult);
+    }
     return Object.keys(e).length === 0;
   };
 
@@ -194,9 +203,8 @@ export default function Register() {
     }
   };
 
-  const guidelines = content?.guidelines || [];
+  const short = shortGuidelines(content);
   const notice = content?.photographyNotice || null;
-  const allAgreed = guidelines.length > 0 && guidelines.every((g) => agreed[g.key]) && (noticeAgreed || !notice) && adult;
 
   const submit = async () => {
     setBusy(true);
@@ -217,7 +225,8 @@ export default function Register() {
         profilePhotoOriginalUrl: photo.ref,
         avatarChoice,
         avatarPhotoUrl: avatarChoice === 'upload' ? avatar.ref : null,
-        ...Object.fromEntries(guidelines.map((g) => [g.key, true])),
+        // "I agree" to the guidelines is all five of the promises an account keeps.
+        ...Object.fromEntries((content?.guidelines || []).map((promise) => [promise.key, true])),
         photoNoticeAgreed: true,
         ageConfirmed: true
       });
@@ -262,7 +271,7 @@ export default function Register() {
       <HeaderBack />
       {/* The scroll view keeps the field being typed in above the keyboard
           and its Done bar (F4), as Sign in does. */}
-      {/* The progress bar and "Step 1 of 5" stick under the header, so the
+      {/* The progress bar and "Step 1 of 6" stick under the header, so the
           step stays in view when the form scrolls to the field being typed in
           (N3); the header just says Join. */}
       <View style={styles.flex}>
@@ -436,40 +445,35 @@ export default function Register() {
                 </View>
                 {errors.avatar ? <Text style={styles.error}>{errors.avatar}</Text> : null}
               </>
-            ) : (
+            ) : step === GUIDELINES ? (
               <>
-                <Text style={styles.text}>Please read and agree to each of these. They’re what keeps the nights and the chats safe and welcoming.</Text>
-                <FullGuidelinesLink />
-                {/* The guidelines come from the server: without them there's
-                    nothing to agree to, so say so with a way to try again. */}
-                {!content ? (
-                  contentError ? (
-                    <View style={styles.choices}>
-                      <Text style={styles.error}>Couldn’t load the guidelines. {contentError}</Text>
-                      <Button title="Try again" variant="secondary" onPress={retryContent} />
-                    </View>
-                  ) : (
-                    <ActivityIndicator color={colors.gold} />
-                  )
-                ) : null}
                 <ToggleRow
                   title="18 or over"
                   description="I’m 18 or over. Manchester Gents nights and this app are for adults only."
                   value={adult}
-                  onValueChange={setAdult}
+                  onValueChange={(on) => {
+                    setAdult(on);
+                    setErrors({});
+                  }}
                 />
-                {guidelines.map((g) => (
-                  <ToggleRow
-                    key={g.key}
-                    title={g.title}
-                    description={g.description}
-                    value={Boolean(agreed[g.key])}
-                    onValueChange={(v) => setAgreed((a) => ({ ...a, [g.key]: v }))}
-                  />
-                ))}
+                {errors.adult ? <Text style={styles.error}>{errors.adult}</Text> : null}
+                {/* The guidelines come from the server: without them there's
+                    nothing to agree to, so say so with a way to try again. */}
+                {short ? (
+                  <ShortGuidelines short={short} asks />
+                ) : content || contentError ? (
+                  <View style={styles.choices}>
+                    <Text style={styles.error}>Couldn’t load the guidelines. {contentError}</Text>
+                    <Button title="Try again" variant="secondary" onPress={retryContent} />
+                  </View>
+                ) : (
+                  <ActivityIndicator color={colors.gold} />
+                )}
+              </>
+            ) : (
+              <>
                 {notice ? (
                   <>
-                    <SectionTitle>{notice.title || 'Photography notice'}</SectionTitle>
                     {(notice.paragraphs || []).map((p) => (
                       <Text key={p} style={styles.small}>
                         {p}
@@ -490,10 +494,10 @@ export default function Register() {
 
             <View style={styles.actions}>
               <Button
-                title={step === STEPS.length - 1 ? 'Join Manchester Gents' : 'Continue'}
+                title={step === GUIDELINES ? 'I agree' : step === STEPS.length - 1 ? 'Join Manchester Gents' : 'Continue'}
                 onPress={next}
                 loading={busy && step === STEPS.length - 1}
-                disabled={(step === STEPS.length - 1 && !allAgreed) || (busy && (step === 2 || step === 3))}
+                disabled={(step === GUIDELINES && !short) || (step === STEPS.length - 1 && Boolean(notice) && !noticeAgreed) || (busy && (step === 2 || step === 3))}
               />
               {step > 0 ? <Button title="Back" variant="ghost" onPress={() => goTo(step - 1)} /> : null}
             </View>

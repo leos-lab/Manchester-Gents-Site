@@ -477,13 +477,13 @@ function ProfileScreen() {
           <Section title="Community guidelines" sub="What every member agrees to, so the nights and the chats stay welcoming.">
             {user.termsAgreed === false ? (
               <>
-                <ThemedText variant="callout">The guidelines have changed since you last agreed. Please read them, and agree at the end, before you next say you’re coming to a night.</ThemedText>
-                <Button title="Read and agree" size="sm" onPress={() => router.push('/info/guidelines')} style={styles.start} />
+                <ThemedText variant="callout">We’ve updated these, so you’ll need to agree to them to use the app.</ThemedText>
+                <Button title="See the short version" size="sm" onPress={() => router.push('/info/guidelines-short')} style={styles.start} />
               </>
             ) : (
               <ThemedText variant="callout">
                 {guidelinesAgreed(user)}{' '}
-                <ThemedText variant="callout" tone="gold" weight="600" onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
+                <ThemedText variant="callout" tone="gold" weight="600" onPress={() => router.push('/info/guidelines-short')} accessibilityRole="link">
                   Read them again
                 </ThemedText>
               </ThemedText>

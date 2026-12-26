@@ -3,7 +3,7 @@ import LongformPage, { LongformBlocks, LongformSection } from '@/components/long
 import { recentNightCover } from '@/components/longform/recentCover';
 import { PRIVACY_EMAIL } from '@/lib/consentContent';
 import { getSession } from '@/lib/session';
-import { needsEmailCheck } from '@/lib/emailCheck';
+import DeleteYours from './DeleteYours';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,14 +19,11 @@ const SECTIONS = [
 ];
 
 // Public: the account-deletion page the app stores link to. Members delete
-// their own account from their profile; anyone who can't sign in emails us.
+// their own account here or from their profile; anyone who can't sign in emails
+// us.
 export default async function DeleteAccountPage() {
   const [cover, session] = await Promise.all([recentNightCover(), getSession().catch(() => null)]);
   const signedIn = Boolean(session?.user?.id);
-  // The profile is closed until they confirm their email; that page has it too.
-  const unconfirmed = needsEmailCheck(session?.user);
-  const profileHref = unconfirmed ? '/verify-email' : '/profile#account';
-  const signInHref = `/login?redirect=${encodeURIComponent(profileHref)}`;
   return (
     <LongformPage
       title="Delete your account"
@@ -49,19 +46,19 @@ export default async function DeleteAccountPage() {
                 },
                 {
                   lead: 'On the website',
-                  text: 'sign in, open your profile, and choose Delete your account.'
+                  text: 'sign in, then choose Delete your account, here or on your profile.'
                 }
               ]
             }
           ]}
         />
-        <p>
-          {signedIn ? (
-            <Link href={profileHref}>{unconfirmed ? 'Delete your account' : 'Go to your profile'}</Link>
-          ) : (
-            <Link href={signInHref}>Sign in to delete your account</Link>
-          )}
-        </p>
+        {signedIn ? (
+          <DeleteYours />
+        ) : (
+          <p>
+            <Link href={`/login?redirect=${encodeURIComponent('/delete-account')}`}>Sign in to delete your account</Link>
+          </p>
+        )}
         <p>
           Can’t sign in? Email <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a> from the address you joined
           with, and we’ll delete your account within 30 days.

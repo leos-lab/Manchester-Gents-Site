@@ -79,12 +79,6 @@ test('nowhere promises a report is looked at within 24 hours, full stop', () => 
   for (const path of ['components/ui/ReportButton.js', 'mobile/app/report.js', 'mobile/app/chat-info.js', 'mobile/src/screens/ChatRoom.js', 'lib/email.js']) assert.ok(said.includes(path), path);
 });
 
-// Members agree to new ones at the end of the page itself (test/guidelinesAgain.test.mjs).
-test('where people tick them as they join, the full guidelines are a tap away', () => {
-  assert.match(read('components/AuthForm.js'), /href="\/guidelines"[^>]*>\s*Read the full community guidelines/);
-  assert.match(read('mobile/app/register.js'), /<FullGuidelinesLink/);
-});
-
 test('the website’s sign-up form says what their details are for, with the policy', () => {
   assert.match(read('components/AuthForm.js').replace(/\s+/g, ' '), /We use what you tell us to run your membership\.(\{' '\})? <TextLink [^>]*href="\/privacy"[^>]*> Read the privacy policy <\/TextLink> \./);
 });

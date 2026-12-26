@@ -100,8 +100,8 @@ function Navigator() {
       });
   }, [ready, answeringLink, refreshMe, router]);
 
-  // Its first question isn't left behind like the rest: whatever a link or a
-  // notification opened instead, it comes back over that.
+  // Its first two questions aren't left behind like the rest: whatever a link or a
+  // notification opened instead, they come back over that.
   const again = ready && offered && asksAgain(user, pathname);
   useEffect(() => {
     if (!again) return undefined;
@@ -185,7 +185,7 @@ function Navigator() {
       {/* Someone who's told us they're under 18: as they say so, and each time
           they sign in after that. Only its own buttons (or Android's Back) close it. */}
       <Stack.Screen name="adults-only" options={{ headerShown: false, animation: 'fade', gestureEnabled: false }} />
-      {/* Guidelines, privacy and the photography notice: open to everyone. */}
+      {/* The guidelines (short and full), privacy and the photography notice: open to everyone. */}
       <Stack.Screen name="info/[page]" options={{ ...sheetOptions, title: '' }} />
       {/* Development builds: sign in from a link (scripts/sim-sign-in.sh). Elsewhere it redirects home. */}
       <Stack.Screen name="dev-sign-in" options={{ headerShown: false, animation: 'none' }} />

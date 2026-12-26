@@ -10,13 +10,14 @@ import { Alert } from '../src/lib/alert';
 import { api, privateImage, request, uploadToPinstripe } from '../src/lib/api';
 import { initial } from '../src/lib/format';
 import { pickImage } from '../src/lib/pickImage';
-import { needsAge, needsGuidelines, needsPhoto, storySlides, whatsNewStep } from '../src/lib/story';
+import { leaving, needsAge, needsGuidelines, needsPhoto, storySlides, whatsNewStep } from '../src/lib/story';
 import { colors } from '../src/theme';
 
 // Once per member, over the first screen after signing in (app/_layout.js):
 // the "what's new" story (a welcome, for someone who's just joined), or, for
 // someone who's seen that, just a question they haven't answered: 18 or over,
-// new community guidelines, or their photo (src/lib/story.js).
+// the community guidelines, or their photo (src/lib/story.js). The first two
+// come back over anything else until they're answered.
 export default function WhatsNew() {
   const router = useRouter();
   const navigation = useNavigation();
@@ -67,11 +68,11 @@ export default function WhatsNew() {
     [navigation, refreshMe, router, step]
   );
 
-  // A notification can open over the question, and the question over that
+  // A notification can open over a question, and the question over that
   // (app/_layout.js): once they've answered there, this one has nothing to ask.
-  const [asks] = useState(() => needsAge(user));
-  const [said, setSaid] = useState(false);
-  const answeredThere = asks && !said && user?.ageConfirmed === true;
+  const [asks] = useState(() => ({ age: needsAge(user), guidelines: needsGuidelines(user) }));
+  const [said, setSaid] = useState({}); // what they've answered from here
+  const answeredThere = (asks.age && !said.age && !needsAge(user)) || (asks.guidelines && !said.guidelines && !needsGuidelines(user));
   useFocusEffect(
     useCallback(() => {
       if (!answeredThere || closed.current) return;
@@ -95,10 +96,25 @@ export default function WhatsNew() {
   // while it's being saved. If it can't be, the next look at their profile says
   // so, and it's asked again then.
   const adult = () => {
-    setSaid(true);
+    setSaid((now) => ({ ...now, age: true }));
     updateUser({ ...user, ageConfirmed: true });
     save({ ageConfirmed: true });
   };
+
+  // They agree at the end of it, and come back here.
+  const readShort = () => {
+    setSaid((now) => ({ ...now, guidelines: true }));
+    router.push('/info/guidelines-short');
+  };
+
+  // The one other way past the guidelines. Apple asks for deleting an account to
+  // be in the app, so it's offered here: their profile is behind the question.
+  const confirmSignOut = () =>
+    Alert.alert(leaving.title, leaving.text, [
+      { text: 'Sign out', onPress: signOut },
+      { text: 'Delete account', style: 'destructive', onPress: () => router.push('/delete-account') },
+      { text: 'Cancel', style: 'cancel' }
+    ]);
 
   // Sure they're under 18: their account is blocked and signed out everywhere,
   // so this waits until that's saved. Then the screen that says so, which they
@@ -155,8 +171,8 @@ export default function WhatsNew() {
         onClose={leave}
         onAdult={adult}
         onUnder18={refuse}
-        onGuidelines={() => router.push('/info/guidelines')}
-        onNotNow={() => save({ guidelinesLater: true })}
+        onGuidelines={readShort}
+        onSignOut={confirmSignOut}
         agreed={user?.termsAgreed === true}
         onNews={(emailNews) => save({ emailNews })}
         onUseReference={() => answer('reference', () => request('/api/v1/me/avatar/from-reference', { method: 'POST' }))}

@@ -123,7 +123,7 @@ export default function CountMeIn() {
       {termsAgreed ? (
         <ThemedText variant="callout" tone="muted">
           You’ve agreed to the community guidelines.{' '}
-          <ThemedText variant="callout" tone="gold" weight="600" onPress={() => router.push('/info/guidelines')} accessibilityRole="link">
+          <ThemedText variant="callout" tone="gold" weight="600" onPress={() => router.push('/info/guidelines-short')} accessibilityRole="link">
             Read them again
           </ThemedText>
         </ThemedText>
@@ -133,9 +133,9 @@ export default function CountMeIn() {
             {user?.termsSignedAt ? 'We’ve updated our community guidelines' : 'Our community guidelines'}
           </ThemedText>
           <ThemedText variant="subhead" tone="muted">
-            Please read them and agree at the end, then count yourself in.
+            They help every gent feel safe and welcome. Agree to them, then count yourself in.
           </ThemedText>
-          <Button title="Read and agree" size="sm" onPress={() => router.push('/info/guidelines')} style={styles.start} />
+          <Button title="See the short version" size="sm" onPress={() => router.push('/info/guidelines-short')} style={styles.start} />
         </View>
       )}
       {needsNotice ? (
