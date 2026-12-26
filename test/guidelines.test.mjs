@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { db, load } from './helpers/site.mjs';
 import { privacyPolicyFor } from '../lib/consentContent.js';
+import { guidelinesSections } from '../lib/guidelinesContent.js';
 
 db.event = { findFirst: async () => null, findMany: async () => [] };
 const { default: Guidelines } = await load('app/guidelines/page.js');
@@ -29,6 +30,21 @@ test('every section is on the page, listed alongside, in order', () => {
 test('says how soon a report is looked at, the same each time', () => {
   assert.equal(words(page).split(REPORTS).length - 1, 3, 'in the chats, illegal content, and complaints');
   assert.equal(words(page).split('24 hours').length - 1, 3);
+});
+
+// What the site does while a report waits, so members have been told.
+test('says what happens to a photo, and to posting, while a report is checked', () => {
+  const said = (id) => guidelinesSections.find((each) => each.id === id).body;
+  const lines = {
+    'our-own-rules':
+      'We only remove things, stop someone using the chats or close an account when these guidelines are broken, or the law requires it. We may also hide something, or pause someone’s posting, while we check a report. If we do any of those in a way that goes against these guidelines, you have the right to bring a claim against us for breach of contract.',
+    'protecting-children':
+      'If someone tells us a photo may show a person under 18, we lock it straight away, and nobody can open it on the website or in the app, admins included. If we know who added it, they can’t post in the chats while we check.'
+  };
+  for (const [id, line] of Object.entries(lines)) {
+    assert.equal(said(id).at(-1), line, `${id}, its last paragraph`);
+    assert.ok(words(page).includes(line), `${id}, on the page`);
+  }
 });
 
 test('someone with an urgent worry can email from the page', () => {
@@ -77,12 +93,6 @@ test('nowhere promises a report is looked at within 24 hours, full stop', () => 
     });
   }
   for (const path of ['components/ui/ReportButton.js', 'mobile/app/report.js', 'mobile/app/chat-info.js', 'mobile/src/screens/ChatRoom.js', 'lib/email.js']) assert.ok(said.includes(path), path);
-});
-
-// Members agree to new ones at the end of the page itself (test/guidelinesAgain.test.mjs).
-test('where people tick them as they join, the full guidelines are a tap away', () => {
-  assert.match(read('components/AuthForm.js'), /href="\/guidelines"[^>]*>\s*Read the full community guidelines/);
-  assert.match(read('mobile/app/register.js'), /<FullGuidelinesLink/);
 });
 
 test('the website’s sign-up form says what their details are for, with the policy', () => {

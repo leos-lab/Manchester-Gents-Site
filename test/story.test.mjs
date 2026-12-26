@@ -314,6 +314,8 @@ test('from the old site: asked in the story, or alone if they’ve seen it, unti
 
   // On the website or in the app: it counts for both.
   assert.equal((await patch({ ageConfirmed: true })).status, 200);
+  assert.equal(await due(), 'guidelines', 'they’ve never agreed to those (test/guidelinesAgain.test.mjs)');
+  await patch({ acceptTerms: true });
   assert.equal(await due(), null);
   assert.deepEqual([(await me()).ageConfirmed, (await me()).newMember], [true, false]);
 });

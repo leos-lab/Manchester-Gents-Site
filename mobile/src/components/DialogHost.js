@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   message: { ...type.callout, color: colors.textSoft, marginTop: space.sm },
   messageAlone: { marginTop: 0, color: colors.text },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.xs, marginTop: space.lg, marginRight: -space.sm },
-  buttonsStacked: { flexDirection: 'column', alignItems: 'flex-end', gap: 0 },
+  buttonsStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-end', gap: 0 },
   button: { minHeight: 44, paddingHorizontal: space.md, justifyContent: 'center', borderRadius: 999, overflow: 'hidden' },
   buttonText: { ...type.subhead, fontWeight: '600', color: colors.gold },
   destructive: { color: colors.danger },

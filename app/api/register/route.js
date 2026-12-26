@@ -98,7 +98,6 @@ export async function POST(request) {
       termsSignedAt: consentTimestamp,
       guidelinesVersion: GUIDELINES_VERSION,
       guidelinesAgreedAt: consentTimestamp,
-      guidelinesLaterAt: null,
       consentUpdatedAt: consentTimestamp,
       photoNoticeAgreedAt: consentTimestamp,
       ageConfirmedAt: consentTimestamp,

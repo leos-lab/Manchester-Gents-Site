@@ -7,13 +7,15 @@ import { AVATAR_TYPES, copyReference, uploadAvatar } from '@/lib/avatarUpload';
 import { friendlyError } from '@/lib/friendlyError';
 import { signOutMember } from '@/lib/signOut';
 import Lights from './Lights';
-import { ageAnswers, firstAt, storySlides, storyWaits, sure, unanswered } from './slides';
+import { ageAnswers, firstAt, leaving, storySlides, storyWaits, sure, unanswered } from './slides';
 import styles from './story.module.css';
 
 // A tap this short turns the page; longer is a hold, which pauses.
 const TAP_MS = 260;
 // Slides with the quiet answer under the button, not beside it.
-const STACKED = ['age', 'sure', 'adults', 'guidelines', 'news'];
+const STACKED = ['age', 'sure', 'adults', 'guidelines', 'leaving', 'news'];
+// Asked in place of the slides, about an answer they've just given.
+const ASIDES = { sure, leaving };
 
 const send = (what) => fetch('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what), keepalive: true });
 const save = (what) => send(what).catch(() => {});
@@ -27,15 +29,17 @@ const Chevron = ({ d }) => (
 // The "what's new" story (documentation/mockups/whats-new-story.html): full
 // screen, over the page they were going to, once for each member. Slides move
 // on by themselves; tap right or left (or the arrow keys) to turn, hold to
-// pause. Skip or Escape leaves, once the questions (18 or over, new community
+// pause. Skip or Escape leaves, once the questions (18 or over, the community
 // guidelines, news emails, their photo) are answered. Saying they're under 18 to
-// the first blocks their account (lib/adultsOnly.js). WhatsNew.js loads what it
-// shows, and app/adults-only shows the last word on that (step 'adults').
+// the first blocks their account (lib/adultsOnly.js). The second only takes
+// agreeing, or signing out: it's back on every page until then. WhatsNew.js loads
+// what it shows, and app/adults-only shows the last word on the first (step
+// 'adults').
 export default function Story({ step = 'story', mine, newMember = false, age = false, guidelines = false, news = false, needsPhoto, referencePhoto, support, stores }) {
   const pathname = usePathname();
   const router = useRouter();
   const [done, setDone] = useState(false);
-  const waiting = storyWaits(pathname);
+  const waiting = storyWaits(pathname, guidelines);
 
   // Seen, however it ends. If that can't be saved it still closes, and comes
   // back another day.
@@ -56,14 +60,15 @@ export default function Story({ step = 'story', mine, newMember = false, age = f
 function Slides({ here, step, mine, newMember, age, guidelines, news, needsPhoto, referencePhoto, support, stores, onFinish, onPhoto }) {
   // As it was when it opened: a new photo mustn't take its own slide away.
   const [story] = useState(() => storySlides({ step, age, guidelines, firstName: mine.firstName, newMember, news, needsPhoto, reference: Boolean(referencePhoto), support, stores }));
-  const [at, setAt] = useState(0);
+  const [aside, setAside] = useState(null); // 'sure' (they've said they're under 18) or 'leaving'
+  const slides = aside ? ASIDES[aside] : story;
+  const [place, setAt] = useState(0);
+  const at = aside ? 0 : place;
   const [answers, setAnswers] = useState([]); // the questions they've answered
   const [skipped, setSkipped] = useState(false);
   const [paused, setPaused] = useState(false);
   const [still, setStill] = useState(false); // "reduce motion": nothing moves by itself
-  const [checking, setChecking] = useState(false); // they've said they're under 18: sure?
-  const slides = checking ? sure : story;
-  const [busy, setBusy] = useState(null); // 'reference' | 'upload' | 'under18'
+  const [busy, setBusy] = useState(null); // 'reference' | 'upload' | 'under18' | 'signOut'
   const [problem, setProblem] = useState(null);
   const dialog = useRef(null);
   const words = useRef(null);
@@ -86,13 +91,13 @@ function Slides({ here, step, mine, newMember, age, guidelines, news, needsPhoto
 
   const turn = useCallback(
     (by) => {
-      if (busy || (by > 0 && asking)) return;
+      if (busy || aside || (by > 0 && asking)) return;
       // What had the keyboard is about to go.
       if (words.current?.contains(document.activeElement)) dialog.current?.focus();
       setProblem(null);
       setAt((now) => Math.max(first, Math.min(slides.length - 1, now + by)));
     },
-    [asking, busy, first, slides.length]
+    [aside, asking, busy, first, slides.length]
   );
 
   useEffect(() => {
@@ -185,10 +190,20 @@ function Slides({ here, step, mine, newMember, age, guidelines, news, needsPhoto
       setAt(next);
     }
   };
-  const check = (on) => {
+  const ask = (what) => {
     dialog.current?.focus();
     setProblem(null);
-    setChecking(on);
+    setAside(what);
+  };
+  const signOut = async () => {
+    setBusy('signOut');
+    setProblem(null);
+    try {
+      await signOutMember({ callbackUrl: '/' });
+    } catch (error) {
+      setBusy(null);
+      setProblem(friendlyError(error));
+    }
   };
   // Sure they're under 18: that's as far as they go. It has to be saved, so this
   // waits for it. This browser is signed out with the rest.
@@ -218,7 +233,7 @@ function Slides({ here, step, mine, newMember, age, guidelines, news, needsPhoto
     }
   };
 
-  const pick = { age: [() => answered({ ageConfirmed: true }), () => check(true)], sure: [refuse, () => check(false)] };
+  const pick = { age: [() => answered({ ageConfirmed: true }), () => ask('sure')], sure: [refuse, () => ask(null)] };
   const buttons = (key) =>
     ageAnswers[key].map(([title, variant], n) => (
       <Button key={title} variant={variant} onClick={pick[key][n]} disabled={Boolean(busy)}>
@@ -238,13 +253,33 @@ function Slides({ here, step, mine, newMember, age, guidelines, news, needsPhoto
     ),
     guidelines: (
       <>
-        {/* They agree at the end of that page, which comes back here (or
-            Back does). Loaded afresh, so what they've answered is known. */}
-        <a href={`/guidelines?next=${encodeURIComponent(here)}`} className={buttonClass()}>
-          Read the guidelines
+        {/* They agree at the end of that page, which comes back to this one, just
+            as it was opened. Loaded afresh, so what they've answered is known. */}
+        <a
+          href={`/guidelines/short?next=${encodeURIComponent(here)}`}
+          className={buttonClass()}
+          onClick={(event) => {
+            const { search, hash } = window.location;
+            event.currentTarget.href = `/guidelines/short?next=${encodeURIComponent(`${here}${search}${hash}`)}`;
+          }}
+        >
+          See the short version
         </a>
-        <button type="button" className={styles.quiet} onClick={() => answered({ guidelinesLater: true })}>
-          Not now
+        <button type="button" className={styles.quiet} onClick={() => ask('leaving')}>
+          Sign out
+        </button>
+      </>
+    ),
+    leaving: (
+      <>
+        <Button onClick={signOut} disabled={Boolean(busy)}>
+          {busy === 'signOut' ? 'Signing out…' : 'Sign out'}
+        </Button>
+        <Button href="/delete-account" variant="ghost">
+          Delete account
+        </Button>
+        <button type="button" className={styles.quiet} onClick={() => ask(null)} disabled={Boolean(busy)}>
+          Go back
         </button>
       </>
     ),

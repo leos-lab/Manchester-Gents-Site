@@ -1,22 +1,26 @@
 import { useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../../src/lib/alert';
-import { SheetCancel } from '../../src/components/SheetCancel';
+import { SheetBack } from '../../src/components/HeaderBack';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { useContent } from '../../src/lib/content';
+import { guidelinesAgreed } from '../../src/lib/format';
+import { shortGuidelines } from '../../src/lib/shortGuidelines';
 import { useSheetPadding } from '../../src/lib/layout';
 import { Button } from '../../src/components/Button';
 import { EmptyState } from '../../src/components/EmptyState';
 import { FullGuidelinesLink } from '../../src/components/FullGuidelinesLink';
+import { ShortGuidelines } from '../../src/components/ShortGuidelines';
 import { colors, radius, space, type } from '../../src/theme';
 
-// Community guidelines, privacy policy and photography notice, from the same
-// copy the website uses (/api/v1/content). A member who hasn't agreed to the
-// guidelines as they are now can agree at the end of them, which is the only
-// place in the app that asks: the story, their profile and saying they're coming
-// to a night all lead here.
+// Community guidelines (the short version and the full ones), privacy policy and
+// photography notice, from the same copy the website uses (/api/v1/content). A
+// member who hasn't agreed to the guidelines as they are now does it at the end
+// of the short version, and nowhere else in the app: the question over
+// everything until then (app/whats-new.js), their profile and saying they're
+// coming to a night all lead here. Going back never counts as agreeing.
 export default function InfoPage() {
   const { page } = useLocalSearchParams();
   const router = useRouter();
@@ -40,27 +44,32 @@ export default function InfoPage() {
 
   if (!content) {
     return (
-      <View style={[styles.screen, styles.center]}>
-        {error ? (
-          <EmptyState symbol="wifi.exclamationmark" title="Can’t load this page" message={error}>
-            <Button title="Try again" variant="secondary" onPress={retry} />
-          </EmptyState>
-        ) : (
-          <ActivityIndicator color={colors.gold} />
-        )}
-      </View>
+      <>
+        <SheetBack />
+        <View style={[styles.screen, styles.center]}>
+          {error ? (
+            <EmptyState symbol="wifi.exclamationmark" title="Can’t load this page" message={error}>
+              <Button title="Try again" variant="secondary" onPress={retry} />
+            </EmptyState>
+          ) : (
+            <ActivityIndicator color={colors.gold} />
+          )}
+        </View>
+      </>
     );
   }
 
-  const { title, intro, items, sections, paragraphs, footer } = describe(page, content);
-  const asks = page === 'guidelines' && signedIn && user?.termsAgreed === false && Boolean(sections || items);
+  const { title, intro, short, items, sections, paragraphs, footer } = describe(page, content);
+  const asks = Boolean(short) && signedIn && user?.termsAgreed === false;
   return (
     <>
       <Stack.Screen options={{ title }} />
       {/* A visible way to close it, besides the grabber (L7). */}
-      <SheetCancel label="Done" />
+      <SheetBack />
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
         {intro ? <Text style={styles.intro}>{intro}</Text> : null}
+        {short ? <ShortGuidelines short={short} asks={asks} /> : null}
+        {short && signedIn && user?.termsAgreed ? <Text style={styles.intro}>{guidelinesAgreed(user)}</Text> : null}
         {items ? <FullGuidelinesLink style={styles.full} /> : null}
         {items?.map((item) => (
           <View key={item.key} style={styles.item}>
@@ -112,6 +121,10 @@ function describe(page, content) {
     };
   }
   const title = 'Community guidelines';
+  if (page === 'guidelines-short') {
+    const short = shortGuidelines(content);
+    return { title, short, paragraphs: short ? null : MISSING };
+  }
   if (content.guidelinesSections?.length) {
     return { title, intro: 'How we look after each other, at the nights and in the chats. Every member agrees to these when they join.', sections: content.guidelinesSections };
   }

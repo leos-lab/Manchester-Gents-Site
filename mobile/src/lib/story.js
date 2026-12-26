@@ -10,8 +10,8 @@ import { LINK_SCREENS } from './emailLinks.js';
 // explicit `false`: a website from before this says nothing about it.
 export const needsAge = (me) => me?.ageConfirmed === false;
 
-// The community guidelines have changed since they agreed to them, and they
-// haven't just said "Not now". A website from before this says nothing about it.
+// They haven't agreed to the community guidelines as they are now. A website from
+// before this says nothing about it.
 export const needsGuidelines = (me) => me?.guidelinesDue === true;
 
 // Signing in, someone who's told us they're under 18 is refused: app/adults-only.js.
@@ -19,7 +19,7 @@ export const isBlocked = (error) => error?.status === 403 && error?.code === 'ad
 
 // What to open after signing in: the story once each, on the website or here,
 // then the questions still unanswered, one at a time: 18 or over (with the next
-// one, if that's due too), the new community guidelines, then their photo. A
+// one, if that's due too), the community guidelines, then their photo. A
 // website from before the story sends no `whatsNewSeenAt` at all: no story, then.
 export function whatsNewStep(me) {
   if (!me) return null;
@@ -29,11 +29,16 @@ export function whatsNewStep(me) {
   return !me.avatarUrl && !me.avatarPromptDoneAt ? 'photo' : null;
 }
 
-// Is the app open somewhere else with that first question unanswered? A link or
-// a notification can open its screen in place of it, so it comes back over that
-// (app/_layout.js). The rest of the story can wait for another day.
+// Is the app open somewhere else with either of those first two questions
+// unanswered? A link or a notification can open its screen in place of them, so
+// they come back over that (app/_layout.js). The rest of the story can wait for
+// another day.
 const NOT_OVER = ['/whats-new', '/adults-only', ...LINK_SCREENS];
-export const asksAgain = (me, pathname) => needsAge(me) && !needsEmailCheck(me) && !NOT_OVER.includes(pathname);
+// Nor does the second come over what's open to someone who hasn't agreed: the
+// guidelines, where they do it, the notices, and deleting their account.
+const OPEN = ['/info/guidelines-short', '/info/guidelines', '/info/privacy', '/info/photography', '/delete-account', '/forgot-password'];
+export const asksAgain = (me, pathname) =>
+  !needsEmailCheck(me) && !NOT_OVER.includes(pathname) && (needsAge(me) || (needsGuidelines(me) && !OPEN.includes(pathname)));
 
 // Has the photo question still to be asked? People who've just joined answered
 // it while signing up.
@@ -65,8 +70,8 @@ export const ANSWERS = {
     ['Close', null]
   ],
   guidelines: [
-    ['Read the guidelines', 'primary'],
-    ['Not now', null]
+    ['See the short version', 'primary'],
+    ['Sign out', null]
   ],
   news: [
     ['Yes, email me', 'primary'],
@@ -84,6 +89,13 @@ export const sure = [
     text: 'The club is for adults only, so your account will be blocked and you’ll be signed out.'
   }
 ];
+
+// "Sign out" in place of agreeing to the guidelines: the way to leave for good is
+// here too (app/whats-new.js). In the website's words.
+export const leaving = {
+  title: 'Sign out?',
+  text: 'You can sign back in and agree to the guidelines whenever you like. If you’d rather leave for good, you can delete your account.'
+};
 
 // Then, and whenever they sign in again (app/adults-only.js): nothing to answer.
 export const adultsOnly = [
@@ -105,8 +117,8 @@ const EARLY_UNTIL = Date.parse('2027-02-01T00:00:00Z');
 //   step         'story'; or 'age', 'guidelines' or 'photo' for those questions
 //                alone, or 'adults' for someone who's told us they're under 18
 //   age          they've still to say they're 18 or over, so that comes first
-//   guidelines   the community guidelines have changed since they agreed to
-//                them, so that's next
+//   guidelines   they haven't agreed to the community guidelines as they are now,
+//                so that's next
 //   newMember    they joined on the new site, so nothing has changed for them
 //   news         they haven't said yes to news emails, so the story asks
 //   needsPhoto   no public photo yet
@@ -136,7 +148,7 @@ export function storySlides({ step = 'story', age = false, guidelines = false, f
     scene: 'guidelines',
     secs: 0,
     title: 'We’ve updated our community guidelines.',
-    text: 'There’s more on reports, private photos and complaints. Please read them, then agree at the end.'
+    text: 'They help every gent feel safe and welcome, so you’ll need to agree to them to use the app. The short version only takes a minute.'
   };
   if (step === 'guidelines') return [guide];
   if (step === 'age') return guidelines ? [adult, guide] : [adult];

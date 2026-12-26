@@ -1,8 +1,9 @@
 // The "what's new" story (src/lib/story.js): who sees it, and its slides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWERS, adultsOnly, asksAgain, firstAt, isBlocked, needsAge, needsGuidelines, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
+import { ANSWERS, adultsOnly, asksAgain, firstAt, isBlocked, leaving, needsAge, needsGuidelines, needsPhoto, storySlides, sure, unanswered, whatsNewStep } from '../src/lib/story.js';
 import { SCENES } from '../src/lib/storyScenes.js';
+import { shortGuidelines } from '../src/lib/shortGuidelines.js';
 
 const SEEN = '2027-01-01T10:00:00Z';
 const JAN = new Date('2027-01-05T12:00:00Z');
@@ -133,7 +134,7 @@ test('new community guidelines: after 18 or over, before the photo, and with tha
   assert.equal(whatsNewStep({ ...seen, avatarUrl: null, avatarPromptDoneAt: null }), 'guidelines');
   assert.equal(whatsNewStep({ ...seen, ageConfirmed: false }), 'age');
   assert.equal(whatsNewStep({ ...seen, whatsNewSeenAt: null }), 'story');
-  assert.equal(whatsNewStep({ ...seen, guidelinesDue: false }), null, 'agreed, or just said not now');
+  assert.equal(whatsNewStep({ ...seen, guidelinesDue: false }), null, 'once they’ve agreed');
   assert.deepEqual(keys({ age: true, guidelines: true }).slice(0, 3), ['age', 'guidelines', 'hello']);
   assert.deepEqual(keys({ step: 'age', guidelines: true }), ['age', 'guidelines']);
   assert.deepEqual(keys({ step: 'guidelines' }), ['guidelines']);
@@ -151,7 +152,26 @@ test('new community guidelines: Skip and Android’s Back stop there, and nothin
   assert.equal(slides[unanswered(slides, ['age', 'guidelines'])].key, 'news');
   assert.deepEqual([[], ['age'], ['age', 'guidelines'], ['age', 'guidelines', 'news']].map((answered) => firstAt(slides, answered)), [0, 1, 2, 2]);
   assert.equal(firstAt(sure, []), 0);
-  assert.deepEqual(ANSWERS.guidelines, [['Read the guidelines', 'primary'], ['Not now', null]], 'they agree at the end of the page, not here');
+  assert.deepEqual(ANSWERS.guidelines, [['See the short version', 'primary'], ['Sign out', null]], 'no “Not now”, and they agree at the end of the short version, not here');
+  assert.match(leaving.text, /delete your account/, 'offered once they tap “Sign out”');
+});
+
+test('new community guidelines: the question can’t be left behind either, but for what stays open without agreeing', () => {
+  const due = { emailVerified: true, ageConfirmed: true, whatsNewSeenAt: SEEN, guidelinesDue: true };
+  for (const path of ['/home', '/events/event/spring-social', '/chat/12', '/notifications', '/profile', '/edit-profile', '/rsvp', '/']) assert.equal(asksAgain(due, path), true, path);
+  for (const path of ['/whats-new', '/info/guidelines-short', '/info/guidelines', '/info/privacy', '/info/photography', '/delete-account', '/forgot-password', '/reset-password', '/verify-email', '/unsubscribe', '/adults-only']) assert.equal(asksAgain(due, path), false, path);
+  assert.equal(asksAgain({ ...due, guidelinesDue: false }, '/home'), false);
+  assert.equal(asksAgain({ ...due, emailVerified: false }, '/home'), false, 'their email first');
+  // 18 or over is only ever answered on its own screen.
+  assert.equal(asksAgain({ ...due, ageConfirmed: false }, '/info/guidelines-short'), true);
+});
+
+test('the short version: from the website, or its five promises if that’s older', () => {
+  const short = { intro: 'i', points: [{ title: 't', text: 'x' }], note: 'n' };
+  assert.equal(shortGuidelines({ guidelinesShort: short, guidelines: [] }), short);
+  assert.deepEqual(shortGuidelines({ guidelines: [{ key: 'k', title: 'Respect', description: 'I’ll be kind.' }] }).points, [{ title: 'Respect', text: 'I’ll be kind.' }]);
+  assert.equal(shortGuidelines({ guidelines: [] }), null);
+  assert.equal(shortGuidelines(null), null);
 });
 
 test('under 18: outlined in red, then the main button once they’re asked if they’re sure', () => {

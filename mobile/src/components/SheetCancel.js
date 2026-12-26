@@ -2,6 +2,13 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { colors, space, type } from '../theme';
 
+// Closes a sheet. A link can start the app on one, with nothing under it to go
+// back to.
+export function useCloseSheet() {
+  const router = useRouter();
+  return () => (router.canGoBack() ? router.back() : router.replace('/'));
+}
+
 // A Cancel button at the top left of a sheet (New message, Edit profile,
 // Delete account…), so it can be closed without knowing to drag it down.
 // `onPress` replaces closing (e.g. to ask about unsaved changes). `done`
@@ -11,9 +18,8 @@ import { colors, space, type } from '../theme';
 // label, instead of the default glass, which went light grey over navy and
 // left gold text at about 1.5:1.
 export function SheetCancel({ onPress, label = 'Cancel', done }) {
-  const router = useRouter();
-  // A link can start the app on a sheet, with nothing under it to go back to.
-  const close = onPress || (() => (router.canGoBack() ? router.back() : router.replace('/')));
+  const leave = useCloseSheet();
+  const close = onPress || leave;
   if (process.env.EXPO_OS === 'ios') {
     return (
       <>

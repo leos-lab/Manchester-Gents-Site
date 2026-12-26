@@ -64,10 +64,10 @@ model User {
   // The first time they agreed to the community guidelines. Never changed once
   // it's there; the latest is below.
   termsSignedAt           DateTime?
-  // The version they last agreed to (lib/guidelinesVersion.js) and when, and
-  // when they last said "Not now" to being asked about a new one.
+  // The version they last agreed to (lib/guidelinesVersion.js) and when.
   guidelinesVersion       String?
   guidelinesAgreedAt      DateTime?
+  // Not used any more: when they last said "Not now" to being asked.
   guidelinesLaterAt       DateTime?
   consentUpdatedAt        DateTime?
   photoNoticeAgreedAt     DateTime?

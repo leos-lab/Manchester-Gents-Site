@@ -132,7 +132,7 @@ export default async function RootLayout({ children }) {
           <EmailCheckGate>{children}</EmailCheckGate>
           {session?.whatsNew ? (
             <Suspense fallback={null}>
-              <WhatsNew userId={session.user.id} step={session.whatsNew} />
+              <WhatsNew userId={session.user.id} step={session.whatsNew} guidelines={session.guidelinesDue} />
             </Suspense>
           ) : null}
           <ServiceWorker />

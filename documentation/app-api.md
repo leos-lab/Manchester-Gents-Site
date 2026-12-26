@@ -93,15 +93,17 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   `PATCH /api/v1/me { ageConfirmed: true }` keeps the date: the server's, once, never
   changed. `me.newMember` goes by when they said it (as they signed up, or later), so
   answering never turns a member from the old site into a new one.
-- **New community guidelines.** `me.termsAgreed` is whether they've agreed to them as
+- **Community guidelines.** `me.termsAgreed` is whether they've agreed to them as
   they are now, `me.termsSignedAt` the first time they ever agreed (it never moves), and
   `me.guidelinesAgreedAt` when they agreed to the latest version. `me.guidelinesDue` is
-  true when it's time to ask (missing on an older server: don't).
-  `GET /api/v1/content` has them in full (`guidelinesSections`, the same blocks as the
-  privacy policy; missing on an older server), with "I agree" after the last:
-  `PATCH /api/v1/me { acceptTerms: true }`. `{ guidelinesLater: true }` is
-  "Not now", which rests it for 12 hours, on the website too. Booking a night needs
-  `termsAgreed`, so older app builds ask there and on the profile.
+  true until they have: the app then asks over every screen but the few that stay open
+  (missing on an older server: don't). `GET /api/v1/content` has the short version they
+  agree on (`guidelinesShort`: `intro`, `points`, `note`) and the full text
+  (`guidelinesSections`, the same blocks as the privacy policy); both are missing on an
+  older server. "I agree", after the short version, is
+  `PATCH /api/v1/me { acceptTerms: true }`. Older app builds may still send
+  `{ guidelinesLater: true }` for their "Not now": it's accepted and ignored. Booking a
+  night needs `termsAgreed`, so they ask there and on the profile too.
 - **Under 18.** `PATCH /api/v1/me { under18: true }` (asked once if they're sure) keeps
   `under18At` and signs them out everywhere, chats included. From then on
   `POST /api/v1/auth/login` answers `403 { error, code: 'adults_only' }` to the right
