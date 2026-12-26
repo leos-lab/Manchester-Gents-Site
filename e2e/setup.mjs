@@ -9,6 +9,7 @@
 import bcrypt from 'bcryptjs';
 import { loadSettings } from './lib.mjs';
 import { createPrismaClient } from '../lib/prisma.js';
+import { agreeing } from '../lib/guidelinesVersion.js';
 
 const s = loadSettings();
 if (!s.ready) throw new Error(`Test members not set: fill E2E_A_* and E2E_B_* in ${s.file}`);
@@ -30,14 +31,11 @@ async function member(m, firstName, role = 'MEMBER') {
     emailVerifiedAt: now,
     // On the app (lib/onApp.js), so the tests can message them.
     whatsNewSeenAt: now,
+    // Or the website and app would ask before anything else.
+    ageConfirmedAt: now,
+    under18At: null,
     welcomeEmailSentAt: now,
-    termsAgreed: true,
-    termsConsentCulture: true,
-    termsSafeSpace: true,
-    termsNoHate: true,
-    termsPrivacy: true,
-    termsGuidelines: true,
-    termsSignedAt: now,
+    ...agreeing(null, now),
     photoNoticeAgreedAt: now,
     avatarPromptDoneAt: now,
     bio: 'Automated test account. Please ignore.',

@@ -26,7 +26,7 @@ beforeEach(() => {
   // The same stand-in table for the website's own reports.
   content = [];
   db.contentReport = {
-    findMany: async ({ where }) => content.filter((r) => r.status === where.status && r.createdAt <= where.createdAt.lte && where.OR.some((each) => (each.reporterId === null ? !r.reporter : r.reporter?.isTest === each.reporter.isTest))),
+    findMany: async ({ where }) => content.filter((r) => r.status === where.status && r.createdAt <= where.createdAt.lte && where.OR.some((each) => (each.reporterId === null ? !r.reporter && !r.againBy : each.againBy ? r.againBy?.isTest === each.againBy.isTest : r.reporter?.isTest === each.reporter.isTest))),
     updateMany: async ({ where, data }) => {
       const row = content.find((r) => r.id === where.id && r.status === 'OPEN' && (r.remindedHours == null || r.remindedHours > data.remindedHours));
       if (row) Object.assign(row, data);

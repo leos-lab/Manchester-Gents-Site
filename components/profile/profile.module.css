@@ -95,57 +95,6 @@
   color: rgba(247, 244, 237, 0.75);
 }
 
-/* Community terms, when they need agreeing again */
-.terms {
-  list-style: none;
-  margin: 0 0 18px;
-  padding: 0;
-  max-width: 40rem;
-}
-
-.terms li {
-  padding: 12px 0;
-  border-top: 1px solid rgba(247, 244, 237, 0.08);
-}
-
-.terms li:first-child {
-  border-top: 0;
-}
-
-.check {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  cursor: pointer;
-}
-
-.check input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 3px;
-  accent-color: #ffd460;
-}
-
-.check input:focus-visible {
-  outline: 2px solid #ffd460;
-  outline-offset: 3px;
-}
-
-.termTitle {
-  display: block;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.termText {
-  display: block;
-  margin-top: 3px;
-  font-size: 14.5px;
-  line-height: 1.5;
-  color: rgba(247, 244, 237, 0.7);
-}
-
 /* Your account: emails and deleting the account, as setting rows. */
 .rows {
   max-width: 44rem;

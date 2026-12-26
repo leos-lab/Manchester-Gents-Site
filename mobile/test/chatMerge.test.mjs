@@ -6,6 +6,7 @@ import {
   applyQuotedChange,
   applyReaction,
   applyReadState,
+  dropAvatar,
   dropReadState,
   emptyReactions,
   insertMessage,
@@ -217,6 +218,20 @@ test('applyReadState ignores an older at, moves forward, and removes on null', (
     ['sam', 'al', 'jo']
   );
   assert.deepEqual(applyReadState(undefined, { userId: 'al', at: '2026-12-21T10:02:00.000Z' }), [{ userId: 'al', at: '2026-12-21T10:02:00.000Z' }]);
+});
+
+test('dropAvatar: a member’s photo goes from their messages, reads and chats, and nothing else changes', () => {
+  const sam = { id: 'sam', name: 'Sam', photoUrl: 'https://x/a.jpg' };
+  const messages = [{ id: 'm1', sender: sam }, { id: 'm2', sender: { id: 'kit', name: 'Kit', photoUrl: 'https://x/k.jpg' } }, { id: 'm3', sender: null }];
+  const left = dropAvatar(messages, 'sam');
+  assert.deepEqual(left[0], { id: 'm1', sender: { ...sam, photoUrl: null } });
+  assert.deepEqual([left[1] === messages[1], left[2] === messages[2]], [true, true]);
+  assert.equal(messages[0].sender.photoUrl, sam.photoUrl, 'the one given isn’t changed');
+  assert.deepEqual(dropAvatar([{ roomId: 'r1', other: sam }], 'sam'), [{ roomId: 'r1', other: { ...sam, photoUrl: null } }]);
+  assert.deepEqual(dropAvatar([{ userId: 'sam', at: 'x', photoUrl: 'https://x/a.jpg' }], 'sam'), [{ userId: 'sam', at: 'x', photoUrl: null }]);
+  assert.deepEqual(dropAvatar([{ id: 'sam', photoUrl: 'https://x/a.jpg' }, { id: 'kit' }], 'sam'), [{ id: 'sam', photoUrl: null }, { id: 'kit' }], 'who’s in a group');
+  assert.equal(dropAvatar(left, 'sam'), left);
+  assert.deepEqual(dropAvatar(undefined, 'sam'), []);
 });
 
 test('dropReadState takes one member out (a member you block)', () => {

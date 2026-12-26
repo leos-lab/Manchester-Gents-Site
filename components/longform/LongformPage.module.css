@@ -120,12 +120,12 @@
   color: rgba(247, 244, 237, 0.86);
 }
 
-.text a {
+.text a:not([class]) {
   color: var(--night-gold);
   text-decoration: none;
 }
 
-.text a:hover {
+.text a:not([class]):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -190,7 +190,7 @@
   color: var(--night-mute);
 }
 
-/* The agree row at the foot of the photography notice. */
+/* The row at the foot of the text, with the one thing to do. */
 .agree {
   display: flex;
   flex-direction: column;

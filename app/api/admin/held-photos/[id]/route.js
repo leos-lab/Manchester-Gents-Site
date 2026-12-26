@@ -21,7 +21,8 @@ export async function POST(request, props) {
   const now = new Date();
   await prisma.$transaction([
     prisma.heldPhoto.update({ where: { id: held.id }, data: { reportedAt: now, reportedById: session.user.id, reference: body.data.reference } }),
-    prisma.chatReport.updateMany({ where: { status: 'OPEN', message: { imageUrl: held.imageUrl } }, data: { status: 'ACTIONED', resolvedAt: now } })
+    prisma.chatReport.updateMany({ where: { status: 'OPEN', message: { imageUrl: held.imageUrl } }, data: { status: 'ACTIONED', resolvedAt: now } }),
+    prisma.contentReport.updateMany({ where: { status: 'OPEN', heldPhotoId: held.id }, data: { status: 'ACTIONED', resolvedAt: now } })
   ]);
   return Response.json({ ok: true });
 }

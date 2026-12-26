@@ -1,10 +1,13 @@
 import { getRequestUser } from '@/lib/requestUser';
 import { getMemberPhoto, memberPhotoFileUrl } from '@/lib/pinstripeMedia';
-import { heldPhotoFor } from '@/lib/heldPhotos';
+import { heldPhotoFor, KEPT_AS, mayMatchLocked } from '@/lib/heldPhotos';
 import { toPinstripeRef } from '@/lib/memberPhotoRef';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+// One steel pixel: fills the frame, whatever its shape, in place of a photo.
+const BLANK = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mPQdYgEAAFkAMedZ3WNAAAAAElFTkSuQmCC', 'base64');
 
 // Serves a private member photo to the member themselves or an admin. The
 // image is fetched from Pinstripe (signed, server-side) and streamed back
@@ -19,7 +22,12 @@ export async function GET(request, props) {
     if (await heldPhotoFor(toPinstripeRef(params.photoId))) return new Response('Forbidden', { status: 403 });
     const photo = await getMemberPhoto(params.photoId);
     const isOwner = photo.memberRef === user.id;
+    if (photo.memberRef === KEPT_AS) return new Response('Forbidden', { status: 403 });
     if (!isOwner && user.role !== 'ADMIN') return new Response('Forbidden', { status: 403 });
+    // Theirs may be the same picture as a locked profile photo: not for admins.
+    if (!isOwner && (await mayMatchLocked(photo.memberRef, photo.createdAt))) {
+      return new Response(BLANK, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
+    }
 
     const asked = new URL(request.url).searchParams.get('v');
     const variant = ['thumb', 'medium', 'original'].includes(asked) ? asked : 'display';

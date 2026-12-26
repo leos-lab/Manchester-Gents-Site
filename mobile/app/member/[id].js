@@ -224,7 +224,7 @@ export default function MemberProfile() {
               title={`Report ${first}`}
               variant="secondary"
               size="sm"
-              onPress={() => router.push(reportHref({ kind: 'member', targetId: member.id, name: first }))}
+              onPress={() => router.push(reportHref({ kind: 'member', targetId: member.id, name: first, picture: member.avatarUrl }))}
               style={styles.block}
             />
             <Button

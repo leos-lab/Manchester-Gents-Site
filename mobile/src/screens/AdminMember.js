@@ -6,8 +6,8 @@ import { Image } from 'expo-image';
 import { api, privateImage } from '../lib/api';
 import { useLoader } from '../lib/useLoader';
 import { useSelection } from '../lib/duo';
-import { firstName, memberSince } from '../lib/format';
-import { lines, nightWhenLine } from '../components/admin/overview';
+import { firstName, guidelinesAccepted, memberSince } from '../lib/format';
+import { dayLabel, lines, nightWhenLine } from '../components/admin/overview';
 import { SwitchRow } from '../components/admin/AdminUI';
 import { useAuth } from '../context/AuthContext';
 import { Avatar } from '../components/Avatar';
@@ -212,6 +212,12 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
             </Pressable>
           </View>
 
+          {member.photoLockedAt ? (
+            <Text style={styles.caption}>
+              The profile photo was locked on {dayLabel(member.photoLockedAt)}, because someone in it may be under 18. A reference photo from before then may be the same picture, so it isn’t shown here.
+            </Text>
+          ) : null}
+
           <View style={styles.header}>
             <Text style={styles.name}>{member.name}</Text>
             <View style={styles.chips}>
@@ -312,7 +318,7 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
               <ListRow
                 symbol={member.termsAgreed === false ? 'exclamationmark.triangle' : 'checkmark.circle'}
                 title="Community guidelines"
-                subtitle={member.termsAgreed === false ? 'Not accepted yet' : 'Accepted'}
+                subtitle={guidelinesAccepted(member)}
               />
             </ListGroup>
           ) : null}

@@ -19,7 +19,7 @@ beforeEach(async () => {
   Object.assign(process.env, { MCR_BASE_URL: 'https://www.manchestergents.com', LINK_PREVIEW_SECRET: SECRET });
   delete process.env.REPORTS_EMAIL;
   const rows = [];
-  db.contentReport = { findUnique: async () => null, upsert: async ({ create }) => rows.push(create) };
+  db.contentReport = { findMany: async () => [], upsert: async ({ create }) => (rows.push(create), create) };
   kit = await db.user.create({ data: { id: 'kit', firstName: 'Kit', lastName: 'Marlow', email: 'kit@example.com', emailVerifiedAt: new Date(), betaApprovedAt: new Date() } });
   await db.user.create({ data: { id: 'sam', firstName: 'Sam', lastName: 'Pike', email: 'sam@example.com', emailVerifiedAt: new Date() } });
 });
@@ -40,7 +40,8 @@ test('a member report: one email to the club, with the reason and no names', asy
 test('under 18 is marked urgent; the address is a setting; a test copy says so', async () => {
   process.env.REPORTS_EMAIL = 'someone@example.org';
   process.env.MCR_BASE_URL = 'https://uat.manchestergents.com';
-  await send({ kind: 'photo', targetId: 'p1', reason: UNDER_18 });
+  // A member with no photo: nothing to lock (test/lockedPictures.test.mjs has the rest).
+  await send({ kind: 'member', targetId: 'sam', reason: UNDER_18 });
   assert.equal(mail[0].to, 'someone@example.org');
   assert.equal(mail[0].subject, '[UAT test site] Urgent: someone may be under 18');
   assert.match(mail[0].text, /call 999/);

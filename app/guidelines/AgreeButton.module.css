@@ -1,0 +1,6 @@
+/* On a phone, as wide as the page. */
+@media (max-width: 640px) {
+  .agree {
+    width: 100%;
+  }
+}

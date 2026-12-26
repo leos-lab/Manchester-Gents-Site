@@ -24,9 +24,21 @@
 ### Storage
 - All consent booleans live on the `User` record.
 - `termsAgreed` signals that all guideline flags are `true`.
-- `termsSignedAt` captures the latest acknowledgement timestamp.
+- `termsSignedAt` is the first time they agreed, and stays. `guidelinesVersion` and `guidelinesAgreedAt` are the version they agreed to last, and when.
 - `consentUpdatedAt` tracks the most recent profile update.
 - `profilePhotoOriginalUrl` stores the full-resolution upload; `profilePhotoUrl` stores the cropped, low-resolution version used for previews (never shared with other members). Both are `pinstripe:<photoId>` references to private photos on the home server.
+
+### Agreeing to the community guidelines
+Everyone has to agree to them to use the website or the app.
+
+1. **The short version** is what they agree on: `lib/guidelinesShort.js`, seven points with a link to the full guidelines just above "I agree". Agreeing there is agreeing to the full guidelines, and the page says so. The website shows it at `/guidelines/short`, the app at `/info/guidelines-short` (from `GET /api/v1/content`). The full guidelines (`lib/guidelinesContent.js`, `/guidelines`) have nothing to press: they lead back to the short version.
+2. **Members who haven't agreed to the version as it is now** (`guidelinesDue`), older versions and never alike, are asked on a slide of the "what's new" story straight after 18 or over, or on that slide alone if they've seen the story. There's no way past it: whatever a link or a notification opened, it comes back over that (`storyWaits` on the website, `asksAgain` in the app). It offers "See the short version" and "Sign out". After "Sign out" they can sign out or delete their account.
+3. **Open without agreeing:** signing out, the guidelines, privacy and photography pages, deleting their account (`/delete-account` does it there), signing-in help, and supporting the club, where a payment can be cancelled.
+4. **New members** agree to the same short version as they join, on the website and in the app. Both still send the five `terms…` fields, which older copies of the app also send.
+5. "I agree" (`PATCH /api/v1/me { acceptTerms: true }`) saves the version and date. Nights they've booked stay booked. A new booking needs them to agree first.
+6. **When they change:** change `GUIDELINES_VERSION` in `lib/guidelinesVersion.js`, and the short version if it's affected. Everyone is then asked once more. Only for a change worth asking everyone about. Nobody is emailed or sent a notification.
+
+Never ask anyone to say they've read something: they agree to it.
 
 ### Updating Consents
 - **Profile Page:** `/profile` surfaces `ProfileOverview` for read-only context and an edit CTA. Selecting edit reveals `ProfileForm`, prefilled from Prisma, allowing updates to names, phone, private photo, and consent toggles.
@@ -37,9 +49,9 @@
 ### RSVP Requirements
 - `POST /api/events/{eventId}/signup` checks:
   1. User is authenticated.
-  2. `termsAgreed` is `true` (rejects with guidance to update profile if not).
-  3. Signup deadline and capacity constraints.
-  4. Whether an RSVP already exists.
+  2. Signup deadline and capacity constraints.
+  3. Whether an RSVP already exists.
+  4. They've agreed to the community guidelines as they are now (rejects with guidance to agree on their profile if not).
 - If valid, creates an `EventSignup` record, optionally storing `specialRequests`.
 - `DELETE /api/events/{eventId}/signup` removes the RSVP, surfacing user-friendly messages when nothing is found.
 

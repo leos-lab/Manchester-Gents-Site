@@ -28,9 +28,9 @@ test('every stage keeps its daily value for visitor codes in a store of its own'
   assert.equal(new Set(stores).size, stores.length);
 });
 
-// Until both stores' privacy answers and the live builds cover it (documentation/ENVIRONMENTS.md).
-test('the apps are counted on dev and UAT, not on live', () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(stages).map(([stage, { vars }]) => [stage, vars.COUNT_APPS])), { dev: '1', uat: '1', prod: '0' });
+// On live since 2026-12-24 (Leo; documentation/ENVIRONMENTS.md).
+test('the apps are counted on every stage', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(stages).map(([stage, { vars }]) => [stage, vars.COUNT_APPS])), { dev: '1', uat: '1', prod: '1' });
 });
 
 // The security watcher counts a site that has this off as not answering (documentation/ENVIRONMENTS.md).

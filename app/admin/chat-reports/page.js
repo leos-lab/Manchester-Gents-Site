@@ -155,7 +155,7 @@ export default async function ChatReportsPage(props) {
   return (
     <div className={styles.page}>
       <PageHeader title="Chat reports" lead={lead} />
-      <LockedPhotos photos={locked.map((p) => ({ ...p, when: dateAndTime(p.sentAt, now), reportedWhen: p.reportedAt ? shortDate(p.reportedAt, now) : null }))} />
+      <LockedPhotos photos={locked.map((p) => ({ ...p, when: p.sentAt ? dateAndTime(p.sentAt, now) : null, reportedWhen: p.reportedAt ? shortDate(p.reportedAt, now) : null }))} />
       <div className={styles.crg}>
         <div className={styles.crl}>
           {items.length ? (

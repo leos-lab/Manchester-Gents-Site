@@ -440,6 +440,11 @@
   text-wrap: pretty;
 }
 
+.copies {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 .act {
   display: flex;
   flex-wrap: wrap;
@@ -637,6 +642,15 @@
 
   .act > .quiet {
     padding-left: 0;
+  }
+}
+
+/* Too short for one answer above the other. */
+@media (max-height: 480px) and (max-width: 899px) {
+  .act.stacked {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 0 20px;
   }
 }
 

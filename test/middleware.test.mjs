@@ -48,6 +48,8 @@ test('coming soon: the link and what it calls work; other pages don’t', async 
   const host = here();
   assert.equal((await visit('/verify-email?token=abc', { host })).passed, true);
   assert.equal((await visit('/api/email/verify', { host, method: 'POST' })).passed, true);
+  // Where signing in sends someone who's told us they're under 18.
+  assert.equal((await visit('/adults-only', { host })).passed, true);
   assert.equal((await visit('/events', { host })).to.pathname, '/coming-soon');
   assert.equal((await visit('/api/events', { host })).status, 503);
 });

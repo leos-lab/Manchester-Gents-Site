@@ -1,0 +1,31 @@
+.points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  padding: 13px 0;
+  border-top: 1px solid rgba(247, 244, 237, 0.1);
+}
+
+.points li:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.points b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #f7f4ed;
+}
+
+.text {
+  display: block;
+  margin-top: 3px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: rgba(247, 244, 237, 0.74);
+}

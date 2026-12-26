@@ -45,3 +45,11 @@
   font-size: 14px;
   line-height: 1.5;
 }
+
+.photo {
+  display: block;
+  max-width: min(100%, 420px);
+  max-height: 60vh;
+  border-radius: 4px;
+  margin-bottom: 14px;
+}

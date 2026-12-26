@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { ChatClient } from '../lib/chatClient';
 import { listRefresher, withRead } from '../lib/chatList';
+import { dropAvatar } from '../lib/chatMerge';
 import { photoSends } from '../lib/photoSends';
 import { applyMuted } from '../lib/mentions';
 import { useAuth } from './AuthContext';
@@ -86,6 +87,8 @@ export function ChatProvider({ children }) {
       c.on('me', ({ user: settings }) => setUser((u) => (u ? { ...u, ...settings } : u))),
       // The server's word that something changed in a chat that isn't open.
       c.on('rooms_changed', () => refreshRooms()),
+      // A member's profile photo was taken down.
+      c.on('avatar_gone', ({ userId }) => setRooms((list) => dropAvatar(list, userId))),
       // Muted or unmuted, here or on another device.
       c.on('muted', (event) => {
         setRooms((list) => applyMuted(list, event));

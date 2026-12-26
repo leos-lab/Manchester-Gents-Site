@@ -1202,9 +1202,9 @@ export function createStore(pool, { log = console } = {}) {
       return { hidden: row?.hidden || [], held: Boolean(row?.held), banned: row?.banned || null };
     },
 
-    // Reported, and not put back: it can't be sent again.
+    // Reported, and not put back: it can't be sent again, nor can its kept copy.
     async isPhotoHeld(imageUrl) {
-      return Boolean(await one(`SELECT 1 AS x FROM "HeldPhoto" WHERE "imageUrl" = $1 AND "releasedAt" IS NULL`, [imageUrl]));
+      return Boolean(await one(`SELECT 1 AS x FROM "HeldPhoto" WHERE ("imageUrl" = $1 OR "keptRef" = $1) AND "releasedAt" IS NULL LIMIT 1`, [imageUrl]));
     },
 
     async block(blockerId, blockedId) {

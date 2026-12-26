@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
+import { nightsKey } from './chatList';
 
 // Night rooms' extras: each night's cover (with the website's fallbacks), its
 // start time and venue, from /api/v1/me/chat-nights. Until that endpoint is on
@@ -7,7 +8,7 @@ import { api } from './api';
 // the venue from /api/v1/events/:id when the "Tonight" banner needs it).
 // Kept for the session, a few minutes at a time.
 const KEEP_MS = 5 * 60 * 1000;
-const cache = new Map(); // eventId -> { at, night }
+const cache = new Map(); // eventId -> { at, night, own }, own being its own cover in the list then
 let endpointMissing = false;
 
 async function fetchNights(eventIds) {
@@ -23,25 +24,24 @@ async function fetchNights(eventIds) {
 
 // { [eventId]: { title, startTime, location, going, cover } } for the rooms' nights.
 export function useChatNights(rooms) {
-  const ids = useMemo(
-    () => [...new Set(rooms.filter((r) => r.kind === 'EVENT' && r.eventId).map((r) => r.eventId))].sort().join(','),
-    [rooms]
-  );
+  const key = useMemo(() => nightsKey(rooms.filter((r) => r.kind === 'EVENT')), [rooms]);
   const [nights, setNights] = useState({});
   useEffect(() => {
-    if (!ids) return undefined;
+    const covers = new Map(JSON.parse(key)); // each night's own
+    const list = [...covers.keys()];
+    if (!list.length) return undefined;
     let cancelled = false;
-    const list = ids.split(',');
-    const fresh = (id) => cache.has(id) && Date.now() - cache.get(id).at < KEEP_MS;
+    // Its cover may have been taken down since.
+    const fresh = (id) => cache.has(id) && Date.now() - cache.get(id).at < KEEP_MS && cache.get(id).own === covers.get(id);
     const missing = list.filter((id) => !fresh(id));
     fetchNights(missing).then((found) => {
-      for (const [id, night] of Object.entries(found)) cache.set(id, { at: Date.now(), night });
+      for (const [id, night] of Object.entries(found)) cache.set(id, { at: Date.now(), night, own: covers.get(id) });
       if (!cancelled) setNights(Object.fromEntries(list.filter((id) => cache.has(id)).map((id) => [id, cache.get(id).night])));
     });
     return () => {
       cancelled = true;
     };
-  }, [ids]);
+  }, [key]);
   return nights;
 }
 

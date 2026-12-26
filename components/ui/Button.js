@@ -3,8 +3,9 @@ import styles from './Button.module.css';
 
 // The site's one pill button (documentation/mockups/tonight-and-cover.html).
 //   variant  'gold' (the one thing to do), 'ghost' (the second thing, on a
-//            cover), 'line' (on plain navy) or 'danger' (soft coral, only for
-//            things that delete or ban)
+//            cover), 'line' (on plain navy), 'danger' (soft coral, only for
+//            things that delete or ban), or 'red' and 'redLine' (the app's red,
+//            filled and outlined: saying you're under 18)
 //   size     'sm' (settings rows) or 'xs' (table rows); block for full width
 //   href     makes it a link: Next's Link for pages on the site; a plain link
 //            for other sites (opens in a new tab), mailto:, tel: and data:

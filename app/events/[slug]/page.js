@@ -7,6 +7,7 @@ import EventSignupButton from '@/components/EventSignupButton';
 import { Cover, CoverAside, FaceStack, Faces, NightPanel, NightSentence, Timeline } from '@/components/night';
 import GalleryGrid from '@/components/ui/GalleryGrid';
 import prisma from '@/lib/prisma';
+import { agreedToGuidelines } from '@/lib/guidelinesVersion';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { agreedToLatest } from '@/lib/adminData';
 import { coverForEvent } from '@/lib/covers';
@@ -111,12 +112,10 @@ export default async function EventDetailPage(props) {
       ? prisma.user.findUnique({
           where: { id: user.id },
           select: {
-            consentUpdatedAt: true,
-            termsConsentCulture: true,
-            termsSafeSpace: true,
-            termsNoHate: true,
-            termsPrivacy: true,
-            termsGuidelines: true,
+            termsAgreed: true,
+            termsSignedAt: true,
+            guidelinesVersion: true,
+            guidelinesAgreedAt: true,
             photoNoticeAgreedAt: true
           }
         })
@@ -207,10 +206,13 @@ export default async function EventDetailPage(props) {
 
   let consentSnapshot = null;
   if (consentRecord) {
-    const { photoNoticeAgreedAt, consentUpdatedAt, ...terms } = consentRecord;
+    const { photoNoticeAgreedAt, termsSignedAt, guidelinesAgreedAt } = consentRecord;
     consentSnapshot = {
-      ...terms,
-      consentUpdatedAt: consentUpdatedAt ? consentUpdatedAt.toISOString() : null,
+      // Agreed to the community guidelines as they are now, and when; or to
+      // earlier ones.
+      guidelinesAgreed: agreedToGuidelines(consentRecord),
+      agreedBefore: Boolean(termsSignedAt),
+      guidelinesAgreedAt: guidelinesAgreedAt ? guidelinesAgreedAt.toISOString() : null,
       // Agreed to the current photography notice (not an older version).
       photoNoticeAgreed: agreedToLatest(photoNoticeAgreedAt, photoNoticeConfig.updatedAt)
     };

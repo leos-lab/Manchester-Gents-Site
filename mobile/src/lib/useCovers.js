@@ -2,28 +2,31 @@
 // nights): the same cover members see, worked out as src/lib/useNights.js
 // and the website do it (src/lib/cover.js). The nights it borrows from (the
 // published ones members see) and the club cover are loaded once and shared,
-// and refreshed at most once a minute when a screen asks for them.
+// and refreshed at most once a minute when a screen asks for them, or when a
+// photo is hidden (it may be one of them).
 //   const coverOf = useCoverResolver();
 //   <CoverImage cover={coverOf(event)} … />
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { api } from './api';
 import { loadContent } from './content';
 import { clubCoverFromHero, coverFor } from './cover';
+import { hiddenPhotos, onHiddenPhotos } from './hiddenPhotos';
 
 const FRESH_MS = 60_000;
-let state = { candidates: [], club: null, loadedAt: 0 };
+let state = { candidates: [], club: null, loadedAt: 0, gone: null };
 let pending = null;
 const listeners = new Set();
 
 function load() {
-  if (pending || Date.now() - state.loadedAt < FRESH_MS) return pending;
+  const gone = hiddenPhotos();
+  if (pending || (state.gone === gone && Date.now() - state.loadedAt < FRESH_MS)) return pending;
   pending = Promise.all([
     api.events('upcoming').catch(() => ({ events: [] })),
     api.events('past').catch(() => ({ events: [] })),
     loadContent().catch(() => null)
   ])
     .then(([up, past, content]) => {
-      state = { candidates: [...(up.events || []), ...(past.events || [])], club: clubCoverFromHero(content?.hero), loadedAt: Date.now() };
+      state = { candidates: [...(up.events || []), ...(past.events || [])], club: clubCoverFromHero(content?.hero), loadedAt: Date.now(), gone };
       listeners.forEach((listener) => listener());
     })
     .finally(() => {
@@ -43,6 +46,7 @@ export function useCoverResolver() {
   const current = useSyncExternalStore(subscribe, () => state);
   useEffect(() => {
     load();
+    return onHiddenPhotos(load);
   }, []);
   return useCallback(
     (event) => {
