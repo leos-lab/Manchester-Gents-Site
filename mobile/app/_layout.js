@@ -141,7 +141,7 @@ function Navigator() {
         {/* Reporting a member, photo, group or message (a reason, then send). */}
         <Stack.Screen name="report" options={{ ...formSheetOptions, title: 'Report' }} />
         {/* Who to credit for photos being added to a night's gallery. */}
-        <Stack.Screen name="upload-credit" options={{ ...sheetOptions, title: 'Add photos', sheetAllowedDetents: [0.5, 1] }} />
+        <Stack.Screen name="upload-credit" options={{ ...formSheetOptions, title: 'Add photos' }} />
         <Stack.Screen name="chat-info" options={{ title: '' }} />
         <Stack.Screen name="chat-search" options={{ title: 'Search' }} />
         {/* A message's reactions and who's read it, and every emoji to react

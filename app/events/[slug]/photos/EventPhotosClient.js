@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { FaDownload, FaSyncAlt, FaTimes, FaUpload } from 'react-icons/fa';
+import PhotoUse from '@/components/PhotoUse';
 import ReportButton from '@/components/ui/ReportButton';
 import { useAdminMode } from '@/components/AdminModeProvider';
 
@@ -1035,6 +1036,7 @@ export default function EventPhotosClient({
                 }}
                 error={uploaderError || undefined}
               />
+              <PhotoUse className={styles.photoUse} />
               <div className={styles.uploaderActions}>
                 <button type="button" className={buttonClass({ variant: 'gold', size: 'sm' })} onClick={confirmUploaderPrompt}>
                   Choose photos
