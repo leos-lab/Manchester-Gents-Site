@@ -19,7 +19,9 @@ const REPORTS = 'We aim to look at every report within 24 hours, and always with
 test('every section is on the page, listed alongside, in order', () => {
   const ids = [...page.matchAll(/<h2 id="([a-z-]+)"/g)].map(([, id]) => id).filter((id) => id !== 'also-reading' && id !== 'on-this-page');
   assert.deepEqual(ids, [
-    'short-version', 'consent', 'welcoming', 'no-hate', 'photos', 'chats',
+    'short-version', 'consent', 'welcoming', 'no-hate', 'photos',
+    // Linked to from where photos are added (lib/photoUse.js).
+    'photos-you-add', 'chats',
     // The app stores link to this one: it can't be renamed.
     'protecting-children',
     'illegal-content', 'outside-the-club', 'private-photos', 'complaints', 'our-own-rules'

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '../../src/lib/alert';
 import { SheetBack } from '../../src/components/HeaderBack';
@@ -21,8 +21,10 @@ import { colors, radius, space, type } from '../../src/theme';
 // of the short version, and nowhere else in the app: the question over
 // everything until then (app/whats-new.js), their profile and saying they're
 // coming to a night all lead here. Going back never counts as agreeing.
+//   section  opens at that section (its id), if this copy has it
 export default function InfoPage() {
-  const { page } = useLocalSearchParams();
+  const { page, section: openAt } = useLocalSearchParams();
+  const scroller = useRef(null);
   const router = useRouter();
   const { user, signedIn, updateUser } = useAuth();
   const gutter = useSheetPadding(space.xl);
@@ -66,7 +68,7 @@ export default function InfoPage() {
       <Stack.Screen options={{ title }} />
       {/* A visible way to close it, besides the grabber (L7). */}
       <SheetBack />
-      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
+      <ScrollView ref={scroller} style={styles.screen} contentContainerStyle={[styles.content, gutter]}>
         {intro ? <Text style={styles.intro}>{intro}</Text> : null}
         {short ? <ShortGuidelines short={short} asks={asks} /> : null}
         {short && signedIn && user?.termsAgreed ? <Text style={styles.intro}>{guidelinesAgreed(user)}</Text> : null}
@@ -78,7 +80,15 @@ export default function InfoPage() {
           </View>
         ))}
         {sections?.map((section) => (
-          <PolicySection key={section.id || section.title} section={section} />
+          <PolicySection
+            key={section.id || section.title}
+            section={section}
+            onLayout={
+              openAt && section.id === openAt
+                ? ({ nativeEvent }) => scroller.current?.scrollTo({ y: nativeEvent.layout.y - space.lg, animated: false })
+                : undefined
+            }
+          />
         ))}
         {paragraphs?.map((text) => (
           <Text key={text} style={styles.text}>
@@ -148,9 +158,9 @@ const withEmailLinks = (text) =>
 
 // One section: a heading, then paragraphs, bulleted lists ({ list: [{ lead,
 // text } | string] }) and two-column tables ({ table: { columns, rows } }).
-function PolicySection({ section }) {
+function PolicySection({ section, onLayout }) {
   return (
-    <View style={styles.section}>
+    <View style={styles.section} onLayout={onLayout}>
       <Text style={styles.heading} accessibilityRole="header">
         {section.title}
       </Text>
