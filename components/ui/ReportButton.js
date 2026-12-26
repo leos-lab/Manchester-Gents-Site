@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Choices from './Choices';
 import Field from './Field';
 import FormMessage from './FormMessage';
 import TextLink from './TextLink';
+import useFormDialog, { keepInView } from './useFormDialog';
 import { ButtonRow, buttonClass } from './Button';
 import styles from './ReportButton.module.css';
 import { friendlyError } from '@/lib/friendlyError';
@@ -81,7 +82,7 @@ export default function ReportButton({ kind, targetId, eventId = null, picture =
 //   note          a line under the first one ("The photo is hidden …")
 //   noteFor(reason)  one under the reasons, once that one is chosen
 export function ReportDialog({ what, send: sendReport, note: about = null, noteFor = () => null, onClose }) {
-  const ref = useRef(null);
+  const ref = useFormDialog();
   const titleId = useId();
   const [reason, setReason] = useState(null);
   const [note, setNote] = useState('');
@@ -91,33 +92,6 @@ export function ReportDialog({ what, send: sendReport, note: about = null, noteF
   const [reasonError, setReasonError] = useState(null);
   const reasonId = useId();
   const [done, setDone] = useState(null);
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
-
-  // Keep the dialog inside the part of the screen the keyboard leaves free
-  // (iOS doesn't shrink the page for it), so Send stays in reach.
-  useEffect(() => {
-    const viewport = typeof window !== 'undefined' ? window.visualViewport : null;
-    if (!viewport) return undefined;
-    const update = () => {
-      const dialog = ref.current;
-      if (!dialog) return;
-      const layoutHeight = document.documentElement.clientHeight;
-      const top = Math.max(0, viewport.offsetTop);
-      const bottom = Math.max(0, layoutHeight - (viewport.offsetTop + viewport.height));
-      dialog.style.setProperty('--vv-top', `${top}px`);
-      dialog.style.setProperty('--vv-bottom', `${bottom}px`);
-    };
-    update();
-    viewport.addEventListener('resize', update);
-    viewport.addEventListener('scroll', update);
-    return () => {
-      viewport.removeEventListener('resize', update);
-      viewport.removeEventListener('scroll', update);
-    };
-  }, []);
 
   const close = () => {
     ref.current?.close();
@@ -196,12 +170,7 @@ export function ReportDialog({ what, send: sendReport, note: about = null, noteF
               label="Anything else the team should know? (optional)"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              // When the keyboard opens the dialog shrinks: keep the note
-              // in view (after the keyboard has finished sliding up).
-              onFocus={(e) => {
-                const field = e.currentTarget;
-                window.setTimeout(() => field.scrollIntoView({ block: 'nearest' }), 300);
-              }}
+              onFocus={keepInView}
             />
             <FormMessage tone="error">{error}</FormMessage>
           </div>

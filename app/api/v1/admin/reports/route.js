@@ -2,7 +2,8 @@ import prisma from '@/lib/prisma';
 import { v1 } from '@/lib/apiV1';
 import { getDisplayName } from '@/lib/displayName';
 import { reportedBody } from '@/lib/chatReportHistory';
-import { lockedPhotos, openReports } from '@/lib/heldPhotos';
+import { canLookAt, heldPhotoFor, lockedPhotos, openReports } from '@/lib/heldPhotos';
+import { whyNotBack } from '@/lib/lockedByMistake';
 import { isUnder18 } from '@/lib/reportReasons';
 
 export const dynamic = 'force-dynamic';
@@ -38,9 +39,11 @@ async function loadContentReports() {
     ids('MEMBER').length ? prisma.user.findMany({ where: { id: { in: ids('MEMBER') } }, select: { ...PERSON, avatarUrl: true } }) : [],
     ids('ROOM').length ? prisma.chatRoom.findMany({ where: { id: { in: ids('ROOM') } }, select: { id: true, title: true, photoUrl: true } }) : [],
     eventIds.length ? prisma.event.findMany({ where: { id: { in: eventIds } }, select: { id: true, title: true } }) : [],
-    heldIds.length ? prisma.heldPhoto.findMany({ where: { id: { in: heldIds } }, select: { id: true, kind: true, hiddenAt: true, releasedAt: true, removedAt: true, keptRef: true } }) : []
+    heldIds.length ? prisma.heldPhoto.findMany({ where: { id: { in: heldIds } }, select: { id: true, kind: true, imageUrl: true, pastRefs: true, reason: true, saidSexual: true, unchecked: true, lockedAt: true, hiddenAt: true, releasedAt: true, removedAt: true, keptRef: true } }) : []
   ]);
+  const stays = new Map(await Promise.all(pictures.map(async (held) => [held.id, await whyNotBack(held)])));
   const byId = (rows) => new Map(rows.map((r) => [r.id, r]));
+  const undone = pictures.length ? await prisma.undoneLock.findMany({ where: { heldPhotoId: { in: heldIds } }, select: { heldPhotoId: true } }) : [];
   const memberById = byId(members);
   const roomById = byId(rooms);
   const eventById = byId(events);
@@ -58,7 +61,7 @@ async function loadContentReports() {
     return { name: night ? `A photo from ${night.title}` : 'A gallery photo', handle: null, href: r.eventId ? `/admin/photos?night=${encodeURIComponent(r.eventId)}` : '/admin/photos', imageUrl: null };
   };
   return reports.map((r) => {
-    const picture = aboutPicture(pictureById.get(r.heldPhotoId));
+    const picture = aboutPicture(pictureById.get(r.heldPhotoId), undone.some((lock) => lock.heldPhotoId === r.heldPhotoId), stays.get(r.heldPhotoId));
     const quiet = isUnder18(r.reason) || Boolean(picture?.hidden);
     const reporter = r.reporter || r.againBy;
     return {
@@ -82,14 +85,15 @@ async function loadContentReports() {
 
 // The picture a report is about, if it was hidden when it was reported. `hidden`
 // is false once an admin has put it back. Until it's `ready`, the photo service
-// is still being told.
-function aboutPicture(held) {
+// is still being told. Nobody looks at one that was locked, even by mistake, and
+// `why` is there if that means it can't be put back.
+function aboutPicture(held, wasLocked, why = null) {
   if (!held) return null;
   const hidden = !held.releasedAt;
   const ready = Boolean(held.hiddenAt);
-  const canLook = hidden && ready && Boolean(held.keptRef);
+  const isKept = Boolean(held.keptRef);
   // A gallery photo comes back only from its copy.
-  return { hidden, ready, canPutBack: hidden && ready && !held.removedAt && (held.kind !== 'GALLERY' || canLook), canLook };
+  return { hidden, ready, canPutBack: hidden && ready && !why && !held.removedAt && (held.kind !== 'GALLERY' || isKept), canLook: hidden && ready && isKept && !wasLocked, ...(why ? { why } : {}) };
 }
 
 const hidePicture = (t, kind) => t && { ...t, imageUrl: null, href: kind === 'PHOTO' ? null : t.href };
@@ -98,7 +102,8 @@ const person = (u) => (u ? { id: u.id, name: getDisplayName(u), chatBanned: Bool
 
 // Open chat reports grouped by message (as on /admin/chat-reports), plus
 // members banned from chat. Act with POST /api/admin/chat-reports/:reportId.
-// A reported photo (`photo`) is hidden already; one that's locked is only in
+// A reported photo (`photo`) is hidden already, and an admin may look at it if
+// it's never been locked (`canLook`). One that's locked is only in
 // `locked`, which an app from before then doesn't show.
 export const GET = v1(
   async () => {
@@ -119,6 +124,7 @@ export const GET = v1(
               id: true,
               body: true,
               kind: true,
+              imageUrl: true,
               createdAt: true,
               deletedAt: true,
               // Earlier versions, oldest first: a member can't edit a
@@ -136,11 +142,17 @@ export const GET = v1(
     ]);
     const byMessage = new Map();
     for (const r of open) {
+      const isPhoto = r.message.kind === 'IMAGE';
+      const why = isPhoto && !byMessage.has(r.message.id) ? await whyNotBack(await heldPhotoFor(r.message.imageUrl)) : null;
       const entry = byMessage.get(r.message.id) || {
         message: {
           id: r.message.id,
           body: r.message.deletedAt ? null : r.message.body,
-          photo: r.message.kind === 'IMAGE',
+          photo: isPhoto,
+          canLook: isPhoto && (await canLookAt(r.message.imageUrl)),
+          // An app from before this shows the button, and the server refuses.
+          canPutBack: isPhoto && !why,
+          ...(why ? { why } : {}),
           sentAt: r.message.createdAt,
           // The text as first reported (null for reports from before edits
           // existed), and every earlier version.

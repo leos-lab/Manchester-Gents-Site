@@ -492,7 +492,8 @@ test('what others said about it shows with it', async () => {
   for (const r of db.contentReport.rows) r.reporter = row(db.user, r.reporterId);
   const [photo] = (await lists()).locked;
   assert.equal(photo.reporter, 'Kit Marlow');
-  assert.deepEqual(photo.others, [{ reporter: 'Sam Marlow', reason: `${UNDER_18}: they told me they’re 15` }]);
+  // Whoever said someone may be under 18 is always there: a mistake is theirs to say.
+  assert.deepEqual(photo.others, [{ reporter: 'Sam Marlow', reason: `${UNDER_18}: they told me they’re 15` }, { reporter: 'Graham Marlow', reason: UNDER_18 }]);
 });
 
 test('a member’s other reports stay: they aren’t about the photo', async () => {

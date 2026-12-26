@@ -106,3 +106,21 @@ test('chat: a message, a photo, and a locked photo whose note stays off email', 
   assert.match(mail[2].text, /Don’t try to find or open it/);
   assert.doesNotMatch(mail.map((m) => m.text + m.html).join(' '), /something private|sent me ten links|looks about 15|pinstripe:/);
 });
+
+test('a chat report that has what the same member said before: only what they say now', async () => {
+  const saying = async (reason, imageUrl = null) => {
+    mail.length = 0;
+    db.chatReport = { findUnique: async () => ({ reason, message: { imageUrl } }) };
+    assert.equal((await ask({ messageId: 'm1', reporterId: 'kit' })).status, 200);
+    return mail[0].text;
+  };
+  const spam = await saying('Spam or scam. Reported before that: Sexual or explicit content');
+  assert.match(spam, /Spam or scam/);
+  assert.doesNotMatch(spam, /Sexual|before that|added a note/);
+  for (const photo of [null, 'pinstripe:x']) assert.doesNotMatch(await saying(`${UNDER_18}. Reported before that: Hate or abuse: the badge`, photo), /Hate|badge|added a note/);
+  assert.match(await saying(`${UNDER_18}: looks 15. Reported before that: Hate or abuse`), /added a note/);
+  // Under 18 stays first, whatever they say next.
+  const next = await saying(`${UNDER_18}: looks 15. Reported after that: Someone’s privacy`, 'pinstripe:x');
+  assert.match(next, /Someone’s privacy/);
+  assert.doesNotMatch(next, /under 18|looks 15|added a note/);
+});

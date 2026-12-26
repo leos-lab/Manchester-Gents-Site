@@ -427,12 +427,14 @@ model ChatReport {
 
 // A reported photo. One from a chat is hidden from everyone at once (its
 // messages, hiddenIds, get a deletedAt), then put back (releasedAt), left
-// removed, or locked for good because someone in it may be under 18
-// (lockedAt). A gallery photo, profile photo or group picture is only here once
-// it's locked. Locked, nobody can open it, admins included. Names are copied and
-// nothing is linked, so it outlasts the message, the chat, the night and both
-// members' accounts. lib/heldPhotos.js, lib/lockedPictures.js; chat photos are
-// written by chat-server/src/store.js holdPhoto.
+// removed (removedAt), or locked because someone in it may be under 18
+// (lockedAt). A gallery photo, profile photo or group picture is held in the
+// same way. Locked, nobody can open it, admins included; the lock comes off only
+// if it was a mistake (UndoneLock), and never once the authorities' reference is
+// saved. Names are copied and nothing is linked, so it outlasts the message, the
+// chat, the night and both members' accounts. lib/heldPhotos.js,
+// lib/heldPictures.js, lib/undoLock.js; chat photos are written by
+// chat-server/src/store.js holdPhoto.
 model HeldPhoto {
   id           String        @id @default(cuid())
   kind         HeldPhotoKind @default(CHAT)
@@ -457,11 +459,18 @@ model HeldPhoto {
   viewedAt     DateTime? // when an admin last chose to look, and who
   viewedById   String?
   lockedAt     DateTime?
+  stoppedAt    DateTime? // their chatBannedAt is this, if this lock is what stopped them from posting
+  // A chat report about it says "Sexual or explicit content". The report goes
+  // with its chat, and this stays: once it's locked, it's never put back.
+  saidSexual   Boolean       @default(false)
+  // It was locked by mistake (an UndoneLock), and no admin has decided about it
+  // since. Nobody has looked at it, so a report hides it again.
+  unchecked    Boolean       @default(false)
   // Not for chat photos. hiddenAt: the photo service has stopped showing it. A
   // profile or group picture is moved to private storage for that: keptRef is
   // where it is now, and fingerprint the original file's SHA-256.
   hiddenAt     DateTime?
-  triedAt      DateTime      @default(now()) // when that, or putting it back, was last tried
+  triedAt      DateTime      @default(now()) // when that, or putting it back, was last tried, or it was last said to be locked
   removedAt    DateTime? // an admin has decided it stays hidden for good
   keptRef      String?
   fingerprint  String?
@@ -486,6 +495,39 @@ enum HeldPhotoKind {
   GALLERY
   PROFILE
   GROUP
+}
+
+// A lock that was taken off because it was a mistake (lib/undoLock.js): what
+// was known about it, who took it off, and how they knew. The same photo can be
+// locked again, so there can be several. Like HeldPhoto, nothing is linked.
+model UndoneLock {
+  id           String        @id @default(cuid())
+  heldPhotoId  String
+  kind         HeldPhotoKind
+  place        String
+  senderId     String?
+  senderName   String
+  lockedAt     DateTime
+  stoppedAt    DateTime?
+  reason       String?
+  reporterId   String?
+  reporterName String
+  undoneAt     DateTime      @default(now())
+  undoneById   String
+  undoneByName String
+  because      UndoneBecause
+  told         String // what they were told, in their own words
+  putBack      Boolean // false: something else keeps it hidden
+  reports      Json // what everyone who said it said: [{ reporterId, name, reason, at }]
+
+  @@index([heldPhotoId])
+  @@index([undoneAt])
+}
+
+// The person in the photo was 18 or over, or whoever reported it made a mistake.
+enum UndoneBecause {
+  PERSON
+  REPORTER
 }
 
 // Reports about a member, a gallery photo or a group chat (chat messages use
