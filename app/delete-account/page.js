@@ -73,7 +73,8 @@ export default async function DeleteAccountPage() {
       <LongformSection id="kept" title="What’s kept">
         <p>
           Messages you sent stay in their chats (group chats and direct messages), without your name. Photos you added to a night’s gallery stay in the
-          club archive unless you ask us to remove them. Backups are overwritten within 60 days.
+          club archive unless you ask us to remove them. Backups are overwritten within 60 days, except an older one that may have photos added before
+          22 December 2026. You can ask us to delete yours from it.
         </p>
         <p>
           Monthly payments made on the website end when you delete your account. Records of payments you’ve made stay at Stripe, which takes them, for
