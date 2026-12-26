@@ -1,6 +1,6 @@
 // Transport-agnostic chat logic. A "conn" is anything with send(obj) and close().
 // server.js plugs real WebSockets in; tests plug in fakes.
-import { isUnder18 } from './reports.js';
+import { CHAT_MESSAGE, CHAT_PHOTO, alertWords, isUnder18 } from './reports.js';
 import { verifyChatToken } from './token.js';
 import { COMMUNITY_ROOM_ID, displayName, emptyReactions, summariseReactions } from './store.js';
 import { normaliseEmoji } from './emoji.js';
@@ -1058,11 +1058,12 @@ export class ChatHub {
     if (photo?.banned) await this.onUserChanged({ userId: photo.banned });
     // Reports from the automated test accounts are kept, but don't alert anyone.
     if (await this.store.isTestUser?.(conn.state.user.id)) return;
-    // Alert admins without quoting the message: it may be a private DM.
+    // Alert admins without quoting the message, which may be a private DM, or
+    // the reporter's note.
     const locked = lock && photo?.held;
     const alert = {
-      title: locked ? 'Urgent: a photo has been locked' : photo ? 'Photo reported' : 'Message reported',
-      body: locked ? 'A member says someone in it may be under 18. Don’t try to find or open it. Open the reports page to see what to do.' : req.reason ? `Reason: ${String(req.reason).slice(0, 120)}` : 'A member reported a chat message.'
+      title: locked ? 'Urgent: a photo has been locked' : 'New report',
+      body: locked ? 'A member says someone in it may be under 18. Don’t try to find or open it. Open the reports page to see what to do.' : alertWords(photo ? CHAT_PHOTO : CHAT_MESSAGE, req.reason)
     };
     await this.store
       .saveNotifications(await this.store.adminIds(), { ...alert, path: '/admin/reports' })

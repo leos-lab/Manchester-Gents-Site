@@ -93,3 +93,26 @@ test('under 18, with or without a note', () => {
     assert.ok(!isUnder18(null));
   }
 });
+
+test('what alerts and emails may say of a reason: the one picked, and that there’s a note, never the note', () => {
+  for (const { alertWords } of [site, chat]) {
+    const said = (reason) => alertWords('a member', reason);
+    assert.equal(said('Someone’s privacy'), 'Someone reported a member: Someone’s privacy.');
+    assert.equal(said('Someone’s privacy: Kit at the bar'), 'Someone reported a member: Someone’s privacy. They added a note.');
+    assert.equal(said(`${app.PHOTO_OF_ME}: the third one`), `Someone reported a member: ${app.PHOTO_OF_ME}. They added a note.`, 'only the app has this one');
+    assert.equal(said('Something else: Spam or scam'), 'Someone reported a member: Something else. They added a note.');
+    assert.equal(said('Something else:  '), 'Someone reported a member: Something else.', 'nothing was written');
+    // Older apps send their own, or anything at all.
+    for (const other of ['Reported from app', 'Kit was rude to me', 'Something else entirely', 'spam or scam', ' ', '', null, undefined]) assert.equal(said(other), 'Someone reported a member.', String(other));
+    // It locks a photo however it goes on (isUnder18), so it’s never left out.
+    assert.equal(said(`${site.UNDER_18}, I think`), `Someone reported a member: ${site.UNDER_18}. They added a note.`);
+  }
+});
+
+test('the website and the chat server say the same, for every reason on any list', () => {
+  for (const picked of [...site.REPORT_REASONS, ...app.reasonsFor('photo'), 'Reported from app']) {
+    for (const reason of [picked, app.reportReason(picked, 'a note')]) assert.equal(chat.alertWords('a photo in a chat', reason), site.alertWords('a photo in a chat', reason));
+    if (picked !== 'Reported from app') assert.ok(site.alertWords('a photo', picked).includes(picked), picked);
+  }
+  assert.deepEqual([chat.CHAT_MESSAGE, chat.CHAT_PHOTO], [site.REPORTED.CHAT_MESSAGE, site.REPORTED.CHAT_PHOTO]);
+});

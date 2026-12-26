@@ -132,6 +132,10 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   (below). `picture` is the address of the profile photo or group picture on screen: if it has been
   changed since, the new one is left alone. Pushes and emails the team, except about a test night
   (a photo's by the gallery it's in, a chat's by its own night) or from a test member (`User.isTest`).
+  `reason` is the choice, then `: ` and the member's note. The alerts, their saved copies and the
+  emails say what was reported and the choice (`alertWords`, `pickedReason`, `lib/reportReasons.js`;
+  the chat server has a copy), then "They added a note." A reason that isn't on the list isn't
+  shown. The note is only on the reports page.
   (Chat messages are reported through the chat server's `report`. Reported again by the same
   member after it was closed, a message's report opens again with a new 24 hours, unless the
   message was removed.) Admins see them in

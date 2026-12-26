@@ -174,7 +174,7 @@ test('website moderation: deleted message broadcast live, ban applies to open co
   assert.equal(alex.last('sent').message.body, 'sorry all');
 });
 
-test('reports alert admins without quoting the message', async () => {
+test('reports alert admins without quoting the message, or the note', async () => {
   const { connect, say, pushes } = await setup();
   await sql(`INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES ('p3','admin','ExponentPushToken[leo]','ios',now())`);
   const alex = await connect('alex');
@@ -182,17 +182,30 @@ test('reports alert admins without quoting the message', async () => {
   for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
   const roomId = alex.last('joined').roomId;
   await say(alex, { type: 'send', roomId, clientId: 'r1', body: 'something private' });
-  await say(sam, { type: 'report', messageId: alex.last('sent').message.id, reason: 'rude' });
+  await say(sam, { type: 'report', messageId: alex.last('sent').message.id, reason: 'Harassment or bullying: rude about my hat' });
   await new Promise((r) => setImmediate(r));
   const alert = pushes.at(-1);
   assert.deepEqual(alert.targets.map((t) => t.userId), ['admin']);
-  assert.equal(alert.msg.title, 'Message reported');
+  assert.equal(alert.msg.title, 'New report', 'as the website’s own say');
   assert.equal(alert.msg.urgent, true, 'a priority notification');
-  assert.equal(alert.msg.body, 'Reason: rude');
-  assert.ok(!JSON.stringify(alert.msg).includes('something private'));
+  assert.equal(alert.msg.body, 'Someone reported a chat message: Harassment or bullying. They added a note.');
+  assert.doesNotMatch(JSON.stringify(alert.msg), /something private|my hat/);
   assert.equal(alert.msg.data.path, '/admin/reports');
   assert.equal(alert.msg.data.webPath, '/admin/chat-reports', 'the website’s page for it, for browsers');
-  assert.equal(await sql(`SELECT count(*) FROM "Notification" WHERE "userId" = 'admin' AND "path" = '/admin/reports'`), '1');
+  assert.equal(await sql(`SELECT "title" || ' / ' || "body" FROM "Notification" WHERE "userId" = 'admin' AND "path" = '/admin/reports'`), `${alert.msg.title} / ${alert.msg.body}`, 'and so does the saved copy');
+  assert.match(await sql(`SELECT "reason" FROM "ChatReport"`), /my hat/, 'it’s kept for the reports page');
+});
+
+test('a reported photo, and a reason that isn’t on the list', async () => {
+  const { say, sam, messageId, pushes } = await photoInNightChat();
+  await sql(`INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES ('p3','admin','ExponentPushToken[leo]','ios',now())`);
+  const alerted = async (reason) => {
+    await say(sam, { type: 'report', messageId, reason });
+    await new Promise((r) => setImmediate(r));
+    return pushes.at(-1).msg.body;
+  };
+  assert.equal(await alerted('Someone’s privacy: that’s me'), 'Someone reported a photo in a chat: Someone’s privacy. They added a note.');
+  for (const reason of ['Reported from app', 'that’s me by the door', undefined]) assert.equal(await alerted(reason), 'Someone reported a photo in a chat.');
 });
 
 test('the club is emailed about a report by the website, told only which one', async () => {

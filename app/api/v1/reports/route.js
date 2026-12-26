@@ -5,7 +5,7 @@ import { notifyAdmins } from '@/lib/adminAlerts';
 import { emailReport } from '@/lib/reportEmail';
 import { evenIfTheyLeave } from '@/lib/analytics/afterReply';
 import { holdPicture, isSettled, takeReports } from '@/lib/heldPictures';
-import { HIDDEN_SINCE, REPORTED, UNDER_18_ALERT, hidesPicture, isUnder18 } from '@/lib/reportReasons';
+import { HIDDEN_SINCE, REPORTED, UNDER_18_ALERT, alertWords, hidesPicture, isUnder18 } from '@/lib/reportReasons';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
@@ -28,8 +28,9 @@ const strength = (kind, reason) => (isUnder18(reason) ? 2 : hidesPicture(kind, r
 
 // Report a member, a gallery photo or a group chat (chat messages are reported
 // through the chat server). The team gets a push and an email straight away, and
-// sees it on the chat reports page. One report per member per thing, though a
-// picture has its own, apart from how someone behaves, and so does the next one.
+// sees it on the chat reports page: the member's note is only there. One report
+// per member per thing, though a picture has its own, apart from how someone
+// behaves, and so does the next one.
 // A gallery photo is hidden from everyone at once, and a profile photo or group
 // picture if the reason is about the picture (lib/heldPictures.js): `hidden` in
 // the reply is then true. "Someone may be under 18" also locks it.
@@ -122,7 +123,7 @@ async function report({ kind, body, user, room }) {
   const since = hidden ? HIDDEN_SINCE[kind] : null;
   const isLocked = Boolean(held?.lockedAt);
   await notifyAdmins({
-    ...(isLocked ? UNDER_18_ALERT : { title: 'New report', body: [`Someone reported ${REPORTED[kind]}${body.reason ? `: ${body.reason.slice(0, 120)}` : ''}.`, since].filter(Boolean).join(' ') }),
+    ...(isLocked ? UNDER_18_ALERT : { title: 'New report', body: [alertWords(REPORTED[kind], body.reason), since].filter(Boolean).join(' ') }),
     // The app's reports screen; the website's notifications page opens
     // /admin/chat-reports for it (app/notifications/page.js webHref).
     path: '/admin/reports',
