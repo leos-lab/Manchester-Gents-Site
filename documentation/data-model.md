@@ -31,7 +31,7 @@ Stores member identity, authentication, and consent preferences.
 | `termsAgreed` | `Boolean` | They've agreed to the community guidelines, in some version. |
 | `termsSignedAt` | `DateTime?` | The first time they agreed. Never changed once it's there. |
 | `guidelinesVersion`, `guidelinesAgreedAt` | `String?`, `DateTime?` | The version they last agreed to (`lib/guidelinesVersion.js`) and when. Empty for members who agreed before versions were kept. |
-| `guidelinesLaterAt` | `DateTime?` | When they last said "Not now" to being asked about a new version. Cleared when they agree. |
+| `guidelinesLaterAt` | `DateTime?` | Not used any more: when they last said "Not now", before everyone had to agree. |
 | `consentUpdatedAt` | `DateTime?` | Timestamp of last overall consent/profile update. |
 | `role` | `Role` enum (`MEMBER`/`ADMIN`) | Access control. |
 | `eventsSignedUp` | `EventSignup[]` | RSVPs. |

@@ -39,7 +39,7 @@ One page, top to bottom (mock-up: `documentation/mockups/v2-old-pages-and-duo.ht
 1. **Header** (`ProfileHeader`): public avatar as a 4:5 portrait with a gold ring (upload, "Use my reference photo", remove), name, @handle, member since, events attended, and the bio (300 characters, counter, Save).
 2. **Your details** (`ProfileDetails`, only the member and admins): a definition list; "Edit details" opens `ProfileForm` in place (names, share-first-name with the preferred-name rule, phone, preferred contact, private reference photo with the circle cropper). Saves via `PATCH /api/profile`, which needs the community terms agreed first.
 3. **Photo preferences** (`PhotoPreferences`): switches for `generalPhotoConsent`, `groupFaceConsent`, `otherFaceConsent`, `taggingConsent`; each saves straight away via `PATCH /api/v1/me`.
-4. **Community terms** (`CommunityTerms`): the date they agreed, and the first date if that was another day. If they haven't agreed to them as they are now, "Read and agree" leads to `/guidelines`, where "I agree" is after the last section, and back. The booking form does the same.
+4. **Community terms** (`CommunityTerms`): the date they agreed, and the first date if that was another day. If they haven't agreed to them as they are now, "See the short version" leads to `/guidelines/short`, where "I agree" is at the end, and back. The booking form does the same.
 5. **Account** (`AccountSettings`): change password (`POST /api/profile/password`; this browser stays signed in, others are signed out) and delete account (password confirm, `DELETE /api/v1/me`, then sign out to the home page).
 - `?review=1` (after a password reset) shows a notice at the top.
 
