@@ -18,6 +18,7 @@ import {
   nightLine,
   nightOver,
   nightRowLines,
+  placeWords,
   reportedText,
   reportSubject
 } from '../src/components/admin/overview.js';
@@ -265,4 +266,17 @@ test('a reported message shows "As reported" only when it has changed since', ()
   assert.equal(reportedText({ body: null, bodyAtReport: 'Rude words' }), 'Rude words', 'removed since');
   assert.equal(reportedText({ body: 'Anything', bodyAtReport: null }), null, 'reported before edits existed');
   assert.equal(reportedText({ body: 'Anything' }), null, 'an older server');
+});
+
+test('how someone stands at a night, a held place among them, on their page and the night’s', () => {
+  assert.deepEqual(['CONFIRMED', 'HELD', 'WAITLISTED', 'CANCELLED'].map((status) => placeWords({ status })), [
+    'Going',
+    'Place held',
+    'On the waiting list',
+    'Gave his place back'
+  ]);
+  // A member's page has it beside the status, for the sake of older apps.
+  assert.equal(placeWords({ status: 'CONFIRMED', held: true }), 'Place held');
+  assert.equal(placeWords({ status: 'CONFIRMED', held: false }), 'Going');
+  assert.equal(placeWords({ status: 'NEW_ONE' }), 'NEW_ONE');
 });

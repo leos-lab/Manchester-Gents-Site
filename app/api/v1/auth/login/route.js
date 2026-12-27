@@ -9,6 +9,8 @@ import { appTokenConfigured, signAppToken } from '@/lib/appToken';
 import { requestHost, stageFromHost } from '@/lib/stage';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { noteSecurity } from '@/lib/securityCounts';
+import { ADULTS_ONLY, ADULTS_ONLY_MESSAGE } from '@/lib/adultsOnly';
+import { agreedToGuidelines } from '@/lib/guidelinesVersion';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -39,6 +41,9 @@ export async function POST(request) {
     return Response.json({ error: 'Email, handle or password is incorrect.' }, { status: 401 });
   }
 
+  // Only after the right password: it's about them, and nobody else's business.
+  if (user.under18At) return Response.json({ error: ADULTS_ONLY_MESSAGE, code: ADULTS_ONLY }, { status: 403 });
+
   // Dev and UAT apps are test builds: only beta testers and admins sign in.
   const host = requestHost(request.headers);
   if (stageFromHost(host) !== 'prod' && user.role !== 'ADMIN' && !user.betaApprovedAt) {
@@ -61,7 +66,7 @@ export async function POST(request) {
       instagramHandle: user.instagramHandle,
       profilePhotoUrl: user.profilePhotoUrl || null,
       isAdmin: user.role === 'ADMIN',
-      termsAgreed: user.termsAgreed,
+      termsAgreed: agreedToGuidelines(user),
       // False: the app shows "Check your email" until they've confirmed it.
       email: user.email,
       emailVerified: Boolean(user.emailVerifiedAt),

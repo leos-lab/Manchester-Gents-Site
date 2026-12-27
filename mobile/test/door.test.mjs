@@ -157,3 +157,12 @@ test('the admin home offers the nearest published night whose door list is open'
   assert.equal(doorEvent([events[2]], now), null);
   assert.equal(doorEvent(undefined, now), null);
 });
+
+test('someone whose place is held isn’t on the door list, and a blocked member can’t be added', () => {
+  const list = [...attendees, attendee('h', 'Harry Held', 'HELD')];
+  assert.ok(!doorGuests(list).some((g) => g.id === 'h'));
+  assert.deepEqual(
+    addableMembers([{ id: 'h', blocked: true }, { id: 'z', blocked: true }, { id: 'y', blocked: false }, { id: 'q' }], listStatuses(list)).map((m) => m.id),
+    ['y', 'q']
+  );
+});

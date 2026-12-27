@@ -20,6 +20,7 @@ function insideOf(n, { firstName, initial, night, met, photos, referencePhoto })
   const next = night || STAND_INS.night(firstName);
   const inside = {};
   if (n === 0) {
+    inside.age = <div className={styles.letter}>18+</div>;
     inside.night = (
       <div className={styles.nightCard}>
         <p className={styles.say}>{next.sentence}</p>

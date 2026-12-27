@@ -18,9 +18,11 @@ import TestSiteWarning from './TestSiteWarning';
 import a from './admin.module.css';
 import styles from './GuestList.module.css';
 import { friendlyError } from '@/lib/friendlyError';
+import { ACCOUNT_BLOCKED, PLACE_HELD } from '@/lib/under18';
 
 const GROUPS = [
   ['CONFIRMED', 'Going'],
+  ['HELD', PLACE_HELD],
   ['WAITLISTED', 'Waiting list'],
   ['CANCELLED', 'Gave their place back']
 ];
@@ -31,8 +33,9 @@ const csvCell = (value) => {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
-// A night's guest list: one table grouped into going, the waiting list and
-// those who gave their place back. Remind, remove, move across, add one gent
+// A night's guest list: one table grouped into going, places held while we check
+// someone's age (lib/under18.js), the waiting list and those who gave their place
+// back. Remind, remove, move across, add one gent
 // or several, and export.
 export default function GuestList({ event, rows: initialRows, members, show, testSite = false }) {
   const router = useRouter();
@@ -221,11 +224,13 @@ export default function GuestList({ event, rows: initialRows, members, show, tes
                   <td data-label="Nights with us">{r.nightsBefore === 0 && !r.isPlaceholder ? <Pill>First night</Pill> : r.nightsBefore}</td>
                   <td data-label="Special requests">{r.specialRequests || <span className={a.dimText}>None</span>}</td>
                   <td data-align="end">
-                    {status === 'CONFIRMED' ? (
+                    {status === 'CONFIRMED' || status === 'HELD' ? (
                       <>
-                        <TextLink onClick={() => remind(r)} disabled={Boolean(busy) || r.isPlaceholder}>
-                          {busy === `${r.userId}:remind` ? 'Reminding…' : 'Remind'}
-                        </TextLink>
+                        {status === 'CONFIRMED' ? (
+                          <TextLink onClick={() => remind(r)} disabled={Boolean(busy) || r.isPlaceholder}>
+                            {busy === `${r.userId}:remind` ? 'Reminding…' : 'Remind'}
+                          </TextLink>
+                        ) : null}
                         <TextLink onClick={() => remove(r)} disabled={Boolean(busy)}>
                           Remove
                         </TextLink>
@@ -324,7 +329,10 @@ function AddSeveral({ event, onDone, onCancel }) {
       const parts = [`Added ${stats.added.length} to the guest list.`];
       if (stats.createdPlaceholders.length) parts.push(`${stats.createdPlaceholders.length} new ${stats.createdPlaceholders.length === 1 ? 'profile' : 'profiles'} added for people not signed up yet.`);
       if (stats.already.length) parts.push(`${stats.already.length} ${stats.already.length === 1 ? 'was' : 'were'} already on it.`);
-      if (stats.skipped.length) parts.push(`${stats.skipped.length} ${stats.skipped.length === 1 ? 'line was' : 'lines were'} skipped (no handle).`);
+      const blocked = stats.skipped.filter((line) => line.reason === ACCOUNT_BLOCKED).length;
+      if (blocked) parts.push(`${blocked} ${blocked === 1 ? 'wasn’t added because their account is' : 'weren’t added because their accounts are'} blocked.`);
+      const skipped = stats.skipped.length - blocked;
+      if (skipped) parts.push(`${skipped} ${skipped === 1 ? 'line was' : 'lines were'} skipped (no handle).`);
       onDone(parts.join(' '));
     } catch (e) {
       setError(friendlyError(e));

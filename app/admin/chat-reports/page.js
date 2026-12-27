@@ -10,7 +10,8 @@ import ContentReports from '@/components/admin/ContentReports';
 import { personFor, PERSON_SELECT } from '@/lib/adminData';
 import { ago, shortDate, londonDateLabel, dateAndTime, countWords } from '@/lib/adminTime';
 import { reportedBody, asReported } from '@/lib/chatReportHistory';
-import { lockedPhotos, openReports } from '@/lib/heldPhotos';
+import { canLookAt, heldPhotoFor, lockedPhotos, openReports } from '@/lib/heldPhotos';
+import { undoneLine, whyNotBack } from '@/lib/lockedByMistake';
 import { clockTime } from '@/lib/tonight';
 import styles from './page.module.css';
 import { requireAdminPage } from '@/lib/adminPage';
@@ -23,6 +24,7 @@ const MESSAGE = {
   id: true,
   body: true,
   kind: true,
+  imageUrl: true,
   createdAt: true,
   deletedAt: true,
   roomId: true,
@@ -42,11 +44,11 @@ const person = (u) => (u ? { ...personFor(u), banned: Boolean(u.chatBannedAt) } 
 const list = (names) => (names.length <= 1 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 export default async function ChatReportsPage(props) {
-  await requireAdminPage();
+  const { user } = await requireAdminPage();
   const searchParams = await props.searchParams;
   const now = new Date();
   const { where: reportsWhere } = await openReports();
-  const [open, resolved, banned, locked] = await Promise.all([
+  const [open, resolved, banned, locked, undone] = await Promise.all([
     prisma.chatReport.findMany({
       where: reportsWhere,
       orderBy: { createdAt: 'desc' },
@@ -69,7 +71,9 @@ export default async function ChatReportsPage(props) {
       select: { status: true, resolvedAt: true, message: { select: { id: true, user: { select: PERSON }, room: { select: { kind: true, title: true, event: { select: { title: true } } } } } } }
     }),
     prisma.user.findMany({ where: { chatBannedAt: { not: null } }, orderBy: { chatBannedAt: 'desc' }, select: PERSON }),
-    lockedPhotos()
+    lockedPhotos(user.id),
+    // Photos that were locked by mistake.
+    prisma.undoneLock.findMany({ orderBy: { undoneAt: 'desc' }, take: 60, omit: { reports: true } })
   ]);
 
   // One item per reported message.
@@ -87,6 +91,8 @@ export default async function ChatReportsPage(props) {
   const current = items.find((i) => i.message.id === searchParams?.message) || items[0] || null;
   // Hidden from the chat since it was reported (lib/heldPhotos.js).
   const isPhoto = current?.message.kind === 'IMAGE';
+  const canLook = isPhoto && (await canLookAt(current.message.imageUrl));
+  const stays = isPhoto ? await whyNotBack(await heldPhotoFor(current.message.imageUrl)) : null;
   // The text as first reported, when it has been edited or removed since.
   const reportedText = current ? asReported(reportedBody(current.reports), current.message.deletedAt ? null : current.message.body) || null : null;
 
@@ -118,8 +124,10 @@ export default async function ChatReportsPage(props) {
   const done = [];
   const seen = new Set();
   const byLine = new Map();
+  const undoneTimes = new Set(undone.map((u) => Number(u.undoneAt)));
   for (const r of resolved) {
-    if (seen.has(r.message.id)) continue;
+    // Closed because the lock was a mistake: that has its own line.
+    if (seen.has(r.message.id) || undoneTimes.has(Number(r.resolvedAt))) continue;
     seen.add(r.message.id);
     const author = person(r.message.user);
     const when = r.resolvedAt ? shortDate(r.resolvedAt, now) : '';
@@ -129,12 +137,15 @@ export default async function ChatReportsPage(props) {
       line.count += 1;
       continue;
     }
-    const entry = { key, r, author, when, count: 1 };
+    const entry = { key, at: r.resolvedAt, r, author, when, count: 1 };
     byLine.set(key, entry);
     done.push(entry);
   }
+  for (const u of undone) done.push({ key: u.id, at: u.undoneAt, line: undoneLine(u, shortDate(u.undoneAt, now)) });
+  done.sort((a, b) => b.at - a.at);
   const DONE_SHOWN = 5;
-  const doneLine = ({ r, author, when, count }) => {
+  const doneLine = ({ line, r, author, when, count }) => {
+    if (line) return line;
     const name = author?.firstName || 'a removed member';
     const text =
       r.status === 'ACTIONED'
@@ -155,7 +166,7 @@ export default async function ChatReportsPage(props) {
   return (
     <div className={styles.page}>
       <PageHeader title="Chat reports" lead={lead} />
-      <LockedPhotos photos={locked.map((p) => ({ ...p, when: dateAndTime(p.sentAt, now), reportedWhen: p.reportedAt ? shortDate(p.reportedAt, now) : null }))} />
+      <LockedPhotos photos={locked.map((p) => ({ ...p, when: p.sentAt ? dateAndTime(p.sentAt, now) : null, reportedWhen: p.reportedAt ? shortDate(p.reportedAt, now) : null }))} />
       <div className={styles.crg}>
         <div className={styles.crl}>
           {items.length ? (
@@ -185,7 +196,7 @@ export default async function ChatReportsPage(props) {
             <EmptyState>No reported messages waiting.</EmptyState>
           )}
 
-          <ContentReports />
+          <ContentReports locked={locked.map((p) => p.id).join(' ')} />
 
           {done.length ? (
             <section className={styles.done}>
@@ -297,7 +308,7 @@ export default async function ChatReportsPage(props) {
               })}
             </ol>
             <div className={styles.cra}>
-              <ReportActions key={current.message.id} reportId={current.reports[0].id} photo={isPhoto} author={person(current.message.user)} />
+              <ReportActions key={current.message.id} reportId={current.reports[0].id} photo={isPhoto} canLook={canLook} stays={stays} author={person(current.message.user)} />
             </div>
             <p className={styles.hint}>
               A ban stops {person(current.message.user)?.firstName || 'them'} posting in any chat until you lift it here or from their member page. They can still read

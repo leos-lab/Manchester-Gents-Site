@@ -7,9 +7,10 @@ import { ON_APP_WHERE, isOnApp, notOnAppLine } from '../lib/onApp.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('the welcome story or a chat they’ve read, never a placeholder', async () => {
+test('the welcome story or a chat they’ve read, never a placeholder, nor anyone who’s blocked', async () => {
   assert.deepEqual(ON_APP_WHERE, {
     isPlaceholder: false,
+    under18At: null,
     OR: [{ whatsNewSeenAt: { not: null } }, { chatRooms: { some: { lastReadAt: { not: null } } } }]
   });
   const asked = [];
@@ -22,7 +23,7 @@ test('the welcome story or a chat they’ve read, never a placeholder', async ()
 
 test('the chat server has the same rule', () => {
   const rule = read('chat-server/src/store.js').match(/const ON_APP = `([\s\S]*?)`;/)[1];
-  for (const part of ['"isPlaceholder"', 'whatsNewSeenAt', '"lastReadAt" IS NOT NULL']) assert.ok(rule.includes(part), part);
+  for (const part of ['"isPlaceholder"', 'NOT_BLOCKED', 'whatsNewSeenAt', '"lastReadAt" IS NOT NULL']) assert.ok(rule.includes(part), part);
 });
 
 test('every people picker asks only for members on the app', () => {

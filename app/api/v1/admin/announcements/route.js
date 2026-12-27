@@ -7,7 +7,7 @@ import { getDisplayName } from '@/lib/displayName';
 import { getBaseUrl } from '@/lib/appUrl';
 import { sendMessageEmails } from '@/lib/adminMessages';
 import { emailNight } from '@/lib/email';
-import { MEMBER_WHERE, notRepliedWhere } from '@/lib/memberCounts';
+import { WRITE_TO_WHERE, notRepliedWhere } from '@/lib/memberCounts';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -32,7 +32,7 @@ const schema = z
   });
 
 async function audienceIds(audience, eventId) {
-  const members = MEMBER_WHERE;
+  const members = WRITE_TO_WHERE;
   if (audience === 'GOING') {
     const going = await prisma.eventSignup.findMany({
       where: { eventId, status: 'CONFIRMED', user: members },
@@ -52,7 +52,7 @@ async function audienceIds(audience, eventId) {
 //         Not for people going to the night: that's about their booking.
 async function emailRecipients(userIds, { news }) {
   const people = await prisma.user.findMany({
-    where: { id: { in: userIds }, isPlaceholder: false, ...(news ? { emailNews: true } : {}), pushTokens: { none: {} } },
+    where: { id: { in: userIds }, ...WRITE_TO_WHERE, ...(news ? { emailNews: true } : {}), pushTokens: { none: {} } },
     select: { id: true, email: true, firstName: true, preferredName: true, instagramHandle: true }
   });
   return people.map((p) => ({ id: p.id, email: p.email, name: p.preferredName || p.firstName || p.instagramHandle }));

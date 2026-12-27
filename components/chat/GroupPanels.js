@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Button, { buttonClass } from '@/components/ui/Button';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import styles from './ChatApp.module.css';
+import { dropAvatar } from '@/lib/chatMerge';
 import { friendlyError } from '@/lib/friendlyError';
 import { STILL_ACCEPT } from '@/lib/photoUpload';
 
@@ -253,6 +254,14 @@ export function ChatInfoPanel({ client, room, title, thumb = null, me, onClose, 
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.roomId]);
+  // The picture changed, or a member's was taken down, while this is open.
+  useEffect(() => {
+    const stops = [
+      client.on('room_updated', (update) => update.roomId === room.roomId && 'photoUrl' in update && setPhotoUrl(update.photoUrl)),
+      client.on('avatar_gone', ({ userId }) => setMembers((list) => dropAvatar(list, userId)))
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [client, room.roomId]);
 
   const act = async (fn) => {
     setError(null);

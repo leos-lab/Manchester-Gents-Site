@@ -7,6 +7,7 @@ import { galleryPass } from '@/lib/galleryPass';
 import { getPinstripeEventSlug, PINSTRIPE_SITE_SLUG } from '@/lib/pinstripe';
 import { photoForHome } from '@/lib/homeContent';
 import { clockTime, londonParts, nightDateLabel, venueShortName } from '@/lib/tonight';
+import { SEEN_BY_MEMBERS } from '@/lib/under18';
 
 // What a night needs for its cover, sentence and status. `_count.attendees`
 // is the number of confirmed places taken (placeholders included: they hold a
@@ -122,13 +123,13 @@ export function guestName(user) {
   return preferred || first || handleLabel || 'Member';
 }
 
-// A night's confirmed guests (placeholders left out), admins first, then in
+// A night's confirmed guests, those members may see (lib/under18.js), admins first, then in
 // the order they booked, as Faces people. Only call this for viewers allowed
 // to see them (canSeeGuests).
 export async function guestList(eventId) {
   if (!eventId) return [];
   const rows = await prisma.eventSignup.findMany({
-    where: { eventId, status: 'CONFIRMED', user: { isPlaceholder: false } },
+    where: { eventId, status: 'CONFIRMED', user: SEEN_BY_MEMBERS },
     orderBy: { createdAt: 'asc' },
     select: {
       userId: true,

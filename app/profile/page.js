@@ -8,6 +8,7 @@ import Note from '@/components/ui/Note';
 import TextLink from '@/components/ui/TextLink';
 import prisma from '@/lib/prisma';
 import { getDisplayName } from '@/lib/displayName';
+import { agreedToGuidelines } from '@/lib/guidelinesVersion';
 import { toPublicMember } from '@/lib/publicProfile';
 import { isSupportOpen } from '@/lib/support/config';
 import { getSupport } from '@/lib/support/members';
@@ -61,7 +62,8 @@ export default async function ProfilePage(props) {
       termsGuidelines: true,
       termsAgreed: true,
       termsSignedAt: true,
-      consentUpdatedAt: true,
+      guidelinesVersion: true,
+      guidelinesAgreedAt: true,
       photoNoticeAgreedAt: true,
       emailNews: true,
       readReceipts: true
@@ -75,8 +77,10 @@ export default async function ProfilePage(props) {
   const { id, avatarUrl, bio, photoNoticeAgreedAt, emailNews, readReceipts, ...details } = user;
   const detailsForClient = {
     ...details,
+    // To the community guidelines as they are now.
+    termsAgreed: agreedToGuidelines(user),
     termsSignedAt: iso(user.termsSignedAt),
-    consentUpdatedAt: iso(user.consentUpdatedAt)
+    guidelinesAgreedAt: iso(user.guidelinesAgreedAt)
   };
   const handle = user.instagramHandle && !user.instagramHandle.startsWith('noinsta_') ? user.instagramHandle : null;
   const supportOpen = isSupportOpen();

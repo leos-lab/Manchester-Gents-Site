@@ -9,7 +9,9 @@ import {
   passwordResetSchema,
   registerSchema as registerValidation
 } from '@/lib/validators';
+import GuidelinesShort from '@/components/GuidelinesShort';
 import { photographyNotice, REFERENCE_PHOTO_NOTE, termsChecklist } from '@/lib/consentContent';
+import { guidelinesShort } from '@/lib/guidelinesShort';
 import ProfilePhotoUploader from './ProfilePhotoUploader';
 import { resetAdminMode } from './AdminModeProvider';
 import Field from './ui/Field';
@@ -25,6 +27,7 @@ import TextLink from '@/components/ui/TextLink';
 import { safeNext } from '@/lib/safeNext';
 import { verifyEmailHref } from '@/lib/emailCheck';
 import { friendlyError } from '@/lib/friendlyError';
+import { ADULTS_ONLY } from '@/lib/adultsOnly';
 
 const goldButton = buttonClass({ variant: 'gold', block: true });
 const lineButton = buttonClass({ variant: 'line', block: true });
@@ -95,10 +98,13 @@ const STEPS = [
     ]
   },
   { title: 'Photos', fields: ['profilePhotoUrl', 'profilePhotoOriginalUrl', 'avatarChoice', 'avatarPhotoUrl'] },
-  { title: 'Community guidelines', fields: ['ageConfirmed', ...termsChecklist.map((term) => term.key)] },
+  { title: 'Community guidelines', fields: ['ageConfirmed'] },
   { title: 'Photography notice', fields: ['photoNoticeAgreed'] }
 ];
 const LAST_STEP = STEPS.length - 1;
+const GUIDELINES_STEP = 2;
+// Its button says "I agree": to all five of the promises an account keeps.
+const PROMISES = Object.fromEntries(termsChecklist.map((term) => [term.key, true]));
 const STEP_OF_FIELD = Object.fromEntries(STEPS.flatMap((step, index) => step.fields.map((field) => [field, index])));
 
 // Valid stand-ins for the steps not reached yet. registerSchema's cross-field
@@ -108,7 +114,7 @@ const STEP_OF_FIELD = Object.fromEntries(STEPS.flatMap((step, index) => step.fie
 const LATER_STEP_STAND_INS = [
   {},
   { profilePhotoUrl: 'pending', profilePhotoOriginalUrl: 'pending', avatarChoice: 'none', avatarPhotoUrl: null },
-  { ageConfirmed: true, ...Object.fromEntries(termsChecklist.map((term) => [term.key, true])) },
+  { ageConfirmed: true, ...PROMISES },
   { photoNoticeAgreed: true }
 ];
 
@@ -284,11 +290,13 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
 
   const handleContinue = () => {
     setFormError(null);
-    const { errors, firstStep } = checkRegisterSteps(formState, step);
+    const answers = step === GUIDELINES_STEP ? { ...formState, ...PROMISES } : formState;
+    const { errors, firstStep } = checkRegisterSteps(answers, step);
     if (firstStep !== null) {
       showErrors(errors, firstStep);
       return;
     }
+    setFormState(answers);
     setFieldErrors({});
     goToStep(step + 1);
   };
@@ -370,7 +378,6 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
 
   const errorFor = (field) => fieldErrors[field];
   const hasFieldErrors = Object.keys(fieldErrors).length > 0;
-  const termsMissing = fieldErrors.ageConfirmed || termsChecklist.some((term) => fieldErrors[term.key]);
   const photoError = errorFor('profilePhotoUrl') || errorFor('profilePhotoOriginalUrl');
   const nextStep = STEPS[step + 1] || null;
 
@@ -519,6 +526,14 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           error={errorFor('password')}
           required
         />
+        {/* In a new tab: leaving would lose what they've typed. */}
+        <p className={styles.note}>
+          We use what you tell us to run your membership.{' '}
+          <TextLink tone="inline" href="/privacy" target="_blank">
+            Read the privacy policy
+          </TextLink>
+          .
+        </p>
       </div>
 
       <div className={styles.panel} hidden={step !== 1}>
@@ -595,9 +610,6 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
       </div>
 
       <div className={styles.panel} hidden={step !== 2}>
-        <p className={styles.copy}>
-          Every member agrees to these. Read each one and tick it to agree.
-        </p>
         <div className={styles.terms}>
           <button
             id={fieldId('ageConfirmed')}
@@ -614,25 +626,14 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
               </span>
             </span>
           </button>
-          {termsChecklist.map((term) => {
-            const agreed = formState[term.key];
-            return (
-              <button
-                key={term.key}
-                id={fieldId(term.key)}
-                type="button"
-                className={`${styles.termCard} ${fieldErrors[term.key] ? styles.missing : ''}`}
-                aria-pressed={agreed}
-                onClick={handleToggle(term.key)}
-              >
-                <span className={styles.tick} aria-hidden="true" />
-                <span className={styles.termWords}>
-                  <span className={styles.termTitle}>{term.title}</span>
-                  <span className={styles.termText}>{term.description}</span>
-                </span>
-              </button>
-            );
-          })}
+        </div>
+        <p className={styles.copy}>{guidelinesShort.intro}</p>
+        <GuidelinesShort />
+        <div className={styles.agree}>
+          <p>{guidelinesShort.note}</p>
+          <TextLink tone="gold" href="/guidelines" target="_blank">
+            Read the full guidelines
+          </TextLink>
         </div>
       </div>
 
@@ -663,7 +664,6 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           <span className={styles.tick} aria-hidden="true" />
           <span className={styles.termWords}>
             <span className={styles.termTitle}>I agree to the photography notice</span>
-            <span className={styles.termText}>I’ve read the notice above.</span>
           </span>
         </button>
         <p className={styles.note}>You can read the notice again any time from your profile.</p>
@@ -672,12 +672,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
       {/* What needs fixing on this step, announced to screen readers. */}
       {formError || hasFieldErrors ? (
         <p role="alert" className={styles.alert}>
-          {formError ||
-            (termsMissing
-              ? fieldErrors.ageConfirmed && !termsChecklist.some((term) => fieldErrors[term.key])
-                ? fieldErrors.ageConfirmed
-                : 'Please agree to every term to continue.'
-              : fieldErrors.photoNoticeAgreed || 'Please check the highlighted fields.')}
+          {formError || fieldErrors.ageConfirmed || fieldErrors.photoNoticeAgreed || 'Please check the highlighted fields.'}
         </p>
       ) : null}
 
@@ -688,7 +683,7 @@ export function RegisterForm({ redirectTo = '/', loginHref = '/login' }) {
           </button>
         ) : null}
         <button type="submit" className={goldButton} disabled={isSubmitting}>
-          {step < LAST_STEP ? 'Continue' : isSubmitting ? 'Creating account…' : 'Create account'}
+          {step === GUIDELINES_STEP ? 'I agree' : step < LAST_STEP ? 'Continue' : isSubmitting ? 'Creating account…' : 'Create account'}
         </button>
       </div>
 
@@ -743,6 +738,10 @@ export function LoginForm({ redirectTo = '/', forgotLink = null, intro = null })
         identifier: parsed.data.identifier,
         password: parsed.data.password
       });
+      if (result?.error === ADULTS_ONLY) {
+        router.push('/adults-only');
+        return;
+      }
       if (!result || result.error) {
         setError(loginErrorMessage(result?.error));
         return;
@@ -1002,6 +1001,10 @@ export function ResetPasswordForm({ token = '' }) {
         : null;
       if (signedIn?.ok) {
         router.push('/profile?review=1');
+        return;
+      }
+      if (signedIn?.error === ADULTS_ONLY) {
+        router.push('/adults-only');
         return;
       }
       setSuccess('Password saved. You can sign in with it now.');

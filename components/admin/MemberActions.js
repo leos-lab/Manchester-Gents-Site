@@ -14,8 +14,8 @@ import { friendlyError } from '@/lib/friendlyError';
 
 const PLATFORM = { IOS: 'iPhone', ANDROID: 'Android' };
 
-// The admin actions on one member, each a sentence with one button: reset
-// link, app access, chat ban, admin role, placeholder, remove.
+// The admin actions on one member, each a sentence with one button: reset link,
+// app access, chat ban, admin role, placeholder, remove.
 // member { id, name, firstName, isPlaceholder, isAdmin, chatBannedAt,
 //          betaApprovedAt, betaRequest { id, platform, createdAt } | null,
 //          reportedThisWeek, isSelf }

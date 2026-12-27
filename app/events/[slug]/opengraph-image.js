@@ -3,6 +3,8 @@ import { ImageResponse } from 'next/og';
 import prisma from '@/lib/prisma';
 import { coverForEvent } from '@/lib/covers';
 import { CLUB_LINE, fetchOgImageArrayBuffer, getOgFonts, getOgLogoDataUrl, getOgLogoInColour } from '@/lib/og';
+import { isHeldPicture } from '@/lib/heldPhotos';
+import { isOurPhoto } from '@/lib/photoUrls';
 import { getConfirmedSession } from '@/lib/session';
 import { SHARE_CARD_SIZE, shareCardColours, shareCardText } from '@/lib/shareCard';
 
@@ -14,6 +16,8 @@ export const contentType = 'image/png';
 
 // Generating one takes 2–3 s of CPU; keep each for an hour.
 const KEEP = 'public, max-age=3600, s-maxage=3600';
+// With one of our photos behind the words: minutes, as a photo can be hidden.
+const KEEP_BRIEFLY = 'public, max-age=300, s-maxage=300';
 // A draft's or test night's card is for admins only, and the club's card stands
 // in for it just until it's a published, real night: neither may be kept.
 const DONT_KEEP = 'private, no-store';
@@ -58,8 +62,9 @@ export default async function Image({ params } = {}) {
     // Only the cover an admin chose for this night: not one borrowed from
     // another night, nor a gallery photo, which only members can open.
     const cover = await coverForEvent(event, { borrow: false });
-    const coverData = await fetchOgImageArrayBuffer(cover?.url || null);
-    const look = { cache: isPublic ? KEEP : DONT_KEEP };
+    const url = cover?.url && !(await isHeldPicture(cover.url)) ? cover.url : null;
+    const coverData = await fetchOgImageArrayBuffer(url);
+    const look = { cache: !isPublic ? DONT_KEEP : isOurPhoto(url) ? KEEP_BRIEFLY : KEEP };
     if (coverData) {
       look.coverData = coverData;
     } else {

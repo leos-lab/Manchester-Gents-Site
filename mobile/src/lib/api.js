@@ -172,8 +172,10 @@ export const api = {
   // Reporting a member, a gallery photo or a group chat to the team (chat
   // messages are reported through the chat server). 409 if already reported.
   //   kind: 'member' | 'photo' | 'room'
-  report: ({ kind, targetId, eventId, reason }) =>
-    request('/api/v1/reports', { method: 'POST', body: { kind, targetId, ...(eventId ? { eventId } : {}), reason } }),
+  //   picture: the address of the profile photo or group picture they saw
+  // → { reported, hidden }: hidden when the picture has gone from everywhere.
+  report: ({ kind, targetId, eventId, picture, reason }) =>
+    request('/api/v1/reports', { method: 'POST', body: { kind, targetId, ...(eventId ? { eventId } : {}), ...(picture ? { picture } : {}), reason } }),
 
   events: (scope = 'upcoming') => request(`/api/v1/events?scope=${enc(scope)}`),
   event: (id) => request(`/api/v1/events/${enc(id)}`),
@@ -280,6 +282,9 @@ export const api = {
     setRole: (id, role) => request(`/api/v1/admin/members/${enc(id)}`, { method: 'PATCH', body: { role } }),
     resetLink: (id) => request(`/api/admin/members/${enc(id)}/reset-link`, { method: 'POST' }),
     deleteMember: (id) => request(`/api/admin/members/${enc(id)}`, { method: 'DELETE' }),
+    // Someone who'd said they're under 18: { ok, notice? }, notice being anything
+    // the admin should know.
+    unblockMember: (id) => request(`/api/admin/members/${enc(id)}/under-18`, { method: 'DELETE' }),
     unbanFromChat: (id) => request(`/api/admin/members/${enc(id)}/chat-ban`, { method: 'DELETE' }),
     addPlaceholders: (users) => request('/api/admin/placeholders', { method: 'POST', body: { users } }),
 
@@ -294,6 +299,9 @@ export const api = {
     announcements: () => request('/api/v1/admin/announcements'),
     announce: (announcement) => request('/api/v1/admin/announcements', { method: 'POST', body: announcement }),
     photoReported: (id, reference) => request(`/api/admin/held-photos/${encodeURIComponent(id)}`, { method: 'POST', body: { action: 'reported', reference } }),
+    // It was locked by mistake: who told us (`because`), what they said, and what
+    // the admin was shown (`seen`). Replies with what happened (`said`).
+    photoMistake: (id, { because, told, seen }) => request(`/api/admin/held-photos/${encodeURIComponent(id)}`, { method: 'POST', body: { action: 'mistake', because, told, seen } }),
     settings: () => request('/api/v1/admin/settings'),
     setComingSoon: (enabled, disableAt = null) => request('/api/admin/coming-soon', { method: 'POST', body: { enabled, disableAt } }),
     setPhotoNotice: (enabled) => request('/api/admin/photo-notice', { method: 'POST', body: { enabled } }),

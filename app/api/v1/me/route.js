@@ -2,6 +2,7 @@ import { keepHeldPhotos } from '@/lib/heldPhotos';
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { isNewMember } from '@/lib/whatsNew';
+import { agreedToGuidelines, agreeing, guidelinesDue } from '@/lib/guidelinesVersion';
 import { notifyChat } from '@/lib/chatNotify';
 import { v1, ApiError } from '@/lib/apiV1';
 import { verifyPassword } from '@/lib/password';
@@ -18,6 +19,7 @@ import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
 import { isExistingMember, isLinkSent } from '@/lib/emailVerification';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
+import { blockUnder18 } from '@/lib/under18Block';
 import { paymentsEnded } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +44,8 @@ async function loadMe(userId) {
         profilePhotoUrl: true,
         termsAgreed: true,
         termsSignedAt: true,
+        guidelinesVersion: true,
+        guidelinesAgreedAt: true,
         photoNoticeAgreedAt: true,
         avatarPromptDoneAt: true,
         whatsNewSeenAt: true,
@@ -72,14 +76,23 @@ async function loadMe(userId) {
     preferredContactMethod: user.preferredContactMethod,
     // Private: only this member and admins can load it (send the app token).
     referencePhotoUrl: photoSrc(user.profilePhotoUrl, 'medium'),
-    termsAgreed: user.termsAgreed,
+    // The community guidelines: whether they've agreed to them as they are now,
+    // the first time they ever did, and when they agreed to the latest version.
+    termsAgreed: agreedToGuidelines(user),
     termsSignedAt: user.termsSignedAt,
+    guidelinesAgreedAt: user.guidelinesAgreedAt,
+    // True: they haven't, and can't use the app until they do (PATCH {
+    // acceptTerms: true }).
+    guidelinesDue: guidelinesDue(user),
     photoNoticeAgreedAt: user.photoNoticeAgreedAt,
     avatarPromptDoneAt: user.avatarPromptDoneAt,
     // Null: the "what's new" story is still to come (GET /api/v1/me/whats-new).
     whatsNewSeenAt: user.whatsNewSeenAt,
     // Joined on this site: that story is a welcome instead.
     newMember: isNewMember(user),
+    // False: a member from the old site, still to say they're 18 or over
+    // (PATCH { ageConfirmed: true }).
+    ageConfirmed: Boolean(user.ageConfirmedAt),
     // Emails about nights and club news (PATCH { emailNews }).
     emailNews: user.emailNews,
     // Chat read receipts (PATCH { readReceipts }), and whether the one-time
@@ -135,12 +148,19 @@ const updateSchema = z.object({
     .optional(),
   // A "pinstripe:<id>" ref from POST /api/profile/photo.
   referencePhoto: z.string().min(1).optional(),
+  // They agree to the community guidelines as they are now.
   acceptTerms: z.literal(true).optional(),
+  // (Copies of the app that still offer "Not now" send { guidelinesLater: true },
+  // which is dropped with anything else that isn't here.)
   photoNoticeAgreed: z.literal(true).optional(),
   // They've been asked for a public avatar, and seen (or skipped) the "what's
   // new" story. Each once, on the website or in the app.
   avatarPromptDone: z.literal(true).optional(),
   whatsNewSeen: z.literal(true).optional(),
+  // "I'm 18 or over", from a member from the old site, or "I'm under 18", which
+  // blocks their account.
+  ageConfirmed: z.literal(true).optional(),
+  under18: z.literal(true).optional(),
   // Chat read receipts on or off, and the one-time note about them is done.
   readReceipts: z.boolean().optional(),
   readReceiptsNoteSeen: z.literal(true).optional(),
@@ -151,7 +171,7 @@ const updateSchema = z.object({
 });
 
 export const PATCH = v1(async ({ request, user }) => {
-  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, whatsNewSeen, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
+  const { acceptTerms, photoNoticeAgreed, avatarPromptDone, whatsNewSeen, ageConfirmed, under18, referencePhoto, readReceipts, readReceiptsNoteSeen, ...data } = updateSchema.parse(
     await request.json()
   );
   const current = await prisma.user.findUnique({ where: { id: user.id } });
@@ -184,18 +204,7 @@ export const PATCH = v1(async ({ request, user }) => {
     name: getDisplayName(next),
     fullName: [next.firstName, next.lastName].filter(Boolean).join(' ') || null
   };
-  if (acceptTerms) {
-    Object.assign(update, {
-      termsConsentCulture: true,
-      termsSafeSpace: true,
-      termsNoHate: true,
-      termsPrivacy: true,
-      termsGuidelines: true,
-      termsAgreed: true,
-      termsSignedAt: now,
-      consentUpdatedAt: now
-    });
-  }
+  if (acceptTerms) Object.assign(update, agreeing(current, now));
   if (PHOTO_CONSENT_KEYS.some((key) => key in data)) update.consentUpdatedAt = now;
   if (photoNoticeAgreed) update.photoNoticeAgreedAt = now;
   if (avatarPromptDone) update.avatarPromptDoneAt = now;
@@ -215,6 +224,10 @@ export const PATCH = v1(async ({ request, user }) => {
   }
 
   await prisma.user.update({ where: { id: user.id }, data: update });
+  // The date is the first time they said so, on the website or in the app, even
+  // if both say so at once.
+  if (ageConfirmed && !under18) await prisma.user.updateMany({ where: { id: user.id, ageConfirmedAt: null }, data: { ageConfirmedAt: now } });
+  if (under18) await blockUnder18(user.id, now);
   if (referencePhoto) await deleteReplacedPhotos(previousPhotos, nextPhotos);
   // Open chats apply the change live (and the member's other devices update).
   if (Object.keys(receipts).length) await notifyChat({ type: 'user_changed', userId: user.id }).catch(() => {});

@@ -50,6 +50,27 @@ for (const path of ['/', '/events', '/login', '/register', '/forgot-password', '
   });
 }
 
+test('signed out: the full guidelines, with the link the app stores use', async () => {
+  const html = await (await fetch(`${s.baseUrl}/guidelines`)).text();
+  for (const id of ['protecting-children', 'illegal-content', 'private-photos', 'complaints']) assert.match(html, new RegExp(`<h2 id="${id}"`), id);
+  assert.match(html, /We aim to look at every report within 24 hours, and always within 48\./);
+});
+
+test('signed out: joining says what your details are for, with the privacy policy', async () => {
+  const html = await (await fetch(`${s.baseUrl}/register`)).text();
+  assert.match(html, /We use what you tell us to run your membership\./);
+  assert.match(html, /<a [^>]*href="\/privacy"[^>]*>Read the privacy policy<\/a>/);
+});
+
+test('the app gets the same privacy policy as the website', async () => {
+  const { privacy } = await (await fetch(`${s.baseUrl}/api/v1/content`)).json();
+  const html = await (await fetch(`${s.baseUrl}/privacy`)).text();
+  assert.match(html, new RegExp(`Last updated ${privacy.updated}`));
+  const { body } = privacy.sections.find((section) => section.id === 'how-long');
+  const [what, howLong] = body[0].table.rows.find(([name]) => name === 'Emails and complaints you send us');
+  for (const words of [what, howLong]) assert.ok(html.includes(words), words);
+});
+
 test('signed out: member pages send you to sign in', async () => {
   for (const path of ['/dashboard', '/profile', '/members', '/chat']) {
     const res = await fetch(`${s.baseUrl}${path}`, { redirect: 'manual' });

@@ -160,13 +160,16 @@ function contentsOf(scene, { firstName, initial, night, met, photos, referencePh
       </Words>
     </View>
   );
-  const letter = (
+  const large = (text) => (
     <Middle>
       <Text allowFontScaling={false} style={{ fontFamily: fonts.heading, fontSize: 27 * u, lineHeight: 30 * u, paddingTop: 3 * u, color: colors.cream }}>
-        {initial}
+        {text}
       </Text>
     </Middle>
   );
+  const letter = large(initial);
+
+  if (scene === 'age') return [[0, large('18+')]];
 
   if (scene === 'night') {
     const next = night || STAND_INS.night(firstName);

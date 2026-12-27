@@ -2,8 +2,9 @@ import prisma from '@/lib/prisma';
 import { getRequestUser } from '@/lib/requestUser';
 import { EMAIL_UNVERIFIED, EMAIL_UNVERIFIED_MESSAGE } from '@/lib/emailCheck';
 import { canReadRoom } from '@/lib/chatAccess';
+import { heldPhotoFor } from '@/lib/heldPhotos';
 import { pinstripeRefId } from '@/lib/memberPhotoRef';
-import { memberPhotoFileUrl } from '@/lib/pinstripeMedia';
+import { getMemberPhoto, memberPhotoFileUrl } from '@/lib/pinstripeMedia';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,7 +18,7 @@ export async function GET(request, props) {
   if (!user.emailVerified) return Response.json({ error: EMAIL_UNVERIFIED_MESSAGE, code: EMAIL_UNVERIFIED }, { status: 403 });
   const message = await prisma.chatMessage.findUnique({
     where: { id: params.messageId },
-    select: { roomId: true, imageUrl: true, deletedAt: true }
+    select: { roomId: true, userId: true, imageUrl: true, deletedAt: true }
   });
   const photoId = message && !message.deletedAt ? pinstripeRefId(message.imageUrl) : null;
   if (!photoId) return new Response('Not found', { status: 404 });
@@ -25,7 +26,14 @@ export async function GET(request, props) {
 
   const asked = new URL(request.url).searchParams.get('v');
   const variant = ['thumb', 'medium'].includes(asked) ? asked : 'display';
-  const upstream = await fetch(memberPhotoFileUrl(photoId, variant, 60), { cache: 'no-store' });
+  const [held, photo, upstream] = await Promise.all([
+    heldPhotoFor(message.imageUrl),
+    getMemberPhoto(photoId).catch((error) => ({ status: error.status })),
+    fetch(memberPhotoFileUrl(photoId, variant, 60), { cache: 'no-store' })
+  ]);
+  // Only a photo its sender added, and not one that's been reported.
+  if (held || photo.status === 404 || (photo.memberRef && photo.memberRef !== message.userId)) return new Response('Not found', { status: 404 });
+  if (!photo.memberRef) return new Response('Photo unavailable', { status: 502 });
   if (!upstream.ok) return new Response('Photo unavailable', { status: 502 });
   return new Response(upstream.body, {
     headers: {

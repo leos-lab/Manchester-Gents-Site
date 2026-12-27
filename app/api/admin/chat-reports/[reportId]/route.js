@@ -1,8 +1,10 @@
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { notifyChat } from '@/lib/chatNotify';
-import { heldPhotoFor, lockPhoto, releasePhoto } from '@/lib/heldPhotos';
-import { UNDER_18 } from '@/lib/reportReasons';
+import { dismissReports, heldPhotoFor, lockPhoto, releasePhoto } from '@/lib/heldPhotos';
+import { LOCKED, sayAgain } from '@/lib/heldPictures';
+import { whyNotBack } from '@/lib/lockedByMistake';
+import { BY_AN_ADMIN } from '@/lib/reportReasons';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -13,7 +15,8 @@ const placeOf = (room) =>
 // POST { action: "dismiss" | "remove" | "remove_and_ban" | "lock" }
 // A reported photo is hidden already (lib/heldPhotos.js): "dismiss" puts it
 // back, "remove" leaves it out, and "lock" is for when someone in it may be
-// under 18. Once locked, none of these do anything to it.
+// under 18. Once locked, none of these do anything to it (see
+// app/api/admin/held-photos/[id]).
 // "remove" deletes the message for everyone (live in open chats) and resolves
 // every open report on it; "remove_and_ban" also stops the author posting in
 // any chat until unbanned.
@@ -35,29 +38,30 @@ export async function POST(request, props) {
 
   const { message } = report;
   const held = await heldPhotoFor(message.imageUrl);
-  const isLocked = () => Response.json({ error: 'This photo is locked, because someone in it may be under 18. See “Locked photos” for what to do.' }, { status: 409 });
-  if (held?.lockedAt) return isLocked();
+  const isLocked = () => Response.json({ error: LOCKED }, { status: 409 });
+  // Locking it once more counts, if another admin is undoing that right now.
+  if (held?.lockedAt && (action !== 'lock' || (await sayAgain(held.id)))) return isLocked();
   if (action === 'lock') {
     if (!message.imageUrl) return Response.json({ error: 'Only a photo can be locked.' }, { status: 400 });
-    await lockPhoto({ message: { ...message, place: placeOf(message.room) }, admin: session.user, reason: `${UNDER_18} (an admin)` });
+    await lockPhoto({ message: { ...message, place: placeOf(message.room) }, admin: session.user, reason: `${BY_AN_ADMIN})` });
     return Response.json({ ok: true });
   }
 
   const now = new Date();
   if (action === 'dismiss') {
-    if (held && !(await releasePhoto(held))) return isLocked();
     // Every open report on the same message is dealt with together.
-    await prisma.chatReport.updateMany({
-      where: { messageId: report.messageId, status: 'OPEN' },
-      data: { status: 'DISMISSED', resolvedAt: now }
-    });
+    const decided = await prisma.chatReport.findMany({ where: { messageId: report.messageId, status: 'OPEN' }, select: { id: true, reason: true } });
+    // (One that's also a profile photo or a chat's picture comes back from its own report.)
+    const stays = held?.kind === 'CHAT' && ((await whyNotBack(held)) || (!(await releasePhoto(held)) && ((await whyNotBack(await heldPhotoFor(message.imageUrl))) || LOCKED)));
+    if (stays) return Response.json({ error: stays }, { status: 409 });
+    await dismissReports(prisma.chatReport, decided);
     return Response.json({ ok: true });
   }
 
   await prisma.$transaction([
     prisma.chatMessage.update({ where: { id: report.messageId }, data: { deletedAt: now } }),
     // One put back after an earlier report: it can't be sent again now.
-    ...(message.imageUrl ? [prisma.heldPhoto.updateMany({ where: { imageUrl: message.imageUrl }, data: { releasedAt: null } })] : []),
+    ...(message.imageUrl ? [prisma.heldPhoto.updateMany({ where: { imageUrl: message.imageUrl, kind: 'CHAT' }, data: { releasedAt: null, removedAt: now } })] : []),
     prisma.chatReport.updateMany({
       where: { messageId: report.messageId, status: 'OPEN' },
       data: { status: 'ACTIONED', resolvedAt: now }

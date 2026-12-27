@@ -113,3 +113,20 @@ export function longDate(iso) {
   if (!p) return null;
   return dayLabel(iso, { now: new Date(0) }).replace(/^\S+ /, '');
 }
+
+// When they agreed to the community guidelines: to the latest version, and the
+// first time, if that was another day. A website from before versions sends
+// only the first.
+export function guidelinesAgreed({ termsSignedAt, guidelinesAgreedAt }) {
+  const first = termsSignedAt ? longDate(termsSignedAt) : null;
+  const latest = guidelinesAgreedAt ? longDate(guidelinesAgreedAt) : first;
+  if (!latest) return 'You’ve agreed to them.';
+  return `You agreed to them on ${latest}${first && first !== latest ? `, and first on ${first}` : ''}.`;
+}
+
+// The same, for an admin looking at a member.
+export function guidelinesAccepted({ termsAgreed, termsSignedAt, guidelinesAgreedAt }) {
+  if (termsAgreed === false) return termsSignedAt ? `Accepted earlier ones on ${longDate(termsSignedAt)}, not the latest` : 'Not accepted yet';
+  const latest = guidelinesAgreedAt || termsSignedAt;
+  return latest ? `Accepted ${longDate(latest)}` : 'Accepted';
+}

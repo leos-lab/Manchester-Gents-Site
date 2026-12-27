@@ -70,6 +70,33 @@
   margin: 0;
 }
 
+.mistake {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px 24px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--faint);
+}
+
+.mistake b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mistake p {
+  margin: 2px 0 0;
+  max-width: 56ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--mute);
+}
+
+.mistake button {
+  flex: none;
+}
+
 .reported {
   list-style: none;
   margin: 16px 0 0;
@@ -93,5 +120,10 @@
 
   .facts dd {
     margin-bottom: 8px;
+  }
+
+  .mistake {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

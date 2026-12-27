@@ -34,12 +34,13 @@
   line-height: 1.35;
 }
 
-.note a {
+/* A plain link: a button in a note keeps its own colours. */
+.note a:not([class]) {
   color: #ffd460;
   text-decoration: none;
 }
 
-.note a:hover {
+.note a:not([class]):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }

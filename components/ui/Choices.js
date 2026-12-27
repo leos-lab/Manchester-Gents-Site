@@ -6,7 +6,7 @@ import styles from './Choices.module.css';
 //   hint     a quieter line under the question, optional
 //   name     the radio group name
 //   options  [{ value, label, text?, disabled? }]: text is a quieter line
-//            under the label (cards)
+//            under the label
 //   value    the chosen value; onChange(value)
 //   column   stack the options (default: side by side)
 //   cards    each option a boxed card with a bold line and a quieter one,
@@ -17,13 +17,14 @@ export default function Choices({ legend, hint, name, options = [], value, onCha
   const autoId = useId();
   const group = name || autoId;
   const errorId = error ? `${id || autoId}-error` : undefined;
+  const tall = options.some((option) => option.text);
   return (
     <fieldset className={[styles.choices, className].filter(Boolean).join(' ')}>
       {legend ? <legend className={styles.legend}>{legend}</legend> : null}
       {hint ? <p className={styles.hint}>{hint}</p> : null}
       <div className={[styles.options, column || cards ? styles.column : null, cards ? styles.cards : null].filter(Boolean).join(' ')}>
         {options.map((option, index) => (
-          <label key={String(option.value)} className={[styles.option, cards ? styles.card : null].filter(Boolean).join(' ')}>
+          <label key={String(option.value)} className={[styles.option, cards ? styles.card : tall ? styles.tall : null].filter(Boolean).join(' ')}>
             <input
               id={index === 0 ? id : undefined}
               type="radio"
@@ -41,7 +42,10 @@ export default function Choices({ legend, hint, name, options = [], value, onCha
                 {option.text ? <span className={styles.cardText}>{option.text}</span> : null}
               </span>
             ) : (
-              <span>{option.label}</span>
+              <span>
+                {option.label}
+                {option.text ? <span className={styles.text}>{option.text}</span> : null}
+              </span>
             )}
           </label>
         ))}

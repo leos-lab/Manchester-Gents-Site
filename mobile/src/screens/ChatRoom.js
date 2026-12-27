@@ -30,7 +30,7 @@ import { ComposerStrip } from '../components/chat/ComposerStrip';
 import { HIGHLIGHT_MS } from '../components/chat/SwipeReply';
 import { ReceiptLine } from '../components/chat/ReceiptLine';
 import { noteDue, ReadReceiptsNote } from '../components/chat/ReadReceiptsNote';
-import { applyEdit, applyPreview, applyQuotedChange, applyReaction, applyReadState, dropReadState, optimisticReaction } from '../lib/chatMerge';
+import { applyEdit, applyPreview, applyQuotedChange, applyReaction, applyReadState, dropAvatar, dropReadState, optimisticReaction } from '../lib/chatMerge';
 import {
   addNewer,
   addOlder,
@@ -49,7 +49,7 @@ import { lookBelow } from '../lib/chatLook';
 import { findLocation } from '../lib/findLocation';
 import { canSendPhotos, PHOTOS_OFF_TEXT, PHOTOS_OFF_TITLE } from '../lib/chatPhotos';
 import { plainError } from '../lib/plainError';
-import { afterBlocking, isWith, withDetails } from '../lib/chatDetails';
+import { afterBlocking, isWith, withDetails, withUpdate } from '../lib/chatDetails';
 import { dropPlace, gapFor, holdPlace, placeNow, placing as placingStep, takePlace, whereTo, windowAt } from '../lib/chatPlace';
 import { createHold, footGap } from '../lib/chatHold';
 import { AT_END, createFollow, grewBelow, keepPlace, newestKey } from '../lib/chatFollow';
@@ -489,13 +489,12 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
       // Muted or unmuted, here, in the Chats list or on another device.
       client.on('muted', ({ roomId: r, muted }) => r === roomId && setRoom((now) => (now ? { ...now, muted } : now))),
       // Renamed or new picture (groups, community).
-      client.on('room_updated', (update) => {
-        if (update.roomId !== roomId) return;
-        setRoom((r) => ({
-          ...r,
-          ...(update.title ? { title: update.title } : {}),
-          ...('photoUrl' in update ? { photoUrl: update.photoUrl } : {})
-        }));
+      client.on('room_updated', (update) => setRoom((r) => withUpdate(r, update))),
+      // A member's profile photo was taken down.
+      client.on('avatar_gone', ({ userId }) => {
+        setMessages((list) => dropAvatar(list, userId));
+        setReadStates((list) => dropAvatar(list, userId));
+        setOther((o) => (o?.id === userId ? { ...o, avatarUrl: null } : o));
       }),
       // Removed from this chat: an RSVP cancelled (eventId), a group admin
       // removed you, or you left the group yourself (reason 'left', from chat
@@ -1275,7 +1274,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
 
   // Group chats with many members: messages are reported one by one.
   const explainReporting = () =>
-    Alert.alert('Report a message', 'Press and hold the message, then choose Report this message. The team reads every report within 24 hours.');
+    Alert.alert('Report a message', 'Press and hold the message, then choose Report this message. We aim to look at every report within 24 hours, and always within 48.');
 
   // A reason first (app/report.js), then the chat server's report request.
   const report = (message) => router.push(reportHref({ kind: 'message', targetId: message.id, ...(message.imageUrl && { what: 'this photo', hides: true }) }));
@@ -1672,7 +1671,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
               key: 'report',
               label: `Report ${other.name}`,
               icon: 'flag',
-              onPress: () => router.push(reportHref({ kind: 'member', targetId: other.id, name: other.name }))
+              onPress: () => router.push(reportHref({ kind: 'member', targetId: other.id, name: other.name, picture: other.avatarUrl }))
             }
           : null,
         isDm && other
@@ -1685,7 +1684,7 @@ export function ChatRoom({ params, embedded = false, moving, onClose, onOpenRoom
               key: 'report',
               label: 'Report this group',
               icon: 'flag',
-              onPress: () => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title }))
+              onPress: () => router.push(reportHref({ kind: 'room', targetId: roomId, name: room.title, picture: room.photoUrl }))
             }
           : null,
         // A visible way to report a message (not only press and hold): the

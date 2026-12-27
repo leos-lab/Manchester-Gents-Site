@@ -1,5 +1,5 @@
 import prisma from '@/lib/prisma';
-import { MEMBER_WHERE, notRepliedWhere } from '@/lib/memberCounts';
+import { WRITE_TO_WHERE, notRepliedWhere } from '@/lib/memberCounts';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionHeading from '@/components/ui/SectionHeading';
 import EmptyState from '@/components/ui/EmptyState';
@@ -23,8 +23,8 @@ const AUDIENCES = new Set(['ALL', 'GOING', 'NOT_RSVPED']);
 // preset { nightId, audience } chooses where it starts.
 export default async function MessagesPage({ preset = {} }) {
   const now = new Date();
-  // One definition of a member and of "hasn't replied" (lib/memberCounts.js).
-  const members = MEMBER_WHERE;
+  // One definition of who the club writes to, and of "hasn't replied" (lib/memberCounts.js).
+  const members = WRITE_TO_WHERE;
   const nights = await prisma.event.findMany({
     where: { startTime: { gte: new Date(now.getTime() - 14 * 86_400_000) } },
     orderBy: { startTime: 'asc' },

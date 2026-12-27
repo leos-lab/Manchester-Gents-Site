@@ -31,7 +31,7 @@ function refresher(listRefresher) {
   };
 }
 
-export function chatListCases({ listRefresher, withRead, lastSaidBy }, test) {
+export function chatListCases({ listRefresher, withRead, lastSaidBy, nightsKey }, test) {
   test('chat list: a burst of messages is one load', async () => {
     const list = refresher(listRefresher);
     for (let i = 0; i < 10; i += 1) list.refresh();
@@ -98,5 +98,16 @@ export function chatListCases({ listRefresher, withRead, lastSaidBy }, test) {
     assert.equal(lastSaidBy(room('GROUP', 'b', { lastKind: 'SYSTEM' }), 'me'), '');
     assert.equal(lastSaidBy(room('EVENT', 'b', { lastKind: 'ANNOUNCEMENT' }), 'me'), '');
     assert.equal(lastSaidBy({ kind: 'GROUP', lastKind: 'TEXT' }, 'me'), '', 'an older chat server');
+  });
+
+  test('chat list: covers are asked for again when a night is added or its own cover changes, and not otherwise', () => {
+    const night = (eventId, coverImageUrl, more) => ({ id: `r-${eventId}`, kind: 'EVENT', eventId, coverImageUrl, ...more });
+    const rooms = [night('b', 'https://x/b.webp'), { id: 'dm', kind: 'DIRECT', eventId: null }, night('a', null)];
+    const key = nightsKey(rooms);
+    assert.deepEqual(JSON.parse(key).map(([eventId]) => eventId), ['a', 'b']);
+    assert.equal(nightsKey([night('a', null, { unread: 3 }), night('b', 'https://x/b.webp')]), key, 'a new message, or another order');
+    assert.notEqual(nightsKey([night('b', null), night('a', null)]), key, 'its cover was taken down');
+    assert.notEqual(nightsKey(rooms.slice(0, 1)), key);
+    assert.equal(nightsKey([]), '[]');
   });
 }

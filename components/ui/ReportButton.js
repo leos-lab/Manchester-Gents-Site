@@ -1,36 +1,52 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Choices from './Choices';
 import Field from './Field';
 import FormMessage from './FormMessage';
 import TextLink from './TextLink';
+import useFormDialog, { keepInView } from './useFormDialog';
 import { ButtonRow, buttonClass } from './Button';
 import styles from './ReportButton.module.css';
 import { friendlyError } from '@/lib/friendlyError';
-import { REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
+import { hidingNote, HIDDEN_NOW, REPORT_REASONS, UNDER_18, UNDER_18_NOTE } from '@/lib/reportReasons';
 
 // "Report" on a member's profile or a gallery photo: a small dialog with the
 // reason and an optional note, sent to POST /api/v1/reports.
 //   kind      'member' | 'photo'
 //   targetId  the member's or photo's id; eventId for a photo
+//   picture   the address of the profile photo on the page, so a report is never
+//             taken to be about one that's put there after it
 //   what      the thing in words, for the dialog title ("Bertie", "this photo")
 //   className for the trigger (the photo viewer passes its own button style);
 //             without one it's a quiet text link
-export default function ReportButton({ kind, targetId, eventId = null, what, className, label = 'Report' }) {
+//   onHidden  the picture has gone from everywhere: called as the dialog
+//             closes. Without it the page is reloaded.
+export default function ReportButton({ kind, targetId, eventId = null, picture = null, what, className, label = 'Report', onHidden }) {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const hidden = useRef(false);
   const start = () => setOpen(true);
   // Resolves the thank-you, or throws what to say.
   const send = async (reason) => {
     const res = await fetch('/api/v1/reports', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, targetId, eventId: eventId || undefined, reason })
+      body: JSON.stringify({ kind, targetId, eventId: eventId || undefined, picture: picture || undefined, reason })
     });
     const data = await res.json().catch(() => null);
     if (res.status === 409) return data?.error || 'You’ve already reported this. The team will look at it.';
     if (!res.ok) throw new Error(data?.error || 'We couldn’t send your report. Please try again.');
-    return null;
+    hidden.current = Boolean(data?.hidden);
+    return hidden.current ? HIDDEN_NOW : null;
+  };
+  const close = () => {
+    setOpen(false);
+    if (!hidden.current) return;
+    hidden.current = false;
+    if (onHidden) onHidden();
+    else router.refresh();
   };
 
   const trigger = className ? (
@@ -46,7 +62,16 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
   return (
     <>
       {trigger}
-      {open ? <ReportDialog what={what} send={send} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <ReportDialog
+          what={what}
+          send={send}
+          // A gallery photo is hidden whatever they choose, a profile photo only for some.
+          note={kind === 'photo' ? hidingNote(kind) : null}
+          noteFor={kind === 'photo' ? undefined : (reason) => hidingNote(kind, reason, picture)}
+          onClose={close}
+        />
+      ) : null}
     </>
   );
 }
@@ -55,8 +80,9 @@ export default function ReportButton({ kind, targetId, eventId = null, what, cla
 // uses it too).
 //   send(reason)  sends it; may resolve another thank-you
 //   note          a line under the first one ("The photo is hidden …")
-export function ReportDialog({ what, send: sendReport, note: about = null, onClose }) {
-  const ref = useRef(null);
+//   noteFor(reason)  one under the reasons, once that one is chosen
+export function ReportDialog({ what, send: sendReport, note: about = null, noteFor = () => null, onClose }) {
+  const ref = useFormDialog();
   const titleId = useId();
   const [reason, setReason] = useState(null);
   const [note, setNote] = useState('');
@@ -66,33 +92,6 @@ export function ReportDialog({ what, send: sendReport, note: about = null, onClo
   const [reasonError, setReasonError] = useState(null);
   const reasonId = useId();
   const [done, setDone] = useState(null);
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
-
-  // Keep the dialog inside the part of the screen the keyboard leaves free
-  // (iOS doesn't shrink the page for it), so Send stays in reach.
-  useEffect(() => {
-    const viewport = typeof window !== 'undefined' ? window.visualViewport : null;
-    if (!viewport) return undefined;
-    const update = () => {
-      const dialog = ref.current;
-      if (!dialog) return;
-      const layoutHeight = document.documentElement.clientHeight;
-      const top = Math.max(0, viewport.offsetTop);
-      const bottom = Math.max(0, layoutHeight - (viewport.offsetTop + viewport.height));
-      dialog.style.setProperty('--vv-top', `${top}px`);
-      dialog.style.setProperty('--vv-bottom', `${bottom}px`);
-    };
-    update();
-    viewport.addEventListener('resize', update);
-    viewport.addEventListener('scroll', update);
-    return () => {
-      viewport.removeEventListener('resize', update);
-      viewport.removeEventListener('scroll', update);
-    };
-  }, []);
 
   const close = () => {
     ref.current?.close();
@@ -146,7 +145,7 @@ export function ReportDialog({ what, send: sendReport, note: about = null, onClo
       ) : (
         <>
           <div className={styles.body}>
-            <p className={styles.intro}>Only the team sees reports. They look at every one within 24 hours.{about ? ` ${about}` : ''}</p>
+            <p className={styles.intro}>Only the team sees reports. We aim to look at every one within 24 hours, and always within 48.{about ? ` ${about}` : ''}</p>
             <Choices
               legend="What’s wrong?"
               column
@@ -159,9 +158,9 @@ export function ReportDialog({ what, send: sendReport, note: about = null, onClo
               }}
               options={REPORT_REASONS.map((r) => ({ value: r, label: r }))}
             />
-            {reason === UNDER_18 ? (
+            {reason === UNDER_18 || noteFor(reason) ? (
               <p className={styles.intro} role="status">
-                {UNDER_18_NOTE}
+                {[noteFor(reason), reason === UNDER_18 && UNDER_18_NOTE].filter(Boolean).join(' ')}
               </p>
             ) : null}
             <Field
@@ -171,12 +170,7 @@ export function ReportDialog({ what, send: sendReport, note: about = null, onClo
               label="Anything else the team should know? (optional)"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              // When the keyboard opens the dialog shrinks: keep the note
-              // in view (after the keyboard has finished sliding up).
-              onFocus={(e) => {
-                const field = e.currentTarget;
-                window.setTimeout(() => field.scrollIntoView({ block: 'nearest' }), 300);
-              }}
+              onFocus={keepInView}
             />
             <FormMessage tone="error">{error}</FormMessage>
           </div>
