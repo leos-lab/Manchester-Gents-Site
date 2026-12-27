@@ -29,7 +29,8 @@ export function Chip({ label, symbol, onPress, tone = 'default', accessibilityLa
 const TONES = {
   default: { container: { backgroundColor: colors.card }, text: { color: colors.text } },
   gold: { container: { backgroundColor: colors.goldWash }, text: { color: colors.gold } },
-  success: { container: { backgroundColor: colors.successWash }, text: { color: colors.success } }
+  success: { container: { backgroundColor: colors.successWash }, text: { color: colors.success } },
+  danger: { container: { backgroundColor: colors.dangerFill }, text: { color: colors.danger } }
 };
 
 const styles = StyleSheet.create({

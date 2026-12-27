@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { pushToUsers } from '@/lib/expoPush';
 import { londonDateLabel } from '@/lib/adminTime';
+import { ACCOUNT_BLOCKED } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -55,9 +56,10 @@ export async function PATCH(request, props) {
 
   const signup = await prisma.eventSignup.findUnique({
     where: { eventId_userId: { eventId: params.eventId, userId: params.userId } },
-    select: { id: true, status: true, event: { select: { id: true, title: true, startTime: true } } }
+    select: { id: true, status: true, user: { select: { under18At: true } }, event: { select: { id: true, title: true, startTime: true } } }
   });
   if (!signup) return Response.json({ error: 'He isn’t on the guest list for this night.' }, { status: 404 });
+  if (status === 'CONFIRMED' && signup.user.under18At) return Response.json({ error: ACCOUNT_BLOCKED }, { status: 409 });
   if (signup.status === status) return Response.json({ ok: true, status });
 
   await prisma.eventSignup.update({

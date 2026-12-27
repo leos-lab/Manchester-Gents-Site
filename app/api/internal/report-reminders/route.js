@@ -4,6 +4,7 @@ import { secretMatches } from '@/lib/linkPreview';
 import { finishHeldPictures } from '@/lib/heldPictures';
 import { deleteOldMistakes } from '@/lib/oldMistakes';
 import { remindAboutReports } from '@/lib/reportReminders';
+import { holdWhatRenews } from '@/lib/support/hold';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,9 +13,11 @@ const reply = (body, status = 200) => Response.json(body, { status, headers: { '
 
 // The chat server asks every few minutes whether an open report needs a
 // reminder (lib/reportReminders.js). It's also when a hidden picture that the
-// photo service couldn't be told about is tried again, and when old records of
-// photos locked by mistake are deleted. Private: with the secret the two already
-// share ("Authorization: Bearer <LINK_PREVIEW_SECRET>").
+// photo service couldn't be told about is tried again, when old records of photos
+// locked by mistake are deleted, and when a support payment that couldn't be
+// stopped for someone who's blocked is tried again (lib/support/hold.js). Private:
+// with the secret the two already share
+// ("Authorization: Bearer <LINK_PREVIEW_SECRET>").
 //   POST  ->  { ok: true, reminded: 0 }
 export async function POST(request) {
   const secret = process.env.LINK_PREVIEW_SECRET;
@@ -24,6 +27,7 @@ export async function POST(request) {
   // After the reply: a slow photo service never holds up a reminder.
   afterReply(() => finishHeldPictures());
   afterReply(() => deleteOldMistakes());
+  afterReply(() => holdWhatRenews());
   try {
     return reply({ ok: true, reminded: await remindAboutReports() });
   } catch (error) {

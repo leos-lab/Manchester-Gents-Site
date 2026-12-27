@@ -282,6 +282,9 @@ export const api = {
     setRole: (id, role) => request(`/api/v1/admin/members/${enc(id)}`, { method: 'PATCH', body: { role } }),
     resetLink: (id) => request(`/api/admin/members/${enc(id)}/reset-link`, { method: 'POST' }),
     deleteMember: (id) => request(`/api/admin/members/${enc(id)}`, { method: 'DELETE' }),
+    // Someone who'd said they're under 18: { ok, notice? }, notice being anything
+    // the admin should know.
+    unblockMember: (id) => request(`/api/admin/members/${enc(id)}/under-18`, { method: 'DELETE' }),
     unbanFromChat: (id) => request(`/api/admin/members/${enc(id)}/chat-ban`, { method: 'DELETE' }),
     addPlaceholders: (users) => request('/api/admin/placeholders', { method: 'POST', body: { users } }),
 

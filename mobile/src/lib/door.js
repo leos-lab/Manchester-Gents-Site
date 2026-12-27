@@ -12,13 +12,14 @@ export function doorGuests(attendees = []) {
 
 // Adding gents to a night: who's on its list already, id -> status. Only
 // those going (CONFIRMED) are left out of the search: a gent on the waiting
-// list, or who gave his place back, can be added (he's moved to going).
+// list, or who gave his place back, can be added (he's moved to going). Nor can
+// anyone who's blocked.
 export function listStatuses(attendees = []) {
   return new Map(attendees.map((a) => [a.member.id, a.status]));
 }
 
 export function addableMembers(members = [], statuses = new Map()) {
-  return members.filter((m) => statuses.get(m.id) !== 'CONFIRMED');
+  return members.filter((m) => !m.blocked && statuses.get(m.id) !== 'CONFIRMED');
 }
 
 export function doorCount(guests) {

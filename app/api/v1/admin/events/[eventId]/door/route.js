@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { v1, ApiError } from '@/lib/apiV1';
+import { ACCOUNT_BLOCKED } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -19,9 +20,10 @@ export const POST = v1(
     const { userId, arrived } = schema.parse(await request.json().catch(() => ({})));
     const signup = await prisma.eventSignup.findUnique({
       where: { eventId_userId: { eventId: params.eventId, userId } },
-      select: { id: true, status: true, checkedInAt: true }
+      select: { id: true, status: true, checkedInAt: true, user: { select: { under18At: true } } }
     });
     if (!signup) throw new ApiError('He isn’t on the guest list for this night.', 404);
+    if (arrived && signup.user.under18At) throw new ApiError(ACCOUNT_BLOCKED, 409);
     if (arrived && signup.status !== 'CONFIRMED') {
       throw new ApiError('Move him to going before ticking him off.', 409);
     }

@@ -63,7 +63,7 @@ export default function Announce() {
   }, [eventId, audience]);
 
   // Who it goes to, with the number where the screen knows it (finding 6).
-  const going = event?.confirmed ?? null;
+  const going = goingGuests ? goingGuests.length : (event?.confirmed ?? null);
   const sendLabel =
     audience === 'ALL'
       ? data?.memberCount

@@ -18,11 +18,9 @@ import { ListGroup, ListRow } from '../components/ListGroup';
 import { CoverImage } from '../components/night/CoverImage';
 import { useCoverResolver } from '../lib/useCovers';
 import { NightSentence } from '../components/night/NightCover';
-import { coverNote, lines, nightHeaderLine } from '../components/admin/overview';
+import { coverNote, lines, nightHeaderLine, placeWords } from '../components/admin/overview';
 import { adminColors } from '../components/admin/tokens';
 import { colors, radius, space, type } from '../theme';
-
-const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLED: 'Gave his place back' };
 
 // One night's admin page, as the website's (components/admin/NightAdminPage.js):
 // the cover with the night's name and where it stands, one gold action (Add
@@ -104,9 +102,11 @@ export function AdminNight({ id, embedded = false, focus = null, onRemoved, onCh
   }
   const { event, attendees } = data;
   const going = attendees.filter((a) => a.status === 'CONFIRMED');
+  // Places held while we check someone's age: still taken, but not on the door.
+  const held = attendees.filter((a) => a.status === 'HELD');
   const waitlist = attendees.filter((a) => a.status === 'WAITLISTED');
   const door = doorCount(doorGuests(attendees));
-  const counts = { going: going.length, waiting: waitlist.length, arrived: going.filter((a) => a.checkedInAt).length };
+  const counts = { going: going.length + held.length, waiting: waitlist.length, arrived: going.filter((a) => a.checkedInAt).length };
   const onTheNight = isDoorTime(event.startTime);
   const past = !onTheNight && new Date(event.startTime) < new Date();
   const openDoor = () => router.push(`/home/admin/door?eventId=${event.id}`);
@@ -202,7 +202,7 @@ export function AdminNight({ id, embedded = false, focus = null, onRemoved, onCh
         ) : undefined
       }
       onPress={() =>
-        Alert.alert(a.member.name, STATUS[a.status], [
+        Alert.alert(a.member.name, placeWords(a), [
           { text: 'See his details', onPress: () => router.push(`/home/admin/member/${a.member.id}`) },
           { text: 'Take off the guest list', style: 'destructive', onPress: () => removeGuest(a) },
           { text: 'Close', style: 'cancel' }
@@ -309,6 +309,7 @@ export function AdminNight({ id, embedded = false, focus = null, onRemoved, onCh
               {going.length ? going.map(guest) : <ListRow symbol="person.badge.plus" title="Add a gent to start the guest list" onPress={addGent} />}
             </ListGroup>
           </View>
+          {held.length ? <ListGroup title={placeWords(held[0])}>{held.map(guest)}</ListGroup> : null}
           {waitlist.length ? <ListGroup title={`${waitlist.length} waiting`}>{waitlist.map(guest)}</ListGroup> : null}
 
           <ListGroup

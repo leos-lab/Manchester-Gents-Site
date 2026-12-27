@@ -7,6 +7,7 @@ import { sendRsvpReminderEmail, sendAdminMessageEmail, emailNight } from "@/lib/
 import { unsubscribeUrl } from "@/lib/unsubscribe";
 import { pushToUsers, hasPushToken } from "@/lib/expoPush";
 import { relayWebPush } from "@/lib/webPushRelay";
+import { ACCOUNT_BLOCKED } from "@/lib/under18";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -67,6 +68,7 @@ export async function POST(request) {
           role: true,
           isPlaceholder: true,
           emailNews: true,
+          under18At: true,
         },
       }),
       prisma.event.findUnique({
@@ -81,6 +83,10 @@ export async function POST(request) {
         },
       }),
     ]);
+
+    if (member?.under18At) {
+      return NextResponse.json({ error: ACCOUNT_BLOCKED }, { status: 409 });
+    }
 
     if (kind === "going") {
       return remindGoing(member, event);

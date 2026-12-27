@@ -4,6 +4,7 @@ import { NO_BLOCKS, blocksBetween } from '@/lib/memberBlocks';
 import { isOnApp } from '@/lib/onApp';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { EVENT_CARD_SELECT, toEventCard } from '@/lib/eventFields';
+import { SEEN_BY_MEMBERS } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -31,7 +32,7 @@ export const GET = v1(async ({ params, user }) => {
   ];
   const [member, blocks, onApp, shared] = await Promise.all([
     prisma.user.findFirst({
-      where: { id, isPlaceholder: false },
+      where: { id, ...SEEN_BY_MEMBERS },
       select: {
         ...PUBLIC_MEMBER_SELECT,
         // Events attended, as eventsAttendedWhere (lib/publicProfile.js).
