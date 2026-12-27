@@ -59,6 +59,23 @@
   outline-offset: 3px;
 }
 
+/* With a quieter line under any of them, the rings stay level with the labels. */
+.tall {
+  align-items: flex-start;
+}
+
+.tall .ring {
+  margin-top: 1px;
+}
+
+.text {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(247, 244, 237, 0.7);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ring {
     transition: none;

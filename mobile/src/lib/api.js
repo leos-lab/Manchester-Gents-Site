@@ -296,6 +296,9 @@ export const api = {
     announcements: () => request('/api/v1/admin/announcements'),
     announce: (announcement) => request('/api/v1/admin/announcements', { method: 'POST', body: announcement }),
     photoReported: (id, reference) => request(`/api/admin/held-photos/${encodeURIComponent(id)}`, { method: 'POST', body: { action: 'reported', reference } }),
+    // It was locked by mistake: who told us (`because`), what they said, and what
+    // the admin was shown (`seen`). Replies with what happened (`said`).
+    photoMistake: (id, { because, told, seen }) => request(`/api/admin/held-photos/${encodeURIComponent(id)}`, { method: 'POST', body: { action: 'mistake', because, told, seen } }),
     settings: () => request('/api/v1/admin/settings'),
     setComingSoon: (enabled, disableAt = null) => request('/api/admin/coming-soon', { method: 'POST', body: { enabled, disableAt } }),
     setPhotoNotice: (enabled) => request('/api/admin/photo-notice', { method: 'POST', body: { enabled } }),

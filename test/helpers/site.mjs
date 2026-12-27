@@ -219,7 +219,10 @@ function table(defaults = () => ({}), ...keys) {
     },
     updateMany: async ({ where, data }) => {
       const found = rows.filter((row) => matches(row, where));
-      found.forEach((row) => Object.assign(row, data));
+      for (const row of found) {
+        // One more in a list of plain values, or a new value.
+        for (const [name, value] of Object.entries(data)) row[name] = value?.push === undefined || Array.isArray(value) ? value : [...(row[name] || []), value.push];
+      }
       return { count: found.length };
     },
     deleteMany: async ({ where }) => {
@@ -241,7 +244,8 @@ export const db = {
   webPushSubscription: table(),
   globalSetting: table(),
   userBlock: table(),
-  heldPhoto: table(() => ({ kind: 'CHAT', releasedAt: null, lockedAt: null, hiddenAt: null, reportedAt: null, senderId: null, sentAt: null, keptRef: null, hiddenIds: [], pastRefs: [], wasAt: null, triedAt: new Date(), removedAt: null, returningAt: null, replacedAt: null }), ['imageUrl']),
+  heldPhoto: table(() => ({ kind: 'CHAT', releasedAt: null, lockedAt: null, hiddenAt: null, reportedAt: null, senderId: null, sentAt: null, keptRef: null, hiddenIds: [], pastRefs: [], wasAt: null, triedAt: new Date(), removedAt: null, returningAt: null, replacedAt: null, stoppedAt: null, saidSexual: false, unchecked: false, wasLocked: false }), ['imageUrl']),
+  undoneLock: table(() => ({ undoneAt: new Date() })),
   contentReport: table(() => ({ status: 'OPEN', heldPhotoId: null, reporterId: null, againById: null }), ['kind', 'targetId', 'reporterId']),
   chatRoom: table(() => ({ photoUrl: null, photoSetById: null, photoSetAt: null })),
   linkPreview: table(undefined, ['url']),
@@ -555,7 +559,7 @@ export let stripe = (site.stripe = fakeStripe()); // a new account after each re
 export const setMailFails = (fails) => { site.mailFails = fails; };
 
 export function reset() {
-  const tables = [db.user, db.event, db.eventSignup, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.contentReport, db.chatRoom, db.linkPreview, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
+  const tables = [db.user, db.event, db.eventSignup, db.emailVerificationToken, db.passwordResetToken, db.pushToken, db.webPushSubscription, db.globalSetting, db.userBlock, db.supporter, db.heldPhoto, db.undoneLock, db.contentReport, db.chatRoom, db.linkPreview, db.chatMessage, db.chatReport, db.betaRequest, db.betaTester, db.betaTesterTick, db.betaFeedback,
     db.signIn, db.signInOptOut, db.activityDay, db.pageVisit, db.webJoin, db.appInstall, db.appInstallUpdate, db.appUpdate, db.securityCount];
   // A test file may have put its own in place of one.
   for (const t of tables) if (t.rows) t.rows.length = 0;

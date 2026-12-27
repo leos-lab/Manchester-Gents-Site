@@ -191,9 +191,17 @@ test('the team is told it’s hidden, once each, and not that it’s locked', as
   await sendPhoto();
   assert.equal(alerts.length, 1);
   assert.equal(alerts[0].title, 'New report');
-  assert.match(alerts[0].body, /Someone’s privacy.*hidden/);
+  assert.equal(alerts[0].body, 'Someone reported a photo: Someone’s privacy. It’s hidden until an admin decides.');
   assert.match(mail[0].text, /hidden/);
   assert.doesNotMatch(mail[0].text + alerts[0].body, /locked|under 18/);
+});
+
+test('there’s a note: they’re told there is, never what it says', async () => {
+  await sendPhoto('Someone’s privacy: that’s me by the door');
+  assert.equal(alerts[0].body, 'Someone reported a photo: Someone’s privacy. They added a note. It’s hidden until an admin decides.');
+  assert.match(mail[0].text, /They added a note\. It’s hidden until an admin decides\./);
+  assert.doesNotMatch(mail[0].text + mail[0].html + JSON.stringify(alerts), /by the door/);
+  assert.match((await lists()).contentReports[0].reason, /by the door/, 'it’s on the reports page');
 });
 
 test('a reminder about one says nothing of anyone being under 18', async () => {

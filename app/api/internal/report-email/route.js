@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { secretMatches } from '@/lib/linkPreview';
-import { REPORTED, isUnder18 } from '@/lib/reportReasons';
+import { REPORTED, isUnder18, splitReason } from '@/lib/reportReasons';
 import { emailReport } from '@/lib/reportEmail';
 
 export const runtime = 'nodejs';
@@ -30,10 +30,11 @@ export async function POST(request) {
     });
     if (!report) return reply({ error: 'Report not found.' }, 404);
     const photo = Boolean(report.message?.imageUrl);
+    const { latest } = splitReason(report.reason);
     await emailReport({
       what: photo ? REPORTED.CHAT_PHOTO : REPORTED.CHAT_MESSAGE,
-      reason: report.reason,
-      locked: photo && isUnder18(report.reason),
+      reason: latest,
+      locked: photo && isUnder18(latest),
       from: reporterId
     });
     return reply({ ok: true });
