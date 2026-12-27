@@ -4,6 +4,8 @@ import { v1, ApiError } from '@/lib/apiV1';
 import { ADMIN_MEMBER_SELECT, toAdminMember } from '@/lib/adminMembers';
 import { profileLockedAt } from '@/lib/heldPhotos';
 import { agreedToGuidelines } from '@/lib/guidelinesVersion';
+import { personFor } from '@/lib/adminData';
+import { PAYMENT_SELECT, boxFor, isPlaceHeld } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -23,12 +25,14 @@ export const GET = v1(
         guidelinesVersion: true,
         guidelinesAgreedAt: true,
         photoNoticeAgreedAt: true,
+        supporter: PAYMENT_SELECT,
         eventsSignedUp: {
           orderBy: { event: { startTime: 'desc' } },
           select: {
             status: true,
+            checkedInAt: true,
             specialRequests: true,
-            event: { select: { id: true, title: true, startTime: true } }
+            event: { select: { id: true, title: true, startTime: true, endTime: true } }
           }
         }
       }
@@ -45,9 +49,15 @@ export const GET = v1(
         photoNoticeAgreedAt: user.photoNoticeAgreedAt,
         // Their profile photo was locked (lib/heldPictures.js): a reference
         // photo from before then shows blank.
-        photoLockedAt: await profileLockedAt(user.id)
+        photoLockedAt: await profileLockedAt(user.id),
+        // They've said they're under 18: what the app's page shows, in words.
+        under18: boxFor(user, personFor(user).firstName)
       }),
-      events: user.eventsSignedUp.map((s) => ({ ...s.event, status: s.status, specialRequests: s.specialRequests }))
+      events: user.eventsSignedUp.map(({ checkedInAt, event: { endTime, ...event }, ...s }) => ({
+        ...event,
+        ...s,
+        held: isPlaceHeld({ ...s, checkedInAt, event: { ...event, endTime } }, user.under18At)
+      }))
     };
   },
   { auth: 'admin' }

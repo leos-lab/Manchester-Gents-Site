@@ -108,8 +108,21 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   `under18At` and signs them out everywhere, chats included. From then on
   `POST /api/v1/auth/login` answers `403 { error, code: 'adults_only' }` to the right
   password: show a screen that says so (the website's is `/adults-only`); `error` is
-  words to show as they are, as older app builds do. An admin unblocks them on their
-  page: `DELETE /api/admin/members/{userId}/under-18`.
+  words to show as they are, as older app builds do. While an admin checks
+  (`lib/under18.js`), nothing is deleted: other members don't see them anywhere, nobody
+  can message them, their places are held and still count, the club's emails stop and a
+  support payment won't renew. Admins get one priority notification, with no name.
+  - `GET /api/v1/admin/members/{userId}` has `member.under18`: null, or the box for the top
+    of their page, in words: `{ at, title, lead, points, mistake, remove, unblock: { label,
+    title, body } }`. Each of its `events` has `held` (its `status` stays `CONFIRMED`).
+    `member.blocked` is on every admin member shape.
+  - `GET /api/v1/admin/events/{eventId}` gives a held place the status `HELD`: show it on
+    the guest list, never on the door list.
+  - Adding them to a night, moving them to going, ticking them off and reminding them are
+    `409 { error }`.
+  - `DELETE /api/admin/members/{userId}/under-18` unblocks them → `{ ok, notice? }`:
+    `notice` is words for the admin. They're asked again when they sign in, and a held
+    place at a night that's over or full by then goes to its waiting list.
 - `GET /api/v1/me` → `{ me, refreshedToken? }`: own profile, incl. `eventsAttended` (`refreshedToken`: see Auth).
 - `GET /api/v1/me` also returns `emailNews` (emails about nights and club news,
   off until they say yes; the "what's new" story asks);
@@ -206,8 +219,11 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
       it, or if an admin had removed it. Whoever added it can post again only if a lock is what
       stopped them (`HeldPhoto.stoppedAt` is their `chatBannedAt`); if a lock from before that
       column doesn't show it, they stay stopped and `after` says so.
-    - The record of the lock, and of who undid it, when and why, is kept (`UndoneLock`). Nobody can
-      look at a photo that has ever been locked. A gallery photo can't be put back yet.
+    - An admin can't put back one they added themselves: `can` is false for them, and it's a 409.
+    - The record of the lock, and of who undid it, when and why, is kept for two years (`UndoneLock`),
+      or longer while the photo is locked or has an open report (`lib/oldMistakes.js`, set off by
+      `/api/internal/report-reminders`). Nobody can look at a photo that has ever been locked, also
+      after that (`HeldPhoto.wasLocked`). A gallery photo can't be put back yet.
     - Nobody has looked at one that was put back this way (`HeldPhoto.unchecked`), so a new report
       hides it again until an admin decides, as if it were the first: any report in a chat, and one
       about the picture for a profile photo or group picture. It isn't a lock. `dismiss` puts it

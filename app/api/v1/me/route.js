@@ -16,10 +16,10 @@ import { noteOldSignIn } from '@/lib/analytics/signIns';
 import { generateFallbackHandle, isFallbackHandle } from '@/lib/instagramHandle';
 import { assertProfilePhotos, deleteReplacedPhotos, PhotoRefError } from '@/lib/memberPhotoClaims';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
-import { bumpUserSessionVersion } from '@/lib/sessionVersion';
 import { readReceiptsUpdate } from '@/lib/readReceiptsUpdate';
 import { isExistingMember, isLinkSent } from '@/lib/emailVerification';
 import { forgetMemberPreviews } from '@/lib/linkPreview';
+import { blockUnder18 } from '@/lib/under18Block';
 import { paymentsEnded } from '@/lib/support/service';
 
 export const dynamic = 'force-dynamic';
@@ -227,12 +227,7 @@ export const PATCH = v1(async ({ request, user }) => {
   // The date is the first time they said so, on the website or in the app, even
   // if both say so at once.
   if (ageConfirmed && !under18) await prisma.user.updateMany({ where: { id: user.id, ageConfirmedAt: null }, data: { ageConfirmedAt: now } });
-  // Signed out everywhere, this phone or browser too, and signing in is refused
-  // from now on (lib/adultsOnly.js).
-  if (under18) {
-    await prisma.user.updateMany({ where: { id: user.id, under18At: null }, data: { under18At: now } });
-    await bumpUserSessionVersion(user.id);
-  }
+  if (under18) await blockUnder18(user.id, now);
   if (referencePhoto) await deleteReplacedPhotos(previousPhotos, nextPhotos);
   // Open chats apply the change live (and the member's other devices update).
   if (Object.keys(receipts).length) await notifyChat({ type: 'user_changed', userId: user.id }).catch(() => {});

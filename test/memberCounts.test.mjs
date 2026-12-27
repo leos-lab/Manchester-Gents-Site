@@ -2,7 +2,7 @@
 // member, a new member and "hasn't replied" for every count organisers see.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MEMBER_WHERE, NEW_MEMBER_DAYS, isNewMember, newMembersWhere, notRepliedWhere } from '../lib/memberCounts.js';
+import { MEMBER_WHERE, WRITE_TO_WHERE, NEW_MEMBER_DAYS, isNewMember, newMembersWhere, notRepliedWhere } from '../lib/memberCounts.js';
 import { isNewThisWeek } from '../lib/memberWall.js';
 
 const now = new Date('2026-12-01T12:00:00Z');
@@ -24,8 +24,9 @@ test('the members wall uses the same window', () => {
 
 test("hasn't replied: members with no place or waiting-list place, any role", () => {
   assert.deepEqual(MEMBER_WHERE, { isPlaceholder: false });
+  assert.deepEqual(WRITE_TO_WHERE, { isPlaceholder: false, under18At: null });
   assert.deepEqual(notRepliedWhere('e1'), {
-    isPlaceholder: false,
+    ...WRITE_TO_WHERE,
     eventsSignedUp: { none: { eventId: 'e1', status: { in: ['CONFIRMED', 'WAITLISTED'] } } }
   });
 });

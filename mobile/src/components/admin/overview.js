@@ -35,6 +35,11 @@ export function nightWhenLine(event, now = new Date()) {
   return `${dayLabel(event.startTime, now)}, ${clockTime(event.startTime)}${short ? `, at ${short}` : ''}`;
 }
 
+// How someone stands at a night, on the guest list and on their own page. HELD (or
+// `held`, on their page): they've said they're under 18, and an admin is checking.
+const PLACE = { CONFIRMED: 'Going', HELD: 'Place held', WAITLISTED: 'On the waiting list', CANCELLED: 'Gave his place back' };
+export const placeWords = ({ status, held = false }) => PLACE[held ? 'HELD' : status] || status;
+
 // "1 going", "34 of 40 going" (the admin events list's `confirmed`), or
 // "Nobody going yet" rather than a bare 0.
 export function goingLabel(event) {

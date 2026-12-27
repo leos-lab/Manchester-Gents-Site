@@ -101,7 +101,7 @@ test('paths: the website page each existing notification opens', () => {
   // Admin alerts.
   assert.equal(webPushPath({ path: '/admin/reports' }), '/admin/chat-reports');
   assert.equal(webPushPath({ path: '/admin/event/ev1' }), '/admin');
-  assert.equal(webPushPath({ path: '/admin/member/u1' }), '/admin');
+  assert.equal(webPushPath({ path: '/admin/member/u1' }), '/admin/members/u1');
   assert.equal(webPushPath({ path: '/admin/beta' }), '/admin');
   // App chat paths, website paths, and nothing at all.
   assert.equal(webPushPath({ path: '/chat/r 1' }), '/chat?room=r%201');

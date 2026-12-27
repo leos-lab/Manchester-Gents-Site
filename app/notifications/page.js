@@ -9,6 +9,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
 import prisma from '@/lib/prisma';
 import { coversForEvents } from '@/lib/covers';
+import { adminPage } from '@/lib/webPushRules';
 import { clockTime, londonParts, nightDateLabel, numberWords, venueShortName } from '@/lib/tonight';
 import styles from './page.module.css';
 import Button from '@/components/ui/Button';
@@ -24,13 +25,10 @@ const capitalise = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1
 // App screens a notification opens, and their website pages.
 function webHref(path) {
   if (!path) return null;
-  const [, kind, id] = path.split('/');
+  const [, kind, id, more] = path.split('/');
   if (kind === 'event') return null; // resolved to the event's slug below
   if (kind === 'chat') return `/chat?room=${encodeURIComponent(id)}`;
-  if (kind === 'admin') {
-    if (id === 'reports') return '/admin/chat-reports';
-    return '/admin';
-  }
+  if (kind === 'admin') return adminPage(id, more);
   return null;
 }
 
