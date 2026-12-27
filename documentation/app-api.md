@@ -206,8 +206,11 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
       it, or if an admin had removed it. Whoever added it can post again only if a lock is what
       stopped them (`HeldPhoto.stoppedAt` is their `chatBannedAt`); if a lock from before that
       column doesn't show it, they stay stopped and `after` says so.
-    - The record of the lock, and of who undid it, when and why, is kept (`UndoneLock`). Nobody can
-      look at a photo that has ever been locked. A gallery photo can't be put back yet.
+    - An admin can't put back one they added themselves: `can` is false for them, and it's a 409.
+    - The record of the lock, and of who undid it, when and why, is kept for two years (`UndoneLock`),
+      or longer while the photo is locked or has an open report (`lib/oldMistakes.js`, set off by
+      `/api/internal/report-reminders`). Nobody can look at a photo that has ever been locked, also
+      after that (`HeldPhoto.wasLocked`). A gallery photo can't be put back yet.
     - Nobody has looked at one that was put back this way (`HeldPhoto.unchecked`), so a new report
       hides it again until an admin decides, as if it were the first: any report in a chat, and one
       about the picture for a profile photo or group picture. It isn't a lock. `dismiss` puts it
