@@ -8,7 +8,7 @@ import { api, privateImage, request } from '../../../../src/lib/api';
 import { useLoader } from '../../../../src/lib/useLoader';
 import { clockTime } from '../../../../src/lib/tonight';
 import { hidePhoto } from '../../../../src/lib/hiddenPhotos';
-import { lockWords, pictureState, pictureWords, UNDER_18_STEPS } from '../../../../src/lib/report';
+import { chatPhotoStays, lockWords, pictureState, pictureWords, UNDER_18_STEPS } from '../../../../src/lib/report';
 import { LockedPhoto } from '../../../../src/components/admin/LockedPhoto';
 import { Button } from '../../../../src/components/Button';
 import { Content } from '../../../../src/components/Content';
@@ -37,7 +37,7 @@ export default function AdminReports() {
     const labels = {
       lock: [
         'Lock this photo?',
-        `Choose this if anyone in it may be under 18. Nobody can open it again, admins included, ${author ? `${author} can’t post in any chat, ` : ''}and you’ll see how to report it. This can’t be undone.`,
+        `Choose this if anyone in it may be under 18. Nobody can open it, admins included.${author ? ` ${author} can’t post in any chat.` : ''} You’ll see how to report it.`,
         'Lock the photo'
       ],
       dismiss: photo ? ['Put this photo back?', 'Everyone in the chat can see it again.', 'Put it back'] : ['Dismiss this report?', 'The message stays up.', 'Dismiss'],
@@ -195,14 +195,16 @@ export default function AdminReports() {
                 {r.reason ? `: “${r.reason}”` : ''}
               </Text>
             ))}
+            {chatPhotoStays(item.message) ? <Text style={styles.report}>{chatPhotoStays(item.message)}</Text> : null}
             <View style={styles.actions}>
-              <Button title={item.message.photo ? 'Put it back' : 'Dismiss'} variant="secondary" style={styles.flex} onPress={() => act(item, 'dismiss')} />
+              {chatPhotoStays(item.message) ? null : <Button title={item.message.photo ? 'Put it back' : 'Dismiss'} variant="secondary" style={styles.flex} onPress={() => act(item, 'dismiss')} />}
               <Button title="Remove" variant="danger" style={styles.flex} onPress={() => act(item, 'remove')} />
             </View>
             {item.message.photo ? (
               <>
                 <Button title="May be under 18" variant="danger" onPress={() => act(item, 'lock')} />
-                {shown === item.message.id ? null : <Button title="Look at the photo" variant="ghost" onPress={() => look(item)} />}
+                {/* Never for one that has been locked. */}
+                {shown === item.message.id || item.message.canLook === false ? null : <Button title="Look at the photo" variant="ghost" onPress={() => look(item)} />}
               </>
             ) : null}
             {item.message.author && !item.message.author.chatBanned ? (

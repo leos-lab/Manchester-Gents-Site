@@ -140,6 +140,9 @@ function Navigator() {
         <Stack.Screen name="change-email" options={{ ...fitSheetOptions, title: 'Change email address' }} />
         {/* Reporting a member, photo, group or message (a reason, then send). */}
         <Stack.Screen name="report" options={{ ...formSheetOptions, title: 'Report' }} />
+        {/* An admin, putting back a photo that was locked by mistake. It has its
+            own title and buttons. */}
+        <Stack.Screen name="photo-mistake" options={{ ...sheetOptions, headerShown: false }} />
         {/* Who to credit for photos being added to a night's gallery. */}
         <Stack.Screen name="upload-credit" options={{ ...formSheetOptions, title: 'Add photos' }} />
         <Stack.Screen name="chat-info" options={{ title: '' }} />

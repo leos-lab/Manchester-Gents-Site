@@ -174,7 +174,7 @@ test('website moderation: deleted message broadcast live, ban applies to open co
   assert.equal(alex.last('sent').message.body, 'sorry all');
 });
 
-test('reports alert admins without quoting the message', async () => {
+test('reports alert admins without quoting the message, or the note', async () => {
   const { connect, say, pushes } = await setup();
   await sql(`INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES ('p3','admin','ExponentPushToken[leo]','ios',now())`);
   const alex = await connect('alex');
@@ -182,17 +182,30 @@ test('reports alert admins without quoting the message', async () => {
   for (const c of [alex, sam]) await say(c, { type: 'join', eventId: 'ev1' });
   const roomId = alex.last('joined').roomId;
   await say(alex, { type: 'send', roomId, clientId: 'r1', body: 'something private' });
-  await say(sam, { type: 'report', messageId: alex.last('sent').message.id, reason: 'rude' });
+  await say(sam, { type: 'report', messageId: alex.last('sent').message.id, reason: 'Harassment or bullying: rude about my hat' });
   await new Promise((r) => setImmediate(r));
   const alert = pushes.at(-1);
   assert.deepEqual(alert.targets.map((t) => t.userId), ['admin']);
-  assert.equal(alert.msg.title, 'Message reported');
+  assert.equal(alert.msg.title, 'New report', 'as the website’s own say');
   assert.equal(alert.msg.urgent, true, 'a priority notification');
-  assert.equal(alert.msg.body, 'Reason: rude');
-  assert.ok(!JSON.stringify(alert.msg).includes('something private'));
+  assert.equal(alert.msg.body, 'Someone reported a chat message: Harassment or bullying. They added a note.');
+  assert.doesNotMatch(JSON.stringify(alert.msg), /something private|my hat/);
   assert.equal(alert.msg.data.path, '/admin/reports');
   assert.equal(alert.msg.data.webPath, '/admin/chat-reports', 'the website’s page for it, for browsers');
-  assert.equal(await sql(`SELECT count(*) FROM "Notification" WHERE "userId" = 'admin' AND "path" = '/admin/reports'`), '1');
+  assert.equal(await sql(`SELECT "title" || ' / ' || "body" FROM "Notification" WHERE "userId" = 'admin' AND "path" = '/admin/reports'`), `${alert.msg.title} / ${alert.msg.body}`, 'and so does the saved copy');
+  assert.match(await sql(`SELECT "reason" FROM "ChatReport"`), /my hat/, 'it’s kept for the reports page');
+});
+
+test('a reported photo, and a reason that isn’t on the list', async () => {
+  const { say, sam, messageId, pushes } = await photoInNightChat();
+  await sql(`INSERT INTO "PushToken" ("id","userId","token","platform","updatedAt") VALUES ('p3','admin','ExponentPushToken[leo]','ios',now())`);
+  const alerted = async (reason) => {
+    await say(sam, { type: 'report', messageId, reason });
+    await new Promise((r) => setImmediate(r));
+    return pushes.at(-1).msg.body;
+  };
+  assert.equal(await alerted('Someone’s privacy: that’s me'), 'Someone reported a photo in a chat: Someone’s privacy. They added a note.');
+  for (const reason of ['Reported from app', 'that’s me by the door', undefined]) assert.equal(await alerted(reason), 'Someone reported a photo in a chat.');
 });
 
 test('the club is emailed about a report by the website, told only which one', async () => {
@@ -539,6 +552,228 @@ test('a photo an admin put back stays through another report, but not one that l
   // An ordinary report later doesn't undo it.
   await say(sam, { type: 'report', messageId, reason: 'Something else' });
   assert.equal(await held(`("lockedAt" IS NOT NULL) || '/' || "reason"`), `true/${LOCK}`);
+});
+
+// It was locked by mistake, and an admin put it back (lib/undoLock.js).
+const undone = async (messageId) => {
+  await sql(`UPDATE "HeldPhoto" SET "lockedAt" = NULL, "stoppedAt" = NULL, "releasedAt" = now(), "unchecked" = true, "heldAt" = '2026-12-01'`);
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = NULL WHERE "id" = '${messageId}'`);
+  await sql(`UPDATE "User" SET "chatBannedAt" = NULL WHERE "id" = 'alex'`);
+};
+
+test('a photo put back after a mistake is hidden again by any report, as nobody has looked at it', async () => {
+  const { say, store, alex, sam, roomId, messageId } = await photoInNightChat();
+  const shown = async () => !(await store.history(roomId)).find((m) => m.id === messageId).deleted;
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  await undone(messageId);
+  assert.equal(await shown(), true);
+  alex.inbox.length = 0;
+  await say(sam, { type: 'report', messageId, reason: 'Hate or abuse: the badge' });
+  assert.equal(await shown(), false);
+  assert.equal(alex.last('deleted')?.messageId, messageId, 'at once, for everyone who has the chat open');
+  assert.equal(await held(`("lockedAt" IS NULL) || '/' || ("releasedAt" IS NULL) || '/' || "unchecked" || '/' || ("heldAt" > '2026-12-02') || '/' || "reason"`), 'true/true/true/true/Hate or abuse: the badge');
+  assert.equal(await store.isPhotoHeld('pinstripe:ph1'), true, 'it can’t be sent again');
+  assert.equal(await sql(`SELECT count(*) FROM "User" WHERE "chatBannedAt" IS NOT NULL`), '0', 'it isn’t a lock: nobody is stopped from posting');
+  assert.equal(await reportNow().then((now) => now.split('/')[0]), 'OPEN');
+
+  // Once an admin has decided about it and put it back, it's like any other.
+  await sql(`UPDATE "HeldPhoto" SET "releasedAt" = now(), "unchecked" = false`);
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = NULL WHERE "id" = '${messageId}'`);
+  await say(sam, { type: 'report', messageId, reason: SEXUAL });
+  assert.equal(await shown(), true);
+});
+
+test('one that came back at the very moment it was reported for something else goes again too', async () => {
+  const { store, say, sam, roomId, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  await undone(messageId);
+  assert.deepEqual(await store.hideAgain(messageId), { hidden: [], banned: null }, 'not while it’s back');
+  await sql(`UPDATE "HeldPhoto" SET "releasedAt" = NULL`);
+  assert.deepEqual(await store.hideAgain(messageId), { hidden: [{ id: messageId, roomId }], banned: null });
+
+  // It's one statement that hides it, and this looks once more after that.
+  await undone(messageId);
+  const again = [];
+  const hideAgain = async (id) => again.push(id) && { hidden: [], banned: null };
+  assert.deepEqual(await store.holdPhoto.call({ hideAgain }, messageId, 'sam', 'Spam or scam'), { hidden: [{ id: messageId, roomId }], held: true, banned: null });
+  assert.deepEqual(again, [messageId]);
+});
+
+// What the website goes by to put a photo back that was locked by mistake
+// (lib/undoLock.js).
+const stopped = () => held(`COALESCE("stoppedAt" = (SELECT "chatBannedAt" FROM "User" WHERE "id" = 'alex'), false)`);
+
+test('a lock says whether it’s what stopped its sender from posting', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  assert.equal(await held(`"stoppedAt" IS NULL`), 'true', 'only a lock stops anyone');
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await stopped(), 'true');
+  // An admin lets them post, and then someone says it again.
+  await sql(`UPDATE "User" SET "chatBannedAt" = NULL WHERE "id" = 'alex'`);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await stopped(), 'true', 'it stopped them this time too');
+});
+
+test('an admin has let them post: only someone saying under 18 stops them again', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  await sql(`UPDATE "User" SET "chatBannedAt" = NULL WHERE "id" = 'alex'`);
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  assert.equal((await sql(`SELECT "chatBannedAt" IS NULL FROM "User" WHERE "id" = 'alex'`)).trim(), 'true');
+  assert.equal(await held(`"lockedAt" IS NOT NULL`), 'true', 'and it’s still locked');
+});
+
+test('someone an admin had stopped before wasn’t stopped by the lock', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  await sql(`UPDATE "User" SET "chatBannedAt" = '2026-12-01' WHERE "id" = 'alex'`);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await stopped(), 'false');
+  assert.equal(await held(`"stoppedAt" IS NOT NULL`), 'true', 'and that’s known, not a lock from before this was noted');
+  // Nor does one that’s said again change that.
+  const before = await held(`"stoppedAt"::text`);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await held(`"stoppedAt"::text`), before);
+});
+
+test('a locked photo is down to the member who said under 18, not whoever reported it first', async () => {
+  const { connect, say, alex, sam, roomId, messageId } = await photoInNightChat();
+  const admin = await connect('admin');
+  await say(admin, { type: 'join', roomId });
+  await say(admin, { type: 'report', messageId, reason: 'Spam or scam' });
+  assert.equal(await held(`"reporterId"`), 'admin');
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await held(`"reporterId" || '/' || ("reporterName" = (SELECT TRIM(CONCAT_WS(' ', "firstName", "lastName")) FROM "User" WHERE "id" = 'sam')) || '/' || "reason"`), `sam/true/${LOCK}`);
+  assert.ok(alex);
+});
+
+test('a photo that’s locked already: saying so again is noted, for someone who’s just putting it back', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  await sql(`UPDATE "HeldPhoto" SET "triedAt" = '2026-12-01'`);
+  await say(sam, { type: 'report', messageId, reason: 'Hate or abuse' });
+  assert.equal(await held(`"triedAt" = '2026-12-01'`), 'true');
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await held(`"triedAt" > '2026-12-02'`), 'true');
+});
+
+test('a photo that came back at the very moment it was locked again goes again', async () => {
+  const { store, sam, say, roomId, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  // The one statement that locks it can't see what another has only just put
+  // back. So it looks again: here it finds the photo locked, but showing.
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = NULL WHERE "id" = '${messageId}'`);
+  await sql(`UPDATE "User" SET "chatBannedAt" = NULL WHERE "id" = 'alex'`);
+  await sql(`UPDATE "HeldPhoto" SET "hiddenIds" = '{}'`);
+  const found = await store.hideAgain(messageId, { lock: true });
+  assert.deepEqual(found, { hidden: [{ id: messageId, roomId }], banned: 'alex' });
+  assert.equal(await held(`"hiddenIds" = ARRAY['${messageId}']`), 'true', 'so it can come back once more');
+  assert.equal(await stopped(), 'true');
+  assert.deepEqual(await store.hideAgain(messageId, { lock: true }), { hidden: [], banned: null }, 'only once');
+  await sql(`UPDATE "HeldPhoto" SET "lockedAt" = NULL, "releasedAt" = now()`);
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = NULL WHERE "id" = '${messageId}'`);
+  assert.deepEqual(await store.hideAgain(messageId, { lock: true }), { hidden: [], banned: null }, 'only one that’s hidden');
+});
+
+test('a message its sender deletes while its photo is hidden isn’t one to put back', async () => {
+  const { say, alex, sam, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await held(`"hiddenIds" = ARRAY['${messageId}']`), 'true');
+  await say(alex, { type: 'delete', messageId });
+  assert.equal(await held(`"hiddenIds" = '{}'`), 'true');
+});
+
+const SEXUAL = 'Sexual or explicit content';
+test('what a member picked before is kept when they report a photo again', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  const now = () => sql(`SELECT "reason" FROM "ChatReport"`);
+  await say(sam, { type: 'report', messageId, reason: 'Hate or abuse: the badge' });
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await now(), `${LOCK}. Reported before that: Hate or abuse: the badge`);
+  await say(sam, { type: 'report', messageId, reason: `${LOCK}: looks 15` });
+  assert.equal(await now(), `${LOCK}: looks 15. Reported before that: Hate or abuse: the badge`);
+  // Dealt with, and then something new: only the new one.
+  await sql(CLOSE);
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = NULL`);
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  assert.equal(await now(), 'Spam or scam');
+});
+
+test('that a member once picked "Sexual or explicit content" is always kept', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  const now = () => sql(`SELECT "reason" FROM "ChatReport"`);
+  await say(sam, { type: 'report', messageId, reason: `${SEXUAL}: and more` });
+  assert.equal(await now(), `${SEXUAL}: and more`);
+  await sql(CLOSE);
+  await sql(`UPDATE "ChatMessage" SET "deletedAt" = NULL`);
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  assert.equal(await now(), `Spam or scam. Reported before that: ${SEXUAL}`);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await now(), `${LOCK}. Reported before that: Spam or scam. Reported before that: ${SEXUAL}`);
+});
+
+test('it’s kept with the photo too, as a report goes with its chat', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  const said = () => held('"saidSexual"');
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  assert.equal(await said(), 'false');
+  await say(sam, { type: 'report', messageId, reason: `${SEXUAL}: and more` });
+  assert.equal(await said(), 'true');
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await said(), 'true', 'whatever they say next');
+  await sql(`DELETE FROM "ChatMessage" WHERE "id" = '${messageId}'`);
+  assert.equal(await sql('SELECT count(*) FROM "ChatReport"'), '0');
+  assert.equal(await said(), 'true');
+});
+
+test('a photo that’s reported as sexual first', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: SEXUAL });
+  assert.equal(await held('"saidSexual"'), 'true');
+});
+
+test('a report from before photos were held says it’s sexual: that’s kept with the photo as well', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  await sql(`INSERT INTO "ChatReport" ("id", "messageId", "reporterId", "reason", "status") VALUES ('old1', '${messageId}', 'admin', '${SEXUAL}: a note', 'ACTIONED')`);
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  assert.equal(await held('"saidSexual"'), 'true');
+});
+
+test('someone who said under 18 says something else: both are kept, under 18 first', async () => {
+  const { connect, say, sam, roomId, messageId } = await photoInNightChat();
+  const admin = await connect('admin');
+  await say(admin, { type: 'join', roomId });
+  await say(admin, { type: 'report', messageId, reason: LOCK });
+  const now = () => sql(`SELECT "status" || '/' || "reason" FROM "ChatReport" WHERE "reporterId" = 'sam'`);
+  const PRIVACY = 'Someone’s privacy: that’s me';
+  for (const [reason, all] of [
+    [`${LOCK}: looks 15`, `${LOCK}: looks 15`],
+    [PRIVACY, `${LOCK}: looks 15. Reported after that: ${PRIVACY}`],
+    [SEXUAL, `${LOCK}: looks 15. Reported after that: ${PRIVACY}. Reported after that: ${SEXUAL}`],
+    // Under 18 is what they've said last: the email about it goes by that.
+    [`${LOCK}: 14, even`, `${LOCK}: 14, even. Reported before that: ${PRIVACY}. Reported before that: ${SEXUAL}`],
+    // Only once.
+    ['Someone’s privacy', `${LOCK}: 14, even. Reported before that: ${PRIVACY}. Reported before that: ${SEXUAL}`]
+  ]) {
+    await say(sam, { type: 'report', messageId, reason });
+    assert.equal(await now(), `OPEN/${all}`);
+  }
+});
+
+test('a report that was dealt with opens again once the photo is locked, until the authorities know', async () => {
+  const { connect, say, sam, roomId, messageId } = await photoInNightChat();
+  const now = () => sql(`SELECT "status" || '/' || "reason" FROM "ChatReport" WHERE "reporterId" = 'sam'`);
+  await say(sam, { type: 'report', messageId, reason: 'Someone’s privacy' });
+  await sql(CLOSE);
+  const admin = await connect('admin');
+  await say(admin, { type: 'join', roomId });
+  await say(admin, { type: 'report', messageId, reason: LOCK });
+  await say(sam, { type: 'report', messageId, reason: 'Someone’s privacy: please' });
+  assert.equal(await now(), 'OPEN/Someone’s privacy: please');
+  await sql(CLOSE);
+  await sql(`UPDATE "HeldPhoto" SET "reportedAt" = now(), "reference" = 'IWF1'`);
+  await say(sam, { type: 'report', messageId, reason: 'Someone’s privacy: please' });
+  assert.match(await now(), /^DISMISSED/);
 });
 
 test('the record outlasts both accounts and the message', async () => {

@@ -24,7 +24,9 @@ const WHAT = { member: 'A member', photo: 'A photo', room: 'A group chat' };
 // as a chat photo is (ReportActions.js). Or it's locked, because someone in it
 // may be under 18. None of that needs the picture opened: looking is a choice,
 // after a warning.
-export default function ContentReports() {
+//   locked  the photos locked at the moment: once that changes, there may be
+//           others to show
+export default function ContentReports({ locked }) {
   const [reports, setReports] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -44,7 +46,7 @@ export default function ContentReports() {
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, locked]);
 
   // `ask`: what to confirm first. Others about the same picture are dealt with
   // too, and a locked one is then at the top of the page.

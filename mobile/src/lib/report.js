@@ -41,7 +41,7 @@ export function pictureState(picture) {
   if (!picture) return null;
   if (!picture.hidden) return 'An admin has checked this photo before and put it back, so it’s still showing.';
   if (!picture.ready) return NOT_DOWN_YET;
-  return `Hidden from everyone since it was reported.${picture.canPutBack ? '' : ' There’s no copy of this one, so it can’t be put back from here.'}`;
+  return `Hidden from everyone since it was reported.${picture.canPutBack ? '' : ` ${picture.why || 'There’s no copy of this one, so it can’t be put back from here.'}`}`;
 }
 
 // And what one is asked first.
@@ -70,7 +70,7 @@ export const UNDER_18_STEPS = [
   'Don’t try to find, open, screenshot or send the photo, and don’t contact the member about it. It’s being kept as evidence.',
   'If a child may be in danger now, call 999.',
   'Report it today: online to the Internet Watch Foundation at report.iwf.org.uk, or to the police on 101. If it’s child sexual abuse, the club must also report it to the National Crime Agency, through its online reporting portal. That’s the law.',
-  'Give them the photo reference shown here, then save the reference they give you.'
+  'Give them the photo reference shown here, then save the reference they give you. Do it the same day.'
 ];
 
 // A locked photo the photo service hasn't been able to take down yet.
@@ -85,10 +85,29 @@ export function lockWords(kind, name) {
   const poster = { member: ` ${name || 'They'} can’t post in any chat.`, room: ' If we know who added it, they can’t post in any chat.' }[kind] || '';
   return {
     title: `Lock ${what}?`,
-    body: `Choose this if anyone in it may be under 18. Nobody can open it again, admins included.${poster} You’ll see how to report it. This can’t be undone.`,
+    body: `Choose this if anyone in it may be under 18. Nobody can open it, admins included.${poster} You’ll see how to report it.`,
     action: 'Lock the photo'
   };
 }
+
+// What an admin is asked before a photo that was locked by mistake is put back.
+// The answers to `how`, and what happens then, come from the server
+// (lib/lockedByMistake.js).
+export const MISTAKE = {
+  title: 'Locked by mistake?',
+  body: 'You can put it back if you know who’s in it and that they’re over 18. Not sure? Leave it locked and report it.',
+  open: 'This was a mistake',
+  ask: 'Put this photo back?',
+  only: 'Only if you know who’s in it and that they’re over 18. Who posted it, or which night it was, doesn’t tell you that. You can’t look at it, and don’t use this if the report mentions anything sexual.',
+  how: 'How do you know?',
+  told: 'What did they tell you?',
+  toldHint: 'Saved with your name and the time.',
+  leave: 'Leave it locked',
+  putBack: 'Put it back'
+};
+// What it says instead when there's nothing to ask. `photo` is as it is in the
+// list of locked photos now: it may have been put back, or reported, since.
+export const whyNotBack = (photo) => (photo ? photo.mistake?.why || 'This photo can’t be put back now.' : 'This photo isn’t locked any more.');
 
 // Who a locked photo came from. A gallery photo has only the name typed when it
 // was added, which isn't anyone's account.
@@ -125,3 +144,7 @@ export function reportHref({ kind, targetId, eventId, name, what, hides, picture
   if (picture) params.picture = picture;
   return { pathname: '/report', params };
 }
+
+// A reported chat photo is hidden already. Why it can't be put back, or null:
+// a website from before `canPutBack` doesn't say, and checks for itself.
+export const chatPhotoStays = (message) => (message.photo && message.canPutBack === false ? message.why || 'This one can’t be put back from here.' : null);

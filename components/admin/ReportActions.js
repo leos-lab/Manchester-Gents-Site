@@ -13,8 +13,9 @@ import styles from './ReportActions.module.css';
 // Remove / Remove and ban / Dismiss for one reported message (every open
 // report on it is dealt with together). A photo is hidden already: it can be
 // left out, put back, or locked if someone in it may be under 18, all without
-// looking at it. Looking is a choice, after a warning.
-export function ReportActions({ reportId, author, photo = false }) {
+// looking at it. Looking is a choice, after a warning, and isn't there for one
+// that has been locked (canLook). `stays` says why one can't be put back.
+export function ReportActions({ reportId, author, photo = false, canLook = true, stays = null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -47,6 +48,7 @@ export function ReportActions({ reportId, author, photo = false }) {
 
   return (
     <>
+      {stays ? <p className={styles.stays}>{stays}</p> : null}
       {photo && shown ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img className={styles.photo} src={`/api/admin/chat-reports/${reportId}/photo`} alt="The reported photo" onError={() => { setShown(false); setError('That photo can’t be shown.'); }} />
@@ -80,7 +82,7 @@ export function ReportActions({ reportId, author, photo = false }) {
             onClick={() =>
               act('lock', {
                 title: 'Lock this photo?',
-                body: `Choose this if anyone in it may be under 18. Nobody can open it again, admins included, ${name ? `${name} can’t post in any chat, ` : ''}and you’ll see how to report it. This can’t be undone.`,
+                body: `Choose this if anyone in it may be under 18. Nobody can open it, admins included.${name ? ` ${name} can’t post in any chat.` : ''} You’ll see how to report it.`,
                 action: 'Lock the photo',
                 danger: true
               })
@@ -89,10 +91,12 @@ export function ReportActions({ reportId, author, photo = false }) {
             {busy === 'lock' ? 'Locking…' : 'May be under 18'}
           </Button>
         ) : null}
-        <TextLink disabled={Boolean(busy)} onClick={() => act('dismiss', photo ? { title: 'Put this photo back?', body: 'Everyone in the chat can see it again.', action: 'Put it back' } : undefined)}>
-          {busy === 'dismiss' ? (photo ? 'Putting it back…' : 'Dismissing…') : photo ? 'Put it back' : 'Dismiss'}
-        </TextLink>
-        {photo && !shown ? (
+        {stays ? null : (
+          <TextLink disabled={Boolean(busy)} onClick={() => act('dismiss', photo ? { title: 'Put this photo back?', body: 'Everyone in the chat can see it again.', action: 'Put it back' } : undefined)}>
+            {busy === 'dismiss' ? (photo ? 'Putting it back…' : 'Dismissing…') : photo ? 'Put it back' : 'Dismiss'}
+          </TextLink>
+        )}
+        {photo && canLook && !shown ? (
           <TextLink disabled={Boolean(busy)} onClick={look}>
             Look at the photo
           </TextLink>

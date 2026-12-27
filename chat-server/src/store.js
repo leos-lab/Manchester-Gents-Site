@@ -3,7 +3,11 @@
 import { randomBytes } from 'node:crypto';
 import { firstLink, previewImagePath } from './links.js';
 import { MAX_CANDIDATES, foldName, shapeMentions } from './mentions.js';
+import { REPORTED_AFTER, REPORTED_BEFORE, SEXUAL, UNDER_18 } from './reports.js';
 import { SEARCH_PAGE, likePatterns } from './search.js';
+
+// All a report says but its first reason (Postgres's own kind of pattern).
+const WHAT_ELSE = '\\. Reported (?:before|after) that: (.*)';
 
 export const PAGE_SIZE = 50;
 // How many messages come either side of the one a member jumps to.
@@ -909,7 +913,9 @@ export function createStore(pool, { log = console } = {}) {
       return new Set(rows.map((r) => r.userId));
     },
 
+    // One that's hidden with a reported photo is then no longer one to put back.
     async softDelete(messageId) {
+      await pool.query(`UPDATE "HeldPhoto" SET "hiddenIds" = array_remove("hiddenIds", $1) WHERE $1 = ANY("hiddenIds")`, [messageId]);
       await pool.query(`UPDATE "ChatMessage" SET "deletedAt" = ${NOW} WHERE "id" = $1`, [messageId]);
     },
 
@@ -1125,46 +1131,70 @@ export function createStore(pool, { log = console } = {}) {
     },
 
     // One report per member per message. Reported again while it's open, only
-    // the reason changes. Once it's been closed it opens again as a new report,
-    // with its own 24 hours, unless there's nothing left to look at: a removed
-    // message, or a photo the authorities already know about. `lock` (someone in
-    // it may be under 18) still opens a removed photo's, as it has to be reported.
+    // the reason changes. If they say someone may be under 18, now or before,
+    // that's first, and what else they've picked stays with it (joinedReason in
+    // lib/reportReasons.js). That they once picked "Sexual or explicit content"
+    // always stays.
+    // Once it's been closed it opens again as a new report, with its own 24
+    // hours, unless there's nothing left to look at: a removed message, or a
+    // photo the authorities already know about. A locked photo's does open, as
+    // it has to be reported, and `lock` (someone in it may be under 18) opens
+    // any removed photo's.
     async report(messageId, reporterId, reason, { lock = false } = {}) {
       const again = `("ChatReport"."status" <> 'OPEN' AND (SELECT "live" FROM msg))`;
+      const isOpen = `"ChatReport"."status" = 'OPEN'`;
+      const before = `COALESCE("ChatReport"."reason", '')`;
+      const now = `COALESCE(EXCLUDED."reason", '')`;
       await pool.query(
         // bodyAtReport: the text as it was reported, kept through later edits
         // and a second report from the same member (which fills it in only
         // when an older report has none).
         `WITH msg AS (
            SELECT m."id", m."body",
-                  (m."deletedAt" IS NULL OR ($5::boolean AND m."imageUrl" IS NOT NULL AND NOT EXISTS (
-                    SELECT 1 FROM "HeldPhoto" h WHERE h."imageUrl" = m."imageUrl" AND h."reportedAt" IS NOT NULL))) AS "live"
+                  (m."deletedAt" IS NULL OR (m."imageUrl" IS NOT NULL
+                    AND ($5::boolean OR EXISTS (SELECT 1 FROM "HeldPhoto" h WHERE h."imageUrl" = m."imageUrl" AND h."lockedAt" IS NOT NULL))
+                    AND NOT EXISTS (SELECT 1 FROM "HeldPhoto" h WHERE h."imageUrl" = m."imageUrl" AND h."reportedAt" IS NOT NULL))) AS "live"
              FROM "ChatMessage" m WHERE m."id" = $2
          )
          INSERT INTO "ChatReport" ("id", "messageId", "reporterId", "reason", "bodyAtReport")
          SELECT $1, msg."id", $3, $4, msg."body" FROM msg
          ON CONFLICT ("messageId", "reporterId") DO UPDATE
-           SET "reason" = EXCLUDED."reason",
+           SET "reason" = CASE
+                 WHEN ${isOpen} AND starts_with(${before}, $8) AND NOT $5::boolean THEN
+                   CASE WHEN strpos(${before}, split_part(${now}, ':', 1)) > 0 THEN ${before} ELSE ${before} || $9::text || ${now} END
+                 WHEN ${isOpen} AND starts_with(${before}, $8) THEN concat_ws($7::text, ${now}, replace(substring(${before} FROM $10::text), $9::text, $7::text))
+                 WHEN ${isOpen} AND $5::boolean THEN concat_ws($7::text, ${now}, NULLIF(${before}, ''))
+                 WHEN strpos(${before}, $6) > 0 AND strpos(${now}, $6) = 0 THEN concat_ws($7::text, EXCLUDED."reason", $6::text)
+                 ELSE EXCLUDED."reason" END,
                "bodyAtReport" = CASE WHEN ${again} THEN EXCLUDED."bodyAtReport" ELSE COALESCE("ChatReport"."bodyAtReport", EXCLUDED."bodyAtReport") END,
                "createdAt" = CASE WHEN ${again} THEN ${NOW} ELSE "ChatReport"."createdAt" END,
                "resolvedAt" = CASE WHEN ${again} THEN NULL ELSE "ChatReport"."resolvedAt" END,
                "remindedHours" = CASE WHEN ${again} THEN NULL ELSE "ChatReport"."remindedHours" END,
                "status" = CASE WHEN ${again} THEN 'OPEN' ELSE "ChatReport"."status" END`,
-        [newId(), messageId, reporterId, reason ? String(reason).slice(0, 500) : null, Boolean(lock)]
+        [newId(), messageId, reporterId, reason ? String(reason).slice(0, 500) : null, Boolean(lock), SEXUAL, REPORTED_BEFORE, UNDER_18, REPORTED_AFTER, WHAT_ELSE]
       );
     },
 
     // A reported photo goes from every chat it's in, at once, until an admin
-    // decides (HeldPhoto). With `lock` (someone in it may be under 18) it's for
-    // good, and whoever sent it can't post. One statement, so all or nothing.
-    // A photo an admin has already put back stays, unless it's to be locked.
+    // decides (HeldPhoto). With `lock` (someone in it may be under 18) nobody can
+    // open it, and whoever sent it can't post: `stoppedAt` is then their
+    // chatBannedAt, if this is what stopped them. One statement, so all or
+    // nothing. A photo an admin has already put back stays, unless it's to be
+    // locked, or it was put back only because it had been locked by mistake
+    // (`unchecked`: nobody has looked at it). One that's locked already stays
+    // so: `triedAt` tells an admin who's putting it back at this very moment not
+    // to (lib/undoLock.js). That someone called it sexual is kept with it, as
+    // their report goes with its chat.
     // Resolves { hidden: [{ id, roomId }], held, banned }: nothing for a
     // message without a photo.
     async holdPhoto(messageId, reporterId, reason, { lock = false } = {}) {
       const NAME = (u) => `COALESCE(NULLIF(TRIM(CONCAT_WS(' ', ${u}."firstName", ${u}."lastName")), ''), ${u}."name", ${u}."instagramHandle")`;
+      const locks = `("HeldPhoto"."lockedAt" IS NULL AND $5::boolean)`;
+      const returns = `("HeldPhoto"."releasedAt" IS NOT NULL AND "HeldPhoto"."unchecked")`; // it goes again
+      const anew = (column) => `"${column}" = CASE WHEN ${locks} OR ${returns} THEN EXCLUDED."${column}" ELSE "HeldPhoto"."${column}" END`;
       const row = await one(
         `WITH msg AS (
-           SELECT m.*, u."email", ${NAME('u')} AS "senderName",
+           SELECT m.*, u."email", ${NAME('u')} AS "senderName", u."chatBannedAt" IS NULL AS "canPost",
                   CASE r."kind" WHEN 'EVENT' THEN COALESCE(e."title", 'Event') || ' chat' WHEN 'COMMUNITY' THEN 'Community chat'
                                 WHEN 'GROUP' THEN COALESCE(r."title", 'Group chat') ELSE 'Direct message' END AS "place"
              FROM "ChatMessage" m
@@ -1175,21 +1205,27 @@ export function createStore(pool, { log = console } = {}) {
          ), hide AS (
            UPDATE "ChatMessage" c SET "deletedAt" = ${NOW} FROM msg
             WHERE c."imageUrl" = msg."imageUrl" AND c."deletedAt" IS NULL
-              AND ($5::boolean OR NOT EXISTS (SELECT 1 FROM "HeldPhoto" h WHERE h."imageUrl" = msg."imageUrl" AND h."releasedAt" IS NOT NULL))
+              AND ($5::boolean OR NOT EXISTS (SELECT 1 FROM "HeldPhoto" h WHERE h."imageUrl" = msg."imageUrl" AND h."releasedAt" IS NOT NULL AND NOT h."unchecked"))
            RETURNING c."id", c."roomId"
          ), held AS (
            INSERT INTO "HeldPhoto" ("id", "imageUrl", "messageId", "hiddenIds", "roomId", "place", "senderId", "senderName", "senderEmail",
-                                    "sentAt", "caption", "reporterId", "reporterName", "reason", "heldAt", "lockedAt")
+                                    "sentAt", "caption", "reporterId", "reporterName", "reason", "saidSexual", "heldAt", "lockedAt", "stoppedAt")
            SELECT $2, msg."imageUrl", msg."id", ARRAY(SELECT "id" FROM hide), msg."roomId", msg."place", msg."userId",
                   COALESCE(msg."senderName", 'A removed member'), CASE WHEN $5::boolean THEN msg."email" END, msg."createdAt", msg."body",
-                  by."id", ${NAME('by')}, $4, ${NOW}, CASE WHEN $5::boolean THEN ${NOW} END
+                  by."id", ${NAME('by')}, $4,
+                  EXISTS (SELECT 1 FROM "ChatReport" r JOIN "ChatMessage" c ON c."id" = r."messageId" WHERE c."imageUrl" = msg."imageUrl" AND strpos(r."reason", $6) > 0),
+                  ${NOW}, CASE WHEN $5::boolean THEN ${NOW} END, CASE WHEN $5::boolean THEN ${NOW} END
              FROM msg JOIN "User" by ON by."id" = $3
            ON CONFLICT ("imageUrl") DO UPDATE SET
              "hiddenIds" = "HeldPhoto"."hiddenIds" || EXCLUDED."hiddenIds",
+             "saidSexual" = "HeldPhoto"."saidSexual" OR EXCLUDED."saidSexual",
              "lockedAt" = COALESCE("HeldPhoto"."lockedAt", EXCLUDED."lockedAt"),
              "senderEmail" = COALESCE("HeldPhoto"."senderEmail", EXCLUDED."senderEmail"),
-             "reason" = CASE WHEN "HeldPhoto"."lockedAt" IS NULL AND $5::boolean THEN EXCLUDED."reason" ELSE "HeldPhoto"."reason" END,
-             "releasedAt" = CASE WHEN $5::boolean THEN NULL ELSE "HeldPhoto"."releasedAt" END
+             "stoppedAt" = CASE WHEN ${locks} OR ($5::boolean AND (SELECT "canPost" FROM msg)) THEN EXCLUDED."stoppedAt" ELSE "HeldPhoto"."stoppedAt" END,
+             ${['reason', 'reporterId', 'reporterName'].map(anew).join(', ')},
+             "heldAt" = CASE WHEN ${returns} THEN EXCLUDED."heldAt" ELSE "HeldPhoto"."heldAt" END,
+             "triedAt" = CASE WHEN $5::boolean THEN ${NOW} ELSE "HeldPhoto"."triedAt" END,
+             "releasedAt" = CASE WHEN $5::boolean OR "HeldPhoto"."unchecked" THEN NULL ELSE "HeldPhoto"."releasedAt" END
            RETURNING "id"
          ), ban AS (
            UPDATE "User" u SET "chatBannedAt" = ${NOW} FROM msg WHERE $5::boolean AND u."id" = msg."userId" AND u."chatBannedAt" IS NULL
@@ -1197,9 +1233,37 @@ export function createStore(pool, { log = console } = {}) {
          )
          SELECT (SELECT COALESCE(json_agg(json_build_object('id', "id", 'roomId', "roomId")), '[]'::json) FROM hide) AS "hidden",
                 EXISTS (SELECT 1 FROM held) AS "held", (SELECT "id" FROM ban) AS "banned"`,
-        [messageId, newId(), reporterId, reason ? String(reason).slice(0, 500) : null, Boolean(lock)]
+        [messageId, newId(), reporterId, reason ? String(reason).slice(0, 500) : null, Boolean(lock), SEXUAL]
       );
-      return { hidden: row?.hidden || [], held: Boolean(row?.held), banned: row?.banned || null };
+      const again = row?.held ? await this.hideAgain(messageId, { lock }) : { hidden: [], banned: null };
+      return { hidden: [...(row?.hidden || []), ...again.hidden], held: Boolean(row?.held), banned: row?.banned || again.banned };
+    },
+
+    // An admin may have put it back, and let its sender post again, at the very
+    // moment it was reported. The statement above waits for them, but it chose
+    // its messages before that. So a hidden photo's are looked for once more. Only
+    // a `lock` stops anyone: an admin may have let them post since the last one.
+    async hideAgain(messageId, { lock = false } = {}) {
+      const row = await one(
+        `WITH photo AS (
+           SELECT h."id", h."imageUrl", h."senderId", h."stoppedAt" FROM "HeldPhoto" h JOIN "ChatMessage" m ON m."imageUrl" = h."imageUrl"
+            WHERE m."id" = $1 AND h."releasedAt" IS NULL
+         ), hide AS (
+           UPDATE "ChatMessage" c SET "deletedAt" = ${NOW} FROM photo WHERE c."imageUrl" = photo."imageUrl" AND c."deletedAt" IS NULL
+           RETURNING c."id", c."roomId"
+         ), noted AS (
+           UPDATE "HeldPhoto" h SET "hiddenIds" = h."hiddenIds" || ARRAY(SELECT "id" FROM hide) FROM photo
+            WHERE h."id" = photo."id" AND EXISTS (SELECT 1 FROM hide)
+         ), ban AS (
+           UPDATE "User" u SET "chatBannedAt" = photo."stoppedAt" FROM photo
+            WHERE $2::boolean AND u."id" = photo."senderId" AND u."chatBannedAt" IS NULL AND photo."stoppedAt" IS NOT NULL
+           RETURNING u."id"
+         )
+         SELECT (SELECT COALESCE(json_agg(json_build_object('id', "id", 'roomId', "roomId")), '[]'::json) FROM hide) AS "hidden",
+                (SELECT "id" FROM ban) AS "banned"`,
+        [messageId, Boolean(lock)]
+      );
+      return { hidden: row.hidden, banned: row.banned };
     },
 
     // Reported, and not put back: it can't be sent again, nor can its kept copy.

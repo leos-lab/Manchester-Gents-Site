@@ -132,6 +132,10 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   (below). `picture` is the address of the profile photo or group picture on screen: if it has been
   changed since, the new one is left alone. Pushes and emails the team, except about a test night
   (a photo's by the gallery it's in, a chat's by its own night) or from a test member (`User.isTest`).
+  `reason` is the choice, then `: ` and the member's note. The alerts, their saved copies and the
+  emails say what was reported and the choice (`alertWords`, `pickedReason`, `lib/reportReasons.js`;
+  the chat server has a copy), then "They added a note." A reason that isn't on the list isn't
+  shown. The note is only on the reports page.
   (Chat messages are reported through the chat server's `report`. Reported again by the same
   member after it was closed, a message's report opens again with a new 24 hours, unless the
   message was removed.) Admins see them in
@@ -148,13 +152,18 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
   Reported with the reason "Someone may be under 18" it's **locked**: nobody can open it, the
   sender can't post, it outlasts both accounts, and it's in `GET /api/v1/admin/reports` →
   `locked`. `POST /api/admin/held-photos/:id { action: 'reported', reference }` records that
-  it's been reported to the authorities; it stays locked.
+  it's been reported to the authorities; it stays locked. Until then a photo that was locked by
+  mistake can be put back (below). In `items`, `message.canLook` is false once it's been locked,
+  and `message.canPutBack` is false with a `message.why` when `dismiss` would be refused (409).
+  `dismiss` closes the reports that were open when the admin chose it; one that comes in at the
+  same moment stays open.
   Run the `held_photos` migration before deploying the chat server or the website.
 - **Gallery photos, profile photos and group pictures are held the same way**
   (`lib/heldPictures.js`, `HeldPhoto.kind`). A gallery photo is hidden whatever the reason, the
   other two when the reason is about the picture (`ABOUT_THE_PICTURE`, `lib/reportReasons.js`). It
   leaves every page, cover, share card, chat and list at once. In `contentReports`, `picture` is
-  then `{ hidden, ready, canPutBack, canLook }`, and nothing else there leads to it.
+  then `{ hidden, ready, canPutBack, canLook, why }`, and nothing else there leads to it. `why` is
+  only there if it can't be put back because of what a report says.
   - `dismiss` puts it back: added again from the private copy, so it has a new id and address, and
     a gallery photo is first in its gallery. Covers, featured photos, the home page and link cards
     show it again where nothing else has been chosen since (`wasAt`), and so does a member's
@@ -163,13 +172,14 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
     (`replacedAt`).
   - `remove` (or `resolve`) leaves it hidden for good (`removedAt`). Once put back, it stays when it's
     reported again, until an admin chooses `remove`, or someone says a person in it may be under 18.
+    (Not if it was put back as a lock had been a mistake: see below.)
   - The row says what should be true, and it's written first. `finishHeldPictures` runs with the report
     reminders every few minutes, and finishes whatever was last tried (`triedAt`) over two minutes ago:
     hiding (`hiddenAt` null) or putting back (`returningAt` set).
   - `GET /api/v1/admin/content-reports/:id/photo` shows it to an admin who chose to look (noted).
     403 once anyone has said someone in it may be under 18.
   - Reported with the reason "Someone may be under 18", or with `lock`, it's **locked**: it joins the
-    locked photos, and its reports close when the authorities' reference is saved. It can't be undone.
+    locked photos, and its reports close when the authorities' reference is saved.
     Whoever added it can't post in chats, or add a profile photo or group picture, but only when we
     know who that was: a profile photo's member, or `ChatRoom.photoSetById`.
   - A gallery photo is hidden at the photo service, which keeps the files and can't show it again.
@@ -183,6 +193,34 @@ suited.social (via account linking). Keep `/api/v1` backwards compatible; add
     empty (`ready: false`) and the report reminders check (every 5 minutes) tries again, the ones
     tried longest ago first (`triedAt`).
   - An admin can't lock a picture that was added after the report.
+  - **A photo locked by mistake** (`lib/lockedByMistake.js`, `lib/undoLock.js`). In `locked`,
+    `mistake` is null (the reference is saved, or it's still being hidden), `{ can: false, why }`, or
+    `{ can: true, answers: [{ key, label, hint }], after, seen }`: who may have told us, what happens
+    if it's put back, and a stamp for all of that.
+    `POST /api/admin/held-photos/:id { action: 'mistake', because, told, seen }` puts it back →
+    `{ ok, said }`: `because` is an answer's `key`, `told` what they said (up to 1,000 characters).
+    It's all checked again: 409 with the reason in words if `seen` is out of date, a report says
+    "Sexual or explicit content", or the authorities' reference is saved. When both happen at once,
+    the reference wins; saving it on a photo that was just put back locks that again.
+    - It takes off only what the lock did. The photo stays hidden while there's another report about
+      it, or if an admin had removed it. Whoever added it can post again only if a lock is what
+      stopped them (`HeldPhoto.stoppedAt` is their `chatBannedAt`); if a lock from before that
+      column doesn't show it, they stay stopped and `after` says so.
+    - The record of the lock, and of who undid it, when and why, is kept (`UndoneLock`). Nobody can
+      look at a photo that has ever been locked. A gallery photo can't be put back yet.
+    - Nobody has looked at one that was put back this way (`HeldPhoto.unchecked`), so a new report
+      hides it again until an admin decides, as if it were the first: any report in a chat, and one
+      about the picture for a profile photo or group picture. It isn't a lock. `dismiss` puts it
+      back, and after that it's like any other; if a report says "Sexual or explicit content",
+      `dismiss` is refused, and it can be removed for good or locked.
+    - A report that says "Sexual or explicit content" counts whenever it's sent, also by someone who
+      had reported the photo already: the two are kept in one report. It's kept with the photo too
+      (`HeldPhoto.saidSexual`), as a chat's reports go when the chat is deleted.
+    - Whatever else they say about a locked photo is kept as well, with "under 18" first: `A. Reported
+      before that: B` or `A. Reported after that: B` (`joinedReason`, `splitReason`). When the lock is
+      undone, B stays open as a report. A report that was dealt with isn't added to: a new one is made.
+    - Run the `locked_by_mistake` migration before deploying the chat server or the website. It only
+      adds (three columns and a table), and fills in `saidSexual` for the photos that are there.
   - In `locked`, `kept: false` means there was no file left to copy, and `others` has what anyone
     else who reported it said.
   - Run the `locked_pictures` and `put_pictures_back` migrations before deploying the chat server or

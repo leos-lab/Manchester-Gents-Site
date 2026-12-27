@@ -5,7 +5,7 @@ import { notifyAdmins } from '@/lib/adminAlerts';
 import { emailReport } from '@/lib/reportEmail';
 import { evenIfTheyLeave } from '@/lib/analytics/afterReply';
 import { holdPicture, isSettled, takeReports } from '@/lib/heldPictures';
-import { HIDDEN_SINCE, REPORTED, UNDER_18_ALERT, hidesPicture, isUnder18 } from '@/lib/reportReasons';
+import { HIDDEN_SINCE, REPORTED, UNDER_18_ALERT, alertWords, hidesPicture, isSexual, isUnder18, joinedReason, pickedReason } from '@/lib/reportReasons';
 import { isRateLimited, tooManyRequests } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
@@ -25,11 +25,19 @@ const schema = z.object({
 
 // What a reason does to the picture: 2, it's locked; 1, it's hidden; 0, nothing.
 const strength = (kind, reason) => (isUnder18(reason) ? 2 : hidesPicture(kind, reason) ? 1 : 0);
+// Do they pick something their open report doesn't say yet? That counts if the
+// picture is locked, as it's then never put back, or stays hidden, if that was a
+// mistake (lib/lockedByMistake.js). That it's sexual counts before that too.
+function adds(reason, report, isLocked) {
+  const pick = pickedReason(reason).picked || reason;
+  return Boolean(pick && !report.reason?.includes(pick) && (isLocked || isSexual(reason)));
+}
 
 // Report a member, a gallery photo or a group chat (chat messages are reported
 // through the chat server). The team gets a push and an email straight away, and
-// sees it on the chat reports page. One report per member per thing, though a
-// picture has its own, apart from how someone behaves, and so does the next one.
+// sees it on the chat reports page: the member's note is only there. One report
+// per member per thing, though a picture has its own, apart from how someone
+// behaves, and so does the next one.
 // A gallery photo is hidden from everyone at once, and a profile photo or group
 // picture if the reason is about the picture (lib/heldPictures.js): `hidden` in
 // the reply is then true. "Someone may be under 18" also locks it.
@@ -56,21 +64,20 @@ async function report({ kind, body, user, room }) {
   const already = () => new ApiError('You’ve already reported this. The team will look at it.', 409);
   // Theirs from before. Still open → "already reported"; dealt with or dismissed
   // → reopened, as it's happened again. One about a hidden picture stays with
-  // that picture while there's something left to do about it, and always if the
-  // picture is locked: what they say next may be about another. Nor are how
-  // someone behaves and what their picture shows ever one report: putting the
-  // picture back would close both.
+  // that picture while there's something left to do about it, and once it's been
+  // dealt with: what they say next is a report of its own. Nor are how someone
+  // behaves and what their picture shows ever one report: putting the picture
+  // back would close both.
   const mine = await prisma.contentReport.findMany({ where: { kind, targetId, OR: [{ reporterId: user.id }, { againById: user.id }] }, orderBy: { createdAt: 'asc' } });
   const pictures = mine.map((r) => r.heldPhotoId).filter(Boolean);
   const locked = new Set((pictures.length ? await prisma.heldPhoto.findMany({ where: { id: { in: pictures }, lockedAt: { not: null } }, select: { id: true } }) : []).map((h) => h.id));
-  const isKept = (r) => locked.has(r.heldPhotoId) || Boolean(r.heldPhotoId && r.status === 'OPEN');
   // A gallery photo is always the same picture.
-  const free = kind === 'PHOTO' ? mine : mine.filter((r) => !isKept(r));
+  const free = kind === 'PHOTO' ? mine : mine.filter((r) => !r.heldPhotoId);
   const isAlike = (r) => kind === 'PHOTO' || Boolean(strength(kind, r.reason)) === Boolean(does);
-  const earlier = free.find((r) => r.status === 'OPEN' && isAlike(r)) || free.find((r) => r.status !== 'OPEN') || null;
+  const isDone = (r) => r.status !== 'OPEN' && !r.heldPhotoId;
+  const earlier = free.find((r) => r.status === 'OPEN' && isAlike(r)) || free.find(isDone) || null;
   const open = earlier?.status === 'OPEN' ? earlier : null;
   if (open && !does) throw already();
-  if (kind === 'PHOTO' && earlier && !open && isKept(earlier)) throw already();
 
   // About a test night's photos or chat, or from a test member (User.isTest, the
   // e2e accounts): it's on the reports page, but no push or email (notifyAdmins
@@ -83,7 +90,7 @@ async function report({ kind, body, user, room }) {
   let id = earlier?.id;
   const save = async (reason = body.reason || null) => {
     // Still open: its deadline and what was said first stay.
-    const data = open ? { ...about, reason: joined(reason, open.reason) } : { ...fresh, reason };
+    const data = open ? { ...about, reason: joinedReason(reason, open.reason) } : { ...fresh, reason };
     const saved = id
       ? await prisma.contentReport.update({ where: { id }, data })
       : mine.length
@@ -93,36 +100,39 @@ async function report({ kind, body, user, room }) {
   };
   // Saved before the photo service is asked anything, which can take a while. One
   // that has said as much already is only saved again if it's about a new picture.
-  const said = Boolean(open && strength(kind, open.reason) >= does);
+  const said = Boolean(open && strength(kind, open.reason) >= does && !adds(body.reason, open, locked.has(open.heldPhotoId)));
   if (!said) await save();
   const { held = null, hidden = false, changed = false, night, finished } = does
     ? await hold({ kind, targetId, eventId, by: user.id, reason: body.reason || null, seen: body.picture, lock: does === 2 })
     : {};
   if (said && (!held || held.id === open.heldPhotoId)) throw already();
-  // It's a picture they've reported before: that report says it all.
-  const same = held && mine.find((r) => r.heldPhotoId === held.id && r.id !== id && isKept(r));
+  // It's a picture they've reported before, and that's still open: it goes with
+  // that. (As things are now: an admin may have dealt with it at this very
+  // moment.) Once the authorities have been told, there's nothing to add.
+  const same = held && (await prisma.contentReport.findMany({ where: { kind, targetId, heldPhotoId: held.id, id: { not: id }, OR: [{ reporterId: user.id }, { againById: user.id }] }, orderBy: { createdAt: 'asc' } })).find((r) => r.status === 'OPEN' || held.reportedAt);
   if (same) {
     if (!said) await (earlier ? prisma.contentReport.update({ where: { id }, data: asItWas(earlier) }) : prisma.contentReport.delete({ where: { id } }));
-    if (same.status !== 'OPEN' || strength(kind, same.reason) >= does) throw already();
+    if (same.status !== 'OPEN' || (strength(kind, same.reason) >= does && !adds(body.reason, same, Boolean(held.lockedAt)))) throw already();
+    const { count } = await prisma.contentReport.updateMany({ where: { id: same.id, status: 'OPEN', reason: same.reason }, data: { reason: joinedReason(body.reason, same.reason) } });
+    if (!count) return report({ kind, body, user, room });
     id = same.id;
-    await prisma.contentReport.update({ where: { id }, data: { reason: joined(body.reason, same.reason) } });
   } else if (said) await save();
   if (changed) await save(`${body.reason}. The photo they saw had been changed by the time they reported it`);
   if (night !== undefined) {
     testNight = Boolean(night?.isTest);
     await prisma.contentReport.update({ where: { id }, data: { eventId: night?.id || null, ...(testNight ? { remindedHours: 0 } : {}) } });
   }
-  if (held) await takeReports(held, { id, kind, targetId });
+  const now = held && (await takeReports(held, { id, kind, targetId }));
   const reply = { reported: true, hidden };
   // Nothing is left to decide about it.
-  if (testNight || (held && isSettled(held))) {
+  if (testNight || (now && isSettled(now))) {
     await finished;
     return reply;
   }
   const since = hidden ? HIDDEN_SINCE[kind] : null;
   const isLocked = Boolean(held?.lockedAt);
   await notifyAdmins({
-    ...(isLocked ? UNDER_18_ALERT : { title: 'New report', body: [`Someone reported ${REPORTED[kind]}${body.reason ? `: ${body.reason.slice(0, 120)}` : ''}.`, since].filter(Boolean).join(' ') }),
+    ...(isLocked ? UNDER_18_ALERT : { title: 'New report', body: [alertWords(REPORTED[kind], body.reason), since].filter(Boolean).join(' ') }),
     // The app's reports screen; the website's notifications page opens
     // /admin/chat-reports for it (app/notifications/page.js webHref).
     path: '/admin/reports',
@@ -134,7 +144,6 @@ async function report({ kind, body, user, room }) {
   return reply;
 }
 
-const joined = (reason, before) => [reason, before && `Reported before that: ${before}`].filter(Boolean).join('. ');
 const asItWas = ({ eventId, status, resolvedAt, heldPhotoId, reason, createdAt, remindedHours }) => ({ eventId, status, resolvedAt, heldPhotoId, reason, createdAt, remindedHours });
 
 // The report counts whatever happens here: with the picture still up, the team
