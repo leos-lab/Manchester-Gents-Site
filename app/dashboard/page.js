@@ -24,6 +24,7 @@ import styles from './page.module.css';
 import Button, { ButtonRow } from '@/components/ui/Button';
 import TextLink from '@/components/ui/TextLink';
 import PageShell from '@/components/ui/PageShell';
+import { SEEN_BY_MEMBERS } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Your evenings | Manchester Gents' };
@@ -106,7 +107,7 @@ async function getEvenings(userId) {
   // Who's going to your next night (faces first, then the gents you've met).
   const going = next
     ? await prisma.eventSignup.findMany({
-        where: { eventId: next.event.id, status: 'CONFIRMED', userId: { not: userId }, user: { isPlaceholder: false } },
+        where: { eventId: next.event.id, status: 'CONFIRMED', userId: { not: userId }, user: SEEN_BY_MEMBERS },
         select: { user: { select: PUBLIC_MEMBER_SELECT } },
         orderBy: { createdAt: 'asc' },
         take: 200

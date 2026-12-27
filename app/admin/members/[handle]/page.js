@@ -9,6 +9,7 @@ import TextLink from '@/components/ui/TextLink';
 import EmptyState from '@/components/ui/EmptyState';
 import NightThumb from '@/components/admin/NightThumb';
 import MemberActions from '@/components/admin/MemberActions';
+import Under18Box from '@/components/admin/Under18Box';
 import MemberDetailsForm from '@/components/admin/MemberDetailsForm';
 import AddToNight from '@/components/admin/AddToNight';
 import { coversForEvents } from '@/lib/covers';
@@ -17,6 +18,7 @@ import { agreedToGuidelines } from '@/lib/guidelinesVersion';
 import { getPhotoNoticeConfig } from '@/lib/photoNoticeConfig';
 import { profileLockedAt } from '@/lib/heldPhotos';
 import { photoSrc } from '@/lib/memberPhotoRef';
+import { PAYMENT_SELECT, PLACE_HELD, boxFor, isPlaceHeld } from '@/lib/under18';
 import { fullDate, shortDate, londonDateLabel, countWords } from '@/lib/adminTime';
 import a from '@/components/admin/admin.module.css';
 import styles from './page.module.css';
@@ -42,6 +44,7 @@ const SELECT = {
   createdAt: true,
   chatBannedAt: true,
   under18At: true,
+  supporter: PAYMENT_SELECT,
   betaApprovedAt: true,
   photoNoticeAgreedAt: true,
   termsAgreed: true,
@@ -55,7 +58,7 @@ const SELECT = {
     select: {
       status: true,
       checkedInAt: true,
-      event: { select: { id: true, slug: true, title: true, location: true, startTime: true, coverImageUrl: true, coverFocus: true, featuredPhotoIds: true } }
+      event: { select: { id: true, slug: true, title: true, location: true, startTime: true, endTime: true, coverImageUrl: true, coverFocus: true, featuredPhotoIds: true } }
     }
   }
 };
@@ -90,8 +93,11 @@ export default async function MemberDetailPage(props) {
 
   const signups = member.eventsSignedUp;
   const covers = await coversForEvents(signups.map((s) => s.event));
-  const past = signups.filter((s) => s.status === 'CONFIRMED' && new Date(s.event.startTime) < now);
-  const next = [...signups].reverse().find((s) => s.status === 'CONFIRMED' && new Date(s.event.startTime) >= now);
+  // They've said they're under 18: the places they had are held.
+  const blocked = member.under18At;
+  const going = signups.filter((s) => s.status === 'CONFIRMED' && !isPlaceHeld(s, blocked));
+  const past = going.filter((s) => new Date(s.event.startTime) < now);
+  const next = [...going].reverse().find((s) => new Date(s.event.startTime) >= now);
   const joined = new Date(member.createdAt);
   const joinedText = `${MONTHS[joined.getUTCMonth()]} ${joined.getUTCFullYear()}`;
   const contact = [member.instagramHandle ? `@${member.instagramHandle}` : null, member.isPlaceholder ? null : member.email].filter(Boolean).join(', ');
@@ -99,7 +105,7 @@ export default async function MemberDetailPage(props) {
     contact ? `${contact}.` : null,
     member.isPlaceholder ? 'A profile we added for someone not signed up yet, from Instagram.' : `Joined in ${joinedText}.`,
     past.length ? `${countWords(past.length, { capital: true })} ${past.length === 1 ? 'night' : 'nights'} with us, most recently ${past[0].event.title}.` : 'No nights with us yet.',
-    next ? `${n} is going to ${next.event.title}.` : null
+    next && !blocked ? `${n} is going to ${next.event.title}.` : null
   ]
     .filter(Boolean)
     .join(' ');
@@ -140,6 +146,7 @@ export default async function MemberDetailPage(props) {
 
       <div className={styles.main}>
         <PageHeader title={person.name} back={{ href: '/admin/members', label: 'All members' }} lead={lead} />
+        <Under18Box memberId={member.id} box={boxFor(member, n)} />
 
         {member.isPlaceholder ? null : (
           <section>
@@ -165,7 +172,7 @@ export default async function MemberDetailPage(props) {
 
         <section>
           <SectionHeading size="small">Name{member.isPlaceholder ? '' : ' and contact details'}</SectionHeading>
-          <MemberDetailsForm member={{ ...member, eventsSignedUp: undefined, betaRequests: undefined }} />
+          <MemberDetailsForm member={{ ...member, eventsSignedUp: undefined, betaRequests: undefined, supporter: undefined }} />
         </section>
 
         <section>
@@ -176,7 +183,7 @@ export default async function MemberDetailPage(props) {
           <ul className={styles.nights}>
             {signups.map((s) => {
               const isPast = new Date(s.event.startTime) < now;
-              const state = isPast ? (s.status === 'CONFIRMED' ? (s.checkedInAt ? 'Came' : 'Was going') : STATUS[s.status]) : STATUS[s.status];
+              const state = isPlaceHeld(s, blocked) ? PLACE_HELD : isPast ? (s.status === 'CONFIRMED' ? (s.checkedInAt ? 'Came' : 'Was going') : STATUS[s.status]) : STATUS[s.status];
               return (
                 <li key={s.event.id}>
                   <a href={`/events/${s.event.slug}/admin`} className={styles.night}>
@@ -192,11 +199,13 @@ export default async function MemberDetailPage(props) {
               );
             })}
           </ul>
-          <AddToNight
-            memberId={member.id}
-            firstName={n}
-            nights={upcomingNights.map((e) => ({ id: e.id, title: e.title, label: `${e.title}, ${londonDateLabel(e.startTime, now)}${e.published ? '' : ' (draft)'}` }))}
-          />
+          {blocked ? null : (
+            <AddToNight
+              memberId={member.id}
+              firstName={n}
+              nights={upcomingNights.map((e) => ({ id: e.id, title: e.title, label: `${e.title}, ${londonDateLabel(e.startTime, now)}${e.published ? '' : ' (draft)'}` }))}
+            />
+          )}
         </section>
 
         <section>
@@ -210,7 +219,6 @@ export default async function MemberDetailPage(props) {
               isAdmin: member.role === 'ADMIN',
               isSelf: session?.user?.id === member.id,
               chatBannedAt: member.chatBannedAt?.toISOString() || null,
-              under18At: member.under18At?.toISOString() || null,
               betaApprovedAt: member.betaApprovedAt?.toISOString() || null,
               betaRequest: member.betaRequests[0] ? { ...member.betaRequests[0], createdAt: member.betaRequests[0].createdAt.toISOString() } : null,
               reportedThisWeek

@@ -4,6 +4,7 @@ import { requireAuth } from '@/lib/auth';
 import { hashPassword } from '@/lib/password';
 import { pushToUsers } from '@/lib/expoPush';
 import { londonDateLabel } from '@/lib/adminTime';
+import { ACCOUNT_BLOCKED } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -123,6 +124,7 @@ const USER_SUMMARY_SELECT = {
   shareFirstName: true,
   isPlaceholder: true,
   isTest: true,
+  under18At: true,
   generalPhotoConsent: true,
   groupFaceConsent: true,
   otherFaceConsent: true,
@@ -264,6 +266,10 @@ async function handlePlaceholderTable(event, rawTable) {
     }
 
     let user = usersByHandle.get(row.handle);
+    if (user?.under18At) {
+      skipped.push({ handle: row.handle, reason: ACCOUNT_BLOCKED });
+      continue;
+    }
     if (!user) {
       try {
         user = await createPlaceholderFromEntry(row);
@@ -292,7 +298,7 @@ async function handlePlaceholderTable(event, rawTable) {
     }
   }
 
-  const targetUsers = dedupeUsers(rows.map((row) => (row.handle ? usersByHandle.get(row.handle) : null)).filter(Boolean));
+  const targetUsers = dedupeUsers(rows.map((row) => (row.handle ? usersByHandle.get(row.handle) : null)).filter((user) => user && !user.under18At));
   const uniqueUserIds = targetUsers.map((user) => user.id);
 
   if (!uniqueUserIds.length) {
@@ -383,7 +389,7 @@ export async function POST(request, props) {
     if (normalisedIds.length) {
       users = await prisma.user.findMany({
         where: { id: { in: normalisedIds } },
-        select: { id: true, instagramHandle: true }
+        select: { id: true, instagramHandle: true, under18At: true }
       });
       if (users.length !== normalisedIds.length) {
         return Response.json({ error: 'One or more selected members no longer exist.' }, { status: 404 });
@@ -391,13 +397,16 @@ export async function POST(request, props) {
     } else if (handle) {
       const user = await prisma.user.findUnique({
         where: { instagramHandle: handle },
-        select: { id: true, instagramHandle: true }
+        select: { id: true, instagramHandle: true, under18At: true }
       });
       if (!user) {
         return Response.json({ error: `No member or placeholder found for @${handle}.` }, { status: 404 });
       }
       users = [user];
     }
+
+    // None of them, rather than some: the app says it added everyone it asked for.
+    if (users.some((user) => user.under18At)) return Response.json({ error: ACCOUNT_BLOCKED }, { status: 409 });
 
     const userIds = users.map((user) => user.id);
     const existing = await prisma.eventSignup.findMany({

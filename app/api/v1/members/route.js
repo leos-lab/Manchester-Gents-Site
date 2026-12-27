@@ -6,6 +6,7 @@ import { DAY, NEW_WINDOW_DAYS, isNewThisWeek, joinedLabel, sortWall, wallFilter,
 import { memberSearch } from '@/lib/memberSearch';
 import { ON_APP_WHERE } from '@/lib/onApp';
 import { REAL_NIGHT } from '@/lib/testNights';
+import { SEEN_BY_MEMBERS } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -56,7 +57,7 @@ export const GET = v1(
     if (filter === 'going') and.push({ eventsSignedUp: { some: { eventId: next.id, status: 'CONFIRMED' } } });
 
     const found = await prisma.user.findMany({
-      where: { isPlaceholder: false, NOT: { id: user.id }, ...(and.length ? { AND: and } : {}) },
+      where: { ...SEEN_BY_MEMBERS, NOT: { id: user.id }, ...(and.length ? { AND: and } : {}) },
       take: MAX,
       select: { ...PUBLIC_MEMBER_SELECT, _count: { select: pastNightsCount(now) } }
     });

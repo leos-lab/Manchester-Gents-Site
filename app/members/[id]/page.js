@@ -20,6 +20,7 @@ import SectionHeading from '@/components/ui/SectionHeading';
 import PageShell from '@/components/ui/PageShell';
 import ReportButton from '@/components/ui/ReportButton';
 import BlockMember from '@/components/BlockMember';
+import { SEEN_BY_MEMBERS } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +44,7 @@ export async function generateMetadata(props) {
   // Names are for members: the title goes out even when the page redirects.
   if (!(await getConfirmedSession())?.user) return { title: 'Member | Manchester Gents' };
   const user = await prisma.user
-    .findFirst({ where: { id: params.id, isPlaceholder: false }, select: PUBLIC_MEMBER_SELECT })
+    .findFirst({ where: { id: params.id, ...SEEN_BY_MEMBERS }, select: PUBLIC_MEMBER_SELECT })
     .catch(() => null);
   return { title: user ? `${toPublicMember(user).name} | Manchester Gents` : 'Member | Manchester Gents' };
 }
@@ -66,7 +67,7 @@ export default async function MemberPage(props) {
   if (!session?.user) redirect(`/login?redirect=${encodeURIComponent(`/members/${params.id}`)}`);
   if (needsEmailCheck(session.user)) redirect(verifyEmailHref(`/members/${params.id}`));
 
-  const user = await prisma.user.findFirst({ where: { id: params.id, isPlaceholder: false }, select: PUBLIC_MEMBER_SELECT });
+  const user = await prisma.user.findFirst({ where: { id: params.id, ...SEEN_BY_MEMBERS }, select: PUBLIC_MEMBER_SELECT });
   if (!user) notFound();
 
   const me = session.user.id;

@@ -21,6 +21,7 @@ import { shownSupporterIds } from '@/lib/support/members';
 import styles from './members.module.css';
 import Button from '@/components/ui/Button';
 import PageShell from '@/components/ui/PageShell';
+import { SEEN_BY_MEMBERS } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Members | Manchester Gents' };
@@ -51,9 +52,10 @@ export default async function MembersPage(props) {
   const searching = q.length >= 2;
   const requested = Math.min(MAX, Math.max(PAGE, Number.parseInt(searchParams?.n, 10) || PAGE));
 
+  const others = { ...SEEN_BY_MEMBERS, NOT: { id: me } };
   const [total, met, next] = await Promise.all([
     // The others: the wall never shows you, so its count doesn't either.
-    prisma.user.count({ where: { isPlaceholder: false, NOT: { id: me } } }),
+    prisma.user.count({ where: others }),
     gentsMetCounts(me, { now }),
     prisma.event.findFirst({
       where: { published: true, ...REAL_NIGHT, startTime: { gte: now } },
@@ -63,7 +65,7 @@ export default async function MembersPage(props) {
   ]);
   const show = ['new', 'met', 'next'].includes(searchParams?.show) && (searchParams.show !== 'next' || next) ? searchParams.show : 'everyone';
 
-  const where = { isPlaceholder: false, NOT: { id: me } };
+  const where = { ...others };
   const and = [];
   if (searching) and.push(...memberSearch(q));
   if (show === 'new') and.push({ createdAt: { gte: new Date(now.getTime() - NEW_WINDOW_DAYS * DAY) } });

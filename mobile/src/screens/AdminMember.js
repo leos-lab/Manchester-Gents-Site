@@ -7,7 +7,7 @@ import { api, privateImage } from '../lib/api';
 import { useLoader } from '../lib/useLoader';
 import { useSelection } from '../lib/duo';
 import { firstName, guidelinesAccepted, memberSince } from '../lib/format';
-import { dayLabel, lines, nightWhenLine } from '../components/admin/overview';
+import { dayLabel, lines, nightWhenLine, placeWords } from '../components/admin/overview';
 import { SwitchRow } from '../components/admin/AdminUI';
 import { useAuth } from '../context/AuthContext';
 import { Avatar } from '../components/Avatar';
@@ -19,8 +19,6 @@ import { Field } from '../components/Form';
 import { ListGroup, ListRow } from '../components/ListGroup';
 import { SheetScrollView } from '../components/SheetScrollView';
 import { colors, radius, space, type } from '../theme';
-
-const STATUS = { CONFIRMED: 'Going', WAITLISTED: 'On the waiting list', CANCELLED: 'Gave his place back' };
 
 // One member for admins: reference photo, contact details, nights (and adding
 // him to one), agreements, chat ban, admin role, and editing his details
@@ -144,6 +142,29 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
       }
     ]);
 
+  // They've said they're under 18: what's happened and what to do, in the
+  // website's words (lib/under18.js). Null for everyone else.
+  const box = member.under18 || null;
+  const unblock = () =>
+    Alert.alert(box.unblock.title, box.unblock.body, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: box.unblock.label,
+        onPress: async () => {
+          setBusy(true);
+          try {
+            const { notice } = await api.admin.unblockMember(member.id);
+            await reload();
+            if (notice) Alert.alert('Unblocked', notice);
+          } catch (e) {
+            Alert.alert('Couldn’t unblock', e.message);
+          } finally {
+            setBusy(false);
+          }
+        }
+      }
+    ]);
+
   const first = firstName(member.name);
   const isMe = member.id === me?.id;
 
@@ -221,11 +242,35 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
           <View style={styles.header}>
             <Text style={styles.name}>{member.name}</Text>
             <View style={styles.chips}>
+              {box ? <Chip label="Blocked" tone="danger" /> : null}
               {member.isAdmin ? <Chip label="Admin" tone="gold" /> : null}
               {member.isPlaceholder ? <Chip label="Not signed up yet" /> : <Chip label={`Joined in ${memberSince(member.memberSince)}`} />}
             </View>
             {member.bio ? <Text style={styles.bio}>{member.bio}</Text> : null}
           </View>
+
+          {box ? (
+            <View style={styles.box}>
+              <Text style={styles.boxTitle} accessibilityRole="header">
+                {box.title}
+              </Text>
+              <Text style={styles.boxText}>{box.lead}</Text>
+              <View style={styles.points}>
+                {box.points.map((point) => (
+                  <View key={point} style={styles.point}>
+                    <Text style={styles.boxText} accessible={false}>
+                      •
+                    </Text>
+                    <Text style={[styles.boxText, styles.flex]}>{point}</Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.boxText}>
+                {box.mistake} {box.remove}
+              </Text>
+              <Button title={box.unblock.label} variant="secondary" onPress={unblock} loading={busy} />
+            </View>
+          ) : null}
 
           {editing ? (
             <View style={styles.form}>
@@ -280,22 +325,24 @@ export function AdminMember({ id, embedded = false, onRemoved }) {
           )}
 
           <ListGroup title={events.length === 1 ? 'One night' : events.length ? `${events.length} nights` : 'Nights'}>
-            <ListRow
-              symbol="plus.circle"
-              title={`Add ${first} to a night`}
-              onPress={() =>
-                router.push({
-                  pathname: '/home/admin/add-to-event',
-                  params: { userId: member.id, name: member.name, joined: events.map((e) => e.id).join(',') }
-                })
-              }
-            />
+            {box ? null : (
+              <ListRow
+                symbol="plus.circle"
+                title={`Add ${first} to a night`}
+                onPress={() =>
+                  router.push({
+                    pathname: '/home/admin/add-to-event',
+                    params: { userId: member.id, name: member.name, joined: events.map((e) => e.id).join(',') }
+                  })
+                }
+              />
+            )}
             {events.length ? (
               events.map((e) => (
                 <ListRow
                   key={e.id}
                   title={e.title}
-                  subtitle={lines(nightWhenLine(e), STATUS[e.status] || e.status, e.specialRequests ? `Note: ${e.specialRequests}` : null)}
+                  subtitle={lines(nightWhenLine(e), placeWords(e), e.specialRequests ? `Note: ${e.specialRequests}` : null)}
                   onPress={() => router.push(`/home/admin/event/${e.id}`)}
                 />
               ))
@@ -367,6 +414,11 @@ const styles = StyleSheet.create({
   name: { ...type.title1, color: colors.text, fontWeight: '600', textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm },
   bio: { ...type.subhead, color: colors.text, textAlign: 'center' },
+  box: { gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.lg },
+  boxTitle: { ...type.headline, color: colors.text },
+  boxText: { ...type.callout, color: colors.text },
+  points: { gap: space.xs },
+  point: { flexDirection: 'row', gap: space.md, paddingLeft: space.xs },
   form: { gap: space.md, backgroundColor: colors.card, borderRadius: radius.lg, padding: space.lg },
   row: { flexDirection: 'row', gap: space.md },
   flex: { flex: 1 },

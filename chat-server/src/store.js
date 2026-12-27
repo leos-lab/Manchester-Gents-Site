@@ -180,9 +180,18 @@ export function summariseReactions(rows, viewerId) {
 // be the database session's local time there, so the chat server writes this.
 const NOW = `(now() AT TIME ZONE 'UTC')`;
 
+// Member u hasn't told us they're under 18. Someone who has is blocked while an
+// admin checks (the website's lib/under18.js), and until then other members don't
+// see them listed anywhere: who's in a chat, mentions, reactions and read
+// receipts. What they've already said stays. Read through to_jsonb, as the server
+// can start before the website's migration has added the column.
+const NOT_BLOCKED = `(COALESCE(to_jsonb(u)->'under18At', 'null'::jsonb) = 'null'::jsonb)`;
+const NOT_BLOCKED_ID = (id) => `EXISTS (SELECT 1 FROM "User" u WHERE u."id" = ${id} AND ${NOT_BLOCKED})`;
+
 // Reactions a viewer may see: none from people they've blocked ($2, the hub's
-// copy of their blocks) or from people who've blocked them ($3).
-const VISIBLE_REACTION = `NOT (r."userId" = ANY($2::text[]))
+// copy of their blocks), from people who've blocked them ($3), or from anyone
+// who's blocked from the club.
+const VISIBLE_REACTION = `NOT (r."userId" = ANY($2::text[])) AND ${NOT_BLOCKED_ID('r."userId"')}
   AND NOT EXISTS (SELECT 1 FROM "UserBlock" b WHERE b."blockerId" = r."userId" AND b."blockedId" = $3)`;
 
 // Read receipts. A member's read counts only while they have receipts on,
@@ -198,13 +207,13 @@ function countedRead(from, readAt = 'm."lastReadAt"') {
 // group's members, every member for the community chat, and for an event
 // chat the night's attendees (everyone going, as the member list and pushes
 // count them): site admins who can read an event chat but aren't going are
-// left out, as readers and as "not yet".
-const IN_RECEIPTS = `CASE r."kind"
+// left out, as readers and as "not yet". So is anyone who's blocked.
+const IN_RECEIPTS = `(${NOT_BLOCKED} AND CASE r."kind"
     WHEN 'EVENT' THEN EXISTS (
       SELECT 1 FROM "EventSignup" s WHERE s."eventId" = r."eventId" AND s."userId" = u."id" AND s."status" = 'CONFIRMED')
     WHEN 'COMMUNITY' THEN NOT u."isPlaceholder"
     ELSE EXISTS (SELECT 1 FROM "ChatRoomMember" cm WHERE cm."roomId" = r."id" AND cm."userId" = u."id")
-  END`;
+  END)`;
 
 // Has member u confirmed their email? Until they have, chat is closed to them:
 // no token from the website, no connection here (hub.auth) and no pushes.
@@ -215,17 +224,18 @@ const EMAIL_CONFIRMED = `(COALESCE(to_jsonb(u)->'emailVerifiedAt', 'true'::jsonb
 // Is member u on the app yet? They've finished or skipped the welcome story, in
 // the app or on the website, or read a chat. Until then nobody can start a DM
 // with them or add them to a group, and the community chat doesn't list or
-// mention them; a night's chat still does. It never closes anything to the
-// member themselves. The same rule as the website's lib/onApp.js. Read through
-// to_jsonb as above.
-const ON_APP = `(NOT u."isPlaceholder" AND (COALESCE(to_jsonb(u)->'whatsNewSeenAt', 'true'::jsonb) <> 'null'::jsonb
+// mention them; a night's chat still does. Nobody who's blocked counts as on it.
+// It never closes anything to the member themselves. The same rule as the
+// website's lib/onApp.js. Read through to_jsonb as above.
+const ON_APP = `(NOT u."isPlaceholder" AND ${NOT_BLOCKED} AND (COALESCE(to_jsonb(u)->'whatsNewSeenAt', 'true'::jsonb) <> 'null'::jsonb
     OR EXISTS (SELECT 1 FROM "ChatRoomMember" seen WHERE seen."userId" = u."id" AND seen."lastReadAt" IS NOT NULL)))`;
 
 // Can member u read chat r (e: its event, if it's an event chat)? The same
 // answer as getAccess gives, for many members at once. Not for DMs. Leaves
-// out members who haven't confirmed their email, and from the community chat
-// those who aren't on the app yet (so they can't be mentioned there).
-const CAN_READ = `(NOT u."isPlaceholder" AND ${EMAIL_CONFIRMED} AND CASE r."kind"
+// out members who haven't confirmed their email or are blocked, and from the
+// community chat those who aren't on the app yet (so they can't be mentioned
+// there).
+const CAN_READ = `(NOT u."isPlaceholder" AND ${NOT_BLOCKED} AND ${EMAIL_CONFIRMED} AND CASE r."kind"
     WHEN 'EVENT' THEN u."role" = 'ADMIN' OR (e."chatEnabled" AND EXISTS (
       SELECT 1 FROM "EventSignup" s WHERE s."eventId" = r."eventId" AND s."userId" = u."id" AND s."status" = 'CONFIRMED'))
     WHEN 'COMMUNITY' THEN ${ON_APP}
@@ -314,7 +324,7 @@ export function createStore(pool, { log = console } = {}) {
       return one(
         `SELECT "id", "role", "chatBannedAt", "isPlaceholder", "firstName", "lastName", "preferredName",
                 "shareFirstName", "name", "instagramHandle", "sessionVersion",
-                "readReceipts", "readReceiptsOnAt", "readReceiptsNoteSeenAt", ${EMAIL_CONFIRMED} AS "emailConfirmed", ${ON_APP} AS "onApp"
+                "readReceipts", "readReceiptsOnAt", "readReceiptsNoteSeenAt", ${EMAIL_CONFIRMED} AS "emailConfirmed", ${ON_APP} AS "onApp", NOT ${NOT_BLOCKED} AS "blocked"
            FROM "User" u WHERE "id" = $1`,
         [userId]
       );
@@ -452,7 +462,7 @@ export function createStore(pool, { log = console } = {}) {
       const people =
         room.kind === 'EVENT'
           ? `SELECT u.* FROM "EventSignup" s JOIN "User" u ON u."id" = s."userId"
-              WHERE s."eventId" = $1 AND s."status" = 'CONFIRMED'`
+              WHERE s."eventId" = $1 AND s."status" = 'CONFIRMED' AND ${NOT_BLOCKED}`
           : `SELECT u.* FROM "User" u WHERE ${ON_APP} AND $1::text IS NULL`;
       const { rows } = await pool.query(
         `SELECT p."id", p."firstName", p."lastName", p."preferredName", p."shareFirstName", p."name",
@@ -468,12 +478,13 @@ export function createStore(pool, { log = console } = {}) {
       await pool.query(`DELETE FROM "ChatRoomMember" WHERE "roomId" = $1 AND "userId" = $2`, [roomId, userId]);
     },
 
+    // Anyone who's blocked is left out, though they're still in it.
     async groupMembers(roomId) {
       const { rows } = await pool.query(
         `SELECT u."id", u."firstName", u."lastName", u."preferredName", u."shareFirstName", u."name",
                 u."instagramHandle", u."avatarUrl", m."isAdmin"
            FROM "ChatRoomMember" m JOIN "User" u ON u."id" = m."userId"
-          WHERE m."roomId" = $1 ORDER BY m."isAdmin" DESC, m."createdAt"`,
+          WHERE m."roomId" = $1 AND ${NOT_BLOCKED} ORDER BY m."isAdmin" DESC, m."createdAt"`,
         [roomId]
       );
       return rows.map((u) => ({ id: u.id, name: displayName(u), photoUrl: u.avatarUrl || null, isAdmin: u.isAdmin }));
@@ -514,7 +525,9 @@ export function createStore(pool, { log = console } = {}) {
     async getAccess(user, roomId) {
       const row = await one(
         `SELECT r.*, e."title" AS "eventTitle", e."chatEnabled", e."chatLockedAt", e."startTime", e."endTime",
-                s."status" AS "signupStatus", m."muted", m."userId" AS "memberId", m."isAdmin" AS "memberIsAdmin"
+                s."status" AS "signupStatus", m."muted", m."userId" AS "memberId", m."isAdmin" AS "memberIsAdmin",
+                r."kind" = 'DIRECT' AND EXISTS (SELECT 1 FROM "User" u
+                  WHERE u."id" = ANY(string_to_array(r."directKey", ':')) AND u."id" <> $2 AND NOT ${NOT_BLOCKED}) AS "otherBlocked"
            FROM "ChatRoom" r
            LEFT JOIN "Event" e ON e."id" = r."eventId"
            LEFT JOIN "EventSignup" s ON s."eventId" = r."eventId" AND s."userId" = $2
@@ -559,14 +572,15 @@ export function createStore(pool, { log = console } = {}) {
         return { room: row, canRead, canPost, canManage, closed, closesAt, isAdmin, muted, title: row.eventTitle, eventId: row.eventId };
       }
 
-      // DIRECT: only the two members; nobody else, admins included.
+      // DIRECT: only the two members; nobody else, admins included. Still there to
+      // read, but not to write in, while the other is blocked.
       if (!row.memberId) return denied;
       const otherUserId = row.directKey.split(':').find((id) => id !== user.id) || user.id;
       const blocked = await this.blockedBetween(user.id, otherUserId);
       return {
         room: row,
         canRead: true,
-        canPost: !blocked && !user.chatBannedAt,
+        canPost: !blocked && !row.otherBlocked && !user.chatBannedAt,
         isAdmin,
         muted,
         otherUserId
@@ -960,7 +974,7 @@ export function createStore(pool, { log = console } = {}) {
                 COALESCE(array_agg(b."blockedId") FILTER (WHERE b."blockedId" IS NOT NULL), '{}') AS "blocks"
            FROM "ChatReaction" r
            LEFT JOIN "UserBlock" b ON b."blockerId" = r."userId" AND b."blockedId" = ANY($2::text[])
-          WHERE r."messageId" = $1
+          WHERE r."messageId" = $1 AND ${NOT_BLOCKED_ID('r."userId"')}
           GROUP BY r."userId", r."emoji", r."createdAt"
           ORDER BY r."createdAt", r."userId"`,
         [messageId, viewerIds]

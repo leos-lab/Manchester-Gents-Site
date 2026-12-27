@@ -4,6 +4,7 @@ import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { EVENT_CARD_SELECT, EVENT_PHOTO_FIELDS, toEventCard } from '@/lib/eventFields';
 import { gentsMetCounts } from '@/lib/memberNights';
 import { eveningPhotoCounts } from '@/lib/nightPhotos';
+import { SEEN_BY_MEMBERS } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -41,7 +42,7 @@ export const GET = v1(
 
     const [people, photos] = await Promise.all([
       met.size
-        ? prisma.user.findMany({ where: { id: { in: [...met.keys()] }, isPlaceholder: false }, select: PUBLIC_MEMBER_SELECT })
+        ? prisma.user.findMany({ where: { id: { in: [...met.keys()] }, ...SEEN_BY_MEMBERS }, select: PUBLIC_MEMBER_SELECT })
         : [],
       eveningPhotoCounts(nights)
     ]);

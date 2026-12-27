@@ -4,6 +4,7 @@ import { v1, ApiError } from '@/lib/apiV1';
 import { PUBLIC_MEMBER_SELECT, toPublicMember } from '@/lib/publicProfile';
 import { EVENT_CARD_SELECT } from '@/lib/eventFields';
 import { shelfPhotoCounts } from '@/lib/nightPhotos';
+import { SEEN_BY_MEMBERS } from '@/lib/under18';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -24,7 +25,7 @@ export const GET = v1(async ({ params, user }) => {
     _count: { select: { attendees: { where: { status: 'CONFIRMED' } } } },
     attendees: {
       where: {
-        OR: [{ status: 'CONFIRMED', user: { isPlaceholder: false } }, { userId: user.id }]
+        OR: [{ status: 'CONFIRMED', user: SEEN_BY_MEMBERS }, { userId: user.id }]
       },
       orderBy: { createdAt: 'asc' },
       select: {

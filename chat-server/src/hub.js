@@ -64,11 +64,11 @@ function receiptSettings(user) {
   return { readReceipts: user.readReceipts !== false, readReceiptsNoteSeen: Boolean(user.readReceiptsNoteSeenAt) };
 }
 
-// What decides whether a member's reads count: the switch and when it was
-// last turned on.
+// What decides whether a member's reads count: the switch, when it was last
+// turned on, and whether they're blocked (store.js).
 function receiptSwitch(user) {
   const onAt = user.readReceiptsOnAt ? new Date(user.readReceiptsOnAt).getTime() : null;
-  return `${user.readReceipts !== false}|${onAt}`;
+  return `${user.readReceipts !== false}|${onAt}|${Boolean(user.blocked)}`;
 }
 
 export class ChatHub {
@@ -401,7 +401,7 @@ export class ChatHub {
   async dm(conn, req) {
     const me = conn.state.user;
     const other = req.userId ? await this.store.getUser(req.userId) : null;
-    if (!other || other.id === me.id || other.isPlaceholder) {
+    if (!other || other.id === me.id || other.isPlaceholder || other.blocked) {
       return this.fail(conn, req, 'not_found', 'Member not found.');
     }
     if (!other.onApp) {
