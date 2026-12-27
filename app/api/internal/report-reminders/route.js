@@ -2,6 +2,7 @@ import { afterReply } from '@/lib/analytics/afterReply';
 import { isMaintenanceSwitchOn } from '@/lib/health';
 import { secretMatches } from '@/lib/linkPreview';
 import { finishHeldPictures } from '@/lib/heldPictures';
+import { deleteOldMistakes } from '@/lib/oldMistakes';
 import { remindAboutReports } from '@/lib/reportReminders';
 
 export const runtime = 'nodejs';
@@ -11,8 +12,9 @@ const reply = (body, status = 200) => Response.json(body, { status, headers: { '
 
 // The chat server asks every few minutes whether an open report needs a
 // reminder (lib/reportReminders.js). It's also when a hidden picture that the
-// photo service couldn't be told about is tried again. Private: with the secret
-// the two already share ("Authorization: Bearer <LINK_PREVIEW_SECRET>").
+// photo service couldn't be told about is tried again, and when old records of
+// photos locked by mistake are deleted. Private: with the secret the two already
+// share ("Authorization: Bearer <LINK_PREVIEW_SECRET>").
 //   POST  ->  { ok: true, reminded: 0 }
 export async function POST(request) {
   const secret = process.env.LINK_PREVIEW_SECRET;
@@ -21,6 +23,7 @@ export async function POST(request) {
   if (isMaintenanceSwitchOn()) return reply({ error: 'Down for maintenance.' }, 503);
   // After the reply: a slow photo service never holds up a reminder.
   afterReply(() => finishHeldPictures());
+  afterReply(() => deleteOldMistakes());
   try {
     return reply({ ok: true, reminded: await remindAboutReports() });
   } catch (error) {

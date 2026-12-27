@@ -39,7 +39,7 @@ async function loadContentReports() {
     ids('MEMBER').length ? prisma.user.findMany({ where: { id: { in: ids('MEMBER') } }, select: { ...PERSON, avatarUrl: true } }) : [],
     ids('ROOM').length ? prisma.chatRoom.findMany({ where: { id: { in: ids('ROOM') } }, select: { id: true, title: true, photoUrl: true } }) : [],
     eventIds.length ? prisma.event.findMany({ where: { id: { in: eventIds } }, select: { id: true, title: true } }) : [],
-    heldIds.length ? prisma.heldPhoto.findMany({ where: { id: { in: heldIds } }, select: { id: true, kind: true, imageUrl: true, pastRefs: true, reason: true, saidSexual: true, unchecked: true, lockedAt: true, hiddenAt: true, releasedAt: true, removedAt: true, keptRef: true } }) : []
+    heldIds.length ? prisma.heldPhoto.findMany({ where: { id: { in: heldIds } }, select: { id: true, kind: true, imageUrl: true, pastRefs: true, reason: true, saidSexual: true, unchecked: true, wasLocked: true, lockedAt: true, hiddenAt: true, releasedAt: true, removedAt: true, keptRef: true } }) : []
   ]);
   const stays = new Map(await Promise.all(pictures.map(async (held) => [held.id, await whyNotBack(held)])));
   const byId = (rows) => new Map(rows.map((r) => [r.id, r]));
@@ -93,7 +93,7 @@ function aboutPicture(held, wasLocked, why = null) {
   const ready = Boolean(held.hiddenAt);
   const isKept = Boolean(held.keptRef);
   // A gallery photo comes back only from its copy.
-  return { hidden, ready, canPutBack: hidden && ready && !why && !held.removedAt && (held.kind !== 'GALLERY' || isKept), canLook: hidden && ready && isKept && !wasLocked, ...(why ? { why } : {}) };
+  return { hidden, ready, canPutBack: hidden && ready && !why && !held.removedAt && (held.kind !== 'GALLERY' || isKept), canLook: hidden && ready && isKept && !wasLocked && !held.wasLocked, ...(why ? { why } : {}) };
 }
 
 const hidePicture = (t, kind) => t && { ...t, imageUrl: null, href: kind === 'PHOTO' ? null : t.href };
@@ -106,7 +106,7 @@ const person = (u) => (u ? { id: u.id, name: getDisplayName(u), chatBanned: Bool
 // it's never been locked (`canLook`). One that's locked is only in
 // `locked`, which an app from before then doesn't show.
 export const GET = v1(
-  async () => {
+  async ({ user }) => {
     const { where } = await openReports();
     const [open, banned, contentReports, locked] = await Promise.all([
       prisma.chatReport.findMany({
@@ -138,7 +138,7 @@ export const GET = v1(
       }),
       prisma.user.findMany({ where: { chatBannedAt: { not: null } }, select: PERSON, orderBy: { chatBannedAt: 'desc' } }),
       loadContentReports(),
-      lockedPhotos()
+      lockedPhotos(user.id)
     ]);
     const byMessage = new Map();
     for (const r of open) {

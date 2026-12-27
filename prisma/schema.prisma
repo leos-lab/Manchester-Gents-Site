@@ -466,6 +466,9 @@ model HeldPhoto {
   // It was locked by mistake (an UndoneLock), and no admin has decided about it
   // since. Nobody has looked at it, so a report hides it again.
   unchecked    Boolean       @default(false)
+  // It was locked by mistake once, and the record of that (its UndoneLock) is
+  // old enough to go (lib/oldMistakes.js). Nobody looks at it even so.
+  wasLocked    Boolean       @default(false)
   // Not for chat photos. hiddenAt: the photo service has stopped showing it. A
   // profile or group picture is moved to private storage for that: keptRef is
   // where it is now, and fingerprint the original file's SHA-256.

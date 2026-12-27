@@ -44,7 +44,7 @@ const person = (u) => (u ? { ...personFor(u), banned: Boolean(u.chatBannedAt) } 
 const list = (names) => (names.length <= 1 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 export default async function ChatReportsPage(props) {
-  await requireAdminPage();
+  const { user } = await requireAdminPage();
   const searchParams = await props.searchParams;
   const now = new Date();
   const { where: reportsWhere } = await openReports();
@@ -71,7 +71,7 @@ export default async function ChatReportsPage(props) {
       select: { status: true, resolvedAt: true, message: { select: { id: true, user: { select: PERSON }, room: { select: { kind: true, title: true, event: { select: { title: true } } } } } } }
     }),
     prisma.user.findMany({ where: { chatBannedAt: { not: null } }, orderBy: { chatBannedAt: 'desc' }, select: PERSON }),
-    lockedPhotos(),
+    lockedPhotos(user.id),
     // Photos that were locked by mistake.
     prisma.undoneLock.findMany({ orderBy: { undoneAt: 'desc' }, take: 60, omit: { reports: true } })
   ]);

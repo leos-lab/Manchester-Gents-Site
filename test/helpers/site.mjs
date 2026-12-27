@@ -244,7 +244,7 @@ export const db = {
   webPushSubscription: table(),
   globalSetting: table(),
   userBlock: table(),
-  heldPhoto: table(() => ({ kind: 'CHAT', releasedAt: null, lockedAt: null, hiddenAt: null, reportedAt: null, senderId: null, sentAt: null, keptRef: null, hiddenIds: [], pastRefs: [], wasAt: null, triedAt: new Date(), removedAt: null, returningAt: null, replacedAt: null, stoppedAt: null, saidSexual: false, unchecked: false }), ['imageUrl']),
+  heldPhoto: table(() => ({ kind: 'CHAT', releasedAt: null, lockedAt: null, hiddenAt: null, reportedAt: null, senderId: null, sentAt: null, keptRef: null, hiddenIds: [], pastRefs: [], wasAt: null, triedAt: new Date(), removedAt: null, returningAt: null, replacedAt: null, stoppedAt: null, saidSexual: false, unchecked: false, wasLocked: false }), ['imageUrl']),
   undoneLock: table(() => ({ undoneAt: new Date() })),
   contentReport: table(() => ({ status: 'OPEN', heldPhotoId: null, reporterId: null, againById: null }), ['kind', 'targetId', 'reporterId']),
   chatRoom: table(() => ({ photoUrl: null, photoSetById: null, photoSetAt: null })),

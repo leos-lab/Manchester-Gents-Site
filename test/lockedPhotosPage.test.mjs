@@ -101,6 +101,19 @@ test('on the page: the question goes and the line is there once, in order', asyn
   assert.doesNotMatch(after, /Dismissed a report about Sam/, 'the report behind it is that line');
 });
 
+test('one they added themselves: the page says another admin has to, with no button', async () => {
+  const locked = { kind: 'PROFILE', imageUrl: 'pinstripe:kept1', keptRef: 'pinstripe:kept1', targetId: 'boss', hiddenAt: new Date(), place: 'Their profile photo', senderId: 'boss', senderName: 'Graham Marlow', reporterId: 'kit', reporterName: 'Kit Marlow', reason: UNDER_18, lockedAt: new Date() };
+  await db.user.create({ data: { id: 'boss', firstName: 'Graham', role: 'ADMIN', avatarUrl: null, chatBannedAt: null } });
+  await db.heldPhoto.create({ data: locked });
+  const seenBy = async (id) => {
+    cookie.session = { user: { id, role: 'ADMIN', emailVerifiedAt: new Date().toISOString() } };
+    return text(await ReportsPage({ searchParams: Promise.resolve({}) }));
+  };
+  assert.match(await seenBy('boss'), /Locked by mistake\? You added this one, so another admin has to do this\./);
+  assert.doesNotMatch(await seenBy('boss'), /This was a mistake/);
+  assert.match(await seenBy('henry'), /This was a mistake/);
+});
+
 test('one that was locked: looking isn’t offered from another report', async () => {
   const user = { id: 'boss', role: 'ADMIN', emailVerifiedAt: new Date().toISOString() };
   cookie.session = { user };
@@ -110,6 +123,10 @@ test('one that was locked: looking isn’t offered from another report', async (
   const reports = async () => plain(await ReportsPage({ searchParams: Promise.resolve({}) }));
   assert.match(await reports(), /Look at the photo/);
   await db.undoneLock.create({ data: { heldPhotoId: 'h1', kind: 'CHAT', place: 'x', senderName: 'A removed member', undoneByName: 'Graham Marlow', undoneAt: new Date(), told: 'x', putBack: false } });
+  assert.doesNotMatch(await reports(), /Look at the photo/);
+  // Nor once that record is too old to keep (lib/oldMistakes.js).
+  db.undoneLock.rows.length = 0;
+  db.heldPhoto.rows[0].wasLocked = true;
   assert.doesNotMatch(await reports(), /Look at the photo/);
 
 

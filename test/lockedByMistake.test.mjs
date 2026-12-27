@@ -559,6 +559,45 @@ test('only admins', async () => {
   isLocked('refused');
 });
 
+test('an admin can’t put back one they added themselves: another admin has to, and the server checks', async () => {
+  const OWN = 'You added this one, so another admin has to do this.';
+  const asSam = async () => {
+    row(db.user, 'sam').role = 'ADMIN';
+    cookie.admin = { user: { id: 'sam', name: 'Sam Marlow', role: 'ADMIN' } };
+    return (await call(reportsPage, { method: 'GET', token: await appToken(sam) })).json.locked[0].mistake;
+  };
+  for (const [kind, lock] of Object.entries(KINDS)) {
+    await scene();
+    const id = await lock();
+    const { seen } = await offered(id); // what another admin's page shows
+    assert.deepEqual(await asSam(), { can: false, why: OWN }, kind);
+    const before = service.members.size;
+    for (const because of ['person', 'reporter']) {
+      const res = await undo(id, { because, seen });
+      assert.deepEqual([res.status, res.json.error], [409, OWN], `${kind}, ${because}`);
+    }
+    isLocked(kind);
+    assert.deepEqual([db.undoneLock.rows.length, service.members.size], [0, before], `${kind}: nothing was begun`);
+    cookie.admin = { user: { id: 'boss', name: 'Graham Marlow', role: 'ADMIN' } };
+    assert.equal((await undo(id)).json.said, BOTH, `${kind}: another admin can`);
+  }
+
+  // What nobody can do is still said as it is to anyone.
+  await scene();
+  await group();
+  await group('Sexual or explicit content', alfie);
+  assert.equal((await asSam()).why, `This one can’t be put back, because a report about it says “${SEXUAL}”.`);
+  await scene();
+  const id = await group();
+  await save(id);
+  assert.equal(await asSam(), null, 'nor is there anything to ask once a reference is saved');
+  // Nobody knows who added this one, so any admin may.
+  await scene();
+  row(db.chatRoom, 'g1').photoSetById = null;
+  await group();
+  assert.equal((await asSam()).can, true);
+});
+
 test('once a reference is saved, the question goes and the server refuses, however old the page is', async () => {
   for (const [kind, lock] of Object.entries(KINDS)) {
     await scene();
