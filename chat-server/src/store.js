@@ -1235,14 +1235,15 @@ export function createStore(pool, { log = console } = {}) {
                 EXISTS (SELECT 1 FROM held) AS "held", (SELECT "id" FROM ban) AS "banned"`,
         [messageId, newId(), reporterId, reason ? String(reason).slice(0, 500) : null, Boolean(lock), SEXUAL]
       );
-      const again = row?.held ? await this.hideAgain(messageId) : { hidden: [], banned: null };
+      const again = row?.held ? await this.hideAgain(messageId, { lock }) : { hidden: [], banned: null };
       return { hidden: [...(row?.hidden || []), ...again.hidden], held: Boolean(row?.held), banned: row?.banned || again.banned };
     },
 
     // An admin may have put it back, and let its sender post again, at the very
     // moment it was reported. The statement above waits for them, but it chose
-    // its messages before that. So a hidden photo's are looked for once more.
-    async hideAgain(messageId) {
+    // its messages before that. So a hidden photo's are looked for once more. Only
+    // a `lock` stops anyone: an admin may have let them post since the last one.
+    async hideAgain(messageId, { lock = false } = {}) {
       const row = await one(
         `WITH photo AS (
            SELECT h."id", h."imageUrl", h."senderId", h."stoppedAt" FROM "HeldPhoto" h JOIN "ChatMessage" m ON m."imageUrl" = h."imageUrl"
@@ -1255,12 +1256,12 @@ export function createStore(pool, { log = console } = {}) {
             WHERE h."id" = photo."id" AND EXISTS (SELECT 1 FROM hide)
          ), ban AS (
            UPDATE "User" u SET "chatBannedAt" = photo."stoppedAt" FROM photo
-            WHERE u."id" = photo."senderId" AND u."chatBannedAt" IS NULL AND photo."stoppedAt" IS NOT NULL
+            WHERE $2::boolean AND u."id" = photo."senderId" AND u."chatBannedAt" IS NULL AND photo."stoppedAt" IS NOT NULL
            RETURNING u."id"
          )
          SELECT (SELECT COALESCE(json_agg(json_build_object('id', "id", 'roomId', "roomId")), '[]'::json) FROM hide) AS "hidden",
                 (SELECT "id" FROM ban) AS "banned"`,
-        [messageId]
+        [messageId, Boolean(lock)]
       );
       return { hidden: row.hidden, banned: row.banned };
     },

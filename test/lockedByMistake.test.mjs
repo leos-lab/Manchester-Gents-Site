@@ -898,8 +898,12 @@ test('they can post again only if this lock is what stopped them', async () => {
   await says('an admin had before', '. Sam still can’t post in the chats, because an admin stopped them.', { banned: new Date('2026-12-01T20:00:00Z') });
   await says('an admin has since', '. Sam still can’t post in the chats, because an admin stopped them.', { banned: later });
   await says('an admin has let them already', '.', { banned: null });
-  const another = () => db.heldPhoto.create({ data: { id: 'h2', imageUrl: 'pinstripe:x', place: 'x', senderId: 'sam', senderName: 'Sam', reporterName: 'Kit', lockedAt: later, stoppedAt: later } });
-  await says('another is locked', '. Sam still can’t post in the chats, because another photo of theirs is locked.', { arrange: another });
+  const another = (lockedAt, stoppedAt = lockedAt) => () => db.heldPhoto.create({ data: { id: 'h2', imageUrl: 'pinstripe:x', place: 'x', senderId: 'sam', senderName: 'Sam', reporterName: 'Kit', lockedAt, stoppedAt } });
+  const earlier = new Date('2026-12-01T20:00:00Z');
+  const STILL = '. Sam still can’t post in the chats, because another photo of theirs is locked.';
+  await says('another is locked', STILL, { arrange: another(later) });
+  await says('another was locked before, and an admin had let them post since', ', and Sam can post in the chats again.', { arrange: another(earlier) });
+  await says('another was locked before, and someone said it again after they’d been let post', STILL, { arrange: another(earlier, later), banned: later });
   await says('from before it was noted, but at the same moment', ', and Sam can post in the chats again.', { more: { stoppedAt: null } });
   await says('from before it was noted, and it can’t be told', '. We can’t tell if this lock is what stopped Sam from posting, so they still can’t post in the chats. You can change that on their page.', { more: { stoppedAt: null }, banned: later });
 });

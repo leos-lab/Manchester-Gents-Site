@@ -615,6 +615,15 @@ test('a lock says whether it’s what stopped its sender from posting', async ()
   assert.equal(await stopped(), 'true', 'it stopped them this time too');
 });
 
+test('an admin has let them post: only someone saying under 18 stops them again', async () => {
+  const { say, sam, messageId } = await photoInNightChat();
+  await say(sam, { type: 'report', messageId, reason: LOCK });
+  await sql(`UPDATE "User" SET "chatBannedAt" = NULL WHERE "id" = 'alex'`);
+  await say(sam, { type: 'report', messageId, reason: 'Spam or scam' });
+  assert.equal((await sql(`SELECT "chatBannedAt" IS NULL FROM "User" WHERE "id" = 'alex'`)).trim(), 'true');
+  assert.equal(await held(`"lockedAt" IS NOT NULL`), 'true', 'and it’s still locked');
+});
+
 test('someone an admin had stopped before wasn’t stopped by the lock', async () => {
   const { say, sam, messageId } = await photoInNightChat();
   await sql(`UPDATE "User" SET "chatBannedAt" = '2026-12-01' WHERE "id" = 'alex'`);
@@ -656,14 +665,14 @@ test('a photo that came back at the very moment it was locked again goes again',
   await sql(`UPDATE "ChatMessage" SET "deletedAt" = NULL WHERE "id" = '${messageId}'`);
   await sql(`UPDATE "User" SET "chatBannedAt" = NULL WHERE "id" = 'alex'`);
   await sql(`UPDATE "HeldPhoto" SET "hiddenIds" = '{}'`);
-  const found = await store.hideAgain(messageId);
+  const found = await store.hideAgain(messageId, { lock: true });
   assert.deepEqual(found, { hidden: [{ id: messageId, roomId }], banned: 'alex' });
   assert.equal(await held(`"hiddenIds" = ARRAY['${messageId}']`), 'true', 'so it can come back once more');
   assert.equal(await stopped(), 'true');
-  assert.deepEqual(await store.hideAgain(messageId), { hidden: [], banned: null }, 'only once');
+  assert.deepEqual(await store.hideAgain(messageId, { lock: true }), { hidden: [], banned: null }, 'only once');
   await sql(`UPDATE "HeldPhoto" SET "lockedAt" = NULL, "releasedAt" = now()`);
   await sql(`UPDATE "ChatMessage" SET "deletedAt" = NULL WHERE "id" = '${messageId}'`);
-  assert.deepEqual(await store.hideAgain(messageId), { hidden: [], banned: null }, 'only one that’s hidden');
+  assert.deepEqual(await store.hideAgain(messageId, { lock: true }), { hidden: [], banned: null }, 'only one that’s hidden');
 });
 
 test('a message its sender deletes while its photo is hidden isn’t one to put back', async () => {
