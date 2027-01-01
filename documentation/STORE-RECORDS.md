@@ -76,7 +76,7 @@ If "Manchester Gents" is taken, use `Manchester Gents Social`.
 
 ### 2.4 Version page
 
-**Saved 2026-12-23**, with the review notes in 2.7. The review contact is in too. The pictures went in on 2026-12-23. Still empty: the build and review sign-in.
+**Saved 2026-12-23**, with the review notes in 2.7. **1.0.1 (build 9) sent for review 2026-12-27, 12:48,** in place of 1.0.0, whose release was cancelled just before. The description's reporting line and the notes changed with it. There's no "What's New" box, as no version has been released yet.
 
 **Promotional text** (170 at most; you can change it any time without a review)
 
@@ -111,7 +111,7 @@ MEMBERS
 • Share as much or as little on your profile as you want
 
 LOOKING AFTER EACH OTHER
-• Report a message, photo or profile, and the team reviews it within 24 hours
+• Report a message, photo or profile. We aim to look within 24 hours, and always within 48
 • Block anyone, any time
 • Members-only galleries, and we take down any photo of you if you ask
 
@@ -128,7 +128,7 @@ suits,suited,social,club,events,members,night out,chat,dapper,style,dress up,bla
 |---|---|
 | Support URL | `https://www.manchestergents.com/guidelines` (it works while "coming soon" is on) |
 | Marketing URL (optional) | `https://www.manchestergents.com` |
-| Version | `1.0.0` |
+| Version | `1.0.1` |
 | Copyright | `2027 PinstripeHQ Ltd` |
 | Version release | **Manually release this version** |
 
@@ -158,11 +158,11 @@ suits,suited,social,club,events,members,night out,chat,dapper,style,dress up,bla
 
 ### 2.6 App Privacy
 
-**Answered and published 2026-12-23.** The Play answers (3.4) also list a device ID for notifications; Apple's answers and the app's privacy file don't.
+**Answered and published 2026-12-23; app counting added and published 2026-12-24** (second table). The Play answers (3.4) also list a device ID for notifications; Apple's device ID answer is for app counting only.
 
 - **Do you collect data?** Yes.
 - **Is any of it used for tracking?** No, for every type.
-- **Is it linked to the user?** Yes, for every type.
+- **Is it linked to the user?** Yes, for every type except Device ID.
 
 | Tick this | Purpose |
 |---|---|
@@ -176,9 +176,9 @@ suits,suited,social,club,events,members,night out,chat,dapper,style,dress up,bla
 | User Content: Other User Content (bio, notes, reports) | App Functionality |
 | Identifiers: User ID | App Functionality |
 
-Leave everything else unticked. This matches the privacy file inside 1.0.0 (`mobile/app.config.js`).
+This table matches the privacy file inside 1.0.0 (`mobile/app.config.js`).
 
-**With 1.0.1, which counts app use** (Leo, 2026-12-24: on by default, with a switch in Profile), before it's sent for review:
+**For app counting** (Leo, 2026-12-24: on by default, with a switch in Profile). On Apple since 2026-12-24, and in the privacy file from 1.0.1. Leave everything not in these two tables unticked:
 
 | Change | Purpose | Linked to the user |
 |---|---|---|
@@ -187,7 +187,7 @@ Leave everything else unticked. This matches the privacy file inside 1.0.0 (`mob
 | Diagnostics: Other Diagnostic Data | Analytics | Yes |
 | Identifiers: Device ID | Analytics | No |
 
-None is used for tracking. In Play Console's Data safety: Analytics on User IDs and Device or other IDs, plus App interactions and Diagnostics.
+None is used for tracking. The same answers were saved in Play Console's Data safety on 2026-12-27 (3.4).
 
 ### 2.7 App Review information
 
@@ -198,9 +198,9 @@ None is used for tracking. In Play Console's Data safety: Analytics on User IDs 
 **Notes**
 
 ```
-Manchester Gents is a social club for adults (18+) that holds four suited social nights a year in Manchester, UK. Anyone can join, in the app or on our website: new members confirm their email address and they're in. There's nothing to buy in the app. From our launch on 1 January 2027, members can choose to support the club with a monthly payment on our website. It gives a Supporter badge and a thank-you on the website only: it unlocks nothing in the app, and the app has no link to it.
+Manchester Gents is a social club for adults (18+) that holds four suited social nights a year in Manchester, UK. Anyone can join, in the app or on our website: new members confirm their email address and they're in. There's nothing to buy in the app. From our launch, members can choose to support the club with a monthly payment on our website. It gives a Supporter badge and a thank-you on the website only: it unlocks nothing in the app, and the app has no link to it.
 
-The account above is a ready member, so you don't need to confirm an email.
+The account above is a ready member, so you don't need to confirm an email. The first time you sign in, the app shows a short version of our guidelines: scroll to the end and tap "I agree". Nothing else opens until you do.
 
 What to look at:
 - Home and Nights: tap a night, then say you're coming. That opens the night's chat.
@@ -211,10 +211,12 @@ User-generated content (guideline 1.2):
 - Everyone agrees to the community guidelines before joining (Profile > Community guidelines).
 - Press and hold a message to report it. Photos and profiles can be reported too.
 - Block a member from their profile or from the chat's details. Their messages are hidden straight away.
-- Our team is alerted to each report and reviews it within 24 hours. We remove content and members that break the rules.
+- Our team is alerted to each report. We aim to look at every one within 24 hours, and always within 48. We remove content and members that break the rules.
 - Contact: hello@manchestergents.com
 
 Reference photo: we ask new members for a clear photo when they join. Only our team can see it. It helps us recognise someone if there's a problem with a photo or at a night.
+
+Time Sensitive notifications are used only to tell our team that a member has reported something, so they can act on it quickly.
 
 Location is used only when a member taps "Share my location" in a direct message.
 
@@ -297,12 +299,12 @@ Members' app for Manchester's quarterly suited social: nights, chat and photos.
 | Trader status | Yes. No terms link, as there's no terms page |
 | Account deletion URL | `https://www.manchestergents.com/delete-account` |
 
-The support payments line was saved on 2026-12-24 but **not sent for review**, so it doesn't disturb the review of 1.0.0: send it once that's approved. Apple's notes (2.7) were changed the same day, with 1.0.0 still waiting for review.
+The text below was saved on 2026-12-27 (498 characters; Google allows 500).
 
 **Sign-in details, ready to paste.** Name: `Member account for review`. Username: the Android review account's email. You type the password. Other information:
 
 ```
-Open the app, tap Sign in, and use the email and password above. This is a ready member, so there's no email to confirm and no code. Home shows the nights: say you're coming to open that night's chat. Chat has the community chat and direct messages. Past nights have a gallery. To report a message, press and hold it. You can block a member from their profile. Members are 18 or over. There’s nothing to buy in the app. From 1 January 2027 members can support the club monthly, only on our website.
+Open the app, tap Sign in, and use the email and password above. It then shows our guidelines: scroll to the end and tap I agree. A ready member: no email to confirm, no code. Home shows the nights: say you're coming to open that night's chat. Chat has the community chat and direct messages. Past nights have a gallery. Press and hold a message to report it. Block a member from their profile. Members are 18 or over. Nothing to buy in the app. Members can support the club monthly on our website.
 ```
 
 **Location permissions** (✅ saved on the live app, 2026-12-23). Tick **One-time location sharing** only. If it asks why approximate location isn't enough:
@@ -345,7 +347,7 @@ Google wants this from every app that uses precise location by [27 January 2027]
 |---|---|---|
 | Name | Required | App functionality, Account management |
 | Email address | Required | App functionality, Account management, Developer communications |
-| User IDs | Required | App functionality, Account management |
+| User IDs | Required | App functionality, Account management, Analytics |
 | Phone number | Optional | App functionality |
 | Other personal info (Instagram username) | Required | App functionality, Account management |
 | Precise location | Optional | App functionality |
@@ -354,7 +356,9 @@ Google wants this from every app that uses precise location by [27 January 2027]
 | Photos | Required | App functionality |
 | Other user-generated content | Optional | App functionality |
 | Other actions (places at nights) | Required | App functionality |
-| Device or other IDs (for notifications) | Optional | App functionality |
+| Device or other IDs (for notifications and app counting) | Optional | App functionality, Analytics |
+| App interactions (sign-ins and use; added 2026-12-27) | Required | Analytics |
+| Diagnostics (app and system versions; added 2026-12-27; the switch in Profile turns it off) | Optional | Analytics |
 
 ---
 
@@ -363,7 +367,7 @@ Google wants this from every app that uses precise location by [27 January 2027]
 **Made on live 2026-12-23**, one for each store, so one store's testing doesn't get in the other's way. Addresses are in the private notes, as this repo is public.
 
 - `iOS Review` for Apple, `Android Review` for Google. Email goes to the PinstripeHQ Gmail.
-- Already confirmed, guidelines agreed, no photo, no news emails, not admins, not down for any night. The reviewer can say they're coming themselves.
+- Already confirmed, guidelines agreed (the short version from 29 December asks them once more, before anything opens: say so in the 1.0.1 review notes), no photo, no news emails, not admins, not down for any night. The reviewer can say they're coming themselves.
 - Leo set both passwords on 2026-12-23. Keep the passwords in 1Password and type them into the two consoles yourself.
 
 They appear in the members list, so tell the other admins.
@@ -373,11 +377,8 @@ They appear in the members list, so tell the other admins.
 ## 5. Upload keys
 
 - **Apple: sorted.** The old key file is gone from the Mac, but Expo had stored its own App Store key in October (`3J7WBM7U5R`). It covers every app on your Apple account, and uploads use it now.
-- **Google: needs a new key file.** A lost one can't be downloaded again. It takes about 5 minutes:
-  1. Google Cloud console → project `mcr-gents-uat` → IAM → Service Accounts.
-  2. Open the account you used for Play uploads → Keys → Add key → JSON.
-  3. Save it to 1Password (Homelab API Keys), then delete the download.
-  4. In Play Console → Users and permissions, check that the account can release both apps.
+- **Google, UAT app: sorted (2026-12-26).** A new key, on the Mac mini only, that can release test versions of the UAT app and nothing else. The lost one is deleted. Saved in 1Password (Homelab API Keys).
+- **Google, live app: no key.** Those builds go up by hand in Play Console. If you want one later, make it a separate account limited to the live app.
 
 ---
 
@@ -386,7 +387,7 @@ They appear in the members list, so tell the other admins.
 - [x] Play Console: the 14-day rule doesn't show (2026-12-23)
 - [x] App Store Connect record made, Apple ID number sent to Claude
 - [x] Play Console app made
-- [ ] New Play upload key in 1Password
+- [x] New Play upload key in 1Password (UAT app, 2026-12-26)
 - [x] Privacy policy blanks filled in
 - [x] Child safety wording agreed and on the guidelines page
 - [x] Production up, with "coming soon" on
@@ -399,7 +400,8 @@ They appear in the members list, so tell the other admins.
 - [x] Google: Managed publishing on (2026-12-23)
 - [x] Google: production release of build 3 saved (2026-12-23)
 - [x] Google: sent for review (2026-12-23), publish by hand
-- [ ] Apple: submitted by 29 December, set to release by hand
+- [x] Apple: 1.0.1 (build 9) submitted 2026-12-27, set to release by hand. Approved (seen 2027-01-01), not released
+- [x] Google: 1.0.1 (build 12) sent for review 2026-12-27, 14:39, no release notes, 100% of all chosen countries, managed publishing on. The listing's reporting line, Data safety and the sign-in text went with it. Build 12 is on internal testing too (15:18)
 
 Checked against Apple's and Google's help pages on 2026-12-22:
 [Apple screenshots](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/),
